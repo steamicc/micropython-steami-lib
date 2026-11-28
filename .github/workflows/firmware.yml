@@ -69,3 +69,12 @@ jobs:
           BUILD_DIR=".build/micropython-steami/ports/stm32/build-STEAM32_WB55RG"
           ls -l "${BUILD_DIR}/firmware.hex" "${BUILD_DIR}/firmware.bin"
           arm-none-eabi-size "${BUILD_DIR}/firmware.elf"
+
+      # The microphone keeps capturing during a flash erase only if its DMA
+      # interrupt path runs from RAM (lib/im34dt05/cmod). Passes with a
+      # notice when the firmware does not link the module.
+      - name: "🧠 Check the microphone IRQ path runs from RAM"
+        if: steps.decide.outputs.build == 'true'
+        run: |
+          BUILD_DIR=".build/micropython-steami/ports/stm32/build-STEAM32_WB55RG"
+          python3 scripts/check_isr_in_ram.py "${BUILD_DIR}/firmware.elf"

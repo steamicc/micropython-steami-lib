@@ -26,6 +26,7 @@ build_needed = _module.build_needed
         "env.mk",
         "scripts/write_firmware_version.py",
         "scripts/firmware_build_needed.py",
+        "scripts/check_isr_in_ram.py",
         ".github/workflows/firmware.yml",
         ".github/workflows/release.yml",
     ],

@@ -4,3 +4,4 @@ metadata(
 )
 
 package("im34dt05")
+c_module("cmod")
