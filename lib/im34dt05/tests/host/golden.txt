@@ -1,0 +1,85 @@
+random vol=0 stride=1 in_fnv=d3e86d49 n=640 out_fnv=09d6a1c5
+random vol=0 stride=2 in_fnv=31ccb189 n=640 out_fnv=09d6a1c5
+random vol=1 stride=1 in_fnv=441f5a45 n=640 out_fnv=5966c5aa first=-1676,-2853,3316,-1011,2850,1884 last=925
+random vol=1 stride=2 in_fnv=40e2aa55 n=640 out_fnv=76c8fbe2
+random vol=2 stride=1 in_fnv=0f8aa85d n=640 out_fnv=8b8ed5d0
+random vol=2 stride=2 in_fnv=b7490461 n=640 out_fnv=51bb9a60
+random vol=3 stride=1 in_fnv=50e28b69 n=640 out_fnv=d7c18bb3
+random vol=3 stride=2 in_fnv=98388cb5 n=640 out_fnv=fa93d2ad
+random vol=4 stride=1 in_fnv=80c85829 n=640 out_fnv=ee0b51db
+random vol=4 stride=2 in_fnv=4e58c451 n=640 out_fnv=5a286f1a
+random vol=5 stride=1 in_fnv=f40f321d n=640 out_fnv=3cb7d497
+random vol=5 stride=2 in_fnv=f991bae5 n=640 out_fnv=4f9ca6b2
+random vol=6 stride=1 in_fnv=a9d32b65 n=640 out_fnv=7737c4b2
+random vol=6 stride=2 in_fnv=09f3a479 n=640 out_fnv=ce097e78
+sd t=0  f=2127 a=0.073 off=0.004  vol=0 in_fnv=297e78d6 n=800 out_fnv=72a5a2c5
+sd t=1  f=5218 a=0.407 off=-0.035 vol=1 in_fnv=283dcd75 n=800 out_fnv=5cd45da9
+sd t=2  f=1375 a=0.576 off=-0.096 vol=2 in_fnv=c0a80d64 n=800 out_fnv=ce9a99f7
+sd t=3  f=1773 a=0.460 off=0.009  vol=3 in_fnv=223c9c78 n=800 out_fnv=2723da2d
+sd t=4  f=6962 a=0.219 off=-0.081 vol=4 in_fnv=395f564e n=800 out_fnv=2febe9cb
+sd t=5  f=1948 a=0.080 off=0.074  vol=5 in_fnv=744a4eae n=800 out_fnv=b5621070
+sd t=6  f=2262 a=0.495 off=0.035  vol=6 in_fnv=50435be1 n=800 out_fnv=adb112f1
+sd t=7  f=401  a=0.418 off=-0.064 vol=0 in_fnv=0a1c6278 n=800 out_fnv=72a5a2c5
+sd t=8  f=2627 a=0.038 off=0.089  vol=1 in_fnv=20fcc890 n=800 out_fnv=86244284
+sd t=9  f=308  a=0.430 off=0.007  vol=2 in_fnv=e80f88b4 n=800 out_fnv=efa9d7a8
+sd t=10 f=4887 a=0.472 off=-0.069 vol=3 in_fnv=32fd5ed3 n=800 out_fnv=0b434d88
+sd t=11 f=5704 a=0.515 off=0.070  vol=4 in_fnv=fa9d82ee n=800 out_fnv=77166631
+sine1k_a0.25 vol=5 in_fnv=ba5c3bc8 n=1600 out_fnv=88433c04
+sine1k_a0.1  vol=1 in_fnv=8e8e478c n=1600 out_fnv=0349bc74 first=-1195,-3107,1955,4660,5904,6217 last=-4238
+fft 440.00 -> 440.2000    523.25 -> 522.7604   1000.00 -> 1000.0001
+fft 2000.00 -> 2000.0000  2730.00 -> 2730.4541 4100.00 -> 4100.4336
+# in_fnv sine1k_a0.25=a73703e3 sine1k_a0.1=a55e5e3f random11=f64932cb (N=67200 bytes per slot)
+sine1k_a0.25 vol=1 win=1   slot=0 blocks=66  nwin=20 lv_fnv=db8afdf9 rms0=4631f7f4(11389.9883) peak0=16116 dbfs0=-6.168 spl0=107.811
+sine1k_a0.1  vol=1 win=1   slot=0 blocks=66  nwin=20 lv_fnv=8131258f rms0=458e5ca3(4555.5796) peak0=6456 dbfs0=-14.128 spl0=99.852
+random11     vol=1 win=1   slot=0 blocks=66  nwin=20 lv_fnv=459cf18a rms0=458e6c68(4557.5508) peak0=8847 dbfs0=-14.124 spl0=99.855
+sine1k_a0.25 vol=1 win=10  slot=0 blocks=146 nwin=10 lv_fnv=29f5817e rms0=4631fac9(11390.6963) peak0=16116 dbfs0=-6.168 spl0=107.812
+sine1k_a0.1  vol=1 win=10  slot=0 blocks=146 nwin=10 lv_fnv=85e4cea4 rms0=458e64c2(4556.5947) peak0=6456 dbfs0=-14.126 spl0=99.854
+random11     vol=1 win=10  slot=0 blocks=146 nwin=10 lv_fnv=21ff22f5 rms0=45910a9c(4641.3262) peak0=13558 dbfs0=-13.966 spl0=100.014
+sine1k_a0.25 vol=1 win=100 slot=0 blocks=346 nwin=3  lv_fnv=8bf33ff4 rms0=4631fd08(11391.2578) peak0=16116 dbfs0=-6.167 spl0=107.812
+sine1k_a0.1  vol=1 win=100 slot=0 blocks=346 nwin=3  lv_fnv=28649248 rms0=458e65fa(4556.7471) peak0=6456 dbfs0=-14.126 spl0=99.854
+random11     vol=1 win=100 slot=0 blocks=346 nwin=3  lv_fnv=66914606 rms0=45a1123f(5154.2808) peak0=16413 dbfs0=-13.055 spl0=100.924
+sine1k_a0.25 vol=2 win=1   slot=0 blocks=66  nwin=20 lv_fnv=a6af0f76 rms0=46b1f998(22780.7969) peak0=32179 dbfs0=-0.147 spl0=107.811
+sine1k_a0.1  vol=2 win=1   slot=0 blocks=66  nwin=20 lv_fnv=365fdbba rms0=460e6078(9112.1172) peak0=12893 dbfs0=-8.106 spl0=99.852
+random11     vol=2 win=1   slot=0 blocks=66  nwin=20 lv_fnv=fc8b1d34 rms0=460e95f8(9125.4922) peak0=17711 dbfs0=-8.094 spl0=99.865
+sine1k_a0.25 vol=2 win=10  slot=0 blocks=146 nwin=10 lv_fnv=97d48976 rms0=46b1faf2(22781.4727) peak0=32179 dbfs0=-0.147 spl0=107.812
+sine1k_a0.1  vol=2 win=10  slot=0 blocks=146 nwin=10 lv_fnv=4870448a rms0=460e60af(9112.1709) peak0=12893 dbfs0=-8.106 spl0=99.853
+random11     vol=2 win=10  slot=0 blocks=146 nwin=10 lv_fnv=419eee3f rms0=46110b67(9282.8506) peak0=27094 dbfs0=-7.945 spl0=100.014
+sine1k_a0.25 vol=2 win=100 slot=0 blocks=346 nwin=3  lv_fnv=880edbac rms0=46b1fc19(22782.0488) peak0=32179 dbfs0=-0.147 spl0=107.812
+sine1k_a0.1  vol=2 win=100 slot=0 blocks=346 nwin=3  lv_fnv=e59d8546 rms0=460e6133(9112.2998) peak0=12893 dbfs0=-8.106 spl0=99.853
+random11     vol=2 win=100 slot=0 blocks=346 nwin=3  lv_fnv=e075884c rms0=4621119a(10308.4004) peak0=32768 dbfs0=-7.035 spl0=100.924
+sine1k_a0.25 vol=3 win=1   slot=0 blocks=66  nwin=20 lv_fnv=8ac5e692 rms0=46d07122(26680.5664) peak0=32768 dbfs0=1.225 spl0=105.662
+sine1k_a0.1  vol=3 win=1   slot=0 blocks=66  nwin=20 lv_fnv=47761ec3 rms0=46558e43(13667.5654) peak0=19329 dbfs0=-4.585 spl0=99.852
+random11     vol=3 win=1   slot=0 blocks=66  nwin=20 lv_fnv=acfb61c8 rms0=4651a9d3(13418.4561) peak0=26125 dbfs0=-4.745 spl0=99.692
+sine1k_a0.25 vol=3 win=10  slot=0 blocks=146 nwin=10 lv_fnv=0159ea10 rms0=46d07132(26680.5977) peak0=32768 dbfs0=1.225 spl0=105.662
+sine1k_a0.1  vol=3 win=10  slot=0 blocks=146 nwin=10 lv_fnv=e08d3271 rms0=465593ba(13668.9316) peak0=19329 dbfs0=-4.584 spl0=99.853
+random11     vol=3 win=10  slot=0 blocks=146 nwin=10 lv_fnv=5036724d rms0=4655478e(13649.8887) peak0=31657 dbfs0=-4.596 spl0=99.841
+sine1k_a0.25 vol=3 win=100 slot=0 blocks=346 nwin=3  lv_fnv=60a96c44 rms0=46d07164(26680.6953) peak0=32768 dbfs0=1.225 spl0=105.662
+sine1k_a0.1  vol=3 win=100 slot=0 blocks=346 nwin=3  lv_fnv=55c75ba5 rms0=46559611(13669.5166) peak0=19329 dbfs0=-4.584 spl0=99.853
+random11     vol=3 win=100 slot=0 blocks=346 nwin=3  lv_fnv=89a049f9 rms0=4669e8fc(14970.2461) peak0=32768 dbfs0=-3.794 spl0=100.643
+sine1k_a0.25 vol=4 win=1   slot=0 blocks=66  nwin=20 lv_fnv=0e73ef54 rms0=46da1f6b(27919.7090) peak0=32768 dbfs0=1.620 spl0=103.558
+sine1k_a0.1  vol=4 win=1   slot=0 blocks=66  nwin=20 lv_fnv=1ae54b4d rms0=468e5f11(18223.5332) peak0=25761 dbfs0=-2.086 spl0=99.852
+random11     vol=4 win=1   slot=0 blocks=66  nwin=20 lv_fnv=f89ab671 rms0=4683520e(16809.0273) peak0=32767 dbfs0=-2.788 spl0=99.150
+sine1k_a0.25 vol=4 win=10  slot=0 blocks=146 nwin=10 lv_fnv=f8ad889b rms0=46da1f62(27919.6914) peak0=32768 dbfs0=1.620 spl0=103.558
+sine1k_a0.1  vol=4 win=10  slot=0 blocks=146 nwin=10 lv_fnv=b7fadd6c rms0=468e6286(18225.2617) peak0=25761 dbfs0=-2.085 spl0=99.853
+random11     vol=4 win=10  slot=0 blocks=146 nwin=10 lv_fnv=8e69c7ba rms0=4688f9d2(17532.9102) peak0=32768 dbfs0=-2.422 spl0=99.517
+sine1k_a0.25 vol=4 win=100 slot=0 blocks=346 nwin=3  lv_fnv=a5fc275d rms0=46da1fb1(27919.8457) peak0=32768 dbfs0=1.620 spl0=103.558
+sine1k_a0.1  vol=4 win=100 slot=0 blocks=346 nwin=3  lv_fnv=b1b8c03a rms0=468e63c1(18225.8770) peak0=25761 dbfs0=-2.085 spl0=99.853
+random11     vol=4 win=100 slot=0 blocks=346 nwin=3  lv_fnv=f2bb6e0a rms0=468fd2c8(18409.3906) peak0=32768 dbfs0=-1.998 spl0=99.940
+sine1k_a0.25 vol=5 win=1   slot=0 blocks=66  nwin=20 lv_fnv=ef0400c6 rms0=46e23217(28953.0449) peak0=32768 dbfs0=1.935 spl0=101.935
+sine1k_a0.1  vol=5 win=1   slot=0 blocks=66  nwin=20 lv_fnv=134d5744 rms0=46b1fa62(22781.1914) peak0=32188 dbfs0=-0.147 spl0=99.853
+random11     vol=5 win=1   slot=0 blocks=66  nwin=20 lv_fnv=b546297b rms0=468fd352(18409.6602) peak0=32767 dbfs0=-1.998 spl0=98.002
+sine1k_a0.25 vol=5 win=10  slot=0 blocks=146 nwin=10 lv_fnv=42fcbf74 rms0=46e23140(28952.6250) peak0=32768 dbfs0=1.935 spl0=101.935
+sine1k_a0.1  vol=5 win=10  slot=0 blocks=146 nwin=10 lv_fnv=90934844 rms0=46b1fc05(22782.0098) peak0=32188 dbfs0=-0.147 spl0=99.853
+random11     vol=5 win=10  slot=0 blocks=146 nwin=10 lv_fnv=c7def602 rms0=469eddf8(20334.9844) peak0=32768 dbfs0=-1.134 spl0=98.866
+sine1k_a0.25 vol=5 win=100 slot=0 blocks=346 nwin=3  lv_fnv=cf0aab1b rms0=46e22fb5(28951.8535) peak0=32768 dbfs0=1.935 spl0=101.935
+sine1k_a0.1  vol=5 win=100 slot=0 blocks=346 nwin=3  lv_fnv=4a3aadf2 rms0=46b1fd3a(22782.6133) peak0=32188 dbfs0=-0.147 spl0=99.853
+random11     vol=5 win=100 slot=0 blocks=346 nwin=3  lv_fnv=210203ae rms0=46a1d1d8(20712.9219) peak0=32768 dbfs0=-0.974 spl0=99.026
+sine1k_a0.25 vol=6 win=1   slot=0 blocks=66  nwin=20 lv_fnv=9e015ed4 rms0=46e27435(28986.1035) peak0=32768 dbfs0=1.945 spl0=100.361
+sine1k_a0.1  vol=6 win=1   slot=0 blocks=66  nwin=20 lv_fnv=42579d6e rms0=46c485c2(25154.8789) peak0=32768 dbfs0=0.714 spl0=99.130
+random11     vol=6 win=1   slot=0 blocks=66  nwin=20 lv_fnv=27732a3d rms0=469a6cfe(19766.4961) peak0=32767 dbfs0=-1.380 spl0=97.036
+sine1k_a0.25 vol=6 win=10  slot=0 blocks=146 nwin=10 lv_fnv=c06aefaa rms0=46e27444(28986.1328) peak0=32768 dbfs0=1.945 spl0=100.361
+sine1k_a0.1  vol=6 win=10  slot=0 blocks=146 nwin=10 lv_fnv=f669dc2b rms0=46c48572(25154.7227) peak0=32768 dbfs0=0.714 spl0=99.130
+random11     vol=6 win=10  slot=0 blocks=146 nwin=10 lv_fnv=45ba5835 rms0=46ae49c6(22308.8867) peak0=32768 dbfs0=-0.329 spl0=98.087
+sine1k_a0.25 vol=6 win=100 slot=0 blocks=346 nwin=3  lv_fnv=816b57df rms0=46e2744b(28986.1465) peak0=32768 dbfs0=1.945 spl0=100.361
+sine1k_a0.1  vol=6 win=100 slot=0 blocks=346 nwin=3  lv_fnv=c0b971a1 rms0=46c484d7(25154.4199) peak0=32768 dbfs0=0.714 spl0=99.130
+random11     vol=6 win=100 slot=0 blocks=346 nwin=3  lv_fnv=e17fc4fb rms0=46af371f(22427.5605) peak0=32768 dbfs0=-0.283 spl0=98.133
