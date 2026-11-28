@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.40.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.39.0...v0.40.0) (2026-11-28)
+
+
+### Features
+
+* **im34dt05:** Add the IMP34DT05 Python driver over _im34dt05. ([#529](https://github.com/steamicc/micropython-steami-lib/issues/529)) ([6dd8c1f](https://github.com/steamicc/micropython-steami-lib/commit/6dd8c1fe707317b9f259747128442c17bd0a8fb8)), closes [#528](https://github.com/steamicc/micropython-steami-lib/issues/528) [#184](https://github.com/steamicc/micropython-steami-lib/issues/184)
+
 # [0.39.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.38.9...v0.39.0) (2026-11-28)
 
 
