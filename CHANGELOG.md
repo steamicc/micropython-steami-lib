@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.39.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.38.9...v0.39.0) (2026-11-28)
+
+
+### Features
+
+* **im34dt05:** Add the portable PDM filter, level and FFT in C. ([#527](https://github.com/steamicc/micropython-steami-lib/issues/527)) ([017455d](https://github.com/steamicc/micropython-steami-lib/commit/017455dad945c1339914b87899739fcb6b3e39b5))
+
 ## [0.38.9](https://github.com/steamicc/micropython-steami-lib/compare/v0.38.8...v0.38.9) (2026-11-28)
 
 
