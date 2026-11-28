@@ -1,0 +1,71 @@
+type: board
+name: "im34dt05"
+
+# Every release has the IMP34DT05 microphone (PDM on PA3 / PA10).
+releases: [V1a, V1b, V1c]
+
+# Hardware-only checks of the im34dt05 driver over the _im34dt05 C module.
+# Needs a firmware built with the _im34dt05 module. Each test starts from a
+# fresh interpreter.
+#
+# Mounts lib/ on the board so that lib/im34dt05 is used. Every driver folder
+# of lib/ goes on sys.path, as in steami_board.yaml.
+#
+# Run with a terminal (hardware_script tests are skipped without one):
+#   python -m pytest tests/ -v -k im34dt05 --port /dev/ttyACM0 -s
+drivers:
+  - im34dt05
+
+tests:
+  - name: "begin() starts the microphone"
+    action: hardware_script
+    script: |
+      import os, sys
+      for d in os.listdir('/remote'):
+        sys.path.insert(0, '/remote/' + d)
+      from im34dt05 import IMP34DT05
+      mic = IMP34DT05()
+      ok = mic.begin()
+      print("slot:", mic.slot(), "alive:", mic.is_alive())
+      result = ok and mic.is_running() and mic.is_alive()
+      mic.end()
+    expect_true: true
+    mode: [hardware]
+
+  - name: "a 100 ms level window completes within 150 ms"
+    action: hardware_script
+    script: |
+      import os, sys, time
+      for d in os.listdir('/remote'):
+        sys.path.insert(0, '/remote/' + d)
+      from im34dt05 import IMP34DT05
+      mic = IMP34DT05()
+      result = False
+      if mic.begin():
+        t0 = time.ticks_ms()
+        while not mic.level_ready() and time.ticks_diff(time.ticks_ms(), t0) < 150:
+          time.sleep_ms(1)
+        elapsed = time.ticks_diff(time.ticks_ms(), t0)
+        db = mic.level_db_spl()
+        print("first window after", elapsed, "ms:", db, "dB SPL")
+        result = elapsed < 150 and db == db
+      mic.end()
+    expect_true: true
+    mode: [hardware]
+
+  - name: "no DMA turn dropped over 1 s"
+    action: hardware_script
+    script: |
+      import os, sys, time
+      for d in os.listdir('/remote'):
+        sys.path.insert(0, '/remote/' + d)
+      from im34dt05 import IMP34DT05
+      mic = IMP34DT05()
+      result = False
+      if mic.begin():
+        time.sleep_ms(1000)
+        print("dropped:", mic.dropped(), "overruns:", mic.overruns())
+        result = mic.dropped() == 0
+      mic.end()
+    expect_true: true
+    mode: [hardware]
