@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.41.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.40.0...v0.41.0) (2026-11-28)
+
+
+### Features
+
+* **im34dt05:** Add the _im34dt05 C module with SAI1 DMA capture. ([#532](https://github.com/steamicc/micropython-steami-lib/issues/532)) ([382175f](https://github.com/steamicc/micropython-steami-lib/commit/382175ff2f7d44c1ca0036905f900820c10249eb)), closes [#531](https://github.com/steamicc/micropython-steami-lib/issues/531) [#530](https://github.com/steamicc/micropython-steami-lib/issues/530)
+
 # [0.40.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.39.0...v0.40.0) (2026-11-28)
 
 
