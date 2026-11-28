@@ -13,3 +13,4 @@ __all__ = [
 # Only in a firmware built with IM34DT05_DIAG.
 if hasattr(device, "compute_dominant_frequency"):
     compute_dominant_frequency = device.compute_dominant_frequency
+    __all__ += ["compute_dominant_frequency"]
