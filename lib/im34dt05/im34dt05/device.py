@@ -1,0 +1,263 @@
+import math
+
+import _im34dt05 as _m
+
+from im34dt05.const import (
+    FULL_SCALE,
+    LEVEL_FLOOR_DBFS,
+    LEVEL_WINDOW_DEFAULT_MS,
+    LEVEL_WINDOW_MAX_MS,
+    LEVEL_WINDOW_MIN_MS,
+    SAMPLE_RATE,
+    SAMPLES_PER_MS,
+    SENSITIVITY_DBFS,
+    SENSITIVITY_REF_DB_SPL,
+    SLOT_AUTO,
+    VOLUME_MAX,
+)
+
+NAN = float("nan")
+
+
+def compute_rms(buf):
+    """RMS of the samples of buf (0 when buf is empty)."""
+    n = len(buf)
+    if n == 0:
+        return 0.0
+    total = 0
+    for x in buf:
+        total += x * x
+    return math.sqrt(total / n)
+
+
+def rms_to_dbfs(rms):
+    """20 * log10(sqrt(2) * rms / 32768): a full-scale sine reads 0 dBFS.
+
+    Never below -120 (-120 when rms <= 0); nan when rms is nan.
+    """
+    if math.isnan(rms):
+        return NAN
+    if rms <= 0:
+        return float(LEVEL_FLOOR_DBFS)
+    dbfs = 20 * math.log10(rms * 1.4142135 / FULL_SCALE)
+    return dbfs if dbfs > LEVEL_FLOOR_DBFS else float(LEVEL_FLOOR_DBFS)
+
+
+def db_spl_from_dbfs(dbfs, volume, offset=0):
+    """Sound pressure level from a dBFS level, the volume and an offset in dB.
+
+    Uses the datasheet sensitivity (-26 dBFS at 94 dB SPL) and the gain
+    2 * volume of the filter; nan at volume 0. The only copy of the formula.
+    """
+    if volume == 0:
+        return NAN
+    return dbfs - 20 * math.log10(2 * volume) - SENSITIVITY_DBFS + SENSITIVITY_REF_DB_SPL + offset
+
+
+if hasattr(_m, "dominant"):
+
+    def compute_dominant_frequency(buf, fs=SAMPLE_RATE):
+        """Frequency of the strongest component of buf (array('h'), FFT)."""
+        return _m.dominant(buf, fs)
+
+
+class IMP34DT05:
+    """IMP34DT05 PDM microphone of the STeaMi board, through SAI1 and its DMA.
+
+    The constructor touches no hardware. A hardware failure never raises:
+    the methods return False, nan or 0, as the Arduino driver does.
+    MemoryError (not enough RAM for the buffers) and TypeError (a buffer
+    that is not array('h')) propagate. The driver never restarts itself,
+    after machine.freq() or lightsleep for example: see is_alive().
+    """
+
+    def __init__(self):
+        self._slot = SLOT_AUTO
+        self._window = LEVEL_WINDOW_DEFAULT_MS
+        self._offset = 0.0
+        self._seq = 0  # seq of the last level window read
+
+    # --- Lifecycle -------------------------------------------------------
+
+    def begin(self, sample_rate=SAMPLE_RATE):
+        """Start the microphone and wait for its first samples (about 46 ms).
+
+        True when the stream runs. False on another sample rate or when no
+        PDM stream comes back. On a running stream: True, nothing restarted.
+        """
+        if sample_rate != SAMPLE_RATE:
+            return False
+        if not _m.running():
+            try:
+                _m.start(self._slot)
+            except OSError:
+                return False
+            self._seq = 0  # the module restarts its seq at 0
+        return True
+
+    def end(self):
+        """Stop the microphone and free SAI1, its DMA channel and the buffers."""
+        _m.stop()
+
+    def power_on(self):
+        """Restart the PDM clock after power_off(), keeping the buffers."""
+        if not _m.running():
+            try:
+                _m.power(True)
+            except OSError:
+                return
+            self._seq = 0
+
+    def power_off(self):
+        """Stop the PDM clock (the microphone sleeps), keeping the buffers."""
+        _m.power(False)
+
+    def is_running(self):
+        """True between begin() / power_on() and end() / power_off()."""
+        return _m.running()
+
+    def is_alive(self):
+        """True when a block came in the last 50 ms.
+
+        False while is_running() stays True after machine.freq() or a
+        lightsleep: end() then begin() restarts the stream.
+        """
+        return _m.alive()
+
+    def sample_rate(self):
+        return SAMPLE_RATE
+
+    # --- Samples ---------------------------------------------------------
+
+    def available(self):
+        """Samples waiting to be read (at most 1024, 64 ms)."""
+        return _m.available()
+
+    def data_ready(self):
+        return _m.available() > 0
+
+    def readinto(self, buf, block=False):
+        """Copy waiting samples into buf (array('h')), oldest first.
+
+        Returns how many were copied. block=True waits until buf is full.
+        """
+        try:
+            return _m.readinto(buf, block)
+        except OSError:
+            return 0
+
+    def clear(self):
+        """Drop the waiting samples."""
+        _m.clear()
+
+    def overruns(self):
+        """Samples lost because the buffer was full."""
+        return _m.overruns()
+
+    def dropped(self):
+        """DMA turns missed because the interrupt came too late (not overruns())."""
+        return _m.dropped()
+
+    # --- Volume ----------------------------------------------------------
+
+    def set_volume(self, v):
+        """Digital gain 2 * v, v from 0 (mute) to 6; False when out of range."""
+        if not 0 <= v <= VOLUME_MAX:
+            return False
+        _m.set_volume(v)
+        return True
+
+    def volume(self):
+        return _m.volume()
+
+    # --- Sound level -----------------------------------------------------
+
+    def set_level_window_ms(self, ms):
+        """Length of the level window, clamped to 1 .. 4000 ms (default 100)."""
+        ms = min(max(int(ms), LEVEL_WINDOW_MIN_MS), LEVEL_WINDOW_MAX_MS)
+        self._window = ms
+        _m.set_window(ms * SAMPLES_PER_MS)
+
+    def level_window_ms(self):
+        return self._window
+
+    def level_ready(self):
+        """True when a window completed since the last level reading."""
+        seq = _m.level()[2]
+        return seq != 0 and seq != self._seq
+
+    def level(self):
+        """(rms, peak, dbfs, db_spl) of the last completed window.
+
+        (nan, 0, nan, nan) before the first one. Clears level_ready().
+        """
+        mean_square, peak, seq = _m.level()
+        self._seq = seq
+        if seq == 0:
+            return NAN, 0, NAN, NAN
+        rms = math.sqrt(mean_square)
+        dbfs = rms_to_dbfs(rms)
+        return rms, peak, dbfs, db_spl_from_dbfs(dbfs, _m.volume(), self._offset)
+
+    def rms(self):
+        return self.level()[0]
+
+    def peak(self):
+        return self.level()[1]
+
+    def level_dbfs(self):
+        return self.level()[2]
+
+    def level_db_spl(self):
+        """Estimated dB SPL, plus set_level_offset(); nan at volume 0."""
+        return self.level()[3]
+
+    def set_level_offset(self, db):
+        """dB added by level_db_spl() (calibration against a sound meter)."""
+        self._offset = float(db)
+
+    def level_offset(self):
+        return self._offset
+
+    # --- Frequency -------------------------------------------------------
+
+    def dominant_frequency_hz(self):
+        """Frequency of the strongest component of 512 new samples, in Hz.
+
+        Blocks about 35 ms and clears the waiting samples. nan when stopped
+        or on silence.
+        """
+        return self.frequency_level()[0]
+
+    def frequency_level(self):
+        """(hz, mean_square) of the 512 samples of dominant_frequency_hz()."""
+        try:
+            return _m.frequency()
+        except OSError:
+            return NAN, NAN
+
+    # --- Microphone slot -------------------------------------------------
+
+    def set_slot(self, s):
+        """Force the slot (0 or 1) at once, or SLOT_AUTO: found by the next begin().
+
+        False for any other value.
+        """
+        if s not in (0, 1, SLOT_AUTO):
+            return False
+        self._slot = s
+        return _m.set_slot(s)
+
+    def slot(self):
+        return _m.slot()
+
+    # --- Conversion cost (firmware built with IM34DT05_DIAG) -------------
+
+    if hasattr(_m, "stats"):
+
+        def conversion_stats(self):
+            """(blocks, average cycles, max cycles) of the block handler."""
+            return _m.stats()
+
+        def reset_conversion_stats(self):
+            _m.reset_stats()
