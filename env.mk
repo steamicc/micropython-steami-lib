@@ -5,7 +5,7 @@ BUILD_DIR ?= .build
 
 # MicroPython firmware build configuration
 MICROPYTHON_REPO ?= https://github.com/steamicc/micropython-steami.git
-MICROPYTHON_BRANCH ?= stm32-steami-rev1d-final
+MICROPYTHON_BRANCH ?= feat/steami-sai1-dma-microphone
 BOARD ?= STEAM32_WB55RG
 MPY_DIR ?= $(BUILD_DIR)/micropython-steami
 STM32_DIR ?= $(MPY_DIR)/ports/stm32
