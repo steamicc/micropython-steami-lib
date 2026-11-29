@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.43.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.42.0...v0.43.0) (2026-11-29)
+
+
+### Features
+
+* **steami:** Add the Microphone function class. ([#540](https://github.com/steamicc/micropython-steami-lib/issues/540)) ([86ba45f](https://github.com/steamicc/micropython-steami-lib/commit/86ba45fc106d53c307a789f9402f7a5eb62990d9)), closes [#539](https://github.com/steamicc/micropython-steami-lib/issues/539)
+
 # [0.42.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.41.0...v0.42.0) (2026-11-29)
 
 
