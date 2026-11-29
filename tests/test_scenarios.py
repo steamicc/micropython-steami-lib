@@ -7,6 +7,8 @@ import yaml
 
 from tests.fake_machine.i2c import FakeI2C
 from tests.fake_machine.pin import FakePin
+from tests.runner.daplink_release import required_min_release
+from tests.runner.daplink_release import skip_reason as daplink_skip_reason
 from tests.runner.executor import (
     check_result,
     cleanup_driver,
@@ -91,6 +93,25 @@ def make_mock_instance(scenario):
     return instance, driver_name
 
 
+def _hardware_skip_reason(scenario, test, request):
+    """Return why a hardware test is skipped on this board, or None.
+
+    The board release, then the DAPLink firmware version, are read only for
+    the tests that need them.
+    """
+    # Only a test limited to some releases needs the board release.
+    if required_releases(scenario, test) is not None:
+        reason = skip_reason(scenario, test, request.getfixturevalue("board_release"))
+        if reason is not None:
+            return reason
+
+    # Only a test with a minimum DAPLink release needs the firmware version.
+    minimum = required_min_release(scenario, test)
+    if minimum is not None:
+        return daplink_skip_reason(minimum, request.getfixturevalue("daplink_version"))
+    return None
+
+
 @pytest.mark.parametrize("scenario,test,mode", list(iter_scenario_tests()))
 def test_scenario(scenario, test, mode, port, request):
     """Run a single test from a YAML scenario."""
@@ -99,11 +120,9 @@ def test_scenario(scenario, test, mode, port, request):
         if port is None:
             pytest.skip("no --port provided for hardware test")
 
-        # Only a test limited to some releases needs the board release.
-        if required_releases(scenario, test) is not None:
-            reason = skip_reason(scenario, test, request.getfixturevalue("board_release"))
-            if reason is not None:
-                pytest.skip(reason)
+        reason = _hardware_skip_reason(scenario, test, request)
+        if reason is not None:
+            pytest.skip(reason)
 
         from tests.runner.mpremote_bridge import MpremoteBridge
 

@@ -77,6 +77,28 @@ def board_release(request):
     return release
 
 
+@pytest.fixture(scope="session")
+def daplink_version(request):
+    """Return the DAPLink firmware version of the board on --port, read once per session.
+
+    firmware_version() of lib/daplink_bridge runs on the board: a
+    (release, date) tuple, or None when the firmware does not report it.
+    """
+    from tests.runner.daplink_release import detect_version, release_name
+    from tests.runner.mpremote_bridge import PROJECT_ROOT, MpremoteBridge
+
+    bridge = MpremoteBridge(port=request.config.getoption("--port"))
+    version = detect_version(bridge, PROJECT_ROOT / "lib")
+    if version is None:
+        print(
+            "\n[STeaMi] DAPLink version unknown: "
+            "tests needing a minimum DAPLink release are skipped"
+        )
+    else:
+        print(f"\n[STeaMi] DAPLink release {release_name(version)} (found by firmware_version())")
+    return version
+
+
 def load_scenarios():
     """Load all YAML scenario files from tests/scenarios/."""
     scenarios_dir = Path(__file__).parent / "scenarios"
