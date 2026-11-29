@@ -31,7 +31,10 @@ run tests/interactive/steami_microphone.py).
   of the CPU on average. Skipped on a firmware built without IM34DT05_DIAG.
 - Step 6: silence while a 32 KB file is written to the flash and closed:
   dropped() unchanged, no 10 ms window whose peak is more than 10 dB above
-  the silence.
+  the silence. The peaks are taken on the samples, 160 at a time, so that a
+  window the loop did not see in time is judged too; a level window of 4 s
+  of the module holds the whole write and judges the samples the ring could
+  not keep while the flash blocked the loop.
 - Step 7: BLE advertising, the screen redrawn at every turn of the loop and
   ten presses on A for 10 s: no NAN, no DMA turn lost, no press missed.
 - Step 8: machine.freq() to 32 MHz and back to 64 MHz: read() gives a
@@ -40,8 +43,11 @@ run tests/interactive/steami_microphone.py).
 - Step 9: gc.mem_free() before and after begin(): the heap taken while the
   microphone runs (about 6 600 bytes).
 - Step 10: the stored offset (D4): "mi": {"o": 3.0} in the config zone,
-  Steami.end(), a new Microphone: the mean of read() in silence moves by
-  3 +/- 0.5 dB. The zone is written back as it was.
+  Steami.end(), a new Microphone: the offset that the driver adds to the
+  level moves by 3 +/- 0.5 dB. It is measured on each window as the dB SPL
+  less the dB SPL of the dBFS of the same window, so the noise of the room
+  cancels out; the two silence means are printed. The zone is written back
+  as it was.
 - Step 11: soft reset, part A (the last step of a full run): the
   microphone runs, DMA2_Channel1 is enabled (CCR EN) and IRQ 55 is enabled
   in the NVIC. The program ends with the microphone running.
@@ -54,8 +60,9 @@ run tests/interactive/steami_microphone.py).
 overruns() counts the samples lost because the sample ring (64 ms) was full.
 A loop that reads only the level never empties it, so every loop below calls
 clear() at each turn, as a program that also records would read the
-samples. A turn longer than the ring (a flash write, a screen redraw) fills
-it whatever the capture does: steps 6 and 7 judge overruns() only when no
+samples; step 6 reads them (readinto()) to judge them. A turn longer than
+the ring (a flash write, a screen redraw) fills it whatever the capture
+does: steps 6 and 7 judge overruns() only when no
 turn lasted that long, and dropped() (DMA turns the interrupt missed) always.
 """
 
@@ -74,9 +81,11 @@ if "remote" in os.listdir("/"):
     sys.path.insert(0, "/remote/im34dt05")
     sys.path.insert(0, "/remote/steami")
 
+from array import array
 from time import sleep_ms, ticks_diff, ticks_ms
 
 import machine
+from im34dt05 import db_spl_from_dbfs
 from steami import Buttons, Chip, Microphone, Screen, Steami, no_tone, tone
 from steami_screen import GREEN, LIGHT, RED, WHITE, YELLOW
 
@@ -104,8 +113,14 @@ WRITE_PATH = "/flash/mic_check.bin"  # the internal flash, not the mounted lib/
 FILE_BYTES = 32768
 CHUNK_BYTES = 512
 WRITE_WINDOW_MS = 10
+SAMPLES_PER_MS = 16
+SLICE_SAMPLES = WRITE_WINDOW_MS * SAMPLES_PER_MS  # 160 samples: one 10 ms window
 WRITE_REF_MS = 1000
 WRITE_MARGIN_DB = 10
+# A level window of the module covering the whole write, even what the ring
+# could not keep: its peak is the largest sample of every 10 ms window in it.
+GUARD_WINDOW_MS = 4000  # the longest window the driver takes
+GUARD_MARGIN_MS = 200  # waiting for the guard window: its length and this
 LEVEL_WINDOW_MS = 100
 # Longest turn that cannot fill the ring: 64 ms less two DMA halves of 4 ms.
 RING_SAFE_MS = 56
@@ -217,10 +232,9 @@ class Levels:
     poll() empties the sample ring at each call (see the module docstring).
     """
 
-    def __init__(self, mic, drv, limit_db=None):
+    def __init__(self, mic, drv):
         self.mic = mic
         self.drv = drv
-        self.limit_db = limit_db
         self.windows = 0
         self.nans = 0
         self.numbers = 0
@@ -229,7 +243,6 @@ class Levels:
         self.sum_db = 0.0
         self.sum_peak_db = 0.0
         self.max_peak_db = FLOOR_DB
-        self.above = 0  # windows whose peak is above limit_db
         self.last_db = NAN
         self.longest_ms = 0  # longest time between two calls of poll()
         self.overruns = 0
@@ -254,8 +267,6 @@ class Levels:
         self.last_db = db
         self.sum_peak_db += pdb
         self.max_peak_db = max(self.max_peak_db, pdb)
-        if self.limit_db is not None and pdb > self.limit_db:
-            self.above += 1
         if math.isnan(db):
             self.nans += 1
         else:
@@ -300,6 +311,86 @@ class Levels:
 def run_levels(mic, drv, ms):
     """Every window completed in ms, the ring emptied at each turn."""
     r = Levels(mic, drv)
+    while ticks_diff(ticks_ms(), r.start) < ms:
+        if not r.poll():
+            sleep_ms(1)
+    return r.finish()
+
+
+class Slices:
+    """Every sample the ring delivers, judged by slices of 10 ms (160 samples).
+
+    poll() reads the waiting samples instead of dropping them: a turn of the
+    loop shorter than the ring (64 ms) loses none, and overruns() counts the
+    samples a longer turn could not get, which are not examined here.
+    """
+
+    def __init__(self, drv, limit_db=None):
+        self.drv = drv
+        self.limit_db = limit_db
+        self.buf = array("h", [0] * SLICE_SAMPLES)
+        self.slices = 0
+        self.samples = 0
+        self.sum_peak_db = 0.0
+        self.max_peak_db = FLOOR_DB
+        self.above = 0  # slices whose peak is above limit_db
+        self.longest_ms = 0  # longest time between two calls of poll()
+        self.overruns = 0
+        self.dropped = 0
+        self.elapsed_ms = 0
+        drv.clear()
+        self._overruns = drv.overruns()
+        self._dropped = drv.dropped()
+        self.start = self._last = ticks_ms()
+
+    def poll(self):
+        """Judge every whole slice waiting in the ring. True when there was one."""
+        now = ticks_ms()
+        self.longest_ms = max(self.longest_ms, ticks_diff(now, self._last))
+        self._last = now
+        drv, buf = self.drv, self.buf
+        seen = False
+        while drv.available() >= SLICE_SAMPLES:
+            self.samples += drv.readinto(buf)
+            high, low = max(buf), -min(buf)
+            pdb = peak_db(high if high > low else low)
+            self.slices += 1
+            self.sum_peak_db += pdb
+            self.max_peak_db = max(self.max_peak_db, pdb)
+            if self.limit_db is not None and pdb > self.limit_db:
+                self.above += 1
+            seen = True
+        return seen
+
+    def finish(self):
+        self.elapsed_ms = ticks_diff(ticks_ms(), self.start)
+        self.overruns = self.drv.overruns() - self._overruns
+        self.dropped = self.drv.dropped() - self._dropped
+        return self
+
+    def mean_peak_db(self):
+        return self.sum_peak_db / self.slices if self.slices else NAN
+
+    def describe(self, what):
+        print(
+            "  {}: {} slices of 10 ms ({} samples) in {} ms, peak mean {} max {} dBFS, "
+            "overruns() +{}, dropped() +{}, longest turn {} ms".format(
+                what,
+                self.slices,
+                self.samples,
+                self.elapsed_ms,
+                fmt(self.mean_peak_db()),
+                fmt(self.max_peak_db),
+                self.overruns,
+                self.dropped,
+                self.longest_ms,
+            )
+        )
+
+
+def run_slices(drv, ms):
+    """Every slice of 10 ms delivered in ms."""
+    r = Slices(drv)
     while ticks_diff(ticks_ms(), r.start) < ms:
         if not r.poll():
             sleep_ms(1)
@@ -576,7 +667,7 @@ def step_load():
 
 
 def write_file(r):
-    """Write FILE_BYTES to WRITE_PATH and close it, reading every window meanwhile."""
+    """Write FILE_BYTES to WRITE_PATH and close it, reading every sample meanwhile."""
     chunk = bytearray(CHUNK_BYTES)
     for i in range(CHUNK_BYTES):
         chunk[i] = i & 0xFF
@@ -592,30 +683,44 @@ def write_file(r):
         if hasattr(os, "sync"):
             os.sync()
         close_ms = ticks_diff(ticks_ms(), t0)
-    # The window that held the close, and the next ones.
-    t1 = ticks_ms()
-    while ticks_diff(ticks_ms(), t1) < 3 * WRITE_WINDOW_MS:
+        r.poll()
+    return written, close_ms
+
+
+def guard_window(drv, r):
+    """The peak of the guard window, reading the samples until it completes; None if it does not.
+
+    The window started at set_window(), before r: it holds the whole write.
+    """
+    while not drv.level_ready():
+        if ticks_diff(ticks_ms(), r.start) >= GUARD_WINDOW_MS + GUARD_MARGIN_MS:
+            return None
         if not r.poll():
             sleep_ms(1)
-    return written, close_ms
+    return drv.level()[1]
 
 
 def step_file_write():
     mic, drv = started()
     prompt(
-        "Silence for about 3 s: a 32 KB file is written to the flash meanwhile.",
+        "Silence for about 6 s: a 32 KB file is written to the flash meanwhile.",
         "Silence",
         "écriture d'un fichier",
     )
-    mic.set_window(WRITE_WINDOW_MS)
     try:
-        ref = run_levels(mic, drv, WRITE_REF_MS)
-        ref.describe("Silence, 10 ms windows")
-        if not ref.windows:
-            raise StepFailed("no window in the silence")
+        ref = run_slices(drv, WRITE_REF_MS)
+        ref.describe("Silence")
+        if not ref.slices:
+            raise StepFailed("no sample in the silence")
         limit = ref.mean_peak_db() + WRITE_MARGIN_DB
-        r = Levels(mic, drv, limit)
+        # The guard window starts now and holds the whole write; level()
+        # takes the flag of the window before it.
+        mic.set_window(GUARD_WINDOW_MS)
+        drv.level()
+        r = Slices(drv, limit)
         written, close_ms = write_file(r)
+        write_ms = ticks_diff(ticks_ms(), r.start)
+        guard = guard_window(drv, r)
         r.finish()
     finally:
         mic.set_window(LEVEL_WINDOW_MS)
@@ -623,22 +728,55 @@ def step_file_write():
             os.remove(WRITE_PATH)
         except OSError:
             pass
-    r.describe("Writing")
+    r.describe("Writing, then silence")
+    delivered = r.elapsed_ms * SAMPLES_PER_MS
     print(
-        "  {} bytes written to {}, close and sync {} ms; {} windows above {} dBFS (silence + "
-        "{} dB)".format(written, WRITE_PATH, close_ms, r.above, fmt(limit), WRITE_MARGIN_DB)
+        "  samples: {} examined, {} not examined (overruns()), about {} delivered".format(
+            r.samples, r.overruns, delivered
+        )
     )
-    good = r.windows > 0 and r.dropped == 0 and r.above == 0
+    guard_db = None if guard is None else peak_db(guard)
+    print(
+        "  {} bytes written to {} in {} ms, close and sync {} ms; {} slices above {} dBFS "
+        "(silence + {} dB); guard window of {} ms: peak {} dBFS".format(
+            written,
+            WRITE_PATH,
+            write_ms,
+            close_ms,
+            r.above,
+            fmt(limit),
+            WRITE_MARGIN_DB,
+            GUARD_WINDOW_MS,
+            "none" if guard_db is None else fmt(guard_db),
+        )
+    )
+    held = write_ms < GUARD_WINDOW_MS
+    quiet = guard_db is not None and guard_db <= limit
+    good = r.slices > 0 and r.dropped == 0 and r.above == 0 and held and quiet
     result(
         good,
         "{} pics, {} tours manqués".format(r.above, r.dropped),
-        "{} fenêtres".format(r.windows),
+        "garde {} dBFS".format("--" if guard_db is None else fmt(guard_db)),
     )
-    check(r.windows > 0, "no window while writing")
+    check(r.slices > 0, "no sample while writing")
     check(r.dropped == 0, "{} DMA turns missed (dropped())".format(r.dropped))
     check(
         r.above == 0,
-        "{} windows more than {} dB above the silence".format(r.above, WRITE_MARGIN_DB),
+        "{} 10 ms slices of samples more than {} dB above the silence".format(
+            r.above, WRITE_MARGIN_DB
+        ),
+    )
+    check(guard_db is not None, "the guard window did not complete")
+    check(
+        guard_db is None or guard_db <= limit,
+        "guard window peak more than {} dB above the silence: a 10 ms window of the write "
+        "held a click".format(WRITE_MARGIN_DB),
+    )
+    check(
+        held,
+        "the write lasted {} ms, longer than the guard window ({} ms)".format(
+            write_ms, GUARD_WINDOW_MS
+        ),
     )
     check_overruns(r)
 
@@ -781,6 +919,50 @@ def restore_zone(raw):
         check(False, "the config zone could not be written back ({!r}): check it".format(e))
 
 
+def run_offset(drv, ms, what):
+    """The offset the driver adds to the level, and the mean level, over the windows of ms.
+
+    The offset of a window is its dB SPL less the dB SPL of its dBFS at the
+    volume, both from one level() call: the sound of the room cancels out.
+    Returns (mean offset, mean dB SPL), NAN when no window came.
+    """
+    windows = nans = 0
+    sum_offset = sum_db = 0.0
+    low, high = float("inf"), float("-inf")
+    drv.clear()
+    start = ticks_ms()
+    while ticks_diff(ticks_ms(), start) < ms:
+        drv.clear()
+        if not drv.level_ready():
+            sleep_ms(1)
+            continue
+        _, _, dbfs, db_spl = drv.level()
+        offset = db_spl - db_spl_from_dbfs(dbfs, drv.volume(), 0)
+        if math.isnan(offset):
+            nans += 1
+            continue
+        windows += 1
+        sum_offset += offset
+        sum_db += db_spl
+        low = min(low, offset)
+        high = max(high, offset)
+    mean = sum_offset / windows if windows else NAN
+    level = sum_db / windows if windows else NAN
+    print(
+        "  {}: offset min {} max {} mean {} dB over {} windows ({} NAN), level mean {} dB "
+        "SPL".format(
+            what,
+            fmt(low) if windows else "nan",
+            fmt(high) if windows else "nan",
+            fmt(mean),
+            windows,
+            nans,
+            fmt(level),
+        )
+    )
+    return mean, level
+
+
 def step_stored_offset():
     from daplink_bridge.device import DaplinkBridge
     from steami_config.device import SteamiConfig
@@ -798,26 +980,29 @@ def step_stored_offset():
         "pendant 10 s",
     )
     # Without offset: the one the board stored, if any, is taken off the driver.
-    mic, drv = started()
+    # The offset is measured in each window (see run_offset), not as the
+    # difference of two silences: the room moved those by 1.4 dB on the V1c
+    # (H3). The two silence means are printed for the record only.
+    _, drv = started()
     drv.set_level_offset(0.0)
-    base = run_levels(mic, drv, OFFSET_MEASURE_MS)
-    base.describe("Silence without offset")
-    baseline = base.mean_db()
+    baseline, quiet_db = run_offset(drv, OFFSET_MEASURE_MS, "Without offset")
     config.set_microphone_calibration(STORED_OFFSET_DB)
     try:
         config.save()
         Steami.end()  # a new board session reads the zone again
-        mic, drv = started()
+        _, drv = started()
         calibrated = Steami.calibrated(Chip.IMP34DT05)
-        moved = run_levels(mic, drv, OFFSET_MEASURE_MS)
-        moved.describe("Silence with mi.o = 3.0")
-        shifted = moved.mean_db()
+        shifted, moved_db = run_offset(drv, OFFSET_MEASURE_MS, "With mi.o = 3.0")
     finally:
         restore_zone(raw)
         Steami.end()  # the next steps read the zone as it was
     shift = shifted - baseline
     print(
-        "  silence mean {} dB SPL without offset, {} with mi.o = {}: shift {} dB (calibrated "
+        "  silence read() mean {} dB SPL without offset, {} with mi.o = {} (the room moves "
+        "them too)".format(fmt(quiet_db), fmt(moved_db), STORED_OFFSET_DB)
+    )
+    print(
+        "  level offset {} dB without offset, {} with mi.o = {}: shift {} dB (calibrated "
         "{})".format(fmt(baseline), fmt(shifted), STORED_OFFSET_DB, fmt(shift), calibrated)
     )
     near = not math.isnan(shift) and abs(shift - STORED_OFFSET_DB) <= OFFSET_TOLERANCE_DB
@@ -825,7 +1010,7 @@ def step_stored_offset():
     check(calibrated, "the stored offset was not applied (Steami.calibrated())")
     check(
         near,
-        "silence mean moved by {} dB, {} +/- {} expected".format(
+        "level offset moved by {} dB, {} +/- {} expected".format(
             fmt(shift), STORED_OFFSET_DB, OFFSET_TOLERANCE_DB
         ),
     )

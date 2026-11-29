@@ -50,37 +50,63 @@ def mean_square_for(db_spl, volume=5):
     return rms * rms
 
 
-class LiveMic(FakeIm34dt05):
-    """The fake C module, publishing a level window of the room each time one is due.
+RING_SAMPLES = 1024  # the sample ring of the module, 64 ms
 
-    ``room_db`` is the sound of the room in dB SPL. A clock change
-    (machine.freq) stops the stream until the next start. ``ccr1`` forces
-    the EN bit seen in DMA2_Channel1 CCR (None: EN follows the stream).
+
+class LiveMic(FakeIm34dt05):
+    """The fake C module, capturing the room each ms as the real one does.
+
+    ``room_db`` is the sound of the room in dB SPL. Each ms gives 16
+    samples, whose largest is the peak of that ms; they go to the ring of
+    1 024 samples, and the samples that find it full are counted in
+    overruns(), as the real module does. A level window is published each
+    time one is due: the mean square of the room over it, and the largest
+    sample of it. set_window() starts a new window, as the real module does.
+    A clock change (machine.freq) stops the stream until the next start.
+    ``ccr1`` forces the EN bit seen in DMA2_Channel1 CCR (None: EN follows
+    the stream).
     """
 
     def __init__(self, has_diag=False):
         super().__init__(has_diag)
         self.room_db = QUIET_DB
-        self.since_window = 0
         self.ccr1 = None
         self.stats_value = (2048, 6992, 17219)  # H1, ISR chain in RAM at 64 MHz
+        self._new_window()
+
+    def _new_window(self):
+        self.since_window = 0
+        self.acc_ms2 = 0.0
+        self.acc_peak = 0
 
     def _restart(self):
         super()._restart()
         self.alive_value = True
-        self.since_window = 0
+        self._new_window()
+
+    def set_window(self, n):
+        super().set_window(n)
+        self._new_window()
 
     def tick(self, ms):
         super().tick(ms)
         if not (self.is_running and self.alive_value) or self.volume_value == 0:
             return
-        self.since_window += ms
-        window_ms = self.window_value // 16
-        while self.since_window >= window_ms:
-            self.since_window -= window_ms
+        for _ in range(ms):
             ms2 = mean_square_for(self.room_db, self.volume_value)
-            self.windows.append((ms2, min(32767, int(3 * math.sqrt(ms2)))))
-            self.publish()
+            peak = min(32767, int(3 * math.sqrt(ms2)))
+            block = [peak] + [0] * 15
+            room = RING_SAMPLES - len(self.samples)
+            self.samples.extend(block[:room])
+            self.overrun_count += max(0, len(block) - room)
+            self.since_window += 1
+            self.acc_ms2 += ms2
+            self.acc_peak = max(self.acc_peak, peak)
+            window_ms = self.window_value // 16
+            if self.since_window >= window_ms:
+                self.windows.append((self.acc_ms2 / self.since_window, self.acc_peak))
+                self._new_window()
+                self.publish()
 
     def _diag_reset_stats(self):
         self._log("reset_stats")  # the fake keeps the figures it was given
@@ -188,8 +214,17 @@ def make_screen(person):
 
 
 class FakeFile:
-    def __init__(self, clock):
+    """A file on the flash. close() blocks close_ms (the erase and write of the close).
+
+    click_at: a false click of 5 ms that the capture would make that many ms
+    into the close (the fault step 6 looks for); None for none.
+    """
+
+    def __init__(self, clock, mic, close_ms=30, click_at=None):
         self.clock = clock
+        self.mic = mic
+        self.close_ms = close_ms
+        self.click_at = click_at
         self.size = 0
 
     def write(self, data):
@@ -198,7 +233,15 @@ class FakeFile:
         return len(data)
 
     def close(self):
-        self.clock(30)  # the flash erase and write of the close
+        if self.click_at is None:
+            self.clock(self.close_ms)
+            return
+        self.clock(self.click_at)
+        room = self.mic.room_db
+        self.mic.room_db = LOUD_DB
+        self.clock(5)
+        self.mic.room_db = room
+        self.clock(self.close_ms - self.click_at - 5)
 
 
 def _forget_im34dt05():
@@ -225,14 +268,24 @@ class Run:
         return m.group(1) if m else None
 
 
-def run_script(steami, monkeypatch, capsys, step, mic=None, drop_in_step=None):  # noqa: F811
+def run_script(  # noqa: PLR0913
+    steami,  # noqa: F811
+    monkeypatch,
+    capsys,
+    step,
+    mic=None,
+    drop_in_step=None,
+    zone=None,
+    close_ms=30,
+    click_at=None,
+):
     mic = mic or LiveMic()
     monkeypatch.setitem(sys.modules, "_im34dt05", mic)
     monkeypatch.syspath_prepend(str(ROOT / "lib" / "im34dt05"))
     _forget_im34dt05()
     import daplink_bridge.device
 
-    zone = Zone()
+    zone = zone or Zone()
     monkeypatch.setattr(daplink_bridge.device, "DaplinkBridge", lambda *a, **k: zone)
     rig = ButtonsRig(steami, monkeypatch, config=None)
     person = Person(rig, mic, drop_in_step)
@@ -300,7 +353,7 @@ def run_script(steami, monkeypatch, capsys, step, mic=None, drop_in_step=None): 
     removed = []
 
     def fake_open(path, mode="r"):
-        f = FakeFile(advance)
+        f = FakeFile(advance, mic, close_ms, click_at)
         files.append((path, mode, f))
         return f
 
@@ -357,6 +410,57 @@ def test_mock_step_10_writes_the_zone_back(steami, monkeypatch, capsys):  # noqa
     assert any(b'"mi":{"o":3.0}' in w for w in run.zone.writes), run.zone.writes
     assert run.zone.content == b'{"rev":131}'
     assert "shift 3.0 dB" in run.out, run.out
+
+
+class NoisierZone(Zone):
+    """The room gets louder once "mi" is written: the fan of the PC speeds up."""
+
+    def __init__(self, mic, rise_db):
+        super().__init__()
+        self.mic = mic
+        self.rise_db = rise_db
+
+    def write_config(self, data, offset=0):
+        super().write_config(data, offset)
+        if b'"mi"' in self.writes[-1]:
+            self.mic.room_db = QUIET_DB + self.rise_db
+
+
+def test_mock_step_10_offset_survives_room_noise(steami, monkeypatch, capsys):  # noqa: F811
+    # H3 on the V1c: two silences in a row differed by 1.4 dB (4.4 for 3.0).
+    mic = LiveMic()
+    zone = NoisierZone(mic, 1.4)
+    run = run_script(steami, monkeypatch, capsys, 10, mic=mic, zone=zone)
+    assert run.status(10) == "PASS", run.out
+    assert "shift 3.0 dB" in run.out, run.out
+    # The silence means are printed for the record, 1.4 + 3.0 dB apart.
+    assert "silence read() mean 42.0 dB SPL without offset, 46.4 with" in run.out, run.out
+
+
+def test_mock_step_6_sees_a_click_while_the_close_blocks(steami, monkeypatch, capsys):  # noqa: F811
+    # The close blocks the reader 30 ms; the click is in its first 10 ms
+    # window, not in the last one, which is all that level() still holds.
+    run = run_script(steami, monkeypatch, capsys, 6, close_ms=30, click_at=2)
+    assert run.status(6) == "FAIL", run.out
+    assert "10 ms slices of samples more than 10 dB above the silence" in run.out, run.out
+
+
+def test_mock_step_6_sees_a_click_lost_to_the_ring(steami, monkeypatch, capsys):  # noqa: F811
+    # The close blocks 150 ms: the ring keeps the first 64 ms, the click at
+    # 100 ms finds it full and only the long guard window of the module sees it.
+    run = run_script(steami, monkeypatch, capsys, 6, close_ms=150, click_at=100)
+    assert run.status(6) == "FAIL", run.out
+    assert "guard window" in run.out, run.out
+    assert "not examined (overruns())" in run.out, run.out
+
+
+def test_mock_step_6_passes_when_the_close_blocks_long(steami, monkeypatch, capsys):  # noqa: F811
+    # A long close without click: samples are lost (overruns(), not judged),
+    # the guard window covers them, nothing is above the silence.
+    run = run_script(steami, monkeypatch, capsys, 6, close_ms=150)
+    assert run.status(6) == "PASS", run.out
+    assert "not judged" in run.out, run.out
+    assert "not examined (overruns())" in run.out, run.out
 
 
 @pytest.mark.parametrize(
