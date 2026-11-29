@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.46.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.45.0...v0.46.0) (2026-11-29)
+
+
+### Features
+
+* **daplink_bridge:** Add firmware_version() reading the DAPLink release. ([#553](https://github.com/steamicc/micropython-steami-lib/issues/553)) ([0ee738c](https://github.com/steamicc/micropython-steami-lib/commit/0ee738ce97ca72292ecfec2c95589fc3a950752d))
+
 # [0.45.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.44.0...v0.45.0) (2026-11-29)
 
 
