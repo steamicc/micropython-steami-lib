@@ -10,6 +10,8 @@ mock_init: |
   class FakeBridge(object):
       def __init__(self):
           self._data = b""
+      def has_config_zone(self):
+          return True
       def read_config(self):
           return self._data
       def write_config(self, data):

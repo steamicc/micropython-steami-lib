@@ -40,6 +40,47 @@ config.load()   # read config zone -> JSON -> internal dict
 config.save()   # internal dict -> JSON -> config zone
 ```
 
+`load()` gives an empty config for an empty zone, but also for a zone that
+does not hold valid JSON (and for a failed first read): `save()` would then
+write over the other settings. `load_strict()` raises `ValueError` instead,
+and leaves the settings in memory unchanged, for a zone that does not hold a
+JSON object (`bool load()` of the Arduino `SteamiConfig`); `is_empty()` is
+`True` when no value is set (`isEmpty()` in Arduino). The `calibrate_*`
+examples use them to read an empty zone again before trusting it, and to
+refuse an invalid one.
+
+### When save() fails
+
+The config zone is flash: `save()` has to erase it before writing the new
+JSON, so a write that fails after the erase leaves the zone empty or
+partial. Every check that can fail without touching the zone (config zone,
+size) runs before the erase. On failure `save()` raises
+`SteamiConfigSaveError`, an `OSError`:
+
+| `reason` | Message | `zone_may_be_empty` |
+| -------- | ------- | ------------------- |
+| `NO_CONFIG_ZONE` | no DAPLink config zone, nothing written | `False` |
+| `TOO_LARGE` | the settings do not fit in the config zone, nothing written | `False` |
+| `ERASE_FAILED` | the erase of the config zone failed, the zone may be partly erased | `True` |
+| `WRITE_FAILED` | the write failed after the erase, the config zone is empty or partial | `True` |
+
+When `zone_may_be_empty` is `True`, the settings are still in memory: call
+`save()` again before the board is reset.
+
+```python
+from steami_config import SteamiConfigSaveError
+
+try:
+    config.save()
+except SteamiConfigSaveError as err:
+    print("Save failed:", err)
+    if err.zone_may_be_empty:
+        config.save()  # the settings are still in memory
+```
+
+Same reasons and messages as `lastSaveError()` and `saveErrorText()` in the
+Arduino `SteamiConfig`.
+
 ---
 
 ## Board Info
@@ -145,6 +186,22 @@ config.apply_magnetometer_calibration(mag)
 # mag.x_off, y_off, z_off, x_scale, y_scale, z_scale are now set
 ```
 
+### Check a calibration before saving it
+
+A min/max calibration of a board that was not turned is valid but useless:
+the offsets are the field itself and the scales are the noise range (a few
+LSB instead of about 300 LSB for the Earth field), so the heading is random.
+`SteamiConfig.unturned_magnetometer_axis(sx, sy, sz)` returns the first axis
+(`"X"`, `"Y"`, `"Z"`) whose range (2 x soft-iron scale, in LSB) is under
+`SteamiConfig.MIN_MAGNETOMETER_RANGE_LSB` (200 LSB, about 30 uT), or NaN (refused too),
+and `None` when the three are plausible:
+
+```python
+mag.calibrate_minmax_3d()
+if SteamiConfig.unturned_magnetometer_axis(mag.x_scale, mag.y_scale, mag.z_scale):
+    pass  # the board was not turned enough on that axis: save nothing
+```
+
 ---
 
 ## Accelerometer Calibration
@@ -232,10 +289,28 @@ calibration tools for the WSEN-HIDS (read through the name `hts221`).
 | ------- | ----------- |
 | `show_config.py` | Display current board configuration |
 | `calibrate_temperature.py` | Calibrate the temperature sensors against the BME280 (V1c) or the WSEN-HIDS (V1a/V1b), with `steami` |
-| `calibrate_magnetometer.py` | Calibrate LIS2MDL with the board screen and persistent storage |
-| `calibrate_accelerometer.py` | Calibrate ISM330DL accelerometer bias and persist it |
+| `calibrate_magnetometer.py` | Calibrate LIS2MDL with the board screen and persistent storage; refuses an axis the board was not turned enough on |
+| `calibrate_accelerometer.py` | Calibrate ISM330DL accelerometer bias and persist it; refuses a tilted or upside-down board |
 | `boot_counter.py` | Increment and display the boot counter |
+| `erase_config.py` | Erase the whole config zone after a press on A (B, or no press for 10 s, cancels); the way out of a zone that does not hold valid JSON |
 | `populate_demo_config.py` | **WARNING:** Overwrites all config with demo values (testing only) |
+
+The three `calibrate_*` examples save nothing from a bad measurement:
+`calibrate_accelerometer.py` stops when the board is not flat, screen up
+(the average must stay within 0.15 g of `(0, 0, -1 g)`; screen down would
+give `oz` close to 2 g), and `calibrate_magnetometer.py` stops when a
+reading fails during the acquisition or when the board was not turned enough
+on an axis. When `save()` fails, they print the reason; when the zone may
+have been erased, they save again, then say that the zone may be empty and
+must be saved again.
+
+They also keep the other stored settings: an empty read of the zone is tried
+again (up to 3 reads), and a zone that does not hold valid JSON is refused
+("nothing changed"), since `save()` would write over it. `erase_config.py` is
+the way out of such a zone: it erases it, after a press on A, and the next
+`calibrate_*` run writes a new one.
+
+Same checks and messages as the Arduino examples of the same name.
 
 Run with mpremote:
 
