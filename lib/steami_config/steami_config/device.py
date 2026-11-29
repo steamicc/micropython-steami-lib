@@ -80,6 +80,34 @@ class SteamiConfig(object):
         else:
             self._data = {}
 
+    def load_strict(self):
+        """Load configuration from the config zone, refusing invalid JSON.
+
+        Like ``load()``, but a zone that does not hold a JSON object raises
+        ``ValueError`` and leaves the settings in memory unchanged, instead
+        of giving an empty config that ``save()`` would write over the
+        other settings (``bool load()`` of the Arduino ``SteamiConfig``).
+        An empty zone gives an empty config.
+        """
+        raw = self._bridge.read_config()
+        data = {}
+        if raw:
+            try:
+                data = json.loads(raw)
+            except TypeError:
+                raise ValueError("the config zone does not hold valid JSON") from None
+            if not isinstance(data, dict):
+                raise ValueError("the config zone does not hold a JSON object")
+        self._data = data
+
+    def is_empty(self):
+        """True when no value is set: an empty zone, but also a failed read.
+
+        Check it before ``save()`` replaces a zone (``isEmpty()`` of the
+        Arduino ``SteamiConfig``).
+        """
+        return not self._data
+
     def save(self):
         """Erase the config zone, then write the current compact JSON.
 

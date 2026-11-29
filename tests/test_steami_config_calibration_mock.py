@@ -36,11 +36,14 @@ class FakeBridge:
         self.fail_clear = 0
         self.fail_write = 0
         self.clears = 0
+        self.reads = []  # contents given by the next read_config() calls, before `config`
 
     def has_config_zone(self):
         return self.zone
 
     def read_config(self):
+        if self.reads:
+            return self.reads.pop(0)
         return self.config
 
     def clear_config(self):
@@ -227,6 +230,20 @@ class Pin:
         return 0 if self._reads == 1 else 1
 
 
+class Buttons:
+    """Fake A, B and MENU buttons: wait_for_press() gives `press` (None: timed out)."""
+
+    press = None
+    timeouts = []
+
+    def begin(self):
+        return True
+
+    def wait_for_press(self, timeout_ms=None):
+        type(self).timeouts.append(timeout_ms)
+        return type(self).press
+
+
 class Screen:
     width = 128
     max_chars = 16
@@ -256,6 +273,7 @@ def hardware(cfg, monkeypatch):
     lis.LIS2MDL = LIS2MDL
     steami = types.ModuleType("steami")
     steami.Screen = Screen
+    steami.Buttons = Buttons
     for name, module in (
         ("machine", machine),
         ("daplink_bridge", daplink),
@@ -267,6 +285,8 @@ def hardware(cfg, monkeypatch):
     monkeypatch.setattr(time, "sleep_ms", lambda ms: None, raising=False)
     monkeypatch.setattr(ISM330DL, "accel", (0.0, 0.0, -1.0))
     monkeypatch.setattr(LIS2MDL, "fields", [(0, 0, 0)])
+    monkeypatch.setattr(Buttons, "press", None)
+    monkeypatch.setattr(Buttons, "timeouts", [])
     return bridge
 
 
@@ -327,7 +347,9 @@ def test_mock_accelerometer_says_the_zone_may_be_empty(hardware, capsys):
 
 
 def test_mock_accelerometer_untouched_zone_is_not_saved_again(hardware, capsys):
-    hardware.zone = False
+    # A save() that fails before touching the zone: not saved again.
+    answers = iter([True, False])  # there when the example opens it, gone at save()
+    hardware.has_config_zone = lambda: next(answers)
     with pytest.raises(SystemExit):
         run_example("calibrate_accelerometer.py")
     out = capsys.readouterr().out
@@ -335,6 +357,68 @@ def test_mock_accelerometer_untouched_zone_is_not_saved_again(hardware, capsys):
     assert "The config zone was not changed: nothing saved." in out
     assert "Saving again..." not in out
     assert hardware.config == b'{"rev":131}'
+
+
+# --------------------------------------------------
+# Opening the config zone: same guards as the Arduino examples
+# --------------------------------------------------
+
+NO_ZONE_MESSAGE = "No config zone: update the DAPLink firmware of the board."
+INVALID_MESSAGE = "The config zone does not hold valid JSON: nothing changed."
+EMPTY_MESSAGE = "The config zone is empty: a new one is written."
+
+
+def run_accelerometer_or_magnetometer(name, monkeypatch):
+    if name == "calibrate_magnetometer.py":
+        monkeypatch.setattr(LIS2MDL, "fields", turned_fields())
+    run_example(name)
+
+
+EXAMPLES_WITH_BRIDGE = ["calibrate_accelerometer.py", "calibrate_magnetometer.py"]
+
+
+@pytest.mark.parametrize("name", EXAMPLES_WITH_BRIDGE)
+def test_mock_example_without_config_zone_stops_at_once(hardware, capsys, name):
+    hardware.zone = False
+    with pytest.raises(SystemExit):
+        run_example(name)
+    out = capsys.readouterr().out
+    assert NO_ZONE_MESSAGE in out
+    assert hardware.clears == 0
+    assert hardware.config == b'{"rev":131}'
+
+
+@pytest.mark.parametrize("name", EXAMPLES_WITH_BRIDGE)
+@pytest.mark.parametrize("content", [b'{"rev":131', b"garbage", b"[1,2]", b"\xc3\x28"])
+def test_mock_example_refuses_a_zone_that_is_not_valid_json(hardware, capsys, name, content):
+    hardware.config = content
+    with pytest.raises(SystemExit):
+        run_example(name)
+    out = capsys.readouterr().out
+    assert INVALID_MESSAGE in out
+    assert hardware.clears == 0  # save() never ran: the zone is kept as it is
+    assert hardware.config == content
+
+
+@pytest.mark.parametrize("name", EXAMPLES_WITH_BRIDGE)
+def test_mock_example_reads_an_empty_zone_again_then_finds_it(hardware, monkeypatch, capsys, name):
+    # The first reads fail and look like an empty zone: the settings are found later.
+    hardware.reads = [b"", b""]
+    run_accelerometer_or_magnetometer(name, monkeypatch)
+    out = capsys.readouterr().out
+    assert EMPTY_MESSAGE not in out
+    assert hardware.reads == []  # three reads: two empty, then the zone
+    assert stored(hardware)["rev"] == 131  # the other settings are kept
+    assert ("ca" if "accel" in name else "cm") in stored(hardware)
+
+
+@pytest.mark.parametrize("name", EXAMPLES_WITH_BRIDGE)
+def test_mock_example_writes_a_new_zone_when_it_stays_empty(hardware, monkeypatch, capsys, name):
+    hardware.config = b""
+    run_accelerometer_or_magnetometer(name, monkeypatch)
+    out = capsys.readouterr().out
+    assert EMPTY_MESSAGE in out
+    assert set(stored(hardware)) == {"ca" if "accel" in name else "cm"}
 
 
 def turned_fields():
@@ -365,9 +449,7 @@ def test_mock_magnetometer_saves_the_calibration_of_a_turned_board(hardware, mon
         ([(300, 0, 400), (-300, 0, 402), (0, 300, 401), (0, -300, 399)], "Z"),  # flat only
     ],
 )
-def test_mock_magnetometer_refuses_an_unturned_board(
-    hardware, monkeypatch, capsys, fields, axis
-):
+def test_mock_magnetometer_refuses_an_unturned_board(hardware, monkeypatch, capsys, fields, axis):
     monkeypatch.setattr(LIS2MDL, "fields", fields)
     with pytest.raises(SystemExit):
         run_example("calibrate_magnetometer.py")
@@ -382,6 +464,26 @@ def test_mock_magnetometer_refuses_an_unturned_board(
     assert hardware.config == b'{"rev":131}'
 
 
+def test_mock_magnetometer_refuses_a_failed_acquisition(hardware, monkeypatch, capsys):
+    class FailingLIS2MDL(LIS2MDL):
+        def magnetic_field(self):
+            if self._i == 100:
+                raise OSError("I2C read error")
+            return super().magnetic_field()
+
+    lis = sys.modules["lis2mdl"]
+    monkeypatch.setattr(lis, "LIS2MDL", FailingLIS2MDL)
+    monkeypatch.setattr(LIS2MDL, "fields", turned_fields())
+    with pytest.raises(SystemExit):
+        run_example("calibrate_magnetometer.py")
+    out = capsys.readouterr().out
+    assert "Acquisition failed: a reading of the LIS2MDL failed during the 12 s" in out
+    assert "so no calibration was computed. The config zone was not changed: nothing saved." in out
+    assert "Calibration complete!" not in out
+    assert hardware.clears == 0
+    assert hardware.config == b'{"rev":131}'
+
+
 def test_mock_magnetometer_says_the_zone_may_be_empty(hardware, monkeypatch, capsys):
     monkeypatch.setattr(LIS2MDL, "fields", turned_fields())
     hardware.fail_clear = 3
@@ -390,6 +492,91 @@ def test_mock_magnetometer_says_the_zone_may_be_empty(hardware, monkeypatch, cap
     out = capsys.readouterr().out
     assert out.count("Save failed: " + ERASE_TEXT + ".") == 3
     assert "The config zone may now be empty" in out
+
+
+# --------------------------------------------------
+# erase_config
+# --------------------------------------------------
+
+
+def test_mock_erase_config_erases_after_a_press_on_a(hardware, monkeypatch, capsys):
+    monkeypatch.setattr(Buttons, "press", "A")
+    run_example("erase_config.py")
+    out = capsys.readouterr().out
+    assert "Press A within 10 s to erase it; B (or no press) cancels." in out
+    assert "Config zone erased" in out
+    assert hardware.clears == 1
+    assert hardware.config == b""
+    assert Buttons.timeouts == [10000]
+
+
+@pytest.mark.parametrize(
+    ("press", "message"),
+    [
+        ("B", "Cancelled: nothing erased."),
+        ("MENU", "Cancelled: nothing erased."),
+        (None, "No press for 10 s: nothing erased."),
+    ],
+)
+def test_mock_erase_config_erases_nothing_without_a_press_on_a(
+    hardware, monkeypatch, capsys, press, message
+):
+    monkeypatch.setattr(Buttons, "press", press)
+    with pytest.raises(SystemExit):
+        run_example("erase_config.py")
+    assert message in capsys.readouterr().out
+    assert hardware.clears == 0
+    assert hardware.config == b'{"rev":131}'
+
+
+def test_mock_erase_config_says_when_the_erase_failed(hardware, monkeypatch, capsys):
+    monkeypatch.setattr(Buttons, "press", "A")
+    hardware.fail_clear = 1
+    with pytest.raises(SystemExit):
+        run_example("erase_config.py")
+    out = capsys.readouterr().out
+    assert "The erase failed (DAPLink config clear error: 0x01)" in out
+    assert "Config zone erased" not in out
+
+
+def test_mock_erase_config_needs_a_config_zone(hardware, monkeypatch, capsys):
+    monkeypatch.setattr(Buttons, "press", "A")
+    hardware.zone = False
+    with pytest.raises(SystemExit):
+        run_example("erase_config.py")
+    assert NO_ZONE_MESSAGE in capsys.readouterr().out
+    assert hardware.clears == 0
+
+
+# --------------------------------------------------
+# load_strict() and is_empty()
+# --------------------------------------------------
+
+
+def test_mock_load_strict_reads_the_zone_and_load_keeps_falling_back(cfg):
+    bridge = FakeBridge(b'{"bc":1}')
+    config = cfg.SteamiConfig(bridge)
+    assert config.is_empty()
+    config.load_strict()
+    assert not config.is_empty()
+    assert config.get_boot_count() == 1
+    bridge.config = b""
+    config.load_strict()
+    assert config.is_empty()  # an empty zone is not an error
+    bridge.config = b"garbage"
+    config.load()  # unchanged: invalid JSON gives an empty config
+    assert config.is_empty()
+
+
+@pytest.mark.parametrize("content", [b"garbage", b'{"bc":', b"[1]", b"5", b"\xff\xfe"])
+def test_mock_load_strict_refuses_what_is_not_a_json_object(cfg, content):
+    bridge = FakeBridge(b'{"bc":1}')
+    config = cfg.SteamiConfig(bridge)
+    config.load_strict()
+    bridge.config = content
+    with pytest.raises(ValueError):
+        config.load_strict()
+    assert config.get_boot_count() == 1  # the settings in memory are unchanged
 
 
 def test_mock_readme_examples_table_lists_every_example():

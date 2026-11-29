@@ -9,8 +9,9 @@ Instructions:
 - Wait for measurement
 
 Nothing is saved when the average reading is not that of a board flat and
-screen up (about (0, 0, -1 g)), as in the Arduino calibrate_accelerometer
-sketch.
+screen up (about (0, 0, -1 g)).
+
+Same checks and messages as the Arduino example of the same name.
 """
 
 from time import sleep_ms
@@ -27,6 +28,32 @@ from steami_config import SteamiConfig, SteamiConfigSaveError
 FLAT_TOLERANCE_G = 0.15
 # Above this az, in g, the board lies screen down (about +1 g).
 SCREEN_DOWN_G = 0.5
+
+
+def open_config(bridge, config):
+    """Load the config zone; True when it can be used, False after printing why not.
+
+    The zone is read by the example itself, and a failed first read looks
+    like an empty zone, which save() would then write over the other
+    settings: an empty zone is read again before it is trusted, and a zone
+    that does not hold valid JSON is refused (load() would give an empty
+    config).
+    """
+    if not bridge.has_config_zone():
+        print("No config zone: update the DAPLink firmware of the board.")
+        return False
+    for attempt in range(3):
+        if attempt:
+            sleep_ms(200)
+        try:
+            config.load_strict()
+        except ValueError:
+            print("The config zone does not hold valid JSON: nothing changed.")
+            return False
+        if not config.is_empty():
+            return True
+    print("The config zone is empty: a new one is written.")
+    return True
 
 
 def save_config(config):
@@ -52,7 +79,8 @@ def save_config(config):
     print(
         "The config zone may now be empty: the settings it held (board name, "
         "revision, calibrations) are lost and must be saved again. Run this "
-        "example again."
+        "example again; if it reports that the zone does not hold valid "
+        "JSON, erase the zone first with the erase_config example."
     )
     return False
 
@@ -71,7 +99,8 @@ def is_flat_screen_up(ax, ay, az):
 i2c = I2C(1)
 bridge = DaplinkBridge(i2c)
 config = SteamiConfig(bridge)
-config.load()
+if not open_config(bridge, config):
+    raise SystemExit
 
 imu = ISM330DL(i2c)
 

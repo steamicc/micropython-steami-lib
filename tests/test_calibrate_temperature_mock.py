@@ -123,3 +123,59 @@ def test_mock_says_the_zone_may_be_empty_after_failed_writes(board_module, capsy
     assert "The config zone may now be empty" in out
     assert "Calibration saved." not in out
     assert s.bridge.config == ""
+
+
+class FlakyBridge(WritableBridge):
+    """Reads of the zone that fail: `empty_reads` reads give an empty zone."""
+
+    def __init__(self, zone, config):
+        super().__init__(zone, config)
+        self.empty_reads = 0
+
+    def read_config(self):
+        if self.empty_reads:
+            self.empty_reads -= 1
+            return b""
+        return super().read_config()
+
+
+def run_flaky(board_module, empty_reads, config='{"rev": 131}'):  # noqa: F811
+    s = Setup(board_module, release="V1c")
+    s.bridge = FlakyBridge(True, config)
+    s.steami._bridge = s.bridge
+    s.steami.config()  # the board reads the zone at startup
+    s.bridge.empty_reads = empty_reads
+    return s
+
+
+def test_mock_reads_an_empty_zone_again_then_finds_it(board_module, capsys):  # noqa: F811
+    s = run_flaky(board_module, 2)
+    runpy.run_path(str(TOOL), run_name="__main__")
+    assert "The config zone is empty" not in capsys.readouterr().out
+    saved = json.loads(s.bridge.config)
+    assert saved["rev"] == 131  # the other settings are kept
+    assert "tc" in saved
+
+
+def test_mock_refuses_a_zone_that_reads_empty_but_held_settings(board_module, capsys):  # noqa: F811
+    s = run_flaky(board_module, 3)
+    with pytest.raises(SystemExit):
+        runpy.run_path(str(TOOL), run_name="__main__")
+    out = capsys.readouterr().out
+    assert (
+        "The config zone reads empty, but the board read it at startup: "
+        "nothing changed, reset the board and try again."
+    ) in out
+    assert s.bridge.config == '{"rev": 131}'
+
+
+@pytest.mark.parametrize("content", ['{"rev": 131', "garbage"])
+def test_mock_refuses_a_zone_that_is_not_valid_json(board_module, capsys, content):  # noqa: F811
+    s = Setup(board_module, release="V1c")
+    s.bridge = WritableBridge(True, content)
+    s.steami._bridge = s.bridge
+    with pytest.raises(SystemExit):
+        runpy.run_path(str(TOOL), run_name="__main__")
+    out = capsys.readouterr().out
+    assert "The config zone does not hold valid JSON: nothing changed." in out
+    assert s.bridge.config == content  # never erased nor written
