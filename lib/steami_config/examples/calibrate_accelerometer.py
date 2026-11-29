@@ -19,6 +19,7 @@ from time import sleep_ms
 from daplink_bridge import DaplinkBridge
 from ism330dl import ISM330DL
 from machine import I2C
+from steami import Steami
 from steami_config import SteamiConfig, SteamiConfigSaveError
 
 # Flat, screen up, the ISM330DL reads about (0, 0, -1 g) (measured on a V1c).
@@ -30,12 +31,13 @@ FLAT_TOLERANCE_G = 0.15
 SCREEN_DOWN_G = 0.5
 
 
-def open_config(bridge, config):
+def open_config(bridge, config, found_at_startup):
     """Load the config zone; True when it can be used, False after printing why not.
 
     The zone is read by the example itself, and a failed first read looks
     like an empty zone, which save() would then write over the other
-    settings: an empty zone is read again before it is trusted, and a zone
+    settings: an empty zone is read again before it is trusted, refused when
+    the board found settings in it at startup (found_at_startup), and a zone
     that does not hold valid JSON is refused (load() would give an empty
     config).
     """
@@ -52,6 +54,12 @@ def open_config(bridge, config):
             return False
         if not config.is_empty():
             return True
+    if found_at_startup:
+        print(
+            "The config zone reads empty, but the board read it at startup: "
+            "nothing changed, reset the board and try again."
+        )
+        return False
     print("The config zone is empty: a new one is written.")
     return True
 
@@ -99,7 +107,8 @@ def is_flat_screen_up(ax, ay, az):
 i2c = I2C(1)
 bridge = DaplinkBridge(i2c)
 config = SteamiConfig(bridge)
-if not open_config(bridge, config):
+board_config = Steami.config()  # what the board read from the zone at startup
+if not open_config(bridge, config, board_config is not None and not board_config.is_empty()):
     raise SystemExit
 
 imu = ISM330DL(i2c)

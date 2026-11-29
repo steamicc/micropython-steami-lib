@@ -36,8 +36,8 @@ print(config.board_revision)
 ## Persistence
 
 ```python
-config.load()   # read config zone -> JSON -> internal dict
-config.save()   # internal dict -> JSON -> config zone
+config.load()  # read config zone -> JSON -> internal dict
+config.save()  # internal dict -> JSON -> config zone
 ```
 
 `load()` gives an empty config for an empty zone, but also for a zone that
@@ -86,10 +86,10 @@ Arduino `SteamiConfig`.
 ## Board Info
 
 ```python
-config.board_revision          # -> int or None
-config.board_revision = 131    # series V1c (schematic index C1)
+config.board_revision  # -> int or None
+config.board_revision = 131  # series V1c (schematic index C1)
 
-config.board_name              # -> str or None
+config.board_name  # -> str or None
 config.board_name = "STeaMi-01"
 ```
 
@@ -164,8 +164,12 @@ Store and restore hard-iron and soft-iron calibration for the LIS2MDL.
 
 ```python
 config.set_magnetometer_calibration(
-    hard_iron_x=12.3, hard_iron_y=-5.1, hard_iron_z=0.8,
-    soft_iron_x=1.01, soft_iron_y=0.98, soft_iron_z=1.0,
+    hard_iron_x=12.3,
+    hard_iron_y=-5.1,
+    hard_iron_z=0.8,
+    soft_iron_x=1.01,
+    soft_iron_y=0.98,
+    soft_iron_z=1.0,
 )
 ```
 

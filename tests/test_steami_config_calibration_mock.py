@@ -244,6 +244,21 @@ class Buttons:
         return type(self).press
 
 
+class BoardConfig:
+    """What Steami.config() read from the zone at startup."""
+
+    empty = False
+
+    def is_empty(self):
+        return type(self).empty
+
+
+class Steami:
+    @staticmethod
+    def config():
+        return BoardConfig()
+
+
 class Screen:
     width = 128
     max_chars = 16
@@ -274,6 +289,7 @@ def hardware(cfg, monkeypatch):
     steami = types.ModuleType("steami")
     steami.Screen = Screen
     steami.Buttons = Buttons
+    steami.Steami = Steami
     for name, module in (
         ("machine", machine),
         ("daplink_bridge", daplink),
@@ -286,6 +302,7 @@ def hardware(cfg, monkeypatch):
     monkeypatch.setattr(ISM330DL, "accel", (0.0, 0.0, -1.0))
     monkeypatch.setattr(LIS2MDL, "fields", [(0, 0, 0)])
     monkeypatch.setattr(Buttons, "press", None)
+    monkeypatch.setattr(BoardConfig, "empty", False)
     monkeypatch.setattr(Buttons, "timeouts", [])
     return bridge
 
@@ -413,7 +430,27 @@ def test_mock_example_reads_an_empty_zone_again_then_finds_it(hardware, monkeypa
 
 
 @pytest.mark.parametrize("name", EXAMPLES_WITH_BRIDGE)
+def test_mock_example_refuses_a_zone_empty_after_3_reads_but_found_at_startup(
+    hardware, monkeypatch, capsys, name
+):
+    hardware.reads = [b"", b"", b""]  # the zone held settings when the board started
+    run_before = hardware.config
+    with pytest.raises(SystemExit):
+        run_example(name)
+    out = capsys.readouterr().out
+    assert (
+        "The config zone reads empty, but the board read it at startup: "
+        "nothing changed, reset the board and try again."
+    ) in out
+    assert EMPTY_MESSAGE not in out
+    assert hardware.reads == []
+    assert hardware.clears == 0
+    assert hardware.config == run_before
+
+
+@pytest.mark.parametrize("name", EXAMPLES_WITH_BRIDGE)
 def test_mock_example_writes_a_new_zone_when_it_stays_empty(hardware, monkeypatch, capsys, name):
+    monkeypatch.setattr(BoardConfig, "empty", True)  # nothing found at startup either
     hardware.config = b""
     run_accelerometer_or_magnetometer(name, monkeypatch)
     out = capsys.readouterr().out

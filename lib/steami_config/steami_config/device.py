@@ -290,7 +290,7 @@ class SteamiConfig(object):
         """Return the first axis the board was not turned enough on, or None.
 
         ``"X"``, ``"Y"`` or ``"Z"`` when the range of that axis (2 x soft
-        iron scale, in LSB) is under ``MIN_MAGNETOMETER_RANGE_LSB``, or NaN:
+        iron scale, in LSB) is under ``MIN_MAGNETOMETER_RANGE_LSB``, or NaN (refused too):
         that calibration must not be saved.
         """
         for axis, scale in (("X", soft_iron_x), ("Y", soft_iron_y), ("Z", soft_iron_z)):

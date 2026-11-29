@@ -22,18 +22,19 @@ from time import sleep_ms
 from daplink_bridge import DaplinkBridge
 from lis2mdl import LIS2MDL
 from machine import I2C, Pin
-from steami import Screen
+from steami import Screen, Steami
 from steami_config import SteamiConfig, SteamiConfigSaveError
 
 # --- Config zone ---
 
 
-def open_config(bridge, config):
+def open_config(bridge, config, found_at_startup):
     """Load the config zone; True when it can be used, False after printing why not.
 
     The zone is read by the example itself, and a failed first read looks
     like an empty zone, which save() would then write over the other
-    settings: an empty zone is read again before it is trusted, and a zone
+    settings: an empty zone is read again before it is trusted, refused when
+    the board found settings in it at startup (found_at_startup), and a zone
     that does not hold valid JSON is refused (load() would give an empty
     config).
     """
@@ -50,6 +51,12 @@ def open_config(bridge, config):
             return False
         if not config.is_empty():
             return True
+    if found_at_startup:
+        print(
+            "The config zone reads empty, but the board read it at startup: "
+            "nothing changed, reset the board and try again."
+        )
+        return False
     print("The config zone is empty: a new one is written.")
     return True
 
@@ -65,7 +72,8 @@ btn_menu = Pin("MENU_BUTTON", Pin.IN, Pin.PULL_UP)
 
 bridge = DaplinkBridge(i2c)
 config = SteamiConfig(bridge)
-if not open_config(bridge, config):
+board_config = Steami.config()  # what the board read from the zone at startup
+if not open_config(bridge, config, board_config is not None and not board_config.is_empty()):
     raise SystemExit
 
 mag = LIS2MDL(i2c)
