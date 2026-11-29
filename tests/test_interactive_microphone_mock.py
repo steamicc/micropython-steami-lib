@@ -9,6 +9,7 @@ silence, a loud sound for step 3, ten taps on A for step 7. Only a person
 runs the script on a board; this keeps it free of mistakes.
 """
 
+import builtins
 import gc
 import math
 import os
@@ -153,15 +154,21 @@ class Zone:
 
 
 class Person:
-    """Does what the step on the screen asks, as soon as it shows "À vous !"."""
+    """Does what the step on the screen asks, as soon as it shows "À vous !".
 
-    def __init__(self, rig, mic, drop_in_step=None):
+    ``taps`` is the number of presses on A the person makes in step 7.
+    """
+
+    def __init__(self, rig, mic, drop_in_step=None, taps=10):
         self.rig = rig
         self.mic = mic
         self.drop_in_step = drop_in_step
+        self.taps = taps
         self.title = ""
         self.word = None
         self.log = []  # what the screen showed: ("value", n) and ("text", word)
+        self.imports = []  # (module, names) of each import statement the script ran
+        self.begun_at = None  # (imports, microphone calls) seen when the screen began
 
     def step(self):
         return int(self.title.split()[1].split("/")[0])
@@ -173,16 +180,22 @@ class Person:
             mic.room_db = LOUD_DB
             rig.at(LOUD_MS_PLUS, lambda: setattr(mic, "room_db", QUIET_DB))
         elif step == 7:
-            for k in range(10):
+            for k in range(self.taps):
                 rig.tap_at(rig.now + 300 + k * 900, "A", 80)
         if step == self.drop_in_step:
             rig.at(500, lambda: setattr(mic, "dropped_count", mic.dropped_count + 1))
 
 
-def make_screen(person):
+def make_screen(person, ready=True):
+    """The Screen class the script gets; begin() is False when not ready (E31)."""
+
     class Screen:
         def begin(self):
-            return True
+            person.begun_at = (len(person.imports), len(person.mic.calls))
+            return ready
+
+        def error(self):
+            return "" if ready else "no memory"
 
         def title(self, text, *args, **kwargs):
             person.title = text
@@ -273,11 +286,15 @@ def run_script(  # noqa: PLR0913
     monkeypatch,
     capsys,
     step,
+    *,
     mic=None,
     drop_in_step=None,
     zone=None,
     close_ms=30,
     click_at=None,
+    taps=10,
+    reference=True,
+    screen_ready=True,
 ):
     mic = mic or LiveMic()
     monkeypatch.setitem(sys.modules, "_im34dt05", mic)
@@ -288,12 +305,33 @@ def run_script(  # noqa: PLR0913
     zone = zone or Zone()
     monkeypatch.setattr(daplink_bridge.device, "DaplinkBridge", lambda *a, **k: zone)
     rig = ButtonsRig(steami, monkeypatch, config=None)
-    person = Person(rig, mic, drop_in_step)
+    person = Person(rig, mic, drop_in_step, taps)
+    timers = []  # the 1 kHz reference of step 7 (pyb.Timer)
 
     def advance(ms):
         for _ in range(max(0, int(ms))):
             rig.advance(1)
             mic.tick(1)
+            for timer in timers:
+                timer.callback(timer)
+
+    if reference:
+
+        class Timer:
+            """pyb.Timer at 1 kHz: its callback runs once per ms of the fake clock."""
+
+            def __init__(self, n, freq=None, callback=None):
+                self.callback = callback
+                timers.append(self)
+
+            def deinit(self):
+                timers.remove(self)
+
+        pyb = types.ModuleType("pyb")
+        pyb.Timer = Timer
+        monkeypatch.setitem(sys.modules, "pyb", pyb)
+    else:
+        monkeypatch.setitem(sys.modules, "pyb", None)  # import pyb: ImportError
 
     import steami as package
 
@@ -302,7 +340,7 @@ def run_script(  # noqa: PLR0913
     for color in ("GREEN", "LIGHT", "RED", "WHITE", "YELLOW"):
         setattr(stub, color, color)
     monkeypatch.setitem(sys.modules, "steami_screen", stub)
-    monkeypatch.setattr(package, "Screen", make_screen(person), raising=False)
+    monkeypatch.setattr(package, "Screen", make_screen(person, screen_ready), raising=False)
 
     def tone(frequency, duration_ms=0):
         mic.frequency_value = (frequency * 1.002, mean_square_for(TONE_DB))
@@ -359,9 +397,23 @@ def run_script(  # noqa: PLR0913
 
     monkeypatch.setattr(os, "remove", removed.append)
     monkeypatch.setattr(os, "sync", lambda: None, raising=False)
+
+    def logged_import(name, globals=None, locals=None, fromlist=(), level=0):  # noqa: A002
+        person.imports.append((name, tuple(fromlist or ())))
+        return builtins.__import__(name, globals, locals, fromlist, level)
+
+    script_builtins = dict(vars(builtins), __import__=logged_import)
     code = compile(SCRIPT.read_text(encoding="utf-8"), str(SCRIPT), "exec")
     try:
-        exec(code, {"__name__": "__main__", "STEP": step, "open": fake_open})  # noqa: S102
+        exec(  # noqa: S102
+            code,
+            {
+                "__name__": "__main__",
+                "__builtins__": script_builtins,
+                "STEP": step,
+                "open": fake_open,
+            },
+        )
     finally:
         _forget_im34dt05()
     return Run(capsys.readouterr().out, mic, rig, person, zone, files, removed)
@@ -497,3 +549,91 @@ def test_mock_no_led(steami, monkeypatch, capsys):  # noqa: F811
     run = run_script(steami, monkeypatch, capsys, 0)
     assert not [name for name in run.rig.pins if "LED" in str(name)]
     assert "LED" not in SCRIPT.read_text(encoding="utf-8").replace("No LED", "")
+
+
+# The imports after which the screen may no longer find its 28 800-byte block:
+# the microphone, the buttons and the buzzer, and their drivers.
+HEAVY_NAMES = {"Buttons", "Microphone", "tone", "no_tone"}
+
+
+def _heavy(imports):
+    return [
+        (name, names)
+        for name, names in imports
+        if name.startswith("im34dt05") or (name == "steami" and HEAVY_NAMES & set(names))
+    ]
+
+
+@pytest.mark.parametrize("step", [0, 12])
+def test_mock_screen_begins_before_the_microphone_and_its_imports(
+    steami,  # noqa: F811
+    monkeypatch,
+    capsys,
+    step,
+):
+    # H2 on the V1c: the screen began last and found no 28 800-byte block (E31).
+    run = run_script(steami, monkeypatch, capsys, step)
+    assert run.person.begun_at is not None, run.out
+    imports_before, mic_calls_before = run.person.begun_at
+    before = run.person.imports[:imports_before]
+    assert ("steami", ("Screen", "Steami")) in before
+    assert _heavy(before) == []
+    assert mic_calls_before == 0  # the microphone has not started
+    assert _heavy(run.person.imports[imports_before:])  # they come after the screen
+    assert run.out.index("[steami_microphone] Board: V1c") < run.out.index("=== Step")
+
+
+def test_mock_frozen_modules_are_named(steami, monkeypatch, capsys):  # noqa: F811
+    run = run_script(steami, monkeypatch, capsys, 1)
+    assert "[steami_microphone] Modules: frozen (steami dev)" in run.out, run.out
+    assert "NOTICE: no screen" not in run.out
+
+
+def test_mock_without_screen_the_steps_go_on(steami, monkeypatch, capsys):  # noqa: F811
+    run = run_script(steami, monkeypatch, capsys, 1, screen_ready=False)
+    assert (
+        "  NOTICE: no screen (no memory): the instructions are on the serial output only\n"
+    ) in run.out, run.out
+    assert run.status(1) == "PASS", run.out
+
+
+def test_mock_mounted_lib_has_no_screen_and_says_why(steami, monkeypatch, capsys):  # noqa: F811
+    # mpremote mount lib: the board compiles the sources, no block is left for the frame.
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    monkeypatch.setattr(os, "listdir", lambda path="/": ["flash", "remote"])
+    run = run_script(steami, monkeypatch, capsys, 1, screen_ready=False)
+    assert "[steami_microphone] Modules: lib/ mounted (steami dev)" in run.out, run.out
+    assert (
+        "no screen (no memory): the instructions are on the serial output only; with lib/ "
+        "mounted the board compiles the sources: run without MOUNT=1"
+    ) in run.out, run.out
+    assert sys.path[:3] == ["/remote/steami", "/remote/im34dt05", "/remote/steami_config"]
+    assert run.status(1) == "PASS", run.out
+
+
+def test_mock_step_7_counts_the_taps_of_the_reference(steami, monkeypatch, capsys):  # noqa: F811
+    run = run_script(steami, monkeypatch, capsys, 7)
+    assert run.status(7) == "PASS", run.out
+    assert "A: 10 presses (get_presses), 10 taps seen by the 1 kHz reference" in run.out, run.out
+
+
+@pytest.mark.parametrize(
+    ("reference", "message"),
+    [
+        (True, "no tap on A seen by the 1 kHz reference, 10 asked; 0 presses counted"),
+        (False, "0 presses on A counted, 10 expected"),
+    ],
+)
+def test_mock_step_7_without_taps_says_what_was_expected(
+    steami,  # noqa: F811
+    monkeypatch,
+    capsys,
+    reference,
+    message,
+):
+    # H2 on the V1c: nobody pressed A, and the step said "0 presses on A counted, 0 expected".
+    run = run_script(steami, monkeypatch, capsys, 7, taps=0, reference=reference)
+    assert run.status(7) == "FAIL", run.out
+    assert "Step 7: FAIL: " + message in run.out, run.out
+    assert " 0 expected" not in run.out
+    assert ("lines", ("A : 0 / 10", "0 NAN, 0 tours manqués")) in run.person.log
