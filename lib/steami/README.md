@@ -257,8 +257,10 @@ faster than the window.
 
 The estimate uses the sensitivity of the datasheet (-26 dBFS at 94 dB SPL):
 `dB SPL = dBFS - 20 log10(2 v) + 120 + offset`, that is `dBFS + 100` at volume
-5. It reads from about 30 dB SPL (the noise of the microphone) to 100 (the
-digital clipping) at volume 5; use `set_volume(1)` in very loud places
+5. The offset is the one of `set_offset()` plus the stored calibration (`mi`
+key, written by `steami_config/examples/calibrate_microphone.py` against a sound
+level meter). It reads from about 30 dB SPL (the noise of the microphone) to 100
+(the digital clipping) at volume 5; use `set_volume(1)` in very loud places
 (clipping near 114 dB SPL). It is not weighted (Z): a low rumble reads louder
 than on a sound meter in dB(A). A gauge from 30 to 100 suits it
 (`screen.gauge(db, 30, 100)`); use a window of 200 ms for a sound meter
@@ -327,13 +329,16 @@ routed identically.
 
 ### Calibration
 
-The calibrations of the DAPLink config zone (`tc`, `cm`, `ca`; see
+The calibrations of the DAPLink config zone (`tc`, `cm`, `ca`, `mi`; see
 `steami_config`) are applied automatically, once per chip, on first use, even
-when the release is forced. For the WSEN-HIDS, the `tc.hid` key is used like in
-Arduino, or `tc.hts` when `tc.hid` is missing or is the identity (the key that
-older versions of `steami_config/examples/calibrate_temperature.py` wrote,
-through the removed HTS221 driver; the current tool removes it). Arduino reads
-it the same way (steamicc/arduino-steami-lib#301).
+when the release is forced. The `mi` offset of the microphone goes to the
+shared driver (`set_level_offset()`), so every `Microphone` object and
+`Steami.imp34dt05()` read it; `Microphone.set_offset()` adds on top, as
+`Temperature.set_offset()` does. For the WSEN-HIDS, the `tc.hid` key is used
+like in Arduino, or `tc.hts` when `tc.hid` is missing or is the identity (the
+key that older versions of `steami_config/examples/calibrate_temperature.py`
+wrote, through the removed HTS221 driver; the current tool removes it). Arduino
+reads it the same way (steamicc/arduino-steami-lib#301).
 
 ## Buzzer
 

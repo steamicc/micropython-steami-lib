@@ -370,6 +370,38 @@ class SteamiConfig(object):
         )
 
     # --------------------------------------------------
+    # Microphone calibration
+    # --------------------------------------------------
+
+    def set_microphone_calibration(self, offset=0.0):
+        """Store the dB SPL offset of the IMP34DT05 microphone (key "mi")."""
+        self._data["mi"] = {"o": float(offset)}
+
+    def get_microphone_calibration(self):
+        """Return {"offset": dB}, or None when absent or without a numeric "o"."""
+        mi = self._data.get("mi")
+        o = mi.get("o") if isinstance(mi, dict) else None
+        if isinstance(o, bool) or not isinstance(o, (int, float)):
+            return None
+        return {"offset": float(o)}
+
+    def clear_microphone_calibration(self):
+        """Remove the microphone calibration, if any."""
+        self._data.pop("mi", None)
+
+    def apply_microphone_calibration(self, imp34dt05_instance):
+        """Set the stored offset as the level offset of an IMP34DT05 driver.
+
+        Returns:
+            True when applied, False when no calibration is stored.
+        """
+        cal = self.get_microphone_calibration()
+        if cal is None:
+            return False
+        imp34dt05_instance.set_level_offset(cal["offset"])
+        return True
+
+    # --------------------------------------------------
     # Boot counter
     # --------------------------------------------------
 

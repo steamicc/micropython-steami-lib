@@ -231,6 +231,45 @@ config.apply_accelerometer_calibration(imu)
 
 ---
 
+## Microphone Calibration
+
+Store and restore the dB SPL offset of the IMP34DT05 microphone, measured
+against a reference sound level meter (`calibrate_microphone.py`).
+`Steami.calibrate(Chip.IMP34DT05)` applies it to the shared driver, on first
+use of the microphone; `Microphone.set_offset()` adds on top. Same key and
+format as the Arduino `SteamiConfig`.
+
+### Store calibration
+
+```python
+config.set_microphone_calibration(offset=-1.5)
+```
+
+### Read calibration
+
+```python
+cal = config.get_microphone_calibration()
+# -> {"offset": -1.5}   or   None (no "mi" entry, or one without a numeric "o")
+```
+
+### Clear calibration
+
+```python
+config.clear_microphone_calibration()
+```
+
+### Apply calibration to a driver
+
+```python
+from im34dt05 import IMP34DT05
+
+mic = IMP34DT05()
+config.apply_microphone_calibration(mic)  # True when applied
+# mic.level_offset() is now -1.5
+```
+
+---
+
 ## Boot Counter
 
 Track how many times the board has booted.
@@ -260,7 +299,7 @@ config.increment_boot_count()
 Data is stored as compact JSON to fit within 1 KB:
 
 ```json
-{"rev":131,"name":"STeaMi-01","tc":{"hid":{"g":1.0,"o":-0.5}},"cm":{"hx":12.3,"hy":-5.1,"hz":0.8,"sx":1.01,"sy":0.98,"sz":1.0},"ca":{"ox":0.01,"oy":-0.02,"oz":0.03},"bc":0}
+{"rev":131,"name":"STeaMi-01","tc":{"hid":{"g":1.0,"o":-0.5}},"cm":{"hx":12.3,"hy":-5.1,"hz":0.8,"sx":1.01,"sy":0.98,"sz":1.0},"ca":{"ox":0.01,"oy":-0.02,"oz":0.03},"mi":{"o":-1.5},"bc":0}
 ```
 
 | Key | Content |
@@ -275,6 +314,8 @@ Data is stored as compact JSON to fit within 1 KB:
 | `cm.sx/sy/sz` | Soft-iron scale factors (X, Y, Z) |
 | `ca` | Accelerometer calibration dict |
 | `ca.ox/oy/oz` | Bias offsets in g (X, Y, Z) |
+| `mi` | Microphone calibration dict |
+| `mi.o` | dB SPL offset of the IMP34DT05 |
 | `bc` | Boot counter |
 
 Sensor short keys: `hid` (WSEN-HIDS), `pad` (WSEN-PADS), `bme` (BME280),
@@ -291,16 +332,18 @@ calibration tools for the WSEN-HIDS (read through the name `hts221`).
 | `calibrate_temperature.py` | Calibrate the temperature sensors against the BME280 (V1c) or the WSEN-HIDS (V1a/V1b), with `steami` |
 | `calibrate_magnetometer.py` | Calibrate LIS2MDL with the board screen and persistent storage; refuses an axis the board was not turned enough on |
 | `calibrate_accelerometer.py` | Calibrate ISM330DL accelerometer bias and persist it; refuses a tilted or upside-down board |
+| `calibrate_microphone.py` | Calibrate the dB SPL level of the IMP34DT05 against a reference sound level meter (`REFERENCE_DB_SPL` to edit) and persist the offset, with `steami` |
 | `boot_counter.py` | Increment and display the boot counter |
 | `erase_config.py` | Erase the whole config zone after a press on A (B, or no press for 10 s, cancels); the way out of a zone that does not hold valid JSON |
 | `populate_demo_config.py` | **WARNING:** Overwrites all config with demo values (testing only) |
 
-The three `calibrate_*` examples save nothing from a bad measurement:
+The `calibrate_*` examples save nothing from a bad measurement:
 `calibrate_accelerometer.py` stops when the board is not flat, screen up
 (the average must stay within 0.15 g of `(0, 0, -1 g)`; screen down would
-give `oz` close to 2 g), and `calibrate_magnetometer.py` stops when a
+give `oz` close to 2 g), `calibrate_magnetometer.py` stops when a
 reading fails during the acquisition or when the board was not turned enough
-on an axis. When `save()` fails, they print the reason; when the zone may
+on an axis, and `calibrate_microphone.py` stops when no level was measured
+in 5 s. When `save()` fails, they print the reason; when the zone may
 have been erased, they save again, then say that the zone may be empty and
 must be saved again.
 
