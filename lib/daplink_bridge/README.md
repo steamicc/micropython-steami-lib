@@ -46,6 +46,32 @@ bridge.device_id()
 
 Read the `WHO_AM_I` register. Expected value: `0x4C`.
 
+## Firmware version
+
+The version needs a DAPLink firmware with the I2C command `GET_VERSION` (`0x02`): the [steamicc/DAPLink](https://github.com/steamicc/DAPLink/releases) releases from the one that adds it on. Releases `2026-11-25.3` and older do not have it, and both methods return `None` with them. The rest of the driver works the same with any firmware.
+
+### `firmware_version()`
+
+```python
+version = bridge.firmware_version()
+if version is not None:
+    release, date = version
+```
+
+Return the firmware version as a `(release, date)` tuple of ints, for example `(7, 20261130)` for a release named `2026-11-30.7`. `release` is the `N` of the `YYYY-MM-DD.N` release name and `date` is the build date as `YYYYMMDD`. A local build of the firmware returns `(0, 0)`. Compare releases with `release` only: it grows with every release, whatever the day.
+
+Return `None` when the firmware does not have the command, or when the bridge does not answer (bus error, still busy, bad answer).
+
+A firmware with the command sets bit 0 of `STATUS` (`STATUS_VERSION`, `0x01`). Older firmwares ignore `0x02` and then hold the I2C bus for 500 ms on the next read, so the driver sends `0x02` only after reading `STATUS` without error, with bit 7 (`BUSY`) clear and bit 0 set. It then checks that the 12-byte answer starts with `STM1`. A known result is cached (the version, or `None` for a firmware without the command), so the bus is read once. A bridge that does not answer is not cached and is asked again at the next call.
+
+### `firmware_release_name()`
+
+```python
+print(bridge.firmware_release_name())  # "2026-11-30.7"
+```
+
+Return the release name `YYYY-MM-DD.N`, `"dev"` for a local build (release `0`), or `None` in the cases where `firmware_version()` returns `None`.
+
 ## Status
 
 ### `busy()`
@@ -70,6 +96,8 @@ if bridge.has_config_zone():
 Return `True` when the DAPLink firmware has the config zone. Call it before any other config command: old DAPLink firmwares do not have the zone and lock up on config commands.
 
 The probe asks for flash sector 0 with a 2-byte sector number. Firmwares without the zone only handle a 1-byte number and flag the request as failed. The result is cached once it is known (`True` or `False`), so the probe runs once. A bridge that cannot be probed (busy, no answer) returns `False` without caching, so the next call probes again.
+
+A firmware that sets bit 0 of `STATUS` (it has `GET_VERSION`, see [Firmware version](#firmware-version)) always has the zone: `has_config_zone()` then returns `True` without the probe.
 
 ### `clear_config()`
 
@@ -122,6 +150,12 @@ daplink_flash  ──┘
 
 * [`daplink_flash`](../daplink_flash/README.md) — high-level flash file operations
 * [`steami_config`](../steami_config/README.md) — persistent board configuration (JSON)
+
+# Examples
+
+| Example               | Description                                                       |
+| --------------------- | ----------------------------------------------------------------- |
+| `firmware_version.py` | Display the DAPLink release, or say that the firmware is too old |
 
 # Notes
 

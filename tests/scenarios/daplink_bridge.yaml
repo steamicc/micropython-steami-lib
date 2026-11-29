@@ -120,7 +120,30 @@ tests:
     expect_true: true
     mode: [mock]
 
+  - name: "No firmware version on an old firmware, 0x02 never sent"
+    action: script
+    script: |
+      i2c.clear_read_log()
+      i2c.clear_write_log()
+      version = dev.firmware_version()
+      silent = 0x02 not in i2c.get_read_log() and i2c.get_write_log() == []
+      result = version is None and dev.firmware_release_name() is None and silent
+    expect_true: true
+    mode: [mock]
+
   # ----- Hardware -----
+
+  - name: "Firmware version is a release or None"
+    action: script
+    script: |
+      version = dev.firmware_version()
+      name = dev.firmware_release_name()
+      if version is None:
+          result = name is None
+      else:
+          result = len(version) == 2 and name is not None
+    expect_true: true
+    mode: [hardware]
 
   - name: "Status register readable"
     action: call

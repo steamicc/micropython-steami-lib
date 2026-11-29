@@ -1,7 +1,9 @@
+import struct
 from time import sleep_ms
 
 from daplink_bridge.const import (
     CMD_CLEAR_CONFIG,
+    CMD_GET_VERSION,
     CMD_READ_CONFIG,
     CMD_READ_SECTOR,
     CMD_WHO_AM_I,
@@ -15,6 +17,9 @@ from daplink_bridge.const import (
     REG_STATUS,
     SECTOR_SIZE,
     STATUS_BUSY,
+    STATUS_VERSION,
+    VERSION_MARK,
+    VERSION_SIZE,
 )
 
 
@@ -27,6 +32,9 @@ class DaplinkBridge(object):
         self._buffer_1 = bytearray(1)
         # None = not probed yet, then True / False (see has_config_zone).
         self._config_zone = None
+        # None = not read yet, False = firmware without GET_VERSION,
+        # else (release, date) (see firmware_version).
+        self._version = None
 
     # --------------------------------------------------
     # Low level I2C
@@ -64,6 +72,56 @@ class DaplinkBridge(object):
         """Read WHO_AM_I register. Expected: 0x4C."""
         return self._read_reg(CMD_WHO_AM_I)
 
+    def firmware_version(self):
+        """Return the DAPLink firmware version as (release, date), or None.
+
+        release is the N of the YYYY-MM-DD.N release name and date is
+        YYYYMMDD, both ints; (0, 0) is a local build. None means a firmware
+        without the version command, or a bridge that did not answer. A
+        known result is cached; a bridge that did not answer (bus error,
+        busy, bad answer) is asked again at the next call.
+        """
+        if self._version is None:
+            result = self._read_version()
+            if result is None:
+                return None
+            self._version = result
+        return self._version or None
+
+    def firmware_release_name(self):
+        """Return the DAPLink release name 'YYYY-MM-DD.N', 'dev', or None.
+
+        'dev' is a local build (release 0). None has the meaning it has
+        for firmware_version().
+        """
+        version = self.firmware_version()
+        if version is None:
+            return None
+        release, date = version
+        if release == 0:
+            return "dev"
+        return "{:04d}-{:02d}-{:02d}.{}".format(
+            date // 10000, date // 100 % 100, date % 100, release
+        )
+
+    def _read_version(self):
+        """Read the version: (release, date), False if absent, None if unknown.
+
+        Firmwares without GET_VERSION ignore it and then hold the bus on
+        the next read, so it is only sent when an idle STATUS announces it
+        (STATUS_VERSION). A mute bridge reads 0xFF: BUSY rules it out.
+        """
+        try:
+            status = self._wait_busy(PROBE_TIMEOUT_MS)
+            if not status & STATUS_VERSION:
+                return False
+            data = self._read_reg(CMD_GET_VERSION, VERSION_SIZE)
+        except OSError:
+            return None
+        if len(data) != VERSION_SIZE or data[:4] != VERSION_MARK:
+            return None
+        return struct.unpack_from("<II", data, 4)
+
     # --------------------------------------------------
     # Status and error registers
     # --------------------------------------------------
@@ -81,9 +139,15 @@ class DaplinkBridge(object):
         return bool(self._status() & STATUS_BUSY)
 
     def _wait_busy(self, timeout_ms=30000):
-        """Poll busy bit until clear. Raises OSError on timeout."""
+        """Poll busy bit until clear and return the idle status.
+
+        Raises OSError on timeout.
+        """
         elapsed = 0
-        while self.busy():
+        while True:
+            status = self._status()
+            if not status & STATUS_BUSY:
+                return status
             sleep_ms(5)
             elapsed += 5
             if elapsed >= timeout_ms:
@@ -113,10 +177,13 @@ class DaplinkBridge(object):
 
         Ask for flash sector 0 with a 2-byte sector number. Firmwares
         without the zone only handle a 1-byte number and flag the
-        request as failed; newer ones read it without error.
+        request as failed; newer ones read it without error. Firmwares
+        that announce GET_VERSION (STATUS_VERSION) all have the zone, so
+        they need no probe.
         """
         try:
-            self._wait_busy(PROBE_TIMEOUT_MS)
+            if self._wait_busy(PROBE_TIMEOUT_MS) & STATUS_VERSION:
+                return True
             self._error()  # reading the error register clears it
             self._write_reg(CMD_READ_SECTOR, b"\x00\x00")
             # The failure is only visible in the error register until the
