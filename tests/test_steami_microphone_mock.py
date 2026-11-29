@@ -36,7 +36,7 @@ E10 = (
     "sent no sound. Check the board or try another one. (E10)"
 )
 E31 = (
-    "[STeaMi] Microphone: not enough RAM for the microphone (about 6600 bytes). "
+    "[STeaMi] Microphone: not enough RAM for the microphone (about 6900 bytes). "
     "Create the Screen before the microphone in the program. (E31)"
 )
 
@@ -298,6 +298,60 @@ def test_mock_frequency_threshold_includes_offset(mic):
     assert math.isnan(m.frequency(min_db=50))
     m.set_offset(2)
     assert m.frequency(min_db=50) == HZ
+
+
+def _frequency_collect(s, monkeypatch, error_after=None):
+    """Replace gc.collect() of the driver: note how many frequency calls came
+    before it, then set what the next one raises (None: nothing)."""
+    collects = []
+
+    def collect():
+        collects.append(len(s.fake.called("frequency")))
+        s.fake.errors["frequency"] = error_after
+
+    device = sys.modules["im34dt05.device"]
+    monkeypatch.setattr(device, "gc", types.SimpleNamespace(collect=collect), raising=False)
+    return collects
+
+
+def test_mock_frequency_collects_and_measures_again_after_memory_error(mic, monkeypatch):
+    # H2C on the V1c (Screen running): frequency() raised MemoryError
+    # (4096 bytes) in a tuner loop. The driver collects the heap and
+    # measures again: the program goes on.
+    m = started(mic)
+    mic.fake.frequency_value = (HZ, window_for_db_spl(70))
+    collects = _frequency_collect(mic, monkeypatch)
+    mic.fake.errors["frequency"] = MemoryError()
+    assert m.frequency() == HZ
+    assert collects == [1]  # after the call that failed, before the next one
+    assert len(mic.fake.called("frequency")) == 2
+    assert m.status() == mic.const.Status.OK
+    assert coded(mic) == []
+
+
+def test_mock_frequency_memory_error_twice_propagates(mic, monkeypatch):
+    # The FFT arrays are borrowed per call, not the stream buffers: no E31,
+    # the stream keeps running and the next frequency() tries again.
+    m = started(mic)
+    mic.fake.frequency_value = (HZ, window_for_db_spl(70))
+    collects = _frequency_collect(mic, monkeypatch, error_after=MemoryError())
+    mic.fake.errors["frequency"] = MemoryError()
+    with pytest.raises(MemoryError):
+        m.frequency()
+    assert collects == [1]
+    assert len(mic.fake.called("frequency")) == 2
+    assert m.status() == mic.const.Status.OK
+    assert coded(mic) == []
+    mic.fake.errors["frequency"] = None
+    assert m.frequency() == HZ
+
+
+def test_mock_frequency_does_not_collect_when_the_arrays_fit(mic, monkeypatch):
+    m = started(mic)
+    mic.fake.frequency_value = (HZ, window_for_db_spl(70))
+    collects = _frequency_collect(mic, monkeypatch)
+    assert m.frequency() == HZ
+    assert collects == []
 
 
 def test_mock_readinto_types(mic):

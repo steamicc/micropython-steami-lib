@@ -10,7 +10,7 @@ from steami.const import E_NO_MEMORY, Chip, Function, Status
 from steami.handle import NAN, Handle
 
 _NO_MEMORY = (
-    "not enough RAM for the microphone (about 6600 bytes). "
+    "not enough RAM for the microphone (about 6900 bytes). "
     "Create the Screen before the microphone in the program."
 )
 
@@ -168,6 +168,8 @@ class Microphone(Handle):
 
         nan when unavailable, at volume 0, or when the level of these
         samples, in dB SPL with the offset as read() gives it, is below min_db.
+        MemoryError when the FFT arrays (about 5 KB, for the call only) do
+        not fit even after a collect of the heap; the stream keeps running.
         """
         mic = self._live()
         v = 0 if mic is None else mic.volume()
