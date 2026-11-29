@@ -6,9 +6,9 @@ The STeaMi exists in three hardware releases (V1a, V1b, V1c) whose environment
 sensors differ: WSEN-HIDS, WSEN-PADS and APDS-9960 on V1a and V1b, BME280 on
 V1c. Their screens differ too: a 128×128 grey SSD1327 on V1a and V1b, a
 240×240 colour round GC9A01 on V1c. This package recognises the release and
-gives thirteen function classes (`Temperature`, `Compass`, ...) and a `Screen`,
-each of which picks the right chip. A program written with it runs unchanged
-on every release.
+gives fourteen function classes (`Temperature`, `Compass`, `Microphone`, ...)
+and a `Screen`, each of which picks the right chip. A program written with it
+runs unchanged on every release.
 
 It is the MicroPython counterpart of the Arduino library `steami_board`
 (`SteamiTemperature`, `SteamiCompass`, ...), with the same names in snake_case
@@ -28,6 +28,7 @@ packages as when used alone:
 * `bme280`, `wsen-hids`, `wsen-pads`, `apds9960`, `vl53l1x`, `ism330dl`,
   `lis2mdl`, `bq27441`, `mcp23009e` — the chips
 * `steami_screen`, `ssd1327`, `gc9a01` — the screen
+* `im34dt05` — the microphone (with its C module `_im34dt05`)
 
 The firmware freezes all of them, so `manifest.py` declares no `require()`.
 
@@ -113,6 +114,7 @@ Steami.claim(Chip.BME280)   # Status.OK, NOT_RESPONDING...
 Steami.bme280()         # the shared driver, or None when it does not answer
 # also wsen_hids(), wsen_pads(), apds9960(), vl53l1x(), ism330dl(),
 # lis2mdl(), bq27441() and mcp23009e()
+Steami.imp34dt05()      # the started microphone driver, or None when no sound comes in
 Steami.calibrate(Chip.LIS2MDL)
 Steami.calibrated(Chip.LIS2MDL)
 Steami.display()        # the shared screen adapter of steami_screen, or None
@@ -134,7 +136,7 @@ even if another release is forced.
 Steami.print_info()     # the board line, one line per chip, then the screen line
 Steami.set_logger(fn)   # messages go to fn(line); None silences them
 Steami.last_error()     # the last message, even when it was not printed
-Steami.end()            # forget everything (release, drivers, messages, logger)
+Steami.end()            # stop the microphone, forget everything (release, drivers, messages, logger)
 ```
 
 The screen line is `<chip> screen <state>`, as in Arduino: for example
@@ -166,6 +168,7 @@ create the function objects again.
 | `Color` | `read()` returns `(r, g, b)`, `red()`, `green()`, `blue()`; `rgb()`, the hue with the largest channel scaled to 255 (a `steami_screen` colour) | `(0, 0, 0)`, `0` |
 | `Gesture` | `read(timeout_ms=0)` returns `Gesture.NONE`, `LEFT`, `RIGHT`, `UP`, `DOWN`, `NEAR` or `FAR`; `name(g)` | `Gesture.NONE` |
 | `Buttons` | `is_pressed(b)`, `was_pressed(b)`, `was_released(b)`, `get_presses(b)`, `wait_for_press(timeout_ms=None)` | the D-pad stays released; A, B and MENU always work |
+| `Microphone` | `read()` in dB SPL, `dbfs()`, `peak()`, `is_loud(threshold_db=70)`, `frequency(min_db=50)` in Hz, `readinto(buf)`; see below | `nan`, `nan`, `0`, `False`, `nan`, `0` |
 
 `Compass.heading()` is for the board held flat: 0 when the top of the screen (the USB
 connector side) points north, then clockwise. `Compass.heading_tilt_compensated()`
@@ -179,9 +182,10 @@ the driver, it is meaningless.
 When a vector is missing, `read()` returns `Vector(nan, nan, nan)`.
 
 Statuses are `Status.OK`, `Status.NOT_STARTED`, `Status.NOT_RESPONDING`,
-`Status.NOT_ON_THIS_BOARD`, `Status.UNKNOWN_BOARD` and, for the screen only,
-`Status.NO_MEMORY`. `error()` gives `""` when OK, then `"not started"`,
-`"no answer"`, `"not on this board"`, `"unknown board"` or `"no memory"`.
+`Status.NOT_ON_THIS_BOARD`, `Status.UNKNOWN_BOARD` and, for the screen and the
+microphone only, `Status.NO_MEMORY`. `error()` gives `""` when OK, then
+`"not started"`, `"no answer"`, `"not on this board"`, `"unknown board"` or
+`"no memory"`.
 
 ### Screen
 
@@ -215,6 +219,89 @@ the drawing calls do nothing and `show()` returns quietly:
   in the program, before the heap is fragmented: creating it allocates
   nothing, `begin()` (or the first drawing call) allocates the frame.
 
+### Microphone
+
+```python
+from steami import Microphone
+
+mic = Microphone()      # touches no hardware
+mic.set_window(200)     # level window, 1 to 4000 ms (default 100)
+while True:
+    if mic.level_ready():
+        print(mic.read())   # dB SPL of the last completed window
+```
+
+`Microphone` reads the IMP34DT05 PDM microphone (`MIC_CLK` PA3, `MIC_IN`
+PA10), on every release, through SAI1 and its DMA. `begin()`, or the first
+use, starts the shared driver (`Steami.imp34dt05()`): every `Microphone`
+reads the same stream.
+
+| Method | Gives |
+|---|---|
+| `read()` | dB SPL of the last completed level window, offset included; `nan` when unavailable or at volume 0 |
+| `dbfs()` | dBFS of the same window, not below -120 |
+| `peak()` | largest absolute sample of the same window, 0 to 32768 |
+| `level_ready()` | `True` when a window completed since the last level reading, by any object or by the driver |
+| `set_window(ms)`, `window()` | length of the level window, 1 to 4000 ms, 100 by default |
+| `set_offset(db)`, `offset()` | dB added by `read()` of this object |
+| `set_volume(v)`, `volume()` | digital gain 2 × v, v from 0 (mute) to 6, 5 by default; `False` when out of range |
+| `frequency(min_db=50)` | Hz of the strongest component of 512 new samples (blocks about 35 ms); `nan` below `min_db` dB SPL (offset included) and at volume 0 |
+| `readinto(buf)` | fills an `array('h')` with new samples (blocks `len(buf)` / 16 ms) and returns how many; `TypeError` for any other buffer |
+| `is_loud(threshold_db=70)` | `read() > threshold_db` |
+
+`read()`, `dbfs()`, `peak()` and `is_loud()` clear `level_ready()`;
+`level_ready()` itself does not. The first of these reads after `begin()`
+waits for the first window (at most `window()` + 20 ms); after it, they never
+wait and return the last completed window, the same one twice when the loop is
+faster than the window.
+
+The estimate uses the sensitivity of the datasheet (-26 dBFS at 94 dB SPL):
+`dB SPL = dBFS - 20 log10(2 v) + 120 + offset`, that is `dBFS + 100` at volume
+5. It reads from about 30 dB SPL (the noise of the microphone) to 100 (the
+digital clipping) at volume 5; use `set_volume(1)` in very loud places
+(clipping near 114 dB SPL). It is not weighted (Z): a low rumble reads louder
+than on a sound meter in dB(A). A gauge from 30 to 100 suits it
+(`screen.gauge(db, 30, 100)`); use a window of 200 ms for a sound meter
+with `show()`, of 10 to 20 ms to catch hand claps.
+
+The microphone takes about 6 600 bytes of RAM (DMA buffers, sample ring and
+filter). **Create the Screen before the microphone**: call `begin()` on the
+`Screen` first in the program, while the heap is not fragmented. When the
+buffers do not fit, the status is `Status.NO_MEMORY` (E31), the reads return
+`nan`, 0 or `False`, and the next `begin()` tries again.
+
+`end()` stops the microphone and frees SAI1, its DMA channel and the buffers;
+so does `Steami.end()`. After `end()`, `Steami.end()` or `power_off()` on the
+driver, the reads return `nan`, 0 or `False` until the next `begin()`, which
+starts the stream again. A stream that still runs but no longer delivers
+samples (after `machine.freq()` or a `lightsleep()`) is restarted once by the
+next read, which then waits for the new first window; when it stays silent,
+E10 is reported and the status is `Status.NOT_RESPONDING`.
+
+Same methods as Arduino `SteamiMicrophone` (spec section 9):
+
+| Arduino `SteamiMicrophone` | MicroPython `steami.Microphone` | Difference |
+|---|---|---|
+| `begin()` / `end()` | `begin()` / `end()` | — |
+| `isAvailable()`, `status()`, `error()`, `chip()` | `is_available()`, `status()`, `error()`, `chip()` | Only MicroPython can be in `NO_MEMORY` (E31): the Arduino driver is static |
+| `float read()` | `read()` | — |
+| `float dbfs()` | `dbfs()` | — |
+| `uint16_t peak()` | `peak()` | — |
+| `bool levelReady()` | `level_ready()` | — |
+| `setWindow(ms)`, `window()` | `set_window(ms)`, `window()` | — |
+| `setOffset(db)`, `offset()` | `set_offset(db)`, `offset()` | — |
+| `setVolume(v)`, `volume()` | `set_volume(v)`, `volume()` | — |
+| `frequency(float minDb = 50)` | `frequency(min_db=50)` | Clock accuracy: HSI ±1 % under Arduino, HSE crystal under MicroPython |
+| `readInto(int16_t*, count)` | `readinto(buf)` | Explicit buffer and count in C++; `array('h')` only in Python (`TypeError` otherwise). Both return a sample count |
+| `isLoud(float thresholdDb = 70)` | `is_loud(threshold_db=70)` | — |
+| `steamiImp34dt05()` → pointer or `nullptr` | `Steami.imp34dt05()` → driver or `None` | Free function in C++, method of `Steami` in Python. Both start the driver |
+| `Steami.end()` stops the microphone | `Steami.end()` stops the microphone | — |
+| E10 "PDM, MIC_CLK PA3 / MIC_IN PA10 … Check the board or try another one." | the same | Signed `SteamiMicrophone` / `Microphone`, as for every class |
+
+The driver keeps its own names in both languages: `set_level_window_ms`,
+`level_db_spl`, `dominant_frequency_hz` and a non-blocking `readinto(buf)`
+(see the `im34dt05` README).
+
 ### Routing
 
 Each function uses the chip of this table, the same as Arduino. V1a and V1b are
@@ -232,6 +319,7 @@ routed identically.
 | Battery | BQ27441 | BQ27441 | BQ27441 |
 | Buttons | A, B, MENU on the MCU; D-pad on MCP23009E | same | same |
 | Screen | SSD1327 | GC9A01 | none (E30) |
+| Microphone | IMP34DT05 | IMP34DT05 | IMP34DT05 |
 
 ### Calibration
 
@@ -292,11 +380,11 @@ Problems are reported with the same short coded lines as Arduino, each
 |---|---|
 | E01 | Unknown board: no sensor answered, so the release is unknown |
 | E02 | Unknown board revision code in the board config |
-| E10 | A chip did not answer |
+| E10 | A chip did not answer (the microphone: it sent no sound) |
 | E11 | The release (forced or from the config) is contradicted by a chip that does not answer |
 | E20 | The function is not on this release |
 | E30 | Unknown board: the screen cannot be chosen |
-| E31 | Not enough RAM for the screen frame |
+| E31 | Not enough RAM for the screen frame or the microphone buffers |
 
 Board-level messages are signed `SteamiBoard`; function messages are signed
 with the Python class name (`Light`, `Temperature`...).
@@ -409,6 +497,7 @@ silences them, and `Steami.last_error()` returns the last one.
 | `buttons.py` | Presses (counted with `get_presses()`) and releases of the seven buttons |
 | `weather_station.py` | Temperature, humidity, pressure graph and compass on four screen pages, changed with the buttons (and a swipe on V1a/V1b) |
 | `pads.py` | Read a crocodile pad and drive another one, on the expander |
+| `microphone.py` | Sound meter: the level in dB SPL of each 200 ms window |
 
 ---
 

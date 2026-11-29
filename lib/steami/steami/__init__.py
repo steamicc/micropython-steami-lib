@@ -31,6 +31,7 @@ _SUBMODULES = {
     "Gesture": "gesture",
     "Buttons": "buttons",
     "Screen": "screen",
+    "Microphone": "microphone",
     "tone": "buzzer",
     "no_tone": "buzzer",
 }

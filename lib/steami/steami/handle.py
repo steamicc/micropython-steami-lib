@@ -17,6 +17,7 @@ _ERRORS = {
     Status.NOT_STARTED: "not started",
     Status.NOT_ON_THIS_BOARD: "not on this board",
     Status.NOT_RESPONDING: "no answer",
+    Status.NO_MEMORY: "no memory",
 }
 
 # Where the release comes from, for E11. A release found by probing gets no
@@ -109,8 +110,8 @@ class Handle(object):
         return self._status
 
     def error(self):
-        """Return "" when OK, "not started", "not on this board", "no answer"
-        or "unknown board"."""
+        """Return "" when OK, "not started", "not on this board", "no answer",
+        "no memory" or "unknown board"."""
         return _ERRORS.get(self._status, "unknown board")
 
     def chip(self):
@@ -159,6 +160,7 @@ class Handle(object):
 
     def _report_not_answering(self, release, candidates):
         first = candidates[0]
+        address = ADDRESS.get(first)  # None for the microphone, which is not on I2C
         # E11 only when the release decides which chip serves the function: a
         # chip that is on every release (distance, battery) never contradicts it.
         depends = _first(Release.V1C, self._function) != _first(Release.V1AB, self._function)
@@ -168,14 +170,21 @@ class Handle(object):
                 E_RELEASE_CONTRADICTED,
                 "this STeaMi is set as a {} ({}), but its {} {} (I2C 0x{:02X}) did not "
                 "answer. Check Steami.begin() or the board config.".format(
-                    Steami.release_name(), origin, first, self._NOUN, ADDRESS[first]
+                    Steami.release_name(), origin, first, self._NOUN, address
+                ),
+            )
+        elif address is None:
+            self._report(
+                E_NOT_ANSWERING,
+                "the {} {} (PDM, MIC_CLK PA3 / MIC_IN PA10) sent no sound. {}".format(
+                    first, self._NOUN, self._HINT
                 ),
             )
         elif len(candidates) == 1:
             self._report(
                 E_NOT_ANSWERING,
                 "the {} {} (I2C 0x{:02X}) did not answer. {}".format(
-                    first, self._NOUN, ADDRESS[first], self._HINT
+                    first, self._NOUN, address, self._HINT
                 ),
             )
         else:

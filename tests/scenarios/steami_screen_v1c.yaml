@@ -14,7 +14,7 @@ releases: [V1c]
 # print the widget text timings (minimum of 3 runs, in us).
 # The Spleen tests (the last four) need a firmware built from this lib with
 # the STeaMi linker script of steamicc/micropython-steami (FLASH_FS at
-# 0x08084000). On an older firmware, run only the timing script, with
+# 0x08088000, 240 KB). On an older firmware, run only the timing script, with
 # mpremote run, for its printed numbers: its result is expected to be False
 # there.
 #
@@ -188,7 +188,7 @@ tests:
       no_copy = not copied("/flash") and not copied("/flash/lib")
       data = spleen.F8X16[4]
       addr = uctypes.addressof(data)
-      in_flash = 0x08000000 <= addr < 0x08084000
+      in_flash = 0x08000000 <= addr < 0x08088000
       try:
           framebuf.FrameBuffer(data, 8, 16, framebuf.MONO_HLSB)
           refused = False

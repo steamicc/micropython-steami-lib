@@ -39,7 +39,11 @@ class _Board(object):
         self.end()
 
     def end(self):
-        """Forget everything: release, drivers and messages already sent."""
+        """Stop the microphone, then forget the release, drivers and messages already sent."""
+        # The C module of the microphone keeps running on its own: stop it.
+        mic = getattr(self, "_drivers", {}).get(Chip.IMP34DT05)
+        if mic is not None:
+            mic.end()
         self._i2c = None
         self._bridge = None
         self._config = None
@@ -153,6 +157,10 @@ class _Board(object):
                 # Its constructor makes no transfer: probe the address (ACK).
                 self.i2c().writeto(ADDRESS[chip], b"")
                 return driver
+            if chip == Chip.IMP34DT05:
+                # No bus: begin() is the probe (False when no PDM stream comes back).
+                driver = cls()
+                return driver if driver.begin() else None
             return cls(self.i2c())
         except (MemoryError, ImportError):
             raise
@@ -190,6 +198,12 @@ class _Board(object):
 
     def mcp23009e(self):
         return self._driver(Chip.MCP23009E)
+
+    def imp34dt05(self):
+        """Return the started microphone driver, or None when no sound comes in."""
+        driver = self._driver(Chip.IMP34DT05)
+        self.calibrate(Chip.IMP34DT05)
+        return driver
 
     def display(self):
         """Return the shared screen adapter of steami_screen, or None.

@@ -32,6 +32,8 @@ class Chip:
     # Screens, on the SPI bus.
     SSD1327 = "SSD1327"
     GC9A01 = "GC9A01"
+    # PDM microphone, on SAI1.
+    IMP34DT05 = "IMP34DT05"
 
 
 class Function:
@@ -51,6 +53,7 @@ class Function:
     BATTERY = "battery"
     BUTTONS = "buttons"
     SCREEN = "screen"
+    MICROPHONE = "microphone"
 
 
 class Status:
@@ -127,6 +130,7 @@ DRIVERS = {
     Chip.VL53L1X: ("vl53l1x", "VL53L1X"),
     Chip.BQ27441: ("bq27441", "BQ27441"),
     Chip.MCP23009E: ("mcp23009e", "MCP23009E"),
+    Chip.IMP34DT05: ("im34dt05", "IMP34DT05"),
 }
 
 # Chips that can serve each function: (V1a/V1b, V1c, unknown release), as in
@@ -158,6 +162,7 @@ _ROUTES = {
     Function.BATTERY: ((Chip.BQ27441,),) * 3,
     Function.BUTTONS: ((Chip.MCP23009E,),) * 3,
     Function.SCREEN: ((Chip.SSD1327,), (Chip.GC9A01,), ()),
+    Function.MICROPHONE: ((Chip.IMP34DT05,),) * 3,
 }
 
 
