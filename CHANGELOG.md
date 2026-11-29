@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.42.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.41.0...v0.42.0) (2026-11-29)
+
+
+### Features
+
+* **steami_config:** Refuse bad calibrations and say why save() failed. ([#534](https://github.com/steamicc/micropython-steami-lib/issues/534)) ([b5b6391](https://github.com/steamicc/micropython-steami-lib/commit/b5b6391e73cab26a660264fc07c67e14c9aa966d)), closes [#533](https://github.com/steamicc/micropython-steami-lib/issues/533)
+
 # [0.41.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.40.0...v0.41.0) (2026-11-28)
 
 
