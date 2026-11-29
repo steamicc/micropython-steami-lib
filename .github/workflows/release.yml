@@ -106,67 +106,9 @@ jobs:
             "steami-micropython-firmware-${VERSION}.bin" \
             --clobber
 
-  daplink-firmware:
-    name: Build and attach DAPLink firmware
-    needs: release
-    if: needs.release.outputs.new-release-published == 'true'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Generate token
-        id: generate_token
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
-        with:
-          client-id: ${{ secrets.RELEASE_APP_ID }}
-          private-key: ${{ secrets.RELEASE_APP_SECRET }}
-          owner: steamicc
-          repositories: micropython-steami-lib
-          permission-contents: write
-
-      - uses: actions/checkout@v7
-        with:
-          ref: v${{ needs.release.outputs.new-release-version }}
-
-      - name: Install build tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ccache ninja-build python3-venv
-
-      - name: Clone DAPLink (needed for venv cache key)
-        run: make .build/DAPLink
-
-      - name: Cache gcc-arm-none-eabi 10.3-2021.10
-        uses: actions/cache@v6
-        with:
-          path: .build/gcc-arm-none-eabi-10.3-2021.10
-          key: gcc-arm-none-eabi-10.3-2021.10-linux-x86_64
-
-      - name: Cache DAPLink Python venv
-        uses: actions/cache@v6
-        with:
-          path: .build/DAPLink/venv
-          key: daplink-venv-${{ runner.os }}-${{ hashFiles('.build/DAPLink/requirements.txt') }}
-
-      - name: Build DAPLink firmware
-        run: make daplink-firmware
-
-      - name: Attach DAPLink firmware to release
-        env:
-          GH_TOKEN: ${{ steps.generate_token.outputs.token }}
-        run: |
-          VERSION="v${{ needs.release.outputs.new-release-version }}"
-          BUILD_DIR=".build/DAPLink/projectfiles/make_gcc_arm/stm32f103xb_steami32_if/build"
-          cp "${BUILD_DIR}/stm32f103xb_steami32_if_crc.bin" "steami-daplink-firmware-${VERSION}.bin"
-          cp "${BUILD_DIR}/stm32f103xb_steami32_if_crc.hex" "steami-daplink-firmware-${VERSION}.hex"
-          gh release upload "$VERSION" \
-            "steami-daplink-firmware-${VERSION}.bin" \
-            "steami-daplink-firmware-${VERSION}.hex" \
-            --clobber
-
   publish-release:
     name: Publish the draft release
-    needs: [release, micropython-firmware, daplink-firmware]
+    needs: [release, micropython-firmware]
     if: needs.release.outputs.new-release-published == 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -183,7 +125,7 @@ jobs:
           permission-contents: write
 
       # The repository uses immutable releases: assets can only be added while
-      # the release is a draft, so the firmware jobs upload first and the
+      # the release is a draft, so the firmware job uploads first and the
       # release is published last.
       - name: Publish release
         env:
