@@ -80,3 +80,102 @@ def test_mock_unknown_release_writes_nothing(board_module):  # noqa: F811
     with pytest.raises(SystemExit):
         runpy.run_path(str(TOOL), run_name="__main__")
     assert s.bridge.config == ""
+
+
+class FailingBridge(WritableBridge):
+    """A config zone whose next `fails` writes fail after the erase."""
+
+    def __init__(self, zone, config, fails):
+        super().__init__(zone, config)
+        self.fails = fails
+
+    def write_config(self, data):
+        if self.fails:
+            self.fails -= 1
+            raise OSError("DAPLink config write error: 0x02")
+        super().write_config(data)
+
+
+def run_failing(board_module, fails, capsys):  # noqa: F811
+    s = Setup(board_module, release="V1c")
+    s.bridge = FailingBridge(True, '{"rev": 131}', fails)
+    s.steami._bridge = s.bridge
+    try:
+        runpy.run_path(str(TOOL), run_name="__main__")
+    except SystemExit:
+        return s, capsys.readouterr().out, True
+    return s, capsys.readouterr().out, False
+
+
+def test_mock_saves_again_after_a_failed_write(board_module, capsys):  # noqa: F811
+    s, out, stopped = run_failing(board_module, 1, capsys)
+    assert not stopped
+    assert "Save failed: the write failed after the erase" in out
+    assert "Saving again..." in out
+    assert "Calibration saved." in out
+    assert sorted(json.loads(s.bridge.config)["tc"]) == ["bme", "ism", "mag"]
+
+
+def test_mock_says_the_zone_may_be_empty_after_failed_writes(board_module, capsys):  # noqa: F811
+    s, out, stopped = run_failing(board_module, 3, capsys)
+    assert stopped
+    assert out.count("Save failed: the write failed after the erase") == 3
+    assert "The config zone may now be empty" in out
+    assert "Calibration saved." not in out
+    assert s.bridge.config == ""
+
+
+class FlakyBridge(WritableBridge):
+    """Reads of the zone that fail: `empty_reads` reads give an empty zone."""
+
+    def __init__(self, zone, config):
+        super().__init__(zone, config)
+        self.empty_reads = 0
+
+    def read_config(self):
+        if self.empty_reads:
+            self.empty_reads -= 1
+            return b""
+        return super().read_config()
+
+
+def run_flaky(board_module, empty_reads, config='{"rev": 131}'):  # noqa: F811
+    s = Setup(board_module, release="V1c")
+    s.bridge = FlakyBridge(True, config)
+    s.steami._bridge = s.bridge
+    s.steami.config()  # the board reads the zone at startup
+    s.bridge.empty_reads = empty_reads
+    return s
+
+
+def test_mock_reads_an_empty_zone_again_then_finds_it(board_module, capsys):  # noqa: F811
+    s = run_flaky(board_module, 2)
+    runpy.run_path(str(TOOL), run_name="__main__")
+    assert "The config zone is empty" not in capsys.readouterr().out
+    saved = json.loads(s.bridge.config)
+    assert saved["rev"] == 131  # the other settings are kept
+    assert "tc" in saved
+
+
+def test_mock_refuses_a_zone_that_reads_empty_but_held_settings(board_module, capsys):  # noqa: F811
+    s = run_flaky(board_module, 3)
+    with pytest.raises(SystemExit):
+        runpy.run_path(str(TOOL), run_name="__main__")
+    out = capsys.readouterr().out
+    assert (
+        "The config zone reads empty, but the board read it at startup: "
+        "nothing changed, reset the board and try again."
+    ) in out
+    assert s.bridge.config == '{"rev": 131}'
+
+
+@pytest.mark.parametrize("content", ['{"rev": 131', "garbage"])
+def test_mock_refuses_a_zone_that_is_not_valid_json(board_module, capsys, content):  # noqa: F811
+    s = Setup(board_module, release="V1c")
+    s.bridge = WritableBridge(True, content)
+    s.steami._bridge = s.bridge
+    with pytest.raises(SystemExit):
+        runpy.run_path(str(TOOL), run_name="__main__")
+    out = capsys.readouterr().out
+    assert "The config zone does not hold valid JSON: nothing changed." in out
+    assert s.bridge.config == content  # never erased nor written
