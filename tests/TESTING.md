@@ -116,6 +116,12 @@ When the board cannot tell its release, these tests are skipped. Give the releas
 python -m pytest tests/ -v --port /dev/ttyACM0 -s -k hardware --release V1c
 ```
 
+### DAPLink release
+
+Some hardware tests need a recent DAPLink firmware (see [Minimum DAPLink release of a scenario](#minimum-daplink-release-of-a-scenario)). Before the first of them, the runner reads the firmware version with `DaplinkBridge.firmware_version()` of `lib/daplink_bridge`, run on the board with `lib/` mounted, and prints it (`[STeaMi] DAPLink release 2026-11-29.5 (found by firmware_version())`). The tests that need a later release are skipped with the reason, for example `needs DAPLink release 6 or later, this firmware is 2026-11-29.5`.
+
+A firmware that does not report its version (`2026-11-25.3` and older, or a bridge that does not answer) skips all these tests. A local build of the firmware (release `0`, printed as `dev`) runs them all.
+
 ## Test reports
 
 Test reports can be generated in Markdown format.
@@ -191,6 +197,22 @@ tests:
 ```
 
 Only hardware tests are filtered; mock tests always run. Probing cannot tell a V1a from a V1b, so a board found as `V1a/V1b` runs the tests of `V1a` and of `V1b`. A scenario or test without `releases` runs on every board. `tests/test_scenario_release_mock.py` checks that every `releases` value is a known release.
+
+### Minimum DAPLink release of a scenario
+
+A scenario that uses a command of the DAPLink firmware that older firmwares do not have names the first release it needs with `min_daplink_release`. The value is the number `N` of the release name `YYYY-MM-DD.N` of [steamicc/DAPLink](https://github.com/steamicc/DAPLink/releases), an integer of 1 or more: `N` grows with every release, whatever the day, so it is enough to compare releases. As with `releases`, the field may also be set on one test, and then replaces the value of the scenario:
+
+```yaml
+# tests/scenarios/daplink_bridge.yaml: release 5 (2026-11-29.5) is the first one with GET_VERSION
+tests:
+  - name: "Firmware release name matches the version"
+    min_daplink_release: 5
+    ...
+```
+
+Only hardware tests are filtered; mock tests always run. A hardware test with `min_daplink_release` runs when `firmware_version()` gives a release of `N` or more, or release `0` (a local build). It is skipped when the release is lower, or when the firmware does not report its version (`None`). The version is read once per session, only when a test needs it. A scenario or test without `min_daplink_release` runs with every firmware. `tests/test_scenario_daplink_release_mock.py` checks that every `min_daplink_release` value is valid.
+
+Do not use it for the config zone: some firmwares (`2026-11-25`, `2026-11-25.3`) have the zone but no version command, and would skip the test. `DaplinkBridge.has_config_zone()` tells whether the zone is there.
 
 ### Naming convention
 
