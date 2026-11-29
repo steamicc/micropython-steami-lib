@@ -10,6 +10,7 @@ import math
 import struct
 import sys
 import time
+import types
 from array import array
 from pathlib import Path
 
@@ -456,6 +457,33 @@ def test_mock_steami_end_stops_microphone(mic):
     assert m.begin() is True
     assert mic.fake.is_running
     assert len(mic.fake.called("start")) == 2
+
+
+def test_mock_restart_after_steami_end_collects_instead_of_e31(mic, monkeypatch):
+    # H2B on the V1c (screen running): Steami.end(), then a new Microphone
+    # whose first start found no hole for its last block (MemoryError with
+    # 50 KB free). The driver collects the heap and starts again: no E31.
+    started(mic)
+    mic.steami.end()
+    mic.steami._i2c = mic.bus
+    mic.steami._bridge = mic.bridge
+    mic.steami.set_logger(mic.lines.append)
+    collects = []
+
+    def collect():
+        collects.append(len(mic.fake.called("start")))
+        mic.fake.start_error = None
+
+    device = sys.modules["im34dt05.device"]
+    monkeypatch.setattr(device, "gc", types.SimpleNamespace(collect=collect), raising=False)
+    mic.fake.start_error = MemoryError()
+    m = mic.Microphone()
+    assert m.begin() is True
+    assert m.status() == mic.const.Status.OK
+    assert collects == [2]  # after the start that failed, before the next one
+    assert len(mic.fake.called("start")) == 3
+    assert mic.fake.is_running
+    assert coded(mic) == []
 
 
 def test_mock_steami_end_without_microphone(mic):
