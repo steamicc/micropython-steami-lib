@@ -208,10 +208,11 @@ Releases are handled automatically by [semantic-release](https://semantic-releas
 - `BREAKING CHANGE:` in commit body → major bump (v1.0.0 → v2.0.0)
 - `docs:`, `style:`, `test:`, `ci:`, `chore:` → no release
 
-semantic-release automatically updates `pyproject.toml`, generates `CHANGELOG.md`, creates a git tag, and publishes a GitHub release with both firmwares attached:
+semantic-release automatically updates `pyproject.toml`, generates `CHANGELOG.md`, creates a git tag, and publishes a GitHub release with the MicroPython firmware attached:
 
 - **MicroPython firmware**: `steami-micropython-firmware-vX.Y.Z.hex` / `.bin`
-- **DAPLink interface firmware**: `steami-daplink-firmware-vX.Y.Z.hex` / `.bin`
+
+The DAPLink interface firmware is not attached: it is released by [steamicc/DAPLink](https://github.com/steamicc/DAPLink/releases), whose version names the firmware itself. Releases up to v0.43.0 still carry a `steami-daplink-firmware-vX.Y.Z` file named after the library version; it is not the firmware to use. `make daplink-firmware` still builds it locally.
 
 To force a specific version manually (override):
 
