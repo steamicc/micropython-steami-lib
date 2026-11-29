@@ -145,6 +145,27 @@ tests:
     expect_true: true
     mode: [hardware]
 
+  # Release 5 (2026-11-29.5) is the first one with GET_VERSION.
+  - name: "Firmware release name matches the version"
+    action: script
+    min_daplink_release: 5
+    script: |
+      release, date = dev.firmware_version()
+      name = dev.firmware_release_name()
+      if release == 0:
+          result = name == "dev"
+      else:
+          day, number = name.split(".")
+          result = (
+              int(number) == release
+              and len(day) == 10
+              and day[4] == "-"
+              and day[7] == "-"
+              and int(day.replace("-", "")) == date
+          )
+    expect_true: true
+    mode: [hardware]
+
   - name: "Status register readable"
     action: call
     method: _status
