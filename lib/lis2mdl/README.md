@@ -75,8 +75,9 @@ print("Heading: {:.1f}° {}".format(heading, mag.direction_label(heading)))
 ```
 
 The heading is in degrees, **clockwise from north**, in `[0, 360)` (never exactly 360).
-It is measured with the board flat, screen up: the top of the screen (the USB connector side)
-is the pointing direction. North is 0°, east 90°, south 180°, west 270°.
+It is measured with the board flat, screen up: the top edge of the screen (the edge with the
+USB connector, which is on the back of the board) is the pointing direction. North is 0°,
+east 90°, south 180°, west 270°.
 It is computed as `atan2(-x, y)` on the calibrated X and Y axes, so run a calibration first
 (see below).
 
