@@ -267,12 +267,16 @@ than on a sound meter in dB(A). A gauge from 30 to 100 suits it
 (`screen.gauge(db, 30, 100)`); use a window of 200 ms for a sound meter
 with `show()`, of 10 to 20 ms to catch hand claps.
 
-The microphone takes about 6 600 bytes of RAM (DMA buffers, sample ring and
+The microphone takes about 6 900 bytes of RAM (DMA buffers, sample ring and
 filter). **Create the Screen before the microphone**: call `begin()` on the
 `Screen` first in the program, while the heap is not fragmented. When the
 buffers do not fit, the driver collects the heap and tries once more; if they
 still do not fit, the status is `Status.NO_MEMORY` (E31), the reads return
-`nan`, 0 or `False`, and the next `begin()` tries again.
+`nan`, 0 or `False`, and the next `begin()` tries again. `frequency()` borrows
+about 5 KB more while it runs (the FFT arrays): when they do not fit, the
+driver collects the heap and measures once more; if they still do not fit,
+`frequency()` raises `MemoryError`, the stream keeps running and the next call
+tries again.
 
 `end()` stops the microphone and frees SAI1, its DMA channel and the buffers;
 so does `Steami.end()`. After `Steami.end()` or `power_off()` on the driver,

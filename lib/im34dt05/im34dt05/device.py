@@ -55,11 +55,31 @@ def db_spl_from_dbfs(dbfs, volume, offset=0):
     return dbfs - 20 * math.log10(2 * volume) - SENSITIVITY_DBFS + SENSITIVITY_REF_DB_SPL + offset
 
 
+def _collect_on_memory_error(fn, *args):
+    # fn(*args), once more after gc.collect() when it raises MemoryError.
+    # start() takes the stream buffers, frequency() the FFT arrays (for the
+    # call only), in several heap blocks one after the other. The heap is
+    # collected only when a block does not fit, so the first blocks were
+    # placed while garbage still filled other holes: they may have taken the
+    # only hole the last one fits in. The failed call leaves its blocks free
+    # or as garbage; the second call places them all in the collected heap.
+    # A second MemoryError propagates.
+    try:
+        return fn(*args)
+    except MemoryError:
+        gc.collect()
+        return fn(*args)
+
+
 if hasattr(_m, "dominant"):
 
     def compute_dominant_frequency(buf, fs=SAMPLE_RATE):
-        """Frequency of the strongest component of buf (array('h'), FFT)."""
-        return _m.dominant(buf, fs)
+        """Frequency of the strongest component of buf (array('h'), FFT).
+
+        Borrows 4 KB while it runs; MemoryError when they do not fit even
+        after a collect of the heap.
+        """
+        return _collect_on_memory_error(_m.dominant, buf, fs)
 
 
 class IMP34DT05:
@@ -67,8 +87,9 @@ class IMP34DT05:
 
     The constructor touches no hardware. A hardware failure never raises:
     the methods return False, nan or 0, as the Arduino driver does.
-    MemoryError (not enough RAM for the buffers) and TypeError (a buffer
-    that is not array('h')) propagate. The driver never restarts itself,
+    MemoryError (not enough RAM for the buffers or the FFT arrays, even
+    after a collect of the heap) and TypeError (a buffer that is not
+    array('h')) propagate. The driver never restarts itself,
     after machine.freq() or lightsleep for example: see is_alive().
     """
 
@@ -91,24 +112,12 @@ class IMP34DT05:
             return False
         if not _m.running():
             try:
-                self._start()
+                # The module takes its buffers before it touches the hardware.
+                _collect_on_memory_error(_m.start, self._slot)
             except OSError:
                 return False
             self._seq = 0  # the module restarts its seq at 0
         return True
-
-    def _start(self):
-        # The module takes its buffers in three blocks (2560, 1536 and 2672
-        # bytes) before it touches the hardware. The heap is collected only
-        # when a block does not fit, so the first blocks were placed while
-        # garbage still filled other holes: they may have taken the only
-        # hole the last one fits in. A failed start frees them; the second
-        # start places all three in the collected heap.
-        try:
-            _m.start(self._slot)
-        except MemoryError:
-            gc.collect()
-            _m.start(self._slot)
 
     def end(self):
         """Stop the microphone and free SAI1, its DMA channel and the buffers."""
@@ -245,9 +254,15 @@ class IMP34DT05:
         return self.frequency_level()[0]
 
     def frequency_level(self):
-        """(hz, mean_square) of the 512 samples of dominant_frequency_hz()."""
+        """(hz, mean_square) of the 512 samples of dominant_frequency_hz().
+
+        Borrows about 5 KB while it runs (the FFT arrays). When they do not
+        fit, collects the heap and measures once more; MemoryError when they
+        still do not fit (the stream keeps running).
+        """
         try:
-            return _m.frequency()
+            # The module takes the arrays before it touches the samples.
+            return _collect_on_memory_error(_m.frequency)
         except OSError:
             return NAN, NAN
 

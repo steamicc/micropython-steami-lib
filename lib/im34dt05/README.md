@@ -55,9 +55,9 @@ the clock, finds the microphone and waits for the first samples (about
 ## API
 
 No method raises on a hardware failure: as in Arduino, they return `False`,
-`nan` or `0`. `MemoryError` (not enough RAM for the buffers, see
-[Things to know](#things-to-know)) and `TypeError` (a buffer that is not an
-`array('h')`) do propagate.
+`nan` or `0`. `MemoryError` (not enough RAM for the buffers or the FFT
+arrays, see [Things to know](#things-to-know)) and `TypeError` (a buffer that
+is not an `array('h')`) do propagate.
 
 ### Lifecycle
 
@@ -161,13 +161,16 @@ Window length:
 
 ## Things to know
 
-* **RAM.** `begin()` allocates about 6600 bytes (DMA buffers, sample ring,
+* **RAM.** `begin()` allocates about 6900 bytes (DMA buffers, sample ring,
   filter tables). Begin the Screen **before** the microphone in the program:
   the screen frame needs a large contiguous block, which the microphone
   buffers would otherwise split. When the buffers do not fit, `begin()`
   collects the heap and tries once more; without enough RAM after that, it
-  raises `MemoryError`. `dominant_frequency_hz()` borrows about 5 KB more
-  while it runs (the FFT work arrays), and gives them back.
+  raises `MemoryError`. `dominant_frequency_hz()` and `frequency_level()`
+  borrow about 5 KB more while they run (the FFT work arrays), and give them
+  back. When the arrays do not fit, they collect the heap and measure once
+  more; without enough RAM after that, they raise `MemoryError` and the
+  stream keeps running.
 * **One owner of SAI1.** The board has one microphone and the module one
   stream. Use either this driver or `steami.Microphone`, not both; to reach
   the driver behind `steami.Microphone`, use `Steami.imp34dt05()` instead of

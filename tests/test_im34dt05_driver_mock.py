@@ -510,6 +510,73 @@ def test_mock_frequency_oserror_is_nan(mic):
     assert math.isnan(mean_square)
 
 
+def _collect_clears(monkeypatch, fake, name, error_after=None):
+    """Replace gc.collect() of the driver: log it, then set what `name` raises.
+
+    error_after: what the call `name` raises after the collect (None: nothing).
+    """
+    device = sys.modules["im34dt05.device"]
+
+    def collect():
+        fake.calls.append(("gc.collect", ()))
+        fake.errors[name] = error_after
+
+    monkeypatch.setattr(device, "gc", types.SimpleNamespace(collect=collect), raising=False)
+
+
+def _calls_of(fake, name):
+    return [call for call, _ in fake.calls if call in (name, "gc.collect")]
+
+
+def test_mock_frequency_collects_and_measures_again_after_memory_error(mic, monkeypatch):
+    # H2C on the V1c: the Screen running, frequency() raised MemoryError
+    # (4096 bytes) with tens of KB free. The 1 KB of samples took the only
+    # hole the 4 KB of floats fit in; a second call, on the collected heap,
+    # gets both blocks.
+    dev, fake = mic
+    assert dev.begin()
+    _collect_clears(monkeypatch, fake, "frequency")
+    fake.frequency_value = (440.0, 2.5e5)
+    fake.errors["frequency"] = MemoryError()
+    assert dev.frequency_level() == (440.0, 2.5e5)
+    assert _calls_of(fake, "frequency") == ["frequency", "gc.collect", "frequency"]
+    fake.errors["frequency"] = MemoryError()
+    assert dev.dominant_frequency_hz() == fake.frequency_value[0]
+
+
+def test_mock_frequency_memory_error_twice_propagates(mic, monkeypatch):
+    dev, fake = mic
+    assert dev.begin()
+    _collect_clears(monkeypatch, fake, "frequency", error_after=MemoryError())
+    fake.errors["frequency"] = MemoryError()
+    with pytest.raises(MemoryError):
+        dev.frequency_level()
+    assert _calls_of(fake, "frequency") == ["frequency", "gc.collect", "frequency"]
+    assert dev.is_running()
+
+
+def test_mock_frequency_oserror_after_the_collect_is_nan(mic, monkeypatch):
+    dev, fake = mic
+    assert dev.begin()
+    _collect_clears(monkeypatch, fake, "frequency", error_after=OSError(110))
+    fake.errors["frequency"] = MemoryError()
+    hz, mean_square = dev.frequency_level()
+    assert math.isnan(hz)
+    assert math.isnan(mean_square)
+    assert _calls_of(fake, "frequency") == ["frequency", "gc.collect", "frequency"]
+
+
+def test_mock_frequency_does_not_collect_when_the_arrays_fit(mic, monkeypatch):
+    dev, fake = mic
+    assert dev.begin()
+    _collect_clears(monkeypatch, fake, "frequency")
+    fake.frequency_value = (440.0, 2.5e5)
+    assert dev.frequency_level() == (440.0, 2.5e5)
+    fake.errors["frequency"] = OSError(110)
+    assert math.isnan(dev.dominant_frequency_hz())
+    assert _calls_of(fake, "frequency") == ["frequency", "frequency"]
+
+
 # --- Diag functions ----------------------------------------------------------
 
 
@@ -527,3 +594,24 @@ def test_mock_diag_absent(load):
     hz = im34dt05.compute_dominant_frequency(array("h", [0] * 512), 16000)
     assert hz == fake.frequency_value[0]
     assert fake.called("dominant") == [(512, 16000)]
+
+
+def test_mock_compute_dominant_frequency_collects_and_tries_again(load, monkeypatch):
+    im34dt05, fake = load(has_diag=True)
+    buf = array("h", [0] * 512)
+    _collect_clears(monkeypatch, fake, "dominant")
+    assert im34dt05.compute_dominant_frequency(buf, 16000) == fake.frequency_value[0]
+    assert _calls_of(fake, "dominant") == ["dominant"]
+    fake.errors["dominant"] = MemoryError()
+    assert im34dt05.compute_dominant_frequency(buf, 16000) == fake.frequency_value[0]
+    assert _calls_of(fake, "dominant") == ["dominant", "dominant", "gc.collect", "dominant"]
+    assert fake.called("dominant") == [(512, 16000)] * 3
+
+
+def test_mock_compute_dominant_frequency_memory_error_twice_propagates(load, monkeypatch):
+    im34dt05, fake = load(has_diag=True)
+    _collect_clears(monkeypatch, fake, "dominant", error_after=MemoryError())
+    fake.errors["dominant"] = MemoryError()
+    with pytest.raises(MemoryError):
+        im34dt05.compute_dominant_frequency(array("h", [0] * 512))
+    assert _calls_of(fake, "dominant") == ["dominant", "gc.collect", "dominant"]
