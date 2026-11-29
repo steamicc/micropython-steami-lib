@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.45.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.44.0...v0.45.0) (2026-11-29)
+
+
+### Features
+
+* **bq27441:** Play the tamagotchi evolution sound on stage changes. ([#544](https://github.com/steamicc/micropython-steami-lib/issues/544)) ([c27f91b](https://github.com/steamicc/micropython-steami-lib/commit/c27f91b896f37bf8beac3bf3ed5ae3b8c0ceab19)), closes [#543](https://github.com/steamicc/micropython-steami-lib/issues/543)
+
 # [0.44.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.43.0...v0.44.0) (2026-11-29)
 
 
