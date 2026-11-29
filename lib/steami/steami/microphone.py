@@ -26,10 +26,12 @@ class Microphone(Handle):
     shared driver (Steami.imp34dt05()): every Microphone object reads the
     same stream, and level_ready() is the flag of that driver. Without the
     microphone (E10) or without RAM for its buffers (E31), read() returns
-    nan, peak() 0 and readinto() 0. A stream stopped by Steami.end(), end()
-    or the driver power_off() reads the same until the next begin(); a
-    stream that stopped delivering (machine.freq(), lightsleep) is
-    restarted once by the next read.
+    nan, peak() 0 and readinto() 0. A stream stopped by Steami.end() or the
+    driver power_off() reads the same until the next begin(). After end(),
+    the object is not started: its next use starts the stream again, and
+    the other objects read nan while it is stopped. A stream that stopped
+    delivering (machine.freq(), lightsleep) is restarted once by the next
+    read.
     """
 
     _NOUN = "microphone"
@@ -68,7 +70,10 @@ class Microphone(Handle):
         return True
 
     def end(self):
-        """Stop the microphone and free SAI1, its DMA channel and the buffers."""
+        """Stop the microphone and free SAI1, its DMA channel and the buffers.
+
+        The status goes back to NOT_STARTED: the next use starts it again.
+        """
         mic = self._mic or Steami._drivers.get(Chip.IMP34DT05)
         if mic is not None:
             mic.end()

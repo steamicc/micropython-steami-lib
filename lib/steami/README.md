@@ -271,9 +271,13 @@ buffers do not fit, the status is `Status.NO_MEMORY` (E31), the reads return
 `nan`, 0 or `False`, and the next `begin()` tries again.
 
 `end()` stops the microphone and frees SAI1, its DMA channel and the buffers;
-so does `Steami.end()`. After `end()`, `Steami.end()` or `power_off()` on the
-driver, the reads return `nan`, 0 or `False` until the next `begin()`, which
-starts the stream again. A stream that still runs but no longer delivers
+so does `Steami.end()`. After `Steami.end()` or `power_off()` on the driver,
+the reads return `nan`, 0 or `False` until the next `begin()`, which starts the
+stream again. After `end()`, the object is back to `Status.NOT_STARTED`: its
+next read (or `level_ready()`) starts the microphone again and takes its RAM
+back, as for every class not started; the other `Microphone` objects read
+`nan` while it is stopped. To keep the RAM free, stop reading after `end()`.
+A stream that still runs but no longer delivers
 samples (after `machine.freq()` or a `lightsleep()`) is restarted once by the
 next read, which then waits for the new first window; when it stays silent,
 E10 is reported and the status is `Status.NOT_RESPONDING`.

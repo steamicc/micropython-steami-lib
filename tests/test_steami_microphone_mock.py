@@ -483,6 +483,50 @@ def test_mock_end_then_begin_restarts(mic):
     assert sum(mic.sleeps) == 30
 
 
+@pytest.mark.parametrize("first_use", ["read", "level_ready"])
+def test_mock_read_after_end_starts_again(mic, first_use):
+    # end() leaves the status at NOT_STARTED: the next use starts the
+    # microphone again, as for every class, and allocates its buffers again.
+    fake = mic.fake
+    m = started(mic)
+    publish(mic, (RMS0 * RMS0, PEAK0))
+    m.read()
+    m.end()
+    assert fake.allocated is False
+    fake.publish_delay_ms = 30
+    fake.windows.append((window_for_db_spl(60), 100))
+    if first_use == "read":
+        assert abs(m.read() - 60) <= TOL_DB
+    else:
+        assert m.level_ready() is False
+        assert abs(m.read() - 60) <= TOL_DB
+    assert m.status() == mic.const.Status.OK
+    assert fake.is_running
+    assert len(fake.called("stop")) == 1
+    assert len(fake.called("start")) == 2
+    # The stop freed the first buffers: one live allocation, never two.
+    assert fake.allocated is True
+    assert fake.allocations == 2
+    assert coded(mic) == []
+
+
+def test_mock_other_object_after_end(mic):
+    # Another object, still OK, reads nan while the stream is stopped and
+    # reads again once the ended object starts it at its next use.
+    fake = mic.fake
+    m = started(mic)
+    other = started(mic)
+    m.end()
+    assert math.isnan(other.read())
+    assert other.level_ready() is False
+    assert len(fake.called("start")) == 1
+    fake.windows.append((window_for_db_spl(60), 100))
+    assert abs(m.read() - 60) <= TOL_DB
+    publish(mic, (window_for_db_spl(70), 100))
+    assert abs(other.read() - 70) <= TOL_DB
+    assert len(fake.called("start")) == 2
+
+
 def test_mock_start_twice_idempotent(mic):
     started(mic)
     m2 = started(mic)
