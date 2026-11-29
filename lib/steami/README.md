@@ -263,8 +263,8 @@ level meter). It reads from about 30 dB SPL (the noise of the microphone) to 100
 (the digital clipping) at volume 5; use `set_volume(1)` in very loud places
 (clipping near 114 dB SPL). It is not weighted (Z): a low rumble reads louder
 than on a sound meter in dB(A). A gauge from 30 to 100 suits it
-(`screen.gauge(db, 30, 100)`); use a window of 200 ms for a sound meter with
-`show()`, of 10 to 20 ms to catch hand claps.
+(`screen.gauge(db, 30, 100)`); use a window of 200 ms for a sound meter
+with `show()`, of 10 to 20 ms to catch hand claps.
 
 The microphone takes about 6 600 bytes of RAM (DMA buffers, sample ring and
 filter). **Create the Screen before the microphone**: call `begin()` on the
