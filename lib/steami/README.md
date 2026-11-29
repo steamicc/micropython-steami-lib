@@ -170,8 +170,9 @@ create the function objects again.
 | `Buttons` | `is_pressed(b)`, `was_pressed(b)`, `was_released(b)`, `get_presses(b)`, `wait_for_press(timeout_ms=None)` | the D-pad stays released; A, B and MENU always work |
 | `Microphone` | `read()` in dB SPL, `dbfs()`, `peak()`, `is_loud(threshold_db=70)`, `frequency(min_db=50)` in Hz, `readinto(buf)`; see below | `nan`, `nan`, `0`, `False`, `nan`, `0` |
 
-`Compass.heading()` is for the board held flat: 0 when the top of the screen (the USB
-connector side) points north, then clockwise. `Compass.heading_tilt_compensated()`
+`Compass.heading()` is for the board held flat: 0 when the top edge of the screen (the
+edge with the USB connector, which is on the back of the board) points north, then
+clockwise. `Compass.heading_tilt_compensated()`
 also reads the accelerometer and corrects the heading when the board is tilted, up to
 about 60 degrees; it equals `heading()` when flat and is `nan` when either sensor is
 missing. Its first call sets the ISM330DL to +-8 g at 104 Hz, as `Accelerometer` does.

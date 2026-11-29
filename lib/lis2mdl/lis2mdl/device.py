@@ -557,8 +557,9 @@ class LIS2MDL(object):
     def heading_from_vectors(self, x, y, z, calibrated=True):
         """
         Computes the flat heading (0..360°, never 360), clockwise from north.
-        Board flat, screen up: the top of the screen (the USB connector side)
-        is the reference direction.
+        Board flat, screen up: the top edge of the screen (the edge with the
+        USB connector, which is on the back of the board) is the reference
+        direction.
         - calibrated=True: applies offset/scale per axis (recommended)
         - flat only (uses XY)
         """
@@ -580,9 +581,10 @@ class LIS2MDL(object):
         x, y, z = self.magnetic_field()
         return self.heading_from_vectors(x, y, z, calibrated=True)
 
-    # Board frame: R right of the screen, T top of the screen (the USB
-    # connector side), U out of the screen. LIS2MDL: X = R, Y = T (measured,
-    # #434), Z = _MAG_Z_SIGN * U. ISM330DL: X = -T, Y = -R, Z = -U.
+    # Board frame: R right of the screen, T top of the screen (the edge with
+    # the USB connector, which is on the back of the board), U out of the
+    # screen. LIS2MDL: X = R, Y = T (measured, #434), Z = _MAG_Z_SIGN * U.
+    # ISM330DL: X = -T, Y = -R, Z = -U.
     # _MAG_Z_SIGN measured on a V1c on 2026-11-28 (MPY#344): with +1, the
     # tilted heading was off by 40 to 55 degrees in roll.
     _MAG_Z_SIGN = -1
