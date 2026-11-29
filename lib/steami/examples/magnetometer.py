@@ -27,7 +27,7 @@ buttons.begin()
 
 last_print = ticks_ms()
 while True:
-    # Poll the buttons often: a short tap is missed if they are read only twice per second.
+    # A short tap on MENU made between two reads is found at the next read.
     if buttons.was_pressed("MENU"):
         print("Calibrating: turn the board in every direction...")
         magnetometer.calibrate(12)
