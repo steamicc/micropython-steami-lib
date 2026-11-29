@@ -16,6 +16,37 @@ _SENSOR_KEYS = {
 # Reverse map: short key -> sensor name.
 _KEY_SENSORS = {v: k for k, v in _SENSOR_KEYS.items()}
 
+# Size of the DAPLink config zone (daplink_bridge CONFIG_SIZE). The JSON must
+# be shorter, as in the Arduino library.
+_CONFIG_SIZE = 1024
+
+
+class SteamiConfigSaveError(OSError):
+    """Raised by ``SteamiConfig.save()``: ``reason`` says why.
+
+    The config zone is flash: ``save()`` has to erase it before it writes
+    it. ``zone_may_be_empty`` is True when the failure came after the erase
+    started (``ERASE_FAILED``, ``WRITE_FAILED``): the stored settings may be
+    lost. They are still in memory, so call ``save()`` again.
+    """
+
+    NO_CONFIG_ZONE = "no_config_zone"
+    TOO_LARGE = "too_large"
+    ERASE_FAILED = "erase_failed"
+    WRITE_FAILED = "write_failed"
+
+    _TEXTS = {
+        NO_CONFIG_ZONE: "no DAPLink config zone, nothing written",
+        TOO_LARGE: "the settings do not fit in the config zone, nothing written",
+        ERASE_FAILED: "the erase of the config zone failed, the zone may be partly erased",
+        WRITE_FAILED: "the write failed after the erase, the config zone is empty or partial",
+    }
+
+    def __init__(self, reason):
+        super().__init__(self._TEXTS[reason])
+        self.reason = reason
+        self.zone_may_be_empty = reason in (self.ERASE_FAILED, self.WRITE_FAILED)
+
 
 class SteamiConfig(object):
     """Persistent configuration stored in the DAPLink F103 config zone.
@@ -50,9 +81,25 @@ class SteamiConfig(object):
             self._data = {}
 
     def save(self):
-        """Save configuration to the config zone."""
-        self._bridge.clear_config()
-        self._bridge.write_config(json.dumps(self._data, separators=(",", ":")))
+        """Erase the config zone, then write the current compact JSON.
+
+        Every check that can fail without touching the zone (config zone,
+        size) runs before the erase. Raises ``SteamiConfigSaveError`` (an
+        ``OSError``) with the reason on failure.
+        """
+        data = json.dumps(self._data, separators=(",", ":")).encode()
+        if len(data) >= _CONFIG_SIZE:
+            raise SteamiConfigSaveError(SteamiConfigSaveError.TOO_LARGE)
+        if not self._bridge.has_config_zone():
+            raise SteamiConfigSaveError(SteamiConfigSaveError.NO_CONFIG_ZONE)
+        try:
+            self._bridge.clear_config()
+        except OSError:
+            raise SteamiConfigSaveError(SteamiConfigSaveError.ERASE_FAILED) from None
+        try:
+            self._bridge.write_config(data)
+        except (OSError, ValueError):
+            raise SteamiConfigSaveError(SteamiConfigSaveError.WRITE_FAILED) from None
 
     # --------------------------------------------------
     # Board info
@@ -203,6 +250,26 @@ class SteamiConfig(object):
             "soft_iron_y": cm.get("sy", 1.0),
             "soft_iron_z": cm.get("sz", 1.0),
         }
+
+    # Smallest plausible range (max - min, i.e. 2 x soft iron scale) of one
+    # LIS2MDL axis after a min/max calibration: about 30 uT at 1.5 mG/LSB.
+    # Turning the board in every direction spans about 2 x 300 LSB per axis
+    # for the Earth field; an unturned board only spans the noise.
+    MIN_MAGNETOMETER_RANGE_LSB = 200
+
+    @staticmethod
+    def unturned_magnetometer_axis(soft_iron_x, soft_iron_y, soft_iron_z):
+        """Return the first axis the board was not turned enough on, or None.
+
+        ``"X"``, ``"Y"`` or ``"Z"`` when the range of that axis (2 x soft
+        iron scale, in LSB) is under ``MIN_MAGNETOMETER_RANGE_LSB``, or NaN:
+        that calibration must not be saved.
+        """
+        for axis, scale in (("X", soft_iron_x), ("Y", soft_iron_y), ("Z", soft_iron_z)):
+            # Written so that NaN is refused too: every comparison with NaN is False.
+            if not 2 * scale >= SteamiConfig.MIN_MAGNETOMETER_RANGE_LSB:
+                return axis
+        return None
 
     def apply_magnetometer_calibration(self, lis2mdl_instance):
         """Apply stored magnetometer calibration to a LIS2MDL instance.

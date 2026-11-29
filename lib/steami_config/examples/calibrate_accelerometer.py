@@ -7,6 +7,10 @@ survive power cycles.
 Instructions:
 - Place the board flat and still (screen up)
 - Wait for measurement
+
+Nothing is saved when the average reading is not that of a board flat and
+screen up (about (0, 0, -1 g)), as in the Arduino calibrate_accelerometer
+sketch.
 """
 
 from time import sleep_ms
@@ -14,7 +18,53 @@ from time import sleep_ms
 from daplink_bridge import DaplinkBridge
 from ism330dl import ISM330DL
 from machine import I2C
-from steami_config import SteamiConfig
+from steami_config import SteamiConfig, SteamiConfigSaveError
+
+# Flat, screen up, the ISM330DL reads about (0, 0, -1 g) (measured on a V1c).
+# A board that is tilted, standing on an edge or screen down reads further
+# than this on some axis, and its "bias" would hold the tilt (screen down
+# gives oz close to 2 g): nothing is saved then.
+FLAT_TOLERANCE_G = 0.15
+# Above this az, in g, the board lies screen down (about +1 g).
+SCREEN_DOWN_G = 0.5
+
+
+def save_config(config):
+    """Save config; True once saved, False after printing why it failed.
+
+    save() erases the config zone, then writes it: when the write fails
+    after the erase, the zone is left empty or partial, and the settings it
+    held are lost unless they are saved again. They are still in memory, so
+    save again before giving up.
+    """
+    for attempt in range(3):
+        if attempt:
+            sleep_ms(200)
+            print("Saving again...")
+        try:
+            config.save()
+            return True
+        except SteamiConfigSaveError as err:
+            print("\nSave failed: {}.".format(err))
+            if not err.zone_may_be_empty:
+                print("The config zone was not changed: nothing saved.")
+                return False
+    print(
+        "The config zone may now be empty: the settings it held (board name, "
+        "revision, calibrations) are lost and must be saved again. Run this "
+        "example again."
+    )
+    return False
+
+
+def is_flat_screen_up(ax, ay, az):
+    """True when the averaged reading, in g, is that of a board flat, screen up."""
+    return (
+        abs(ax) <= FLAT_TOLERANCE_G
+        and abs(ay) <= FLAT_TOLERANCE_G
+        and abs(az + 1.0) <= FLAT_TOLERANCE_G
+    )
+
 
 # --- Init ---
 
@@ -45,17 +95,27 @@ ax = sx / samples
 ay = sy / samples
 az = sz / samples
 
+print("\nMeasured average:")
+print("  ax = {:.3f} g".format(ax))
+print("  ay = {:.3f} g".format(ay))
+print("  az = {:.3f} g".format(az))
+
+if not is_flat_screen_up(ax, ay, az):
+    print("\nThe board is not lying flat, screen up: nothing saved.")
+    if az > SCREEN_DOWN_G:
+        print("It lies screen down: turn it over.")
+    print(
+        "Lay the board on a level table, screen up (az close to -1 g, ax and "
+        "ay close to 0), keep it still, and run the example again."
+    )
+    raise SystemExit
+
 # Expected resting orientation: flat, screen up -> (0, 0, -1g)
 ox = ax
 oy = ay
 oz = az + 1.0
 # Flat, screen up → expected (0,0,-1g), so Z offset = measured - (-1g) = az + 1.0
 # because gravity points downward while the sensor Z axis is defined positive downward
-
-print("\nMeasured average:")
-print("  ax = {:.3f} g".format(ax))
-print("  ay = {:.3f} g".format(ay))
-print("  az = {:.3f} g".format(az))
 
 print("\nComputed offsets:")
 print("  ox = {:.3f} g".format(ox))
@@ -65,7 +125,8 @@ print("  oz = {:.3f} g".format(oz))
 # --- Step 2: Save to config zone ---
 
 config.set_accelerometer_calibration(ox=ox, oy=oy, oz=oz)
-config.save()
+if not save_config(config):
+    raise SystemExit
 
 print("\nCalibration saved to config zone.")
 

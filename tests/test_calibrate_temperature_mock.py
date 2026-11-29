@@ -80,3 +80,46 @@ def test_mock_unknown_release_writes_nothing(board_module):  # noqa: F811
     with pytest.raises(SystemExit):
         runpy.run_path(str(TOOL), run_name="__main__")
     assert s.bridge.config == ""
+
+
+class FailingBridge(WritableBridge):
+    """A config zone whose next `fails` writes fail after the erase."""
+
+    def __init__(self, zone, config, fails):
+        super().__init__(zone, config)
+        self.fails = fails
+
+    def write_config(self, data):
+        if self.fails:
+            self.fails -= 1
+            raise OSError("DAPLink config write error: 0x02")
+        super().write_config(data)
+
+
+def run_failing(board_module, fails, capsys):  # noqa: F811
+    s = Setup(board_module, release="V1c")
+    s.bridge = FailingBridge(True, '{"rev": 131}', fails)
+    s.steami._bridge = s.bridge
+    try:
+        runpy.run_path(str(TOOL), run_name="__main__")
+    except SystemExit:
+        return s, capsys.readouterr().out, True
+    return s, capsys.readouterr().out, False
+
+
+def test_mock_saves_again_after_a_failed_write(board_module, capsys):  # noqa: F811
+    s, out, stopped = run_failing(board_module, 1, capsys)
+    assert not stopped
+    assert "Save failed: the write failed after the erase" in out
+    assert "Saving again..." in out
+    assert "Calibration saved." in out
+    assert sorted(json.loads(s.bridge.config)["tc"]) == ["bme", "ism", "mag"]
+
+
+def test_mock_says_the_zone_may_be_empty_after_failed_writes(board_module, capsys):  # noqa: F811
+    s, out, stopped = run_failing(board_module, 3, capsys)
+    assert stopped
+    assert out.count("Save failed: the write failed after the erase") == 3
+    assert "The config zone may now be empty" in out
+    assert "Calibration saved." not in out
+    assert s.bridge.config == ""
