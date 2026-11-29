@@ -193,7 +193,7 @@ the offsets are the field itself and the scales are the noise range (a few
 LSB instead of about 300 LSB for the Earth field), so the heading is random.
 `SteamiConfig.unturned_magnetometer_axis(sx, sy, sz)` returns the first axis
 (`"X"`, `"Y"`, `"Z"`) whose range (2 x soft-iron scale, in LSB) is under
-`SteamiConfig.MIN_MAGNETOMETER_RANGE_LSB` (200 LSB, about 30 uT), or NaN,
+`SteamiConfig.MIN_MAGNETOMETER_RANGE_LSB` (200 LSB, about 30 uT), or NaN (refused too),
 and `None` when the three are plausible:
 
 ```python

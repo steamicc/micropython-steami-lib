@@ -273,7 +273,7 @@ config2.load()
 mag2 = LIS2MDL(i2c)
 config2.apply_magnetometer_calibration(mag2)
 
-print("Verification (5 readings):")
+print("Verification (5 readings, board flat):")
 
 readings = []
 
@@ -286,7 +286,7 @@ for i in range(5):
     screen.value(int(heading), unit="deg", label="Mesure {}".format(i + 1))
     screen.show()
 
-    print("Reading {}: {:.1f} deg".format(i + 1, heading))
+    print("  Reading {}: {:.1f} deg".format(i + 1, heading))
     sleep_ms(500)
 
 
