@@ -3,9 +3,11 @@
 The creature ages based on the real battery percentage and periodically asks
 to be fed or played with via the D-PAD. A correct answer triggers a happy
 sprite + success sound; a wrong or missed answer triggers an angry sprite +
-fail sound. Each time the creature grows to its next stage (battery below
-70 %, then below 40 %), an evolution melody plays. When the battery drops
-below 10 %, the evolution melody plays one last time and the game is over.
+fail sound. The creature has three growth stages (battery at 70 % or more,
+from 40 % to under 70 %, under 40 %). At the start of a round, an evolution
+melody plays each time the stage changes, also when it goes back down
+because the battery charges. When the battery drops below 10 %, the
+evolution melody plays one last time and the game is over.
 
 Controls:
     UP / DOWN  -> navigate the action menu
@@ -329,7 +331,8 @@ def main():
             selected_index = 0
             charge = fg.state_of_charge()
 
-            # Evolution: the creature reached a new growth stage
+            # Evolution: the growth stage changed (up as the battery drains,
+            # down if it charges)
             stage = stage_scale(charge)
             if stage != previous_stage:
                 sound_effect("evolution")
