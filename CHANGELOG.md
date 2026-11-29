@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.44.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.43.0...v0.44.0) (2026-11-29)
+
+
+### Features
+
+* **steami_config:** Store the microphone dB SPL offset under mi. ([#542](https://github.com/steamicc/micropython-steami-lib/issues/542)) ([4fc7791](https://github.com/steamicc/micropython-steami-lib/commit/4fc77910d5a63116baa714ebcdb9551b998df606)), closes [#539](https://github.com/steamicc/micropython-steami-lib/issues/539)
+
 # [0.43.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.42.0...v0.43.0) (2026-11-29)
 
 
