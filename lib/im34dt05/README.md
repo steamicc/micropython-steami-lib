@@ -164,9 +164,10 @@ Window length:
 * **RAM.** `begin()` allocates about 6600 bytes (DMA buffers, sample ring,
   filter tables). Begin the Screen **before** the microphone in the program:
   the screen frame needs a large contiguous block, which the microphone
-  buffers would otherwise split. Without enough RAM, `begin()` raises
-  `MemoryError`. `dominant_frequency_hz()` borrows about 5 KB more while it
-  runs (the FFT work arrays), and gives them back.
+  buffers would otherwise split. When the buffers do not fit, `begin()`
+  collects the heap and tries once more; without enough RAM after that, it
+  raises `MemoryError`. `dominant_frequency_hz()` borrows about 5 KB more
+  while it runs (the FFT work arrays), and gives them back.
 * **One owner of SAI1.** The board has one microphone and the module one
   stream. Use either this driver or `steami.Microphone`, not both; to reach
   the driver behind `steami.Microphone`, use `Steami.imp34dt05()` instead of

@@ -270,7 +270,8 @@ with `show()`, of 10 to 20 ms to catch hand claps.
 The microphone takes about 6 600 bytes of RAM (DMA buffers, sample ring and
 filter). **Create the Screen before the microphone**: call `begin()` on the
 `Screen` first in the program, while the heap is not fragmented. When the
-buffers do not fit, the status is `Status.NO_MEMORY` (E31), the reads return
+buffers do not fit, the driver collects the heap and tries once more; if they
+still do not fit, the status is `Status.NO_MEMORY` (E31), the reads return
 `nan`, 0 or `False`, and the next `begin()` tries again.
 
 `end()` stops the microphone and frees SAI1, its DMA channel and the buffers;

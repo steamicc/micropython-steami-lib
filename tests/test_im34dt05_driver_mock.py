@@ -11,6 +11,7 @@ import math
 import re
 import struct
 import sys
+import types
 from array import array
 from pathlib import Path
 
@@ -145,6 +146,70 @@ def test_mock_begin_memory_error_propagates(mic):
     fake.start_error = MemoryError()
     with pytest.raises(MemoryError):
         dev.begin()
+
+
+def _collect_frees(monkeypatch, fake, error_after=None):
+    """Replace gc.collect() of the driver: log it, then let start() succeed.
+
+    error_after: what start() raises after the collect (None: nothing).
+    """
+    device = sys.modules["im34dt05.device"]
+
+    def collect():
+        fake.calls.append(("gc.collect", ()))
+        fake.start_error = error_after
+
+    monkeypatch.setattr(device, "gc", types.SimpleNamespace(collect=collect), raising=False)
+
+
+def _names(fake):
+    return [name for name, _ in fake.calls if name in ("start", "gc.collect")]
+
+
+def test_mock_begin_collects_and_starts_again_after_memory_error(mic, monkeypatch):
+    # H2B on the V1c: the screen running, Steami.end(), then begin() raised
+    # MemoryError with 50 KB free. The heap is collected only when a block
+    # does not fit; a second start, on the collected heap, gets its blocks.
+    dev, fake = mic
+    _collect_frees(monkeypatch, fake)
+    fake.start_error = MemoryError()
+    assert dev.begin() is True
+    assert _names(fake) == ["start", "gc.collect", "start"]
+    assert dev.is_running()
+    assert fake.allocations == 1
+
+
+def test_mock_begin_memory_error_twice_propagates(mic, monkeypatch):
+    dev, fake = mic
+    _collect_frees(monkeypatch, fake, error_after=MemoryError())
+    fake.start_error = MemoryError()
+    with pytest.raises(MemoryError):
+        dev.begin()
+    assert _names(fake) == ["start", "gc.collect", "start"]
+    assert dev.is_running() is False
+
+
+def test_mock_begin_oserror_after_the_collect_is_false(mic, monkeypatch):
+    dev, fake = mic
+    _collect_frees(monkeypatch, fake, error_after=OSError(19))
+    fake.start_error = MemoryError()
+    assert dev.begin() is False
+    assert _names(fake) == ["start", "gc.collect", "start"]
+
+
+def test_mock_begin_does_not_collect_when_the_buffers_fit(mic, monkeypatch):
+    dev, fake = mic
+    _collect_frees(monkeypatch, fake)
+    assert dev.begin() is True
+    assert _names(fake) == ["start"]
+
+
+def test_mock_begin_on_oserror_does_not_collect(mic, monkeypatch):
+    dev, fake = mic
+    _collect_frees(monkeypatch, fake)
+    fake.start_error = OSError(19)
+    assert dev.begin() is False
+    assert _names(fake) == ["start"]
 
 
 def test_mock_begin_twice_keeps_stream(mic):

@@ -1,3 +1,4 @@
+import gc
 import math
 
 import _im34dt05 as _m
@@ -84,16 +85,30 @@ class IMP34DT05:
 
         True when the stream runs. False on another sample rate or when no
         PDM stream comes back. On a running stream: True, nothing restarted.
+        When the buffers do not fit, collects the heap and tries once more.
         """
         if sample_rate != SAMPLE_RATE:
             return False
         if not _m.running():
             try:
-                _m.start(self._slot)
+                self._start()
             except OSError:
                 return False
             self._seq = 0  # the module restarts its seq at 0
         return True
+
+    def _start(self):
+        # The module takes its buffers in three blocks (2560, 1536 and 2672
+        # bytes) before it touches the hardware. The heap is collected only
+        # when a block does not fit, so the first blocks were placed while
+        # garbage still filled other holes: they may have taken the only
+        # hole the last one fits in. A failed start frees them; the second
+        # start places all three in the collected heap.
+        try:
+            _m.start(self._slot)
+        except MemoryError:
+            gc.collect()
+            _m.start(self._slot)
 
     def end(self):
         """Stop the microphone and free SAI1, its DMA channel and the buffers."""
