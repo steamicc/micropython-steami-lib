@@ -212,7 +212,7 @@ semantic-release automatically updates `pyproject.toml`, generates `CHANGELOG.md
 
 - **MicroPython firmware**: `steami-micropython-firmware-vX.Y.Z.hex` / `.bin`
 
-The DAPLink interface firmware is not attached: it is released by [steamicc/DAPLink](https://github.com/steamicc/DAPLink/releases), whose version names the firmware itself. Releases up to v0.43.0 still carry a `steami-daplink-firmware-vX.Y.Z` file named after the library version; it is not the firmware to use. `make daplink-firmware` still builds it locally.
+The DAPLink interface firmware is not attached: it is released by [steamicc/DAPLink](https://github.com/steamicc/DAPLink/releases), whose version names the firmware itself. Releases made before this change still carry a `steami-daplink-firmware-vX.Y.Z` file named after the library version; it is not the firmware to use. `make daplink-firmware` still builds it locally.
 
 To force a specific version manually (override):
 
