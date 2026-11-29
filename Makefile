@@ -72,7 +72,7 @@ test-interactive-buttons: ## Interactive check of the buttons on a V1c, with a h
 
 .PHONY: test-interactive-microphone
 test-interactive-microphone: ## Interactive check of the microphone on a V1c, with a human, on the frozen modules (STEP=n: one step, STEP=12 after a full run; MOUNT=1: lib/ sources, no screen)
-	$(PYTHON) -m mpremote connect $(PORT) $(if $(MOUNT),mount lib) exec "STEP = $(or $(STEP),0)" run tests/interactive/steami_microphone.py
+	$(PYTHON) -m mpremote connect $(PORT) $(if $(filter 1,$(MOUNT)),mount lib) exec "STEP = $(or $(STEP),0)" run tests/interactive/steami_microphone.py
 
 .PHONY: test-sensors
 test-sensors: ## Run sensor driver hardware tests (I2C devices)
