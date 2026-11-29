@@ -276,6 +276,7 @@ class _Board(object):
             Chip.WSEN_PADS,
             Chip.ISM330DL,
             Chip.LIS2MDL,
+            Chip.IMP34DT05,
         ):
             return False
         config = self.config()
@@ -300,6 +301,8 @@ class _Board(object):
             if config.get_magnetometer_calibration() is None:
                 return False
             config.apply_magnetometer_calibration(driver)
+        elif chip == Chip.IMP34DT05:
+            return config.apply_microphone_calibration(driver)
         else:
             name = type(driver).__name__.lower()
             cal = config.get_temperature_calibration(name)
