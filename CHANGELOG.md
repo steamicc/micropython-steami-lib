@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.46.2](https://github.com/steamicc/micropython-steami-lib/compare/v0.46.1...v0.46.2) (2026-11-29)
+
+
+### Bug Fixes
+
+* **im34dt05:** Retry the frequency after a collect on MemoryError. ([#564](https://github.com/steamicc/micropython-steami-lib/issues/564)) ([9d48cdb](https://github.com/steamicc/micropython-steami-lib/commit/9d48cdb54018609eb93a19362ca0ea5776413b1f)), closes [#560](https://github.com/steamicc/micropython-steami-lib/issues/560) [#563](https://github.com/steamicc/micropython-steami-lib/issues/563)
+
 ## [0.46.1](https://github.com/steamicc/micropython-steami-lib/compare/v0.46.0...v0.46.1) (2026-11-29)
 
 
