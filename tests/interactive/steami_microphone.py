@@ -8,15 +8,22 @@ Each step ends with one line "Step n: PASS" (or FAIL, or SKIP), then a
 summary comes. The run
 takes about two minutes.
 
-Run it with lib/ mounted, so that the steami, im34dt05 and steami_config
-sources of this checkout are used instead of the frozen ones:
+It runs on the steami, im34dt05 and steami_config modules frozen in the
+firmware, so flash a firmware built from the code under test first:
 
     make test-interactive-microphone PORT=/dev/ttyACM0            # steps 1 to 11
     make test-interactive-microphone PORT=/dev/ttyACM0 STEP=12    # right after
     make test-interactive-microphone PORT=/dev/ttyACM0 STEP=4     # one step alone
 
-(that is: python -m mpremote connect PORT mount lib exec "STEP = 4"
-run tests/interactive/steami_microphone.py).
+(that is: python -m mpremote connect PORT exec "STEP = 4"
+run tests/interactive/steami_microphone.py). MOUNT=1 mounts lib/ and runs
+the sources of this checkout instead; the board then compiles them, and the
+heap left has no block for the screen frame (E31): the instructions are on
+the serial output only.
+
+The screen starts first, as soon as the board is known, before the
+microphone and the buttons are imported: its frame takes 28 800 bytes in one
+block.
 
 - Step 1: begin() is True, the slot is 0 or 1, begin() lasts less than
   60 ms, and DMA2_Channel1 (IRQ 55) sits at NVIC priority 5.
@@ -70,8 +77,12 @@ import gc
 import math
 import os
 import sys
+from array import array
+from time import sleep_ms, ticks_diff, ticks_ms
 
-if "remote" in os.listdir("/"):
+import machine
+
+if "remote" in os.listdir("/"):  # make test-interactive-microphone MOUNT=1
     # The sources of this checkout first; '' (the mounted lib/) would make a
     # bare driver folder hide the frozen package of the same name.
     for entry in ("", ".", "/remote"):
@@ -81,13 +92,39 @@ if "remote" in os.listdir("/"):
     sys.path.insert(0, "/remote/im34dt05")
     sys.path.insert(0, "/remote/steami")
 
-from array import array
-from time import sleep_ms, ticks_diff, ticks_ms
-
-import machine
-from im34dt05 import db_spl_from_dbfs
-from steami import Buttons, Chip, Microphone, Screen, Steami, no_tone, tone
+from steami import Screen, Steami
+from steami.version import VERSION
 from steami_screen import GREEN, LIGHT, RED, WHITE, YELLOW
+
+MOUNTED = "/remote/steami" in sys.path
+
+# Read before anything starts: step 12 checks what the soft reset left.
+DMA2_CCR1 = 0x40020408  # DMA2_Channel1 CCR, bit 0 EN
+CCR1_AT_START = machine.mem32[DMA2_CCR1]
+
+# The screen first (E31): the GC9A01 takes its frame (28 800 bytes) and its
+# strip (7 680 bytes) each in one block, so it starts as soon as the board is
+# known, before the microphone, the buttons and their modules are imported.
+print("[steami_microphone] Board:", Steami.begin())
+print(
+    "[steami_microphone] Modules: {} (steami {})".format(
+        "lib/ mounted" if MOUNTED else "frozen", VERSION
+    )
+)
+screen = Screen()
+gc.collect()
+if not screen.begin():
+    print(
+        "  NOTICE: no screen ({}): the instructions are on the serial output only{}".format(
+            screen.error(),
+            "; with lib/ mounted the board compiles the sources: run without MOUNT=1"
+            if MOUNTED
+            else "",
+        )
+    )
+
+from im34dt05 import db_spl_from_dbfs  # noqa: E402 (after the screen)
+from steami import Buttons, Chip, Microphone, no_tone, tone  # noqa: E402 (after the screen)
 
 STEP = globals().get("STEP", 0)  # 0: steps 1 to 11 (step 12 runs only alone)
 
@@ -142,18 +179,13 @@ RESULT_MS = 2000
 FLOOR_DB = -120
 NAN = float("nan")
 
-# STM32WB55 registers (RM0434, stm32wb55xx.h).
-DMA2_CCR1 = 0x40020408  # DMA2_Channel1 CCR, bit 0 EN
+# STM32WB55 registers (RM0434, stm32wb55xx.h); DMA2_CCR1 is at the top.
 DMA2_CHANNEL1_IRQN = 55
 NVIC_IPR = 0xE000E400  # one byte per IRQ
 NVIC_ISER1 = 0xE000E104  # IRQs 32 to 63
 NVIC_PRIO_BITS = 4
 IRQ_PRIORITY = 5
 
-# Read before anything starts: step 12 checks what the soft reset left.
-CCR1_AT_START = machine.mem32[DMA2_CCR1]
-
-screen = Screen()
 step = 0
 results = []  # (step, name, status, failures)
 failures = []
@@ -828,16 +860,29 @@ def step_ble_screen_buttons():
         "  BLE advertising {}; A: {} presses (get_presses), {} taps seen by the 1 kHz "
         "reference".format(ble is not None, presses, finger)
     )
+    # get_presses() must count what the reference saw; without it, the taps asked.
     if finger is None:
         counted = presses == TAPS
+        missed = "{} presses on A counted, {} expected".format(presses, TAPS)
     else:
         counted = finger > 0 and presses == finger
         if finger != TAPS:
             print("  note: {} taps on A instead of {}".format(finger, TAPS))
+        if finger == 0:
+            missed = (
+                "no tap on A seen by the 1 kHz reference, {} asked; {} presses counted".format(
+                    TAPS, presses
+                )
+            )
+        else:
+            missed = (
+                "{} presses on A counted, {} expected (the taps seen by the 1 kHz reference; {} "
+                "asked)".format(presses, finger, TAPS)
+            )
     good = ble is not None and r.windows > 0 and r.nans == 0 and r.dropped == 0 and counted
     result(
         good,
-        "A : {} / {}".format(presses, TAPS if finger is None else finger),
+        "A : {} / {}".format(presses, finger if finger else TAPS),
         "{} NAN, {} tours manqués".format(r.nans, r.dropped),
     )
     check(ble is not None, "BLE advertising did not start")
@@ -845,10 +890,7 @@ def step_ble_screen_buttons():
     check(r.nans == 0, "read() gave NAN {} times".format(r.nans))
     check(r.dropped == 0, "{} DMA turns missed (dropped())".format(r.dropped))
     check_overruns(r)
-    check(
-        counted,
-        "{} presses on A counted, {} expected".format(presses, TAPS if finger is None else finger),
-    )
+    check(counted, missed)
 
 
 def step_clock_and_power_off():
@@ -1090,9 +1132,6 @@ STEPS_RUN = (
     (11, "soft reset, part A", step_soft_reset_part_a),
     (12, "soft reset, part B (STEP=12)", step_soft_reset_part_b),
 )
-
-print("[steami_microphone] Board:", Steami.begin())
-screen.begin()  # the screen before the microphone, as E31 asks
 
 for number, name, run in STEPS_RUN:
     if STEP and number != STEP:

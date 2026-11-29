@@ -71,10 +71,17 @@ full run does steps 1 to 11 and ends with the microphone running; run
 `STEP=12` right after it: the soft reset mpremote makes at the start of that
 run is the one under test. About two minutes.
 
+It runs on the `steami`, `im34dt05` and `steami_config` modules frozen in the
+firmware: flash a firmware built from the code under test first. `MOUNT=1`
+mounts `lib/` and runs the sources of the checkout instead; the board then
+compiles them, and the heap left has no 28 800-byte block for the screen frame
+(E31), so the instructions are on the serial output only.
+
 ```bash
 make test-interactive-microphone PORT=/dev/ttyACM0            # steps 1 to 11
 make test-interactive-microphone PORT=/dev/ttyACM0 STEP=12    # right after
 make test-interactive-microphone PORT=/dev/ttyACM0 STEP=4     # one step alone
+make test-interactive-microphone PORT=/dev/ttyACM0 MOUNT=1    # lib/ sources, no screen
 ```
 
 `tests/test_interactive_microphone_mock.py` runs the same script on the fakes
