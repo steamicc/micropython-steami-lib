@@ -124,6 +124,35 @@ jobs:
           repositories: micropython-steami-lib
           permission-contents: write
 
+      # The DAPLink firmware is released by steamicc/DAPLink, not here: link
+      # its latest release in the notes while this release is still a draft.
+      # Read with the workflow token (public repository). A failed lookup or
+      # edit only warns: the release is then published without the link.
+      - name: Link the DAPLink release
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ steps.generate_token.outputs.token }}
+          READ_TOKEN: ${{ github.token }}
+          VERSION: v${{ needs.release.outputs.new-release-version }}
+        run: |
+          set -euo pipefail
+          sans_lien() {
+            echo "::warning::$1: $VERSION is published without the DAPLink link."
+            exit 0
+          }
+          daplink=$(GH_TOKEN="$READ_TOKEN" gh api repos/steamicc/DAPLink/releases/latest \
+            --jq '"\(.tag_name) \(.html_url)"') || sans_lien "Latest steamicc/DAPLink release unreadable"
+          read -r tag url <<<"$daplink"
+          [[ "$tag" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}(\.[0-9]+)?$ ]] || sans_lien "Unexpected DAPLink tag '$tag'"
+          [ "$url" = "https://github.com/steamicc/DAPLink/releases/tag/$tag" ] || sans_lien "Unexpected DAPLink URL '$url'"
+          gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json body --jq .body >notes.md \
+            || sans_lien "Release notes of $VERSION unreadable"
+          printf '\n## DAPLink firmware\n\nUse the DAPLink firmware of [%s](%s), the latest steamicc/DAPLink release when %s was published: %s.\n' \
+            "$tag" "$url" "$VERSION" "\`stm32f103xb_steami32_if_crc.bin\`" >>notes.md
+          gh release edit "$VERSION" --repo "$GITHUB_REPOSITORY" --notes-file notes.md \
+            || sans_lien "Release notes of $VERSION not updated"
+          echo "DAPLink $tag linked in the notes of $VERSION."
+
       # The repository uses immutable releases: assets can only be added while
       # the release is a draft, so the firmware job uploads first and the
       # release is published last.
