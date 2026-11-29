@@ -94,11 +94,13 @@ STEP = globals().get("STEP", 0)  # 0: steps 1 to 11 (step 12 runs only alone)
 STEPS = 12
 SOFT_RESET_STEP = 12
 
-# Silence bounds of step 2, in dB SPL (spec 11.4). The V1c read 50 to 53 dB
-# SPL in a room with a PC fan, above SILENCE_MAX_DB: change them for such a
-# room only, the step prints the mean, min and max it measured.
+# Silence bounds of step 2, in dB SPL. The lower bound catches a dead or deaf
+# microphone. The spec's 50 dB upper bound assumes a silent room; a quiet room
+# with a computer running reads 51 to 58 dB SPL on the V1c, so the bound is 60,
+# as in the Arduino check (arduino-steami-lib#377). The step prints the mean,
+# min and max it measured.
 SILENCE_MIN_DB = 30
-SILENCE_MAX_DB = 50
+SILENCE_MAX_DB = 60
 
 BEGIN_LIMIT_MS = 60
 SILENCE_MS = 5000
