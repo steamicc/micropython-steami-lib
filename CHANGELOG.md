@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.46.1](https://github.com/steamicc/micropython-steami-lib/compare/v0.46.0...v0.46.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* **im34dt05:** Collect the heap and start again when the buffers do not fit. ([#560](https://github.com/steamicc/micropython-steami-lib/issues/560)) ([93c87b4](https://github.com/steamicc/micropython-steami-lib/commit/93c87b48c0c7e2f2e57d7dfd76450a375933b905)), closes [#559](https://github.com/steamicc/micropython-steami-lib/issues/559)
+
 # [0.46.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.45.0...v0.46.0) (2026-11-29)
 
 
