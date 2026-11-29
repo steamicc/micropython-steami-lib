@@ -56,6 +56,30 @@ make test-interactive-buttons PORT=/dev/ttyACM0 STEP=14   # one step alone
 `tests/test_interactive_buttons_mock.py` runs the same script on the fakes
 with a simulated tester, so it stays free of mistakes.
 
+### Interactive check of the microphone (a human at the board)
+
+`tests/interactive/steami_microphone.py` runs the hardware protocol of the
+IMP34DT05 microphone on a V1c (spec 11.4, plus the stored offset of D4): start
+and NVIC priority, silence, loud voice or claps, buzzer frequencies, conversion
+load (diagnostic firmware only, skipped otherwise), a file written while
+capturing, BLE with the screen and the buttons, `machine.freq()` and
+`power_off()`, heap, stored offset, and the soft reset in two parts. Steps 3
+and 7 need a person; the others a quiet room. The screen shows each
+instruction in French, with a 3-2-1 countdown when the step asks for
+something; each step ends with a `Step n: PASS` (or `FAIL`, `SKIP`) line. A
+full run does steps 1 to 11 and ends with the microphone running; run
+`STEP=12` right after it: the soft reset mpremote makes at the start of that
+run is the one under test. About two minutes.
+
+```bash
+make test-interactive-microphone PORT=/dev/ttyACM0            # steps 1 to 11
+make test-interactive-microphone PORT=/dev/ttyACM0 STEP=12    # right after
+make test-interactive-microphone PORT=/dev/ttyACM0 STEP=4     # one step alone
+```
+
+`tests/test_interactive_microphone_mock.py` runs the same script on the fakes
+with a simulated tester.
+
 ### Run sensor driver hardware tests (I2C devices)
 
 ```bash
