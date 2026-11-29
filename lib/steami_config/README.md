@@ -282,6 +282,8 @@ calibration tools for the WSEN-HIDS (read through the name `hts221`).
 | `calibrate_temperature.py` | Calibrate the temperature sensors against the BME280 (V1c) or the WSEN-HIDS (V1a/V1b), with `steami` |
 | `calibrate_magnetometer.py` | Calibrate LIS2MDL with the board screen and persistent storage; refuses an axis the board was not turned enough on |
 | `calibrate_accelerometer.py` | Calibrate ISM330DL accelerometer bias and persist it; refuses a tilted or upside-down board |
+| `boot_counter.py` | Increment and display the boot counter |
+| `populate_demo_config.py` | **WARNING:** Overwrites all config with demo values (testing only) |
 
 The three `calibrate_*` examples save nothing from a bad measurement:
 `calibrate_accelerometer.py` stops when the board is not flat, screen up
@@ -291,8 +293,6 @@ board was not turned enough on an axis. When `save()` fails, they print the
 reason; when the zone may have been erased, they save again, then say that
 the zone may be empty and must be saved again. Same rules and messages as
 the Arduino examples of the same name.
-| `boot_counter.py` | Increment and display the boot counter |
-| `populate_demo_config.py` | **WARNING:** Overwrites all config with demo values (testing only) |
 
 Run with mpremote:
 

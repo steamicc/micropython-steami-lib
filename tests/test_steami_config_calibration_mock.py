@@ -390,3 +390,17 @@ def test_mock_magnetometer_says_the_zone_may_be_empty(hardware, monkeypatch, cap
     out = capsys.readouterr().out
     assert out.count("Save failed: " + ERASE_TEXT + ".") == 3
     assert "The config zone may now be empty" in out
+
+
+def test_mock_readme_examples_table_lists_every_example():
+    # The examples table must stay one block of rows under its header: a
+    # paragraph inserted between two rows turns the rows after it into text.
+    readme = (EXAMPLES.parent / "README.md").read_text(encoding="utf-8")
+    lines = readme.split("# Examples", 1)[1].splitlines()
+    start = next(i for i, line in enumerate(lines) if line.startswith("| Example |"))
+    rows = []
+    for line in lines[start + 2 :]:
+        if not line.startswith("|"):
+            break
+        rows.append(line.split("`")[1])
+    assert sorted(rows) == sorted(p.name for p in EXAMPLES.glob("*.py"))
