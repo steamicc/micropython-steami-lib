@@ -37,11 +37,13 @@ block.
 - Step 5: conversion_stats(): the conversion takes at most MAX_LOAD_PERCENT
   of the CPU on average. Skipped on a firmware built without IM34DT05_DIAG.
 - Step 6: silence while a 32 KB file is written to the flash and closed:
-  dropped() unchanged, no 10 ms window whose peak is more than 10 dB above
-  the silence. The peaks are taken on the samples, 160 at a time, so that a
-  window the loop did not see in time is judged too; a level window of 4 s
-  of the module holds the whole write and judges the samples the ring could
-  not keep while the flash blocked the loop.
+  dropped() unchanged, no click: no 10 ms window whose peak is both more
+  than 10 dB above the mean peak of the silence and more than 6 dB above its
+  largest peak (a noisy room alone must not make a click). The peaks are
+  taken on the samples, 160 at a time, so that a window the loop did not
+  see in time is judged too; a level window of 4 s of the module holds the
+  whole write and judges the samples the ring could not keep while the
+  flash blocked the loop.
 - Step 7: BLE advertising, the screen redrawn at every turn of the loop and
   ten presses on A for 10 s: no NAN, no DMA turn lost, no press missed.
 - Step 8: machine.freq() to 32 MHz and back to 64 MHz: read() gives a
@@ -155,7 +157,12 @@ WRITE_WINDOW_MS = 10
 SAMPLES_PER_MS = 16
 SLICE_SAMPLES = WRITE_WINDOW_MS * SAMPLES_PER_MS  # 160 samples: one 10 ms window
 WRITE_REF_MS = 1000
+# A click is above both: the mean peak of the silence + 10 dB, and its largest
+# peak + 6 dB. In a noisy room the slices of the silence spread: on the V1c
+# (H2B) they peaked at -44.2 dBFS on average and -35.7 at most, and the write
+# reached -34.1 without any click (H1 measured none).
 WRITE_MARGIN_DB = 10
+WRITE_MAX_MARGIN_DB = 6
 # A level window of the module covering the whole write, even what the ring
 # could not keep: its peak is the largest sample of every 10 ms window in it.
 GUARD_WINDOW_MS = 4000  # the longest window the driver takes
@@ -746,7 +753,9 @@ def step_file_write():
         ref.describe("Silence")
         if not ref.slices:
             raise StepFailed("no sample in the silence")
-        limit = ref.mean_peak_db() + WRITE_MARGIN_DB
+        mean_limit = ref.mean_peak_db() + WRITE_MARGIN_DB
+        max_limit = ref.max_peak_db + WRITE_MAX_MARGIN_DB
+        limit = max(mean_limit, max_limit)  # above both
         # The guard window starts now and holds the whole write; level()
         # takes the flag of the window before it.
         mic.set_window(GUARD_WINDOW_MS)
@@ -771,15 +780,24 @@ def step_file_write():
     )
     guard_db = None if guard is None else peak_db(guard)
     print(
-        "  {} bytes written to {} in {} ms, close and sync {} ms; {} slices above {} dBFS "
-        "(silence + {} dB); guard window of {} ms: peak {} dBFS".format(
+        "  click thresholds: silence peak mean + {} dB = {} dBFS, silence peak max + {} dB = "
+        "{} dBFS; a click is above both, {} dBFS".format(
+            WRITE_MARGIN_DB,
+            fmt(mean_limit),
+            WRITE_MAX_MARGIN_DB,
+            fmt(max_limit),
+            fmt(limit),
+        )
+    )
+    print(
+        "  {} bytes written to {} in {} ms, close and sync {} ms; {} slices above {} dBFS; "
+        "guard window of {} ms: peak {} dBFS".format(
             written,
             WRITE_PATH,
             write_ms,
             close_ms,
             r.above,
             fmt(limit),
-            WRITE_MARGIN_DB,
             GUARD_WINDOW_MS,
             "none" if guard_db is None else fmt(guard_db),
         )
@@ -796,15 +814,15 @@ def step_file_write():
     check(r.dropped == 0, "{} DMA turns missed (dropped())".format(r.dropped))
     check(
         r.above == 0,
-        "{} 10 ms slices of samples more than {} dB above the silence".format(
-            r.above, WRITE_MARGIN_DB
+        "{} 10 ms slices of samples above both click thresholds ({} dBFS)".format(
+            r.above, fmt(limit)
         ),
     )
     check(guard_db is not None, "the guard window did not complete")
     check(
         guard_db is None or guard_db <= limit,
-        "guard window peak more than {} dB above the silence: a 10 ms window of the write "
-        "held a click".format(WRITE_MARGIN_DB),
+        "guard window peak above both click thresholds ({} dBFS): a 10 ms window of the "
+        "write held a click".format(fmt(limit)),
     )
     check(
         held,

@@ -38,6 +38,7 @@ LOUD_MS_PLUS = 5300  # the loud sound lasts the 5 s of step 3, and a little more
 HEAP_FREE = 80000
 DRIVER_HEAP = 6600
 CPU_HZ = 64000000
+PRINT_ROUNDING_DB = 0.11  # two values printed with one decimal each
 
 DMA2_CCR1 = 0x40020408
 NVIC_ISER1 = 0xE000E104
@@ -230,14 +231,16 @@ class FakeFile:
     """A file on the flash. close() blocks close_ms (the erase and write of the close).
 
     click_at: a false click of 5 ms that the capture would make that many ms
-    into the close (the fault step 6 looks for); None for none.
+    into the close (the fault step 6 looks for); None for none. click_db: its
+    level in dB SPL.
     """
 
-    def __init__(self, clock, mic, close_ms=30, click_at=None):
+    def __init__(self, clock, mic, close_ms=30, click_at=None, click_db=LOUD_DB):
         self.clock = clock
         self.mic = mic
         self.close_ms = close_ms
         self.click_at = click_at
+        self.click_db = click_db
         self.size = 0
 
     def write(self, data):
@@ -251,7 +254,7 @@ class FakeFile:
             return
         self.clock(self.click_at)
         room = self.mic.room_db
-        self.mic.room_db = LOUD_DB
+        self.mic.room_db = self.click_db
         self.clock(5)
         self.mic.room_db = room
         self.clock(self.close_ms - self.click_at - 5)
@@ -292,6 +295,7 @@ def run_script(  # noqa: PLR0913
     zone=None,
     close_ms=30,
     click_at=None,
+    click_db=LOUD_DB,
     taps=10,
     reference=True,
     screen_ready=True,
@@ -391,7 +395,7 @@ def run_script(  # noqa: PLR0913
     removed = []
 
     def fake_open(path, mode="r"):
-        f = FakeFile(advance, mic, close_ms, click_at)
+        f = FakeFile(advance, mic, close_ms, click_at, click_db)
         files.append((path, mode, f))
         return f
 
@@ -494,7 +498,75 @@ def test_mock_step_6_sees_a_click_while_the_close_blocks(steami, monkeypatch, ca
     # window, not in the last one, which is all that level() still holds.
     run = run_script(steami, monkeypatch, capsys, 6, close_ms=30, click_at=2)
     assert run.status(6) == "FAIL", run.out
-    assert "10 ms slices of samples more than 10 dB above the silence" in run.out, run.out
+    assert "10 ms slices of samples above both click thresholds" in run.out, run.out
+
+
+class NoisyMic(LiveMic):
+    """A noisy room: one ms in every 100 is bump_db louder than room_db.
+
+    In the silence of step 6, 10 slices of 100 peak bump_db above the others:
+    the largest peak of the silence is well above its mean, as on the V1c (H2B).
+    """
+
+    def __init__(self, bump_db):
+        super().__init__()
+        self.bump_db = bump_db
+        self.ms = 0
+
+    def tick(self, ms):
+        for _ in range(ms):
+            self.ms += 1
+            if self.ms % 100:
+                super().tick(1)
+                continue
+            room = self.room_db
+            self.room_db = room + self.bump_db
+            super().tick(1)
+            self.room_db = room
+
+
+# Peaks of the fake, in dBFS: the quiet room -51.5, a bump of 8 dB -43.5. The
+# silence of a NoisyMic(8) peaks at about -50.8 on average and -43.5 at most:
+# the click thresholds are about -40.8 (mean + 10) and -37.5 (max + 6).
+@pytest.mark.parametrize(
+    ("bump_db", "click_db", "status"),
+    [
+        # -39.5 dBFS: 11 dB above the mean peak, under the max + 6: the room.
+        (8, QUIET_DB + 12, "PASS"),
+        # -31.5 dBFS: above both thresholds, a click.
+        (8, QUIET_DB + 20, "FAIL"),
+        # Quiet room (mean = max = -51.5): -43.5 is 8 dB above both peaks, more
+        # than max + 6 but not mean + 10: not a click either.
+        (0, QUIET_DB + 8, "PASS"),
+    ],
+)
+def test_mock_step_6_a_click_is_above_both_thresholds(  # noqa: PLR0913
+    steami,  # noqa: F811
+    monkeypatch,
+    capsys,
+    bump_db,
+    click_db,
+    status,
+):
+    mic = NoisyMic(bump_db)
+    run = run_script(steami, monkeypatch, capsys, 6, mic=mic, click_at=2, click_db=click_db)
+    assert run.status(6) == status, run.out
+    silence = re.search(r"Silence: .* peak mean (-[0-9.]+) max (-[0-9.]+) dBFS", run.out)
+    thresholds = re.search(
+        r"click thresholds: silence peak mean \+ 10 dB = (-[0-9.]+) dBFS, silence peak max "
+        r"\+ 6 dB = (-[0-9.]+) dBFS; a click is above both, (-[0-9.]+) dBFS",
+        run.out,
+    )
+    assert silence and thresholds, run.out
+    mean, top = (float(v) for v in silence.groups())
+    mean_limit, max_limit, limit = (float(v) for v in thresholds.groups())
+    assert abs(mean_limit - (mean + 10)) <= PRINT_ROUNDING_DB
+    assert abs(max_limit - (top + 6)) <= PRINT_ROUNDING_DB
+    assert limit == max(mean_limit, max_limit)
+    assert top - mean > 4 if bump_db else top == mean
+    if status == "FAIL":
+        assert "slices of samples above both click thresholds (-37.5 dBFS)" in run.out, run.out
+        assert "guard window peak above both click thresholds (-37.5 dBFS)" in run.out, run.out
 
 
 def test_mock_step_6_sees_a_click_lost_to_the_ring(steami, monkeypatch, capsys):  # noqa: F811
