@@ -3,7 +3,9 @@
 The creature ages based on the real battery percentage and periodically asks
 to be fed or played with via the D-PAD. A correct answer triggers a happy
 sprite + success sound; a wrong or missed answer triggers an angry sprite +
-fail sound. When the battery drops below 10 %, the game is over.
+fail sound. Each time the creature grows to its next stage (battery below
+70 %, then below 40 %), an evolution melody plays. When the battery drops
+below 10 %, the evolution melody plays one last time and the game is over.
 
 Controls:
     UP / DOWN  -> navigate the action menu
@@ -206,6 +208,13 @@ SOUND = {
         (800, 100),
         (1000, 200),
     ],
+    "evolution": [
+        (600, 120),
+        (750, 120),
+        (900, 120),
+        (1100, 150),
+        (1300, 300),
+    ],
     "fail": [
         (500, 150),
         (400, 150),
@@ -253,20 +262,25 @@ def text_centered(text, y):
     screen.text(text, at=(screen.width // 2 - len(text) * char_w // 2, screen.u(y)))
 
 
+def stage_scale(charge):
+    """Return the creature's growth stage for a battery charge: 1, 2 or 3.
+
+    The stage is also the sprite scale: the creature grows as the battery drains.
+    """
+    if charge >= 70:
+        return 1
+    if charge >= 40:
+        return 2
+    return 3
+
+
 def create_screen(selected_index, need, sprite, charge):
     """Render one game frame: sprite, need text, charge and action menu."""
     screen.clear()
     text_centered(need, NEED_Y)
     text_centered(str(charge), CHARGE_Y)
 
-    if charge >= 70:
-        scale = 1
-    elif charge >= 40:
-        scale = 2
-    else:
-        scale = 3
-
-    draw_character(screen.u(SPRITE_Y), scale, sprite)
+    draw_character(screen.u(SPRITE_Y), stage_scale(charge), sprite)
 
     for index, label in enumerate(ACTION):
         row_y = ITEM_Y + index * ITEM_SPACING
@@ -308,11 +322,18 @@ def main():
     setup_buttons()
     sound_effect("start")
     is_alive = True
+    previous_stage = stage_scale(fg.state_of_charge())
 
     try:
         while is_alive:
             selected_index = 0
             charge = fg.state_of_charge()
+
+            # Evolution: the creature reached a new growth stage
+            stage = stage_scale(charge)
+            if stage != previous_stage:
+                sound_effect("evolution")
+                previous_stage = stage
 
             # Idle phase
             create_screen(selected_index, " ", SPRITE_BASE, charge)
@@ -361,6 +382,7 @@ def main():
 
             if charge < 10:
                 is_alive = False
+                sound_effect("evolution")
                 create_game_over_screen()
     finally:
         buzzer_ch.pulse_width_percent(0)
