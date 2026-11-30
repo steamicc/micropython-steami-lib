@@ -1,6 +1,6 @@
 name: "Build MicroPython firmware"
 description: >-
-  Installs the ARM toolchain, writes the version into the firmware and runs
+  Installs Python and the ARM toolchain, writes the version into the firmware and runs
   `make micropython-firmware`. Shared by firmware.yml (pull requests) and
   release.yml (releases), so a pull request builds the firmware exactly as the
   release does. The repository must be checked out first. The files land in
@@ -17,6 +17,13 @@ inputs:
 runs:
   using: composite
   steps:
+    # The organisation-wide Python, set here so firmware.yml and release.yml
+    # build with the same one instead of the runner's system Python.
+    - name: "🐍 Set up Python"
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: "3.13.18"
+
     # Cached by the action; same GCC as the local builds tested on the board.
     - name: "🛠 Install ARM toolchain"
       uses: carlosperate/arm-none-eabi-gcc-action@49f4db4520f840e77ab1e99b24cfac2c540a21b1 # v1.14.1
