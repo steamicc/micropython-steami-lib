@@ -330,8 +330,9 @@ def test_mock_frequency_collects_and_measures_again_after_memory_error(mic, monk
 
 
 def test_mock_frequency_memory_error_twice_propagates(mic, monkeypatch):
-    # The FFT arrays are borrowed per call, not the stream buffers: no E31,
-    # the stream keeps running and the next frequency() tries again.
+    # On the heap path, the FFT arrays are borrowed per call, not the stream
+    # buffers: no E31, the stream keeps running and the next frequency()
+    # tries again.
     m = started(mic)
     mic.fake.frequency_value = (HZ, window_for_db_spl(70))
     collects = _frequency_collect(mic, monkeypatch, error_after=MemoryError())
