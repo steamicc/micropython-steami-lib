@@ -1,0 +1,34 @@
+name: "Build MicroPython firmware"
+description: >-
+  Installs the ARM toolchain, writes the version into the firmware and runs
+  `make micropython-firmware`. Shared by firmware.yml (pull requests) and
+  release.yml (releases), so a pull request builds the firmware exactly as the
+  release does. The repository must be checked out first. The files land in
+  .build/micropython-steami/ports/stm32/build-STEAM32_WB55RG/
+  (firmware.hex, firmware.bin, firmware.elf).
+
+inputs:
+  version:
+    description: >-
+      Version written into the firmware, with its leading "v": the release tag
+      in release.yml, a placeholder ("v0.0.0") on pull requests.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # Cached by the action; same GCC as the local builds tested on the board.
+    - name: "🛠 Install ARM toolchain"
+      uses: carlosperate/arm-none-eabi-gcc-action@v1
+      with:
+        release: '14.2.Rel1'
+
+    - name: "🏷 Write the version into the firmware"
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+      run: python3 scripts/write_firmware_version.py "$VERSION"
+
+    - name: "🔧 Build MicroPython firmware"
+      shell: bash
+      run: make -j"$(nproc)" micropython-firmware

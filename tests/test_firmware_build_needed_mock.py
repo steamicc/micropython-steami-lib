@@ -29,6 +29,7 @@ build_needed = _module.build_needed
         "scripts/check_isr_in_ram.py",
         ".github/workflows/firmware.yml",
         ".github/workflows/release.yml",
+        ".github/actions/build-micropython-firmware/action.yml",
     ],
 )
 def test_firmware_inputs_need_a_build(path):
@@ -44,6 +45,7 @@ def test_firmware_inputs_need_a_build(path):
         "tests/test_scenarios.py",
         "scripts/deploy_usb.py",
         ".github/workflows/tests.yml",
+        ".github/actions/other/action.yml",
         "library/steami.py",
         "Makefile.bak",
     ],

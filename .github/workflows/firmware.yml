@@ -44,24 +44,16 @@ jobs:
             echo "build=true" >>"$GITHUB_OUTPUT"
           fi
           if grep -qx 'build=false' "$GITHUB_OUTPUT"; then
-            echo "::notice::No firmware input changed (lib/, Makefile, env.mk, scripts, workflows): build skipped."
+            echo "::notice::No firmware input changed (lib/, Makefile, env.mk, scripts, workflows, build action): build skipped."
           fi
 
-      # Cached by the action; same GCC as release.yml.
-      - name: "🛠 Install ARM toolchain"
-        if: steps.decide.outputs.build == 'true'
-        uses: carlosperate/arm-none-eabi-gcc-action@v1
-        with:
-          release: '14.2.Rel1'
-
-      # A placeholder tag, so the build runs the same steps as release.yml.
-      - name: "🏷 Write a release-like version into the firmware"
-        if: steps.decide.outputs.build == 'true'
-        run: python3 scripts/write_firmware_version.py "v0.0.0"
-
+      # The same action as release.yml (toolchain, version, make), with a
+      # placeholder tag.
       - name: "🔧 Build MicroPython firmware"
         if: steps.decide.outputs.build == 'true'
-        run: make -j"$(nproc)" micropython-firmware
+        uses: ./.github/actions/build-micropython-firmware
+        with:
+          version: "v0.0.0"
 
       - name: "📦 Check the firmware files"
         if: steps.decide.outputs.build == 'true'

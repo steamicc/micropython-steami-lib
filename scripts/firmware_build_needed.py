@@ -14,8 +14,8 @@ import sys
 
 # Everything the release build (`make micropython-firmware` in release.yml)
 # reads from this repository: the frozen drivers and their manifests, the
-# build rules, the version script and the workflows that run them.
-FIRMWARE_DIRECTORIES = ("lib/",)
+# build rules, the version script and the workflows and action that run them.
+FIRMWARE_DIRECTORIES = ("lib/", ".github/actions/build-micropython-firmware/")
 FIRMWARE_FILES = frozenset(
     {
         "Makefile",
