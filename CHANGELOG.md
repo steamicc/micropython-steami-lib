@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.47.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.46.3...v0.47.0) (2026-11-30)
+
+
+### Features
+
+* **bme280:** Add altitude, comfort zone and dew point examples. ([#571](https://github.com/steamicc/micropython-steami-lib/issues/571)) ([5d1f4ac](https://github.com/steamicc/micropython-steami-lib/commit/5d1f4acc075d57c40cd91a7ac5ed50d22039608c)), closes [#568](https://github.com/steamicc/micropython-steami-lib/issues/568)
+
 ## [0.46.3](https://github.com/steamicc/micropython-steami-lib/compare/v0.46.2...v0.46.3) (2026-11-30)
 
 
