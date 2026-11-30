@@ -175,7 +175,7 @@ Note: GitHub Codespaces is not supported because the container requires privileg
 ## Workflow
 
 1. Set up your environment: open in the dev container, or run `make setup` locally
-2. Create a branch from main (format: `feat/`, `fix/`, `docs/`, `tooling/`, `ci/`, `test/`, `style/`, `chore/`, `refactor/`)
+2. Create a branch from main (format: `feat/`, `fix/`, `docs/`, `tooling/`, `ci/`, `test/`, `style/`, `chore/`, `refactor/`, followed by a lowercase kebab-case description, e.g. `fix/wsen-pads-pressure`; the pre-commit hook and the `check-commits` workflow reject other names)
 3. Write your code and add tests in `tests/scenarios/<driver>.yaml`
 4. Run `make ci` to verify everything passes (lint + tests + examples)
 5. Commit — the git hooks will automatically check your commit message and run ruff on staged files
@@ -193,7 +193,7 @@ All pull requests must pass these checks:
 
 | Check | Workflow | Description |
 |-------|----------|-------------|
-| Commit messages | `check-commits.yml` | Validates commit message format |
+| Commit messages | `check-commits.yml` | Validates the branch name, every commit message and the PR title (the squash commit message) |
 | Linting | `python-linter.yml` | Runs `ruff check` |
 | Mock tests | `tests.yml` | Runs mock driver tests |
 | Example validation | `tests.yml` | Validates example files syntax and imports |
