@@ -529,10 +529,11 @@ def _calls_of(fake, name):
 
 
 def test_mock_frequency_collects_and_measures_again_after_memory_error(mic, monkeypatch):
-    # H2C on the V1c: the Screen running, frequency() raised MemoryError
-    # (4096 bytes) with tens of KB free. The 1 KB of samples took the only
-    # hole the 4 KB of floats fit in; a second call, on the collected heap,
-    # gets both blocks.
+    # Heap path (a call with too little C stack left): the 1 KB of samples
+    # may take the only hole the 4 KB of floats fit in, so the driver
+    # collects the heap and measures once more. On the V1c with the Screen
+    # running, the heap had no free 4 KB block even after a collect: the
+    # fix there is the stack path (#565).
     dev, fake = mic
     assert dev.begin()
     _collect_clears(monkeypatch, fake, "frequency")

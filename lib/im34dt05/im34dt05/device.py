@@ -57,12 +57,13 @@ def db_spl_from_dbfs(dbfs, volume, offset=0):
 
 def _collect_on_memory_error(fn, *args):
     # fn(*args), once more after gc.collect() when it raises MemoryError.
-    # start() takes the stream buffers, frequency() the FFT arrays (for the
-    # call only), in several heap blocks one after the other. The heap is
-    # collected only when a block does not fit, so the first blocks were
-    # placed while garbage still filled other holes: they may have taken the
-    # only hole the last one fits in. The failed call leaves its blocks free
-    # or as garbage; the second call places them all in the collected heap.
+    # start() takes the stream buffers, frequency() the FFT arrays when it
+    # lacks C stack for them (for the call only), in several heap blocks one
+    # after the other. The heap is collected only when a block does not fit,
+    # so the first blocks were placed while garbage still filled other holes:
+    # they may have taken the only hole the last one fits in. The failed call
+    # leaves its blocks free or as garbage; the second call places them all
+    # in the collected heap.
     # A second MemoryError propagates.
     try:
         return fn(*args)
@@ -76,8 +77,9 @@ if hasattr(_m, "dominant"):
     def compute_dominant_frequency(buf, fs=SAMPLE_RATE):
         """Frequency of the strongest component of buf (array('h'), FFT).
 
-        Borrows 4 KB while it runs; MemoryError when they do not fit even
-        after a collect of the heap.
+        The 4 KB work array goes on the C stack. Only a call made with too
+        little stack left borrows it from the heap; MemoryError when it does
+        not fit even after a collect of the heap.
         """
         return _collect_on_memory_error(_m.dominant, buf, fs)
 
@@ -87,10 +89,11 @@ class IMP34DT05:
 
     The constructor touches no hardware. A hardware failure never raises:
     the methods return False, nan or 0, as the Arduino driver does.
-    MemoryError (not enough RAM for the buffers or the FFT arrays, even
-    after a collect of the heap) and TypeError (a buffer that is not
-    array('h')) propagate. The driver never restarts itself,
-    after machine.freq() or lightsleep for example: see is_alive().
+    MemoryError (not enough RAM for the buffers, or for the FFT arrays of a
+    call made with too little C stack left, even after a collect of the
+    heap) and TypeError (a buffer that is not array('h')) propagate. The
+    driver never restarts itself, after machine.freq() or lightsleep for
+    example: see is_alive().
     """
 
     def __init__(self):
@@ -256,7 +259,8 @@ class IMP34DT05:
     def frequency_level(self):
         """(hz, mean_square) of the 512 samples of dominant_frequency_hz().
 
-        Borrows about 5 KB while it runs (the FFT arrays). When they do not
+        The FFT arrays (about 5 KB) go on the C stack. Only a call made with
+        too little stack left borrows them from the heap: when they do not
         fit, collects the heap and measures once more; MemoryError when they
         still do not fit (the stream keeps running).
         """

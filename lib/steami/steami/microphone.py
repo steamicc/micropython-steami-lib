@@ -168,8 +168,9 @@ class Microphone(Handle):
 
         nan when unavailable, at volume 0, or when the level of these
         samples, in dB SPL with the offset as read() gives it, is below min_db.
-        MemoryError when the FFT arrays (about 5 KB, for the call only) do
-        not fit even after a collect of the heap; the stream keeps running.
+        The FFT arrays (about 5 KB) go on the C stack. MemoryError when a
+        call made with too little stack left cannot borrow the arrays from
+        the heap, even after a collect; the stream keeps running.
         """
         mic = self._live()
         v = 0 if mic is None else mic.volume()

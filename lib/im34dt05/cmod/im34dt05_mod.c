@@ -15,6 +15,7 @@
 
 #include "im34dt05_fft.h"
 #include "im34dt05_sai.h"
+#include "py/cstack.h"
 #include "py/mperrno.h"
 #include "py/mphal.h"
 #include "py/runtime.h"
@@ -389,25 +390,96 @@ static mp_obj_t im34dt05_pair(float a, float b) {
     return mp_obj_new_tuple(2, items);
 }
 
-// (hz, mean_square) of IM34DT05_FFT_SIZE new samples: drops the waiting
-// samples, waits for new ones (32 ms), then runs the FFT on the heap
-// (1 KB of samples and 4 KB of floats, freed before returning).
+// The FFT arrays go on the C stack, as in the Arduino driver: with the
+// Screen running, the heap may hold no free 4 KB block at all, even after
+// a collect (issue #565). They go on the heap, as before, only when the
+// call is made with too little C stack left.
+#define IM34DT05_FFT_SAMPLES_BYTES (IM34DT05_FFT_SIZE * sizeof(int16_t))  // 1 KB
+#define IM34DT05_FFT_WORK_BYTES (IM34DT05_FFT_WORK * sizeof(float))       // 4 KB
+
+#if MICROPY_STACK_CHECK
+// C stack kept free below the arrays before stack_limit, which itself stops
+// MICROPY_STACK_CHECK_MARGIN (1 KB on stm32) short of the end of the 16 KB
+// stack: 4 KB in all stay below the arrays. While frequency() waits 32 ms
+// for its samples, then runs the FFT, they hold:
+// - the call itself: the saved registers of the frame of the arrays,
+//   im34dt05_read_blocking(), mp_event_wait_ms(), mp_handle_pending() and
+//   im34dt05_fft_dominant(), about 170 bytes (gcc -fstack-usage);
+// - the scheduled tasks that mp_handle_pending() runs there: the NimBLE
+//   host (this port runs all BLE events in the scheduler; its largest frames
+//   are under 300 bytes, its deepest chain, pairing crypto, an estimated
+//   2 KB at most) and the Python callbacks, which MicroPython stops with
+//   RuntimeError at stack_limit instead of overflowing;
+// - the interrupt handlers, on the same stack (no RTOS): kept within the
+//   1 KB of MICROPY_STACK_CHECK_MARGIN, as for any Python code.
+// The (hz, mean_square) objects are made after the frame of the arrays is
+// gone. A normal call takes the stack path: it needs 8 KB free (5 KB of
+// arrays + 3 KB of margin), i.e. a caller depth (micropython.stack_use())
+// under about 7 KB of the 15 KB before stack_limit.
+#define IM34DT05_FFT_STACK_MARGIN 3072
+
+// True when `bytes` of arrays and the margin fit before stack_limit. Each
+// thread has its own stack_top and stack_limit (py/modthread.c).
+static bool im34dt05_stack_fits(size_t bytes) {
+    size_t used = mp_cstack_usage();
+    size_t limit = MP_STATE_THREAD(stack_limit);
+    return used < limit && limit - used >= bytes + IM34DT05_FFT_STACK_MARGIN;
+}
+#endif
+
+// (hz, mean_square) of IM34DT05_FFT_SIZE new samples read into `samples`,
+// with the FFT in `work`: drops the waiting samples, waits for new ones
+// (32 ms), then runs the FFT. The same code for both places of the arrays.
+static float im34dt05_frequency_with(im34dt05_obj_t* o, int16_t* samples, float* work,
+                                     float* mean_square) {
+    im34dt05_clear();
+    float hz = NAN;
+    *mean_square = NAN;
+    if (im34dt05_read_blocking(o, samples, IM34DT05_FFT_SIZE) == IM34DT05_FFT_SIZE) {
+        hz = im34dt05_fft_dominant(samples, IM34DT05_FFT_SIZE, (float)IM34DT05_SAMPLE_RATE, work,
+                                   mean_square);
+    }
+    return hz;
+}
+
+#if MICROPY_STACK_CHECK
+// The arrays in a frame of their own (never inlined): only the stack path
+// takes the 5 KB.
+static MP_NOINLINE float im34dt05_frequency_on_stack(im34dt05_obj_t* o, float* mean_square) {
+    int16_t samples[IM34DT05_FFT_SIZE];
+    float work[IM34DT05_FFT_WORK];
+    return im34dt05_frequency_with(o, samples, work, mean_square);
+}
+#endif
+
+// The arrays on the heap (1 KB of samples and 4 KB of floats, freed before
+// returning); MemoryError when they do not fit.
+static float im34dt05_frequency_on_heap(im34dt05_obj_t* o, float* mean_square) {
+    int16_t* samples = m_new(int16_t, IM34DT05_FFT_SIZE);
+    float* work = m_new(float, IM34DT05_FFT_WORK);
+    float hz = im34dt05_frequency_with(o, samples, work, mean_square);
+    m_del(float, work, IM34DT05_FFT_WORK);
+    m_del(int16_t, samples, IM34DT05_FFT_SIZE);
+    return hz;
+}
+
+// (hz, mean_square) of IM34DT05_FFT_SIZE new samples, the arrays on the C
+// stack, or on the heap when too little stack is left.
 static mp_obj_t im34dt05_frequency(void) {
     im34dt05_obj_t* o = im34dt05_live();
     if (o == NULL) {
         return im34dt05_pair(NAN, NAN);
     }
-    int16_t* samples = m_new(int16_t, IM34DT05_FFT_SIZE);
-    float* work = m_new(float, IM34DT05_FFT_WORK);
-    im34dt05_clear();
-    float hz = NAN;
-    float mean_square = NAN;
-    if (im34dt05_read_blocking(o, samples, IM34DT05_FFT_SIZE) == IM34DT05_FFT_SIZE) {
-        hz = im34dt05_fft_dominant(samples, IM34DT05_FFT_SIZE, (float)IM34DT05_SAMPLE_RATE, work,
-                                   &mean_square);
+    float hz;
+    float mean_square;
+#if MICROPY_STACK_CHECK
+    if (im34dt05_stack_fits(IM34DT05_FFT_SAMPLES_BYTES + IM34DT05_FFT_WORK_BYTES)) {
+        hz = im34dt05_frequency_on_stack(o, &mean_square);
+    } else
+#endif
+    {
+        hz = im34dt05_frequency_on_heap(o, &mean_square);
     }
-    m_del(float, work, IM34DT05_FFT_WORK);
-    m_del(int16_t, samples, IM34DT05_FFT_SIZE);
     return im34dt05_pair(hz, mean_square);
 }
 static MP_DEFINE_CONST_FUN_OBJ_0(im34dt05_frequency_obj, im34dt05_frequency);
@@ -416,6 +488,17 @@ static MP_DEFINE_CONST_FUN_OBJ_0(im34dt05_frequency_obj, im34dt05_frequency);
 
 #ifdef IM34DT05_DIAG
 
+#if MICROPY_STACK_CHECK
+// The work array in a frame of its own, as for frequency().
+static MP_NOINLINE float im34dt05_dominant_on_stack(const int16_t* samples, size_t n, float fs) {
+    float work[IM34DT05_FFT_WORK];
+    return im34dt05_fft_dominant(samples, n, fs, work, NULL);
+}
+#endif
+
+// Dominant frequency of an array('h'): the 4 KB work array on the C stack,
+// or on the heap when too little stack is left (MemoryError when it does
+// not fit there).
 static mp_obj_t im34dt05_dominant(size_t n_args, const mp_obj_t* args) {
     size_t n;
     const int16_t* samples = im34dt05_samples_of(args[0], &n, MP_BUFFER_READ);
@@ -423,9 +506,17 @@ static mp_obj_t im34dt05_dominant(size_t n_args, const mp_obj_t* args) {
     if (!(fs > 0.0f)) {
         mp_raise_ValueError(MP_ERROR_TEXT("fs"));
     }
-    float* work = m_new(float, IM34DT05_FFT_WORK);
-    float hz = im34dt05_fft_dominant(samples, n, fs, work, NULL);
-    m_del(float, work, IM34DT05_FFT_WORK);
+    float hz;
+#if MICROPY_STACK_CHECK
+    if (im34dt05_stack_fits(IM34DT05_FFT_WORK_BYTES)) {
+        hz = im34dt05_dominant_on_stack(samples, n, fs);
+    } else
+#endif
+    {
+        float* work = m_new(float, IM34DT05_FFT_WORK);
+        hz = im34dt05_fft_dominant(samples, n, fs, work, NULL);
+        m_del(float, work, IM34DT05_FFT_WORK);
+    }
     return mp_obj_new_float(hz);
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(im34dt05_dominant_obj, 1, 2, im34dt05_dominant);
