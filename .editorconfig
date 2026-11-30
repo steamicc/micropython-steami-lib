@@ -1,0 +1,46 @@
+# EditorConfig: https://editorconfig.org
+# Mirrors the style already used in this repository (ruff, .clang-format,
+# .prettierrc.json). Formatters and linters keep the last word.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+# ruff: line-length = 99 in pyproject.toml.
+[*.{py,pyi}]
+indent_style = space
+indent_size = 4
+max_line_length = 99
+
+# lib/im34dt05/cmod/.clang-format: IndentWidth 4, ColumnLimit 100.
+[*.{c,h}]
+indent_style = space
+indent_size = 4
+max_line_length = 100
+
+# .prettierrc.json: tabWidth 4.
+[*.{js,json}]
+indent_style = space
+indent_size = 4
+
+# Files written by npm and the release tooling, and the test golden data,
+# use 2 spaces.
+[{package.json,package-lock.json,.releaserc.json,commitlint.config.js,git-precommit-checks.config.js,tests/golden/*.json}]
+indent_size = 2
+
+[*.{yml,yaml,toml}]
+indent_style = space
+indent_size = 2
+
+[{Dockerfile,*.mk}]
+indent_style = space
+indent_size = 4
+
+[{Makefile,.husky/*}]
+indent_style = tab
+
+[*.md]
+trim_trailing_whitespace = false
