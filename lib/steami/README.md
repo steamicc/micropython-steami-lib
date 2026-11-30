@@ -273,8 +273,8 @@ filter). **Create the Screen before the microphone**: call `begin()` on the
 buffers do not fit, the driver collects the heap and tries once more; if they
 still do not fit, the status is `Status.NO_MEMORY` (E31), the reads return
 `nan`, 0 or `False`, and the next `begin()` tries again. `frequency()` puts its
-FFT arrays (about 5 KB) on the C stack and takes nothing more from the heap.
-Only a call made with too little C stack left (deep in nested calls) borrows
+FFT arrays (about 5 KB) on the C stack and borrows no large block from the heap
+(only the small result). Only a call made with too little C stack left (deep in nested calls) borrows
 them from the heap: when they do not fit, the driver collects the heap and
 measures once more; if they still do not fit, `frequency()` raises
 `MemoryError`, the stream keeps running and the next call tries again.

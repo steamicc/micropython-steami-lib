@@ -413,8 +413,9 @@ static mp_obj_t im34dt05_pair(float a, float b) {
 // - the interrupt handlers, on the same stack (no RTOS): kept within the
 //   1 KB of MICROPY_STACK_CHECK_MARGIN, as for any Python code.
 // The (hz, mean_square) objects are made after the frame of the arrays is
-// gone. A normal call takes the stack path: it only needs about 7 KB of the
-// 15 KB before stack_limit (micropython.stack_use() under about 7 KB).
+// gone. A normal call takes the stack path: it needs 8 KB free (5 KB of
+// arrays + 3 KB of margin), i.e. a caller depth (micropython.stack_use())
+// under about 7 KB of the 15 KB before stack_limit.
 #define IM34DT05_FFT_STACK_MARGIN 3072
 
 // True when `bytes` of arrays and the margin fit before stack_limit. Each

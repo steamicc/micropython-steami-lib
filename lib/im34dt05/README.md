@@ -168,9 +168,9 @@ Window length:
   collects the heap and tries once more; without enough RAM after that, it
   raises `MemoryError`. `dominant_frequency_hz()` and `frequency_level()`
   put their FFT work arrays (about 5 KB) on the C stack, as the Arduino
-  driver does, and take nothing more from the heap. Only a call made with
-  too little C stack left (deep in nested calls) borrows the arrays from the
-  heap: when they do not fit, it collects the heap and measures once more;
+  driver does, and borrow no large block from the heap (only the small
+  result). Only a call made with too little C stack left (deep in nested
+  calls) borrows the arrays from the heap: when they do not fit, it collects the heap and measures once more;
   without enough RAM after that, it raises `MemoryError` and the stream
   keeps running.
 * **One owner of SAI1.** The board has one microphone and the module one

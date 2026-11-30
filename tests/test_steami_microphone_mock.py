@@ -315,9 +315,10 @@ def _frequency_collect(s, monkeypatch, error_after=None):
 
 
 def test_mock_frequency_collects_and_measures_again_after_memory_error(mic, monkeypatch):
-    # H2C on the V1c (Screen running): frequency() raised MemoryError
-    # (4096 bytes) in a tuner loop. The driver collects the heap and
-    # measures again: the program goes on.
+    # Heap path (a call with too little C stack left): when the arrays do
+    # not fit, the driver collects the heap and measures again; the program
+    # goes on. On the V1c with the Screen running, the collect alone did not
+    # help: the fix there is the stack path (#565).
     m = started(mic)
     mic.fake.frequency_value = (HZ, window_for_db_spl(70))
     collects = _frequency_collect(mic, monkeypatch)
