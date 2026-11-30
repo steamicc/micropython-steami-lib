@@ -81,17 +81,12 @@ jobs:
         with:
           ref: v${{ needs.release.outputs.new-release-version }}
 
-      # Cached by the action; same GCC as the local builds tested on the board.
-      - name: Install ARM toolchain
-        uses: carlosperate/arm-none-eabi-gcc-action@v1
-        with:
-          release: '14.2.Rel1'
-
-      - name: Write release version into the firmware
-        run: python3 scripts/write_firmware_version.py "v${{ needs.release.outputs.new-release-version }}"
-
+      # Toolchain, version and make: the same action as the pull request
+      # build (firmware.yml). Read from the tag checked out above.
       - name: Build MicroPython firmware
-        run: make -j"$(nproc)" micropython-firmware
+        uses: ./.github/actions/build-micropython-firmware
+        with:
+          version: "v${{ needs.release.outputs.new-release-version }}"
 
       - name: Attach MicroPython firmware to release
         env:
