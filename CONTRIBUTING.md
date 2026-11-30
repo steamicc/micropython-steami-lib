@@ -222,6 +222,10 @@ All pull requests must pass these checks:
 | Example validation | `tests.yml` | Validates example files syntax and imports |
 | Frozen manifest | `tests.yml` | Verifies every `lib/*/` driver is declared in the upstream firmware manifest |
 
+### Dependabot
+
+`.github/dependabot.yml` opens one grouped pull request per ecosystem (GitHub Actions, pip, npm) each month, plus the security updates. Its commits and titles read `chore(deps): bump ...`, which never releases. `check-commits.yml` skips the branch name and commit checks for pull requests opened by `dependabot[bot]` and accepts their `chore(deps):` title; every other pull request is checked as above. Major versions of the actions and `ruff` (same version across the organisation) are moved by hand. Dependabot pull requests are reviewed and merged by hand, never automatically.
+
 ## Releasing
 
 Releases are handled automatically by [semantic-release](https://semantic-release.gitbook.io/) when commits are pushed to `main`. The version is determined from commit messages:
