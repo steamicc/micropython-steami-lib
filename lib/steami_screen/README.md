@@ -4,8 +4,6 @@ High-level UI library for STeaMi displays.
 
 Provides a device-agnostic abstraction layer on top of display drivers (SSD1327, GC9A01) with a simple API to draw UI elements: text layouts, widgets, menus, icons.
 
----
-
 ## Features
 
 * Display abstraction (works with any FrameBuffer-based backend)
@@ -14,9 +12,7 @@ Provides a device-agnostic abstraction layer on top of display drivers (SSD1327,
 * Drawing primitives (pixel, line, rect, circle)
 * 10 widgets: title, subtitle, value, bar, gauge, graph, menu, compass, watch, face
 
----
-
-## Basic Usage
+## Quick start
 
 On a STeaMi board, use the board-level `steami.Screen`. It picks the right display for the release (128 px grey SSD1327 on V1a/V1b, 240 px round colour GC9A01 on V1c) and offers the whole API below.
 
@@ -45,9 +41,7 @@ raw = ssd1327.WS_OLED_128X128_SPI(
 screen = Screen(SSD1327Display(raw))
 ```
 
----
-
-## Units and Scale
+### Units and Scale
 
 The layout is designed on a 128 px screen and scaled to the real width.
 
@@ -91,9 +85,11 @@ screen.text(s, at=(12, 12), scale=scale)
 
 On the round 240 px screen, text at a cardinal position is also kept inside the circle: a text too wide there keeps only the characters that fit. Widget text (value, labels, menu) uses its own faces (see Fonts).
 
----
+## Examples
 
-## API Reference
+Examples are available in the [`examples`](examples/) directory.
+
+## API
 
 ### Initialization
 
@@ -103,8 +99,6 @@ screen = Screen(display)
 
 `display` must expose `fill()`, `pixel()`, `line()`, `rect()`, `fill_rect()`, `text()`, `show()`. Width and height are auto-detected from the display backend.
 
----
-
 ### Drawing Primitives
 
 ```python
@@ -113,8 +107,6 @@ screen.line(x1, y1, x2, y2, color)
 screen.rect(x, y, w, h, color, fill=False)
 screen.circle(x, y, r, color, fill=False)
 ```
-
----
 
 ### Text
 
@@ -166,8 +158,6 @@ Kept MicroPython differences (on 240 px, compared with Arduino's `SteamiScreen`)
 * The margins of the cardinal positions come from the real glyph heights.
 * The face cell is `width * 11 / 128`.
 
----
-
 ### Widgets
 
 #### Title
@@ -178,8 +168,6 @@ screen.title("STeaMi")
 
 Draws text centered at the top (N position).
 
----
-
 #### Subtitle
 
 ```python
@@ -187,8 +175,6 @@ screen.subtitle("Line 1", "Line 2")
 ```
 
 Draws text centered at the bottom (S position). Accepts multiple lines.
-
----
 
 #### Value
 
@@ -200,8 +186,6 @@ Displays a large centered value with optional label above and unit below.
 
 A float that is NaN, infinite or not below 1e9 in magnitude shows `--`, as on Arduino.
 
----
-
 #### Progress Bar
 
 ```python
@@ -211,8 +195,6 @@ screen.bar(75, max_val=100)
 `y_offset` (in 128 px units) moves the bar down, or up when negative. A bar moved far from the centre is cut to the round screen, row by row.
 
 NaN, a value not above 0, or a `max_val` not above 0 leaves the bar empty; a value from `max_val` up (`inf` included) fills it, as on Arduino.
-
----
 
 #### Gauge
 
@@ -226,8 +208,6 @@ The fill covers `int(270 * ratio)` degrees, where `ratio = (val - min_val) / (ma
 
 The arc is drawn row by row with integer arithmetic and its colour converted once: a gauge allocates only a few small objects per call, most of them for its two labels.
 
----
-
 #### Graph
 
 ```python
@@ -240,15 +220,11 @@ With an empty list, or when the last value is NaN, infinite or not below 1e9 in 
 
 On the 240 px screen, a value or an axis label too long for the round screen keeps only the characters that fit.
 
----
-
 #### Menu
 
 ```python
 screen.menu(["Item 1", "Item 2", "Item 3"], selected=1)
 ```
-
----
 
 #### Compass
 
@@ -260,8 +236,6 @@ Draws a compass with cardinal labels and a rotating needle. A NaN or infinite he
 
 `heading` is the direction the top of the screen points to, in degrees clockwise from north (0 = north, as `Compass.heading()` gives it), rounded to a whole degree. The whole rose (needle, ticks and N/E/S/W letters, which stay upright) turns by `-heading`, so the needle and the N point to real north, as on Arduino. At `heading=0` the N is at the top; at `heading=90` it is on the left.
 
----
-
 #### Watch
 
 ```python
@@ -269,8 +243,6 @@ screen.watch(hours=10, minutes=30, seconds=15)
 ```
 
 Draws an analog clock face. A hand whose angle is NaN or infinite is not drawn; the minute angle includes the seconds, so NaN seconds also hide the minute hand.
-
----
 
 #### Face
 
@@ -280,8 +252,6 @@ screen.face("happy")
 
 Draws a pixel-art expression. Available: `"happy"`, `"sad"`, `"surprised"`, `"sleeping"`, `"angry"`, `"love"`.
 
----
-
 ### Control
 
 ```python
@@ -290,8 +260,6 @@ screen.show()
 ```
 
 `show()` sends the whole frame. On the V1c (240 px GC9A01) it takes about 74 ms, measured on the board (167 ms before v0.31.0), so an animation redrawn at every frame runs at about 13 frames per second at best, less the drawing time. It is not synchronised with the panel refresh: the panel's tearing-effect (TE) signal is not wired on the STeaMi, so a frame can show partly old and partly new content (tearing) on fast animations.
-
----
 
 ### Properties
 
@@ -304,9 +272,7 @@ screen.text_height(scale=1)   # 8 * scale on 128 px, 16 * scale on 240 px
 
 `max_chars` is the number of text characters that fit the width at scale 1. `text_height(scale)` is the cell height of `text(s, (x, y), color, scale)` (a scale below 1 counts as 1), like Arduino's `textHeight()`.
 
----
-
-## Color Constants
+### Color Constants
 
 ```python
 from steami_screen import BLACK, DARK, GRAY, LIGHT, WHITE
@@ -321,7 +287,19 @@ On the GC9A01 round screen the frame holds 16 colours: each pixel is a palette i
 
 An arbitrary RGB tuple therefore shows as the nearest of the 16 palette colours (listed in the `gc9a01` README), which can surprise: `(0, 255, 0)` is nearer to the palette's dark green `(0, 128, 0)` than to `GREEN` `(119, 255, 119)`, so it shows dark green. Use the named constants, which are exact palette entries, for exact colours.
 
----
+### Color Utilities
+
+```python
+from steami_screen import rgb_to_gray4, rgb_to_rgb565, rgb_to_rgb8
+```
+
+| Function | Output |
+|----------|--------|
+| `rgb_to_gray4(color)` | 4-bit greyscale (0-15) for SSD1327 |
+| `rgb_to_rgb565(color)` | 16-bit RGB565 (a plain helper: the gc9a01 driver takes palette indexes, see `steami_screen.gc9a01.rgb_to_index`) |
+| `rgb_to_rgb8(color)` | RGB tuple pass-through |
+
+All accept int values for backward compatibility.
 
 ## GC9A01 (round colour screen)
 
@@ -350,24 +328,6 @@ It also has `draw_glyphs(fc, glyphs, n, bold, color)`, which `Screen` uses to dr
 * With another raw driver, a native face (n = 1) is blitted from the font bytes with the driver's `blit()`, through a 2x1 palette and a key, and bold blits each glyph a second time, 1 px to the right. A replicated face (n >= 2) is drawn with one `fill_rect()` per run of set bits. Both give the same pixels as the frame writer.
 
 The font tables (`steami_screen.spleen`) are frozen in the firmware with the `steami_screen` package, so they stay in flash. They are imported on 240 px only: the 128 px path never loads them.
-
----
-
-## Color Utilities
-
-```python
-from steami_screen import rgb_to_gray4, rgb_to_rgb565, rgb_to_rgb8
-```
-
-| Function | Output |
-|----------|--------|
-| `rgb_to_gray4(color)` | 4-bit greyscale (0-15) for SSD1327 |
-| `rgb_to_rgb565(color)` | 16-bit RGB565 (a plain helper: the gc9a01 driver takes palette indexes, see `steami_screen.gc9a01.rgb_to_index`) |
-| `rgb_to_rgb8(color)` | RGB tuple pass-through |
-
-All accept int values for backward compatibility.
-
----
 
 ## Fonts and licence
 

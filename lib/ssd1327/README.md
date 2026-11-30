@@ -4,16 +4,6 @@ MicroPython driver for the **SSD1327 128x128 4-bit greyscale OLED display contro
 
 This library is a port of [micropython-ssd1327](https://github.com/mcauser/micropython-ssd1327).
 
-## Supported Display
-
-| Feature     | Value             |
-| ----------- | ----------------- |
-| Controller  | SSD1327           |
-| Resolution  | 128 × 128 pixels  |
-| Color depth | 4-bit (16 levels) |
-| Interfaces  | I²C, SPI          |
-| Default I²C address | `0x3C`   |
-
 ## Features
 
 * 128x128 OLED display support
@@ -24,7 +14,19 @@ This library is a port of [micropython-ssd1327](https://github.com/mcauser/micro
 * Display control: contrast, invert, rotation
 * Power management: display on/off
 
-## Basic Usage
+## Hardware
+
+| Feature     | Value             |
+| ----------- | ----------------- |
+| Controller  | SSD1327           |
+| Resolution  | 128 × 128 pixels  |
+| Color depth | 4-bit (16 levels) |
+| Interfaces  | I²C, SPI          |
+| Default I²C address | `0x3C`   |
+
+STeaMi releases: V1a and V1b (the V1c has a GC9A01 instead).
+
+## Quick start
 
 ```python
 from machine import I2C
@@ -38,7 +40,7 @@ display.text("Hello STeaMi", 0, 0)
 display.show()
 ```
 
-## FrameBuffer Integration
+### FrameBuffer Integration
 
 The driver extends `framebuf.FrameBuffer` and exposes the following drawing methods directly:
 
@@ -52,7 +54,32 @@ Other FrameBuffer methods (`rect()`, `fill_rect()`, etc.) are accessible via `di
 
 The buffer is stored in 4-bit greyscale format (GS4_HMSB). The internal buffer uses `width × height / 2` bytes (8192 bytes for 128×128). Call `show()` to push the buffer to the display.
 
-## API Reference
+## Examples
+
+| File                  | Description                                          |
+| --------------------- | ---------------------------------------------------- |
+| `bitmap.py`           | Display a 16x15 smiley bitmap with greyscale shading |
+| `framebuf_lines.py`   | Draw diagonal lines across the screen                |
+| `framebuf_pixels.py`  | Plot individual pixels at various positions          |
+| `framebuf_rects.py`   | Draw rectangles using the FrameBuffer API            |
+| `framebuf_scroll.py`  | Scroll text horizontally across the display          |
+| `framebuf_text.py`    | Render text strings at different positions           |
+| `hello_world.py`      | Minimal "Hello World" display example                |
+| `illusion.py`         | Render an optical illusion pattern                   |
+| `invert.py`           | Toggle display inversion on and off                  |
+| `lookup_table.py`     | Display a greyscale gradient using all 16 levels     |
+| `micropython_logo.py` | Display the MicroPython logo as a bitmap             |
+| `random_pixels.py`    | Fill the screen with randomly placed pixels          |
+| `rotating_3d_cube.py` | Animate a rotating wireframe 3D cube                 |
+| `rotation.py`         | Demonstrate 180° display rotation                    |
+| `shades.py`           | Display 15 shades of grey as vertical bands          |
+| `blink_animation.py`  | Blink animation using framebuf blit and pixel scaling|
+
+```bash
+mpremote mount lib/ssd1327 run lib/ssd1327/examples/hello_world.py
+```
+
+## API
 
 ### Initialization
 
@@ -97,28 +124,3 @@ display = WS_OLED_128X128_SPI(spi, dc, res, cs)
 ### SPI-only
 
 * `reset()` — hardware reset via the reset pin (SSD1327_SPI only)
-
-## Examples
-
-| File                  | Description                                          |
-| --------------------- | ---------------------------------------------------- |
-| `bitmap.py`           | Display a 16x15 smiley bitmap with greyscale shading |
-| `framebuf_lines.py`   | Draw diagonal lines across the screen                |
-| `framebuf_pixels.py`  | Plot individual pixels at various positions          |
-| `framebuf_rects.py`   | Draw rectangles using the FrameBuffer API            |
-| `framebuf_scroll.py`  | Scroll text horizontally across the display          |
-| `framebuf_text.py`    | Render text strings at different positions           |
-| `hello_world.py`      | Minimal "Hello World" display example                |
-| `illusion.py`         | Render an optical illusion pattern                   |
-| `invert.py`           | Toggle display inversion on and off                  |
-| `lookup_table.py`     | Display a greyscale gradient using all 16 levels     |
-| `micropython_logo.py` | Display the MicroPython logo as a bitmap             |
-| `random_pixels.py`    | Fill the screen with randomly placed pixels          |
-| `rotating_3d_cube.py` | Animate a rotating wireframe 3D cube                 |
-| `rotation.py`         | Demonstrate 180° display rotation                    |
-| `shades.py`           | Display 15 shades of grey as vertical bands          |
-| `blink_animation.py`  | Blink animation using framebuf blit and pixel scaling|
-
-```bash
-mpremote mount lib/ssd1327 run lib/ssd1327/examples/hello_world.py
-```

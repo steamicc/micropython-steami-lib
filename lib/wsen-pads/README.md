@@ -11,9 +11,7 @@ The WSEN-PADS is a high-resolution digital pressure sensor with integrated tempe
 * altimetry support
 * environmental sensing
 
----
-
-# Features
+## Features
 
 * I²C communication
 * device identification
@@ -30,9 +28,7 @@ The WSEN-PADS is a high-resolution digital pressure sensor with integrated tempe
 * temperature offset calibration
 * two-point temperature calibration
 
----
-
-# Sensor Overview
+## Hardware
 
 | Feature                 | Value                  |
 | ----------------------- | ---------------------- |
@@ -44,9 +40,9 @@ The WSEN-PADS is a high-resolution digital pressure sensor with integrated tempe
 | Interface               | I²C / SPI              |
 | Maximum ODR             | 200 Hz                 |
 
----
+STeaMi releases: V1a and V1b (the V1c has a BME280 instead).
 
-# I²C Address
+### I2C address
 
 The sensor can use two I²C addresses depending on the **SAO pin**:
 
@@ -57,9 +53,17 @@ The sensor can use two I²C addresses depending on the **SAO pin**:
 
 The default address used by the driver is **0x5D**.
 
----
+### Hardware Connection
 
-# Basic Usage
+| Pin     | Description |
+|--------|------------|
+| VDD    | Power supply |
+| GND    | Ground |
+| SDA    | I²C data |
+| SCL    | I²C clock |
+| SAO    | I²C address selection |
+
+## Quick start
 
 ```python
 from machine import I2C
@@ -80,11 +84,26 @@ while True:
     sleep(1)
 ```
 
----
+## Examples
 
-# API Reference
+Examples are available in the `examples` directory.
 
-## Initialization
+| Example                    | Description                                                                 |
+| -------------------------- | --------------------------------------------------------------------------- |
+| `basic_reader.py`          | Basic pressure and temperature read                                         |
+| `continuous_reader.py`     | Continuous measurement example                                              |
+| `one_shot_reader.py`       | One-shot measurement example                                                |
+| `altitude.py`              | Altitude estimation from pressure                                           |
+| `altitude_calibration.py`  | Calibrate sea-level pressure from known altitude and compute corrected altitude |
+| `floor_detector.py`        | Detect floor changes based on altitude variations                           |
+| `pressure_trend.py`        | Track pressure changes over time to detect trends                           |
+| `temp_pressure_display.py` | Display formatted temperature and pressure with ASCII bar graphs            |
+| `threshold_alert.py`        | Monitor pressure and trigger an alert when a threshold is crossed           |
+| `weather_station.py`       | Monitor weather condition and register them in a CSV file on the board      |
+
+## API
+
+### Initialization
 
 ```python
 sensor = WSEN_PADS(i2c)
@@ -96,11 +115,9 @@ Optional custom address:
 sensor = WSEN_PADS(i2c, address=0x5C)
 ```
 
----
+### Measurements
 
-## Measurements
-
-### Read pressure and temperature together
+#### Read pressure and temperature together
 
 `read()` triggers a one-shot conversion internally. In continuous mode, prefer using `pressure_hpa()` and `temperature()` to avoid interrupting measurements.
 
@@ -121,9 +138,7 @@ pressure, temperature = sensor.read()
 print(pressure, temperature)
 ```
 
----
-
-### Pressure in hPa
+#### Pressure in hPa
 
 ```python
 sensor.pressure_hpa()
@@ -131,9 +146,7 @@ sensor.pressure_hpa()
 
 Returns the pressure in **hPa**.
 
----
-
-### Pressure in Pa
+#### Pressure in Pa
 
 ```python
 sensor.pressure_pa()
@@ -141,9 +154,7 @@ sensor.pressure_pa()
 
 Returns the pressure in **Pa**.
 
----
-
-### Pressure in kPa
+#### Pressure in kPa
 
 ```python
 sensor.pressure_kpa()
@@ -151,9 +162,7 @@ sensor.pressure_kpa()
 
 Returns the pressure in **kPa**.
 
----
-
-### Temperature in °C
+#### Temperature in °C
 
 ```python
 sensor.temperature()
@@ -161,11 +170,9 @@ sensor.temperature()
 
 Returns the temperature in **degrees Celsius**.
 
----
+### Raw Data
 
-## Raw Data
-
-### Raw pressure
+#### Raw pressure
 
 ```python
 sensor.pressure_raw()
@@ -173,9 +180,7 @@ sensor.pressure_raw()
 
 Returns a signed 24-bit raw pressure value.
 
----
-
-### Raw temperature
+#### Raw temperature
 
 ```python
 sensor.temperature_raw()
@@ -183,11 +188,9 @@ sensor.temperature_raw()
 
 Returns a signed 16-bit raw temperature value.
 
----
+### One-shot Measurement
 
-## One-shot Measurement
-
-### Trigger one conversion
+#### Trigger one conversion
 
 ```python
 sensor.trigger_one_shot()
@@ -199,9 +202,7 @@ Optional low-noise conversion:
 sensor.trigger_one_shot(low_noise=True)
 ```
 
----
-
-### Read one-shot measurement
+#### Read one-shot measurement
 
 ```python
 sensor.read_one_shot()
@@ -213,11 +214,9 @@ Returns:
 (pressure_hpa, temperature_c)
 ```
 
----
+### Continuous Mode and Configuration
 
-## Continuous Mode and Configuration
-
-### Enable continuous mode
+#### Enable continuous mode
 
 ```python
 sensor.set_continuous(odr)
@@ -243,9 +242,7 @@ ODR_100_HZ
 ODR_200_HZ
 ```
 
----
-
-### Continuous mode with options
+#### Continuous mode with options
 
 ```python
 sensor.set_continuous(
@@ -263,9 +260,7 @@ Parameters:
 * `low_pass`: enables the pressure low-pass filter
 * `low_pass_strong`: selects stronger low-pass filtering
 
----
-
-### Enable low-pass filter
+#### Enable low-pass filter
 
 ```python
 sensor.enable_low_pass()
@@ -277,19 +272,15 @@ Strong filtering:
 sensor.enable_low_pass(strong=True)
 ```
 
----
-
-### Disable low-pass filter
+#### Disable low-pass filter
 
 ```python
 sensor.disable_low_pass()
 ```
 
----
+### Status
 
-## Status
-
-### Check if pressure data is ready
+#### Check if pressure data is ready
 
 ```python
 sensor.pressure_ready()
@@ -297,9 +288,7 @@ sensor.pressure_ready()
 
 Returns `True` when new pressure data is available.
 
----
-
-### Check if temperature data is ready
+#### Check if temperature data is ready
 
 ```python
 sensor.temperature_ready()
@@ -307,9 +296,7 @@ sensor.temperature_ready()
 
 Returns `True` when new temperature data is available.
 
----
-
-### Check if both pressure and temperature are ready
+#### Check if both pressure and temperature are ready
 
 ```python
 sensor.data_ready()
@@ -317,11 +304,9 @@ sensor.data_ready()
 
 Returns `True` when both measurements are available.
 
----
+### Identification
 
-## Identification
-
-### Read device ID
+#### Read device ID
 
 ```python
 sensor.device_id()
@@ -329,11 +314,9 @@ sensor.device_id()
 
 Returns the value of the sensor `DEVICE_ID` register.
 
----
+### Power and Reset
 
-## Power and Reset
-
-### Power down
+#### Power down
 
 ```python
 sensor.power_off()
@@ -341,9 +324,7 @@ sensor.power_off()
 
 Puts the sensor in power-down mode.
 
----
-
-### Power on
+#### Power on
 
 ```python
 sensor.power_on()
@@ -357,9 +338,7 @@ Custom ODR:
 sensor.power_on(odr=ODR_10_HZ)
 ```
 
----
-
-### Soft reset
+#### Soft reset
 
 ```python
 sensor.soft_reset()
@@ -367,9 +346,7 @@ sensor.soft_reset()
 
 Resets user registers and restores the driver default configuration.
 
----
-
-### Reboot
+#### Reboot
 
 ```python
 sensor.reboot()
@@ -377,13 +354,11 @@ sensor.reboot()
 
 Reloads internal trimming parameters and restores the driver default configuration.
 
----
-
-# Calibration
+### Calibration
 
 The driver supports software temperature calibration.
 
-## Temperature offset calibration
+#### Temperature offset calibration
 
 Use this method when the sensor temperature is consistently shifted by a fixed offset.
 
@@ -399,9 +374,7 @@ sensor.set_temp_offset(-1.2)
 
 This applies a simple correction in °C while keeping the gain at `1.0`.
 
----
-
-## Two-point temperature calibration
+#### Two-point temperature calibration
 
 Use this method when you want to correct both offset and slope from two reference measurements.
 
@@ -429,36 +402,13 @@ sensor.calibrate_temperature(
 
 This computes a corrected gain and offset so that the measured temperature better matches the reference values.
 
----
-
-# Notes
+## Notes
 
 * If the sensor is in power-down mode, raw and converted read helpers automatically trigger a one-shot conversion before reading.
 * In continuous mode, `pressure_ready()`, `temperature_ready()`, and `data_ready()` can be used to know when fresh data is available.
 * Low-noise mode is not available at `ODR_100_HZ` or `ODR_200_HZ`.
 
----
-
-# Examples
-
-Examples are available in the `examples` directory.
-
-| Example                    | Description                                                                 |
-| -------------------------- | --------------------------------------------------------------------------- |
-| `basic_reader.py`          | Basic pressure and temperature read                                         |
-| `continuous_reader.py`     | Continuous measurement example                                              |
-| `one_shot_reader.py`       | One-shot measurement example                                                |
-| `altitude.py`              | Altitude estimation from pressure                                           |
-| `altitude_calibration.py`  | Calibrate sea-level pressure from known altitude and compute corrected altitude |
-| `floor_detector.py`        | Detect floor changes based on altitude variations                           |
-| `pressure_trend.py`        | Track pressure changes over time to detect trends                           |
-| `temp_pressure_display.py` | Display formatted temperature and pressure with ASCII bar graphs            |
-| `threshold_alert.py`        | Monitor pressure and trigger an alert when a threshold is crossed           |
-| `weather_station.py`       | Monitor weather condition and register them in a CSV file on the board      |
-
----
-
-# Driver Structure
+## Driver Structure
 
 ```text
 wsen-pads/
@@ -473,13 +423,3 @@ wsen-pads/
     ├── device.py
     └── exceptions.py
 ```
-
-# Hardware Connection
-
-| Pin     | Description |
-|--------|------------|
-| VDD    | Power supply |
-| GND    | Ground |
-| SDA    | I²C data |
-| SCL    | I²C clock |
-| SAO    | I²C address selection |

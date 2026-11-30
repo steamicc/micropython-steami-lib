@@ -11,8 +11,6 @@ The BME280 is a high-precision environmental sensor suitable for applications su
 * altimetry support
 * environmental sensing
 
----
-
 ## Features
 
 * I2C communication
@@ -31,9 +29,7 @@ The BME280 is a high-precision environmental sensor suitable for applications su
 * temperature offset calibration
 * two-point temperature calibration
 
----
-
-## Sensor Overview
+## Hardware
 
 | Feature                | Value                   |
 | ---------------------- | ----------------------- |
@@ -46,9 +42,9 @@ The BME280 is a high-precision environmental sensor suitable for applications su
 | Interface              | I2C / SPI              |
 | Chip ID                | 0x60                    |
 
----
+STeaMi releases: V1c (the V1a and V1b have a WSEN-HIDS and a WSEN-PADS instead).
 
-## I2C Address
+### I2C address
 
 The sensor can use two I2C addresses depending on the **SDO pin**:
 
@@ -59,9 +55,7 @@ The sensor can use two I2C addresses depending on the **SDO pin**:
 
 The default address used by the driver is **0x76**.
 
----
-
-## Basic Usage
+## Quick start
 
 ```python
 from machine import I2C
@@ -83,11 +77,19 @@ while True:
     sleep(1)
 ```
 
----
+## Examples
 
-## API Reference
+| Example                | Description                                                  |
+| ---------------------- | ------------------------------------------------------------ |
+| `basic_reader.py`      | Read temperature, pressure, and humidity                     |
+| `weather_station.py`   | Continuous logging with altitude computation                 |
+| `altitude.py`          | Altitude above sea level and since start, from the pressure  |
+| `comfort_zone.py`      | Classify the room comfort from temperature and humidity      |
+| `dew_point_monitor.py` | Dew point with a warning when condensation risk is high      |
 
-## Initialization
+## API
+
+### Initialization
 
 ```python
 sensor = BME280(i2c)
@@ -101,11 +103,9 @@ sensor = BME280(i2c, address=0x77)
 
 The constructor verifies the chip ID, waits for NVM calibration data to be ready, reads factory trimming parameters, and applies a default configuration (1x oversampling, sleep mode).
 
----
+### Measurements
 
-## Measurements
-
-### Read all channels
+#### Read all channels
 
 ```python
 temperature, pressure, humidity = sensor.read()
@@ -116,9 +116,7 @@ Returns a tuple of `(temperature_c, pressure_hpa, humidity_rh)`.
 The Arduino `ReadResult` struct has the same values in another order
 (`temperature`, `humidity`, `pressure`): unpack by name when porting code.
 
----
-
-### Temperature
+#### Temperature
 
 ```python
 sensor.temperature()
@@ -126,9 +124,7 @@ sensor.temperature()
 
 Returns the temperature in **degrees Celsius**.
 
----
-
-### Pressure
+#### Pressure
 
 ```python
 sensor.pressure_hpa()
@@ -136,9 +132,7 @@ sensor.pressure_hpa()
 
 Returns the pressure in **hPa**.
 
----
-
-### Humidity
+#### Humidity
 
 ```python
 sensor.humidity()
@@ -146,9 +140,7 @@ sensor.humidity()
 
 Returns the relative humidity in **%RH**.
 
----
-
-### One-shot measurement
+#### One-shot measurement
 
 ```python
 temperature, pressure, humidity = sensor.read_one_shot()
@@ -156,9 +148,7 @@ temperature, pressure, humidity = sensor.read_one_shot()
 
 Triggers a forced measurement, waits for completion, and returns all three channels.
 
----
-
-### Trigger forced measurement
+#### Trigger forced measurement
 
 ```python
 sensor.trigger_one_shot()
@@ -166,9 +156,7 @@ sensor.trigger_one_shot()
 
 Triggers a single forced measurement. Poll `data_ready()` for completion, then read values with `temperature()`, `pressure_hpa()`, `humidity()`, or `read()`.
 
----
-
-### Altitude
+#### Altitude
 
 ```python
 alt = sensor.altitude()
@@ -199,9 +187,7 @@ alt = sensor.altitude(pressure_hpa=pressure)
 
 A sea-level pressure that is not positive raises `ValueError` (Arduino returns NAN).
 
----
-
-### Dew Point
+#### Dew Point
 
 ```python
 dp = sensor.dew_point()
@@ -209,9 +195,7 @@ dp = sensor.dew_point()
 
 Returns the dew point temperature in **degrees Celsius**, computed from the current temperature and humidity using the Magnus formula.
 
----
-
-### Measurement Time
+#### Measurement Time
 
 ```python
 ms = sensor.measurement_time_ms()
@@ -225,13 +209,11 @@ print("Measurement takes up to", sensor.measurement_time_ms(), "ms")
 
 Note: in practice, prefer `read_one_shot()` which handles triggering and waiting automatically.
 
----
-
-## Temperature Calibration
+### Temperature Calibration
 
 The driver supports a software temperature correction on top of the factory trimming. It is applied to `temperature()`, `read()`, and `read_one_shot()`. Pressure and humidity are not changed: their compensation still uses the factory temperature.
 
-### Temperature offset
+#### Temperature offset
 
 Use this method when the sensor temperature is consistently shifted by a fixed offset:
 
@@ -241,9 +223,7 @@ sensor.set_temp_offset(-1.2)
 
 This applies a simple correction in degrees Celsius and sets the gain back to `1.0`.
 
----
-
-### Two-point calibration
+#### Two-point calibration
 
 Use this method to correct both offset and slope from two reference measurements:
 
@@ -268,9 +248,7 @@ The measured values must be read without calibration (gain `1.0`, offset `0.0`).
 
 The `steami_config` library can store the gain and offset under the `bme` key and restore them with `apply_temperature_calibration(sensor)`.
 
----
-
-## Data-Ready Status
+### Data-Ready Status
 
 ```python
 sensor.data_ready()          # True when all channels are ready
@@ -279,11 +257,9 @@ sensor.pressure_ready()      # True when pressure is ready
 sensor.humidity_ready()      # True when humidity is ready
 ```
 
----
+### Configuration
 
-## Configuration
-
-### Oversampling
+#### Oversampling
 
 ```python
 from bme280.const import OSRS_X2, OSRS_X4, OSRS_X16
@@ -295,9 +271,7 @@ Available constants: `OSRS_SKIP`, `OSRS_X1`, `OSRS_X2`, `OSRS_X4`, `OSRS_X8`, `O
 
 Pass `None` to keep the current setting for a channel.
 
----
-
-### IIR Filter
+#### IIR Filter
 
 ```python
 from bme280.const import FILTER_4
@@ -307,9 +281,7 @@ sensor.set_iir_filter(FILTER_4)
 
 Available constants: `FILTER_OFF`, `FILTER_2`, `FILTER_4`, `FILTER_8`, `FILTER_16`.
 
----
-
-### Standby Time
+#### Standby Time
 
 ```python
 from bme280.const import STANDBY_500_MS
@@ -319,20 +291,16 @@ sensor.set_standby(STANDBY_500_MS)
 
 Available constants: `STANDBY_0_5_MS`, `STANDBY_62_5_MS`, `STANDBY_125_MS`, `STANDBY_250_MS`, `STANDBY_500_MS`, `STANDBY_1000_MS`.
 
----
+### Modes
 
-## Modes
-
-### Sleep mode
+#### Sleep mode
 
 ```python
 sensor.power_off()   # enter sleep mode, stop measurements
 sensor.power_on()    # enter normal mode, continuous measurements
 ```
 
----
-
-### Continuous mode
+#### Continuous mode
 
 ```python
 from bme280.const import STANDBY_125_MS
@@ -342,19 +310,15 @@ sensor.set_continuous(standby=STANDBY_125_MS)
 
 Enters normal mode with the specified standby time between measurements. If `standby` is `None`, the current standby setting is kept.
 
----
+### Device Management
 
-## Device Management
-
-### Device ID
+#### Device ID
 
 ```python
 sensor.device_id()   # returns 0x60
 ```
 
----
-
-### Soft Reset
+#### Soft Reset
 
 ```python
 sensor.soft_reset()
@@ -362,29 +326,13 @@ sensor.soft_reset()
 
 Sends the reset command and waits for NVM reload.
 
----
-
-### Full Reset
+#### Full Reset
 
 ```python
 sensor.reset()
 ```
 
 Performs a soft reset, re-reads calibration data, and re-applies default configuration.
-
----
-
-## Examples
-
-| Example                | Description                                                  |
-| ---------------------- | ------------------------------------------------------------ |
-| `basic_reader.py`      | Read temperature, pressure, and humidity                     |
-| `weather_station.py`   | Continuous logging with altitude computation                 |
-| `altitude.py`          | Altitude above sea level and since start, from the pressure  |
-| `comfort_zone.py`      | Classify the room comfort from temperature and humidity      |
-| `dew_point_monitor.py` | Dew point with a warning when condensation risk is high      |
-
----
 
 ## Comparison with other MicroPython BME280 drivers
 
@@ -422,8 +370,6 @@ Reference implementations:
 * [neliogodoi/MicroPython-BME280](https://github.com/neliogodoi/MicroPython-BME280) — configurable oversampling and IIR
 * [Pimoroni envirobit](https://github.com/pimoroni/micropython-envirobit) — Micro:bit driver, BMP280 alias
 * [RandomNerdTutorials](https://randomnerdtutorials.com/micropython-bme280-esp32-esp8266/) — ESP32/ESP8266 tutorial
-
----
 
 ## References
 

@@ -9,9 +9,7 @@ The ISM330DL integrates:
 
 This driver provides a simple API to configure the sensor and read motion data using **I²C**.
 
----
-
-# Features
+## Features
 
 * I²C communication
 * device identification (`WHO_AM_I`)
@@ -26,9 +24,7 @@ This driver provides a simple API to configure the sensor and read motion data u
 * data-ready status helpers
 * power-down mode
 
----
-
-# Sensor overview
+## Hardware
 
 | Sensor        | Range                              | Unit      |
 | ------------- | ---------------------------------- | --------- |
@@ -36,9 +32,9 @@ This driver provides a simple API to configure the sensor and read motion data u
 | Gyroscope     | ±125 / ±250 / ±500 / ±1000 / ±2000 | degrees/s |
 | Temperature   | internal sensor                    | °C        |
 
----
+STeaMi releases: V1a, V1b and V1c.
 
-# I²C Address
+### I2C address
 
 The sensor can use two I²C addresses depending on the **SA0 pin**:
 
@@ -49,9 +45,7 @@ The sensor can use two I²C addresses depending on the **SA0 pin**:
 
 The STeaMi board uses **0x6B** (default).
 
----
-
-# Basic Usage
+## Quick start
 
 ```python
 from machine import I2C
@@ -70,21 +64,29 @@ print("Gyro :", gx, gy, gz)
 print("Temp :", temp)
 ```
 
----
+## Examples
 
-# API
+The repository provides several example scripts:
 
-## Initialization
+| Example                 | Description                                       |
+| ----------------------- | ------------------------------------------------- |
+| `basic_read.py`         | Simple sensor readout                             |
+| `static_orientation.py` | Detect device orientation using the accelerometer |
+| `motion_orientation.py` | Detect rotation using the gyroscope               |
+| `spirit_level.py`       | Interactive digital bubble level on the board screen (`steami.Screen`)|
+| `maze_game.py`          | Tilt-controlled maze game with score on the board screen (`steami.Screen`)|
+
+## API
+
+### Initialization
 
 ```python
 imu = ISM330DL(i2c)
 ```
 
----
+### Accelerometer
 
-## Accelerometer
-
-### Raw data
+#### Raw data
 
 ```python
 imu.acceleration_raw()
@@ -98,9 +100,7 @@ Returns:
 
 16-bit raw values.
 
----
-
-### Acceleration in g
+#### Acceleration in g
 
 ```python
 imu.acceleration_g()
@@ -112,39 +112,35 @@ Example:
 (0.01, -0.02, 0.99)
 ```
 
----
-
-### Acceleration in m/s²
+#### Acceleration in m/s²
 
 ```python
 imu.acceleration_ms2()
 ```
 
-### Board orientation
+#### Board orientation
 
 ```python
 imu.orientation()
 ```
 
-### Accelerometer calibration
+#### Accelerometer calibration
 
 The driver supports accelerometer bias correction using per-axis offsets.
 
-### Set offsets
+#### Set offsets
 
 ```python
 imu.set_accel_offset(ox=0.01, oy=-0.02, oz=0.03)
 ```
 
-### Get offsets
+#### Get offsets
 ```python
 imu.get_accel_offset()
 # -> (0.01, -0.02, 0.03)
 ```
 
----
-
-### Notes on persistent calibration (STeaMi)
+#### Notes on persistent calibration (STeaMi)
 
 On the STeaMi board, accelerometer calibration can be stored using
 `steami_config` and automatically applied at startup:
@@ -160,19 +156,15 @@ imu = ISM330DL(i2c)
 config.apply_accelerometer_calibration(imu)
 ```
 
----
+### Gyroscope
 
-## Gyroscope
-
-### Raw data
+#### Raw data
 
 ```python
 imu.gyroscope_raw()
 ```
 
----
-
-### Angular velocity in degrees per second
+#### Angular velocity in degrees per second
 
 ```python
 imu.gyroscope_dps()
@@ -184,23 +176,19 @@ Example:
 (0.5, -0.3, 1.2)
 ```
 
----
-
-### Angular velocity in radians per second
+#### Angular velocity in radians per second
 
 ```python
 imu.gyroscope_rads()
 ```
 
-### Motion detection
+#### Motion detection
 
 ```python
 imu.motion()
 ```
 
----
-
-## Temperature
+### Temperature
 
 ```python
 imu.temperature()
@@ -212,11 +200,9 @@ Example:
 26.3
 ```
 
----
+### Configuration
 
-## Configuration
-
-### Accelerometer
+#### Accelerometer
 
 ```python
 imu.configure_accel(odr, scale)
@@ -230,9 +216,7 @@ from ism330dl.const import ACCEL_ODR_104HZ, ACCEL_FS_4G
 imu.configure_accel(ACCEL_ODR_104HZ, ACCEL_FS_4G)
 ```
 
----
-
-### Gyroscope
+#### Gyroscope
 
 ```python
 imu.configure_gyro(odr, scale)
@@ -246,9 +230,7 @@ from ism330dl.const import GYRO_ODR_104HZ, GYRO_FS_500DPS
 imu.configure_gyro(GYRO_ODR_104HZ, GYRO_FS_500DPS)
 ```
 
----
-
-## Status
+### Status
 
 ```python
 imu.status()
@@ -264,28 +246,10 @@ Returns:
 }
 ```
 
----
-
-## Power Down
+### Power Down
 
 ```python
 imu.power_off()
 ```
 
 Stops accelerometer and gyroscope.
-
----
-
-# Examples
-
-The repository provides several example scripts:
-
-| Example                 | Description                                       |
-| ----------------------- | ------------------------------------------------- |
-| `basic_read.py`         | Simple sensor readout                             |
-| `static_orientation.py` | Detect device orientation using the accelerometer |
-| `motion_orientation.py` | Detect rotation using the gyroscope               |
-| `spirit_level.py`       | Interactive digital bubble level on the board screen (`steami.Screen`)|
-| `maze_game.py`          | Tilt-controlled maze game with score on the board screen (`steami.Screen`)|
-
----

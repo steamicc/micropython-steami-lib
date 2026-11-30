@@ -4,18 +4,6 @@ MicroPython driver for the **Texas Instruments BQ27441-G1A** LiPo fuel gauge.
 
 This library is a port of the [SparkFun BQ27441 Arduino Library](https://github.com/sparkfun/SparkFun_BQ27441_Arduino_Library).
 
-## Supported Device
-
-| Parameter            | Value            |
-| -------------------- | ---------------- |
-| Device               | BQ27441-G1A      |
-| Interface            | I²C              |
-| Default I²C address  | `0x55`           |
-| Operating voltage    | 2.5–4.5 V       |
-| Default capacity     | 650 mAh          |
-
-**Note:** The BQ27441 only responds on I²C when a battery is connected.
-
 ## Features
 
 * Battery voltage measurement (mV)
@@ -30,7 +18,21 @@ This library is a port of the [SparkFun BQ27441 Arduino Library](https://github.
 * GPOUT interrupt configuration (SOC_INT / BAT_LOW)
 * Seal / unseal device control
 
-## Basic Usage
+## Hardware
+
+| Parameter            | Value            |
+| -------------------- | ---------------- |
+| Device               | BQ27441-G1A      |
+| Interface            | I²C              |
+| Default I²C address  | `0x55`           |
+| Operating voltage    | 2.5–4.5 V       |
+| Default capacity     | 650 mAh          |
+
+**Note:** The BQ27441 only responds on I²C when a battery is connected.
+
+STeaMi releases: V1a, V1b and V1c.
+
+## Quick start
 
 ```python
 from machine import I2C
@@ -44,7 +46,17 @@ print("Charge:", bq.state_of_charge(), "%")
 print("Current:", bq.current_average(), "mA")
 ```
 
-## API Reference
+## Examples
+
+| File             | Description                                      |
+| ---------------- | ------------------------------------------------ |
+| `fuel_gauge.py`  | Battery monitoring (voltage, SoC, current, health) |
+
+```bash
+mpremote mount lib/bq27441 run lib/bq27441/examples/fuel_gauge.py
+```
+
+## API
 
 ### Initialization
 
@@ -194,16 +206,6 @@ bq.pulse_gpout()
 
 * `bq.op_config()` — read OpConfig register
 * `bq.write_op_config(value)` — write OpConfig register
-
-## Examples
-
-| File             | Description                                      |
-| ---------------- | ------------------------------------------------ |
-| `fuel_gauge.py`  | Battery monitoring (voltage, SoC, current, health) |
-
-```bash
-mpremote mount lib/bq27441 run lib/bq27441/examples/fuel_gauge.py
-```
 
 ## Notes
 

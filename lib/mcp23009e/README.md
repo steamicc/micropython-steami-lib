@@ -1,4 +1,4 @@
-# MicroPython library for MCP23009E I/O Expander
+# MCP23009E MicroPython Driver
 
 This library provides a complete driver to control the MCP23009E I/O expander on the STeaMi board.
 
@@ -10,11 +10,13 @@ This library provides a complete driver to control the MCP23009E I/O expander on
 - **Pin-compatible API**: `MCP23009Pin` class compatible with `machine.Pin`
 - **Register access**: Low-level register access for advanced usage
 
-## I²C Address
+## Hardware
 
 The base I²C address is \`0x20\` (A0=A1=A2=LOW). On the STeaMi board, the address is \`0x20\`.
 
-## Quick Start
+STeaMi releases: V1a, V1b and V1c.
+
+## Quick start
 
 ### Basic Usage with MCP23009E class
 
@@ -158,7 +160,31 @@ is enabled only when the chip answers: on a chip missing or held in reset by
 `power_off()`, the registration raises `OSError` and `watched()` leaves the
 pin out. Register again after `power_on()`.
 
-## API Reference
+## Examples
+
+The library includes several practical examples:
+
+| Example                | Description |
+|-----------------------|------------|
+| `buttons.py`          | Simple D-PAD button reading using polling (no interrupts) |
+| `i2c_scan.py`         | Scan the I2C bus to detect connected devices |
+| `reaction_timer.py`   | Reaction time game using D-PAD buttons and interrupts (best of 5 rounds) |
+| `simon.py`            | Simon Says memory game using the D-PAD |
+| `combination_lock.py` | Digital lock using a secret D-PAD sequence |
+| `dpad_counter.py`     | Simple state machine: increment/decrement/reset/print using D-PAD |
+| `morse_code.py`       | Morse code input using button press duration (dot/dash detection) |
+| `binary_counter.py`   | 4-bit binary counter displayed on GPIO outputs (GPIO1–GPIO4 / pins 0–3) |  
+| `dpad_piano.py`       | Play musical notes with the D-PAD and buzzer (multi-press = higher octave) |
+| `menu_navigation.py`  | Minimal centered UI for navigating a menu on the board screen (`steami.Screen`) |
+| `sleep_on_button.py`  | Low-power example: wake the board from sleep using MCP23009E interrupts |
+
+### How to run
+
+```python
+mpremote mount lib/mcp23009e run lib/mcp23009e/examples/buttons.py
+```
+
+## API
 
 ### MCP23009E Class
 
@@ -238,11 +264,11 @@ led.toggle()  # Toggle LED state
 
 The API is identical to `MCP23009Pin` - just use `MCP23009ActiveLowPin` instead.
 
-## Power Management
+### Power Management
 
 The driver provides simple hardware power management helpers through the reset pin:
 
-### Power off
+#### Power off
 
 ```python
 mcp.power_off()
@@ -251,7 +277,7 @@ mcp.power_off()
 Holds the reset pin low. The chip loses its configuration: register the
 interrupt handlers again after `power_on()`.
 
-### Power on
+#### Power on
 
 ```python
 mcp.power_on()
@@ -259,34 +285,10 @@ mcp.power_on()
 
 Releases the reset pin.
 
-### Reset
+#### Reset
 
 ```python
 mcp.reset()
 ```
 Toggles the reset pin to perform a hardware reset. Interrupts are disabled
 afterwards: register the handlers again.
-
-## Examples
-
-The library includes several practical examples:
-
-| Example                | Description |
-|-----------------------|------------|
-| `buttons.py`          | Simple D-PAD button reading using polling (no interrupts) |
-| `i2c_scan.py`         | Scan the I2C bus to detect connected devices |
-| `reaction_timer.py`   | Reaction time game using D-PAD buttons and interrupts (best of 5 rounds) |
-| `simon.py`            | Simon Says memory game using the D-PAD |
-| `combination_lock.py` | Digital lock using a secret D-PAD sequence |
-| `dpad_counter.py`     | Simple state machine: increment/decrement/reset/print using D-PAD |
-| `morse_code.py`       | Morse code input using button press duration (dot/dash detection) |
-| `binary_counter.py`   | 4-bit binary counter displayed on GPIO outputs (GPIO1–GPIO4 / pins 0–3) |  
-| `dpad_piano.py`       | Play musical notes with the D-PAD and buzzer (multi-press = higher octave) |
-| `menu_navigation.py`  | Minimal centered UI for navigating a menu on the board screen (`steami.Screen`) |
-| `sleep_on_button.py`  | Low-power example: wake the board from sleep using MCP23009E interrupts |
-
-### How to run 
-
-```python
-mpremote mount lib/mcp23009e run lib/mcp23009e/examples/buttons.py
-```

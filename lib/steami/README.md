@@ -17,9 +17,7 @@ and without the `Steami` prefix on the function classes.
 `steami.version.VERSION` holds the release of the library frozen into the
 firmware (`"vX.Y.Z"`), or `"dev"` for a local build.
 
----
-
-# Dependencies
+## Dependencies
 
 The chip drivers are loaded only when a function needs them, and are the same
 packages as when used alone:
@@ -32,9 +30,7 @@ packages as when used alone:
 
 The firmware freezes all of them, so `manifest.py` declares no `require()`.
 
----
-
-# Basic Usage
+## Quick start
 
 ```python
 from time import sleep
@@ -58,9 +54,22 @@ Loading is lazy: `from steami import Temperature` loads only `steami.board`,
 `steami.const`, `steami.handle` and `steami.temperature`, plus the drivers the
 function uses. A program only spends RAM on the functions it imports.
 
----
+## Examples
 
-# API
+| Example | Description |
+| ------- | ----------- |
+| `board_info.py` | Print the release, where it comes from, and the state of each chip |
+| `temperature.py`, `humidity.py`, `pressure.py` | Environment sensors, on every release |
+| `distance.py`, `battery.py` | Distance in mm and battery charge, voltage and current |
+| `accelerometer.py`, `gyroscope.py`, `magnetometer.py` | Motion and magnetic field, as vectors |
+| `compass.py` | Heading and direction, with a calibration on MENU |
+| `light.py`, `color.py`, `gesture.py` | APDS-9960, V1a and V1b only |
+| `buttons.py` | Presses (counted with `get_presses()`) and releases of the seven buttons |
+| `weather_station.py` | Temperature, humidity, pressure graph and compass on four screen pages, changed with the buttons (and a swipe on V1a/V1b) |
+| `pads.py` | Read a crocodile pad and drive another one, on the expander |
+| `microphone.py` | Sound meter: the level in dB SPL of each 200 ms window |
+
+## API
 
 Import names explicitly, for example `from steami import Temperature`:
 loading is lazy, so `from steami import *` imports nothing.
@@ -70,11 +79,11 @@ Public names: `Steami`, `Release`, `Chip`, `Function`, `Status`, `Origin`,
 `Battery`, `Accelerometer`, `Gyroscope`, `Magnetometer`, `Compass`, `Light`,
 `Color`, `Gesture`, `Buttons` and `Screen`.
 
-## Steami
+### Steami
 
 `Steami` is one shared object, created when `steami.board` is imported.
 
-### Release
+#### Release
 
 ```python
 Steami.begin()          # detect the release once, return it
@@ -105,7 +114,7 @@ Detection runs once, in this order, as in Arduino:
 4. Otherwise the release is unknown (E01) and the function classes try every
    candidate chip.
 
-### Shared resources and chips
+#### Shared resources and chips
 
 ```python
 Steami.i2c()            # the internal I2C bus, created on first call
@@ -130,7 +139,7 @@ unknown release, or when the frame does not fit in RAM; that case is tried
 again on the next call. Once built, the adapter is kept until `Steami.end()`,
 even if another release is forced.
 
-### Diagnostics
+#### Diagnostics
 
 ```python
 Steami.print_info()     # the board line, one line per chip, then the screen line
@@ -144,7 +153,7 @@ The screen line is `<chip> screen <state>`, as in Arduino: for example
 first used (`print_info()` does not start it), then `OK`, or `no memory` when
 its frame did not fit in RAM. An unknown release has no screen line.
 
-## Function classes
+### Function classes
 
 Every class has the same form. `begin()` is idempotent and returns `True` or
 `False`; then `is_available()`, `status()`, `error()` and `chip()`. A read
@@ -188,7 +197,7 @@ microphone only, `Status.NO_MEMORY`. `error()` gives `""` when OK, then
 `"not started"`, `"no answer"`, `"not on this board"`, `"unknown board"` or
 `"no memory"`.
 
-### Screen
+#### Screen
 
 ```python
 from steami import Screen
@@ -220,7 +229,7 @@ the drawing calls do nothing and `show()` returns quietly:
   in the program, before the heap is fragmented: creating it allocates
   nothing, `begin()` (or the first drawing call) allocates the frame.
 
-### Microphone
+#### Microphone
 
 ```python
 from steami import Microphone
@@ -315,7 +324,7 @@ The driver keeps its own names in both languages: `set_level_window_ms`,
 `level_db_spl`, `dominant_frequency_hz` and a non-blocking `readinto(buf)`
 (see the `im34dt05` README).
 
-### Routing
+#### Routing
 
 Each function uses the chip of this table, the same as Arduino. V1a and V1b are
 routed identically.
@@ -334,7 +343,7 @@ routed identically.
 | Screen | SSD1327 | GC9A01 | none (E30) |
 | Microphone | IMP34DT05 | IMP34DT05 | IMP34DT05 |
 
-### Calibration
+#### Calibration
 
 The calibrations of the DAPLink config zone (`tc`, `cm`, `ca`, `mi`; see
 `steami_config`) are applied automatically, once per chip, on first use, even
@@ -347,7 +356,7 @@ key that older versions of `steami_config/examples/calibrate_temperature.py`
 wrote, through the removed HTS221 driver; the current tool removes it). Arduino
 reads it the same way (steamicc/arduino-steami-lib#301).
 
-## Buzzer
+### Buzzer
 
 ```python
 from steami import tone, no_tone
@@ -362,7 +371,7 @@ no_tone()
 on first call. A frequency of 0 or less silences the buzzer. The timed stop
 uses a one-shot soft `machine.Timer`.
 
-## Pads on the expander
+### Pads on the expander
 
 The crocodile pads P28, P29, P24 and P25 are GPIO 0 to 3 of the MCP23009E, not
 pins of the MCU. `PAD_P28`, `PAD_P29`, `PAD_P24` and `PAD_P25` give their GPIO
@@ -380,9 +389,7 @@ The expander outputs are open-drain: they sink current (25 mA at most per pin)
 but do not source it. Wire a load such as an LED from 3V3 to the pad and drive
 the pad to 0 to turn it on.
 
----
-
-# Messages
+## Messages
 
 Problems are reported with the same short coded lines as Arduino, each
 (who, code) pair once, through `print` by default:
@@ -409,9 +416,7 @@ There is no E03 (no `#define`).
 `Steami.set_logger(fn)` redirects the lines, `Steami.set_logger(None)`
 silences them, and `Steami.last_error()` returns the last one.
 
----
-
-# Differences from Arduino
+## Differences from Arduino
 
 * Messages name the Python class (`Temperature`, not `SteamiTemperature`), and
   the advice for a forced release is `Steami.begin("V1c")`.
@@ -498,26 +503,7 @@ silences them, and `Steami.last_error()` returns the last one.
   new `Screen` or by `Steami.display()`; Arduino keeps the failure until
   `Steami.end()`.
 
----
-
-# Examples
-
-| Example | Description |
-| ------- | ----------- |
-| `board_info.py` | Print the release, where it comes from, and the state of each chip |
-| `temperature.py`, `humidity.py`, `pressure.py` | Environment sensors, on every release |
-| `distance.py`, `battery.py` | Distance in mm and battery charge, voltage and current |
-| `accelerometer.py`, `gyroscope.py`, `magnetometer.py` | Motion and magnetic field, as vectors |
-| `compass.py` | Heading and direction, with a calibration on MENU |
-| `light.py`, `color.py`, `gesture.py` | APDS-9960, V1a and V1b only |
-| `buttons.py` | Presses (counted with `get_presses()`) and releases of the seven buttons |
-| `weather_station.py` | Temperature, humidity, pressure graph and compass on four screen pages, changed with the buttons (and a swipe on V1a/V1b) |
-| `pads.py` | Read a crocodile pad and drive another one, on the expander |
-| `microphone.py` | Sound meter: the level in dB SPL of each 200 ms window |
-
----
-
-# Tests
+## Testing
 
 ```bash
 python -m pytest tests/ -k mock
