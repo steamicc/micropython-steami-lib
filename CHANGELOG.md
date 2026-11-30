@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.46.3](https://github.com/steamicc/micropython-steami-lib/compare/v0.46.2...v0.46.3) (2026-11-30)
+
+
+### Bug Fixes
+
+* **im34dt05:** Put the FFT arrays on the C stack. ([#566](https://github.com/steamicc/micropython-steami-lib/issues/566)) ([91eba12](https://github.com/steamicc/micropython-steami-lib/commit/91eba12d48bb615f584698c049971453a2b5910d)), closes [#565](https://github.com/steamicc/micropython-steami-lib/issues/565)
+
 ## [0.46.2](https://github.com/steamicc/micropython-steami-lib/compare/v0.46.1...v0.46.2) (2026-11-29)
 
 
