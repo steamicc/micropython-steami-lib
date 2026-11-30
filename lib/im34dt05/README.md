@@ -14,10 +14,10 @@ in snake_case.
 
 * [Hardware](#hardware)
 * [Quick start](#quick-start)
+* [Examples](#examples)
 * [API](#api)
 * [Sound level in dB SPL](#sound-level-in-db-spl)
 * [Things to know](#things-to-know)
-* [Examples](#examples)
 
 ## Hardware
 
@@ -51,6 +51,16 @@ if mic.begin():
 The constructor takes no argument and touches no hardware: `begin()` starts
 the clock, finds the microphone and waits for the first samples (about
 46 ms).
+
+## Examples
+
+| Example | What it does |
+|---------|--------------|
+| [`sound_level.py`](examples/sound_level.py) | Print the estimated dB SPL level five times per second (200 ms window). |
+
+```bash
+mpremote mount lib/im34dt05 run lib/im34dt05/examples/sound_level.py
+```
 
 ## API
 
@@ -184,13 +194,3 @@ Window length:
 * **Recording to a file.** Record into an `array('h')` with `readinto()`,
   then write the file: a long flash write can delay the interrupt
   (`dropped()` counts it).
-
-## Examples
-
-| Example | What it does |
-|---------|--------------|
-| [`sound_level.py`](examples/sound_level.py) | Print the estimated dB SPL level five times per second (200 ms window). |
-
-```bash
-mpremote mount lib/im34dt05 run lib/im34dt05/examples/sound_level.py
-```

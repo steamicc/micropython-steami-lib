@@ -4,11 +4,13 @@ Low-level I2C bridge driver for the **STM32F103 DAPLink interface** on the STeaM
 
 This driver handles all direct I2C communication with the bridge: device identification, status/error registers, busy polling, and persistent config zone access (1 KB internal flash).
 
-# I2C Address
+## Hardware
 
 Default 7-bit I2C address: `0x3B`
 
-# Basic Usage
+STeaMi releases: V1a, V1b and V1c.
+
+## Quick start
 
 ```python
 from machine import I2C
@@ -21,9 +23,15 @@ print("WHO_AM_I:", hex(bridge.device_id()))
 print("Busy:", bridge.busy())
 ```
 
-# API
+## Examples
 
-## Initialization
+| Example               | Description                                                       |
+| --------------------- | ----------------------------------------------------------------- |
+| `firmware_version.py` | Display the DAPLink release, or say that the firmware is too old |
+
+## API
+
+### Initialization
 
 ```python
 bridge = DaplinkBridge(i2c, address=0x3B)
@@ -36,9 +44,9 @@ Parameters:
 * `i2c`: initialized MicroPython `I2C` bus
 * `address`: I2C address of the bridge, default is `0x3B`
 
-## Device identification
+### Device identification
 
-### `device_id()`
+#### `device_id()`
 
 ```python
 bridge.device_id()
@@ -46,11 +54,11 @@ bridge.device_id()
 
 Read the `WHO_AM_I` register. Expected value: `0x4C`.
 
-## Firmware version
+### Firmware version
 
 The version needs a DAPLink firmware with the I2C command `GET_VERSION` (`0x02`): the [steamicc/DAPLink](https://github.com/steamicc/DAPLink/releases) releases from the one that adds it on. Releases `2026-11-25.3` and older do not have it, and both methods return `None` with them. The rest of the driver works the same with any firmware.
 
-### `firmware_version()`
+#### `firmware_version()`
 
 ```python
 version = bridge.firmware_version()
@@ -64,7 +72,7 @@ Return `None` when the firmware does not have the command, or when the bridge do
 
 A firmware with the command sets bit 0 of `STATUS` (`STATUS_VERSION`, `0x01`). Older firmwares ignore `0x02` and then hold the I2C bus for 500 ms on the next read, so the driver sends `0x02` only after reading `STATUS` without error, with bit 7 (`BUSY`) clear and bit 0 set. It then checks that the 12-byte answer starts with `STM1`. A known result is cached (the version, or `None` for a firmware without the command), so the bus is read once. A bridge that does not answer is not cached and is asked again at the next call.
 
-### `firmware_release_name()`
+#### `firmware_release_name()`
 
 ```python
 print(bridge.firmware_release_name())  # "2026-11-30.7"
@@ -72,9 +80,9 @@ print(bridge.firmware_release_name())  # "2026-11-30.7"
 
 Return the release name `YYYY-MM-DD.N`, `"dev"` for a local build (release `0`), or `None` in the cases where `firmware_version()` returns `None`.
 
-## Status
+### Status
 
-### `busy()`
+#### `busy()`
 
 ```python
 bridge.busy()
@@ -82,11 +90,11 @@ bridge.busy()
 
 Returns `True` if the bridge is currently busy, otherwise `False`.
 
-## Config zone
+### Config zone
 
 The config zone is a **1 KB persistent storage area** in the STM32F103 internal flash. It is separate from the external flash file storage and survives `clear_flash()` operations.
 
-### `has_config_zone()`
+#### `has_config_zone()`
 
 ```python
 if bridge.has_config_zone():
@@ -99,7 +107,7 @@ The probe asks for flash sector 0 with a 2-byte sector number. Firmwares without
 
 A firmware that sets bit 0 of `STATUS` (it has `GET_VERSION`, see [Firmware version](#firmware-version)) always has the zone: `has_config_zone()` then returns `True` without the probe.
 
-### `clear_config()`
+#### `clear_config()`
 
 ```python
 bridge.clear_config()
@@ -107,7 +115,7 @@ bridge.clear_config()
 
 Erase the entire config zone. Raises `OSError` if the operation fails.
 
-### `write_config(data, offset=0)`
+#### `write_config(data, offset=0)`
 
 ```python
 bridge.write_config("board_rev=3", offset=0)
@@ -127,7 +135,7 @@ Notes:
 * raises `ValueError` if the write would go out of bounds
 * raises `OSError` if the bridge reports a write error
 
-### `read_config()`
+#### `read_config()`
 
 ```python
 cfg = bridge.read_config()
@@ -140,7 +148,7 @@ Returns:
 * `bytes` up to the first `0xFF`
 * `b""` if the config zone is empty
 
-# Architecture
+## Architecture
 
 ```
 steami_config  ──┐
@@ -151,13 +159,7 @@ daplink_flash  ──┘
 * [`daplink_flash`](../daplink_flash/README.md) — high-level flash file operations
 * [`steami_config`](../steami_config/README.md) — persistent board configuration (JSON)
 
-# Examples
-
-| Example               | Description                                                       |
-| --------------------- | ----------------------------------------------------------------- |
-| `firmware_version.py` | Display the DAPLink release, or say that the firmware is too old |
-
-# Notes
+## Notes
 
 * The bridge uses a `WHO_AM_I` value of `0x4C`.
 * The config zone (1 KB) is separate from the external flash file area.

@@ -4,11 +4,11 @@ High-level flash file operations for the STeaMi board, built on top of the [`dap
 
 This driver provides 8.3 filename management, data writing, and sector-based reading for the external **W25Q64JV SPI flash** connected via the STM32F103 DAPLink bridge.
 
-# Dependencies
+## Dependencies
 
 * `daplink_bridge` — low-level I2C bridge communication
 
-# Basic Usage
+## Quick start
 
 ```python
 from machine import I2C
@@ -29,9 +29,26 @@ content = flash.read()
 print(content.decode())
 ```
 
-# API
+## Examples
 
-## Initialization
+| Example          | Description                                                            |
+| ---------------- | ---------------------------------------------------------------------- |
+| `flash_info.py`  | Display bridge ID, status, error register, busy flag, and filename     |
+| `write_csv.py`   | Create a CSV file in flash, write a few lines, then read it back       |
+| `read_file.py`   | Read and display the currently stored file                             |
+| `erase_flash.py` | Erase the external flash memory                                       |
+| `sensor_log.py`  | Log simulated sensor data to CSV, read it back, and compute statistics |
+| `config_zone.py` | Test and demonstrate persistent config zone operations                 |
+
+### Example mount command
+
+```bash
+mpremote mount lib run lib/daplink_flash/examples/flash_info.py
+```
+
+## API
+
+### Initialization
 
 ```python
 flash = DaplinkFlash(bridge)
@@ -43,9 +60,9 @@ Parameters:
 
 * `bridge`: a `DaplinkBridge` instance
 
-## Filename management
+### Filename management
 
-### `set_filename(name, ext)`
+#### `set_filename(name, ext)`
 
 ```python
 flash.set_filename("DATA", "CSV")
@@ -60,7 +77,7 @@ Parameters:
 
 The driver automatically uppercases and pads the values as needed.
 
-### `get_filename()`
+#### `get_filename()`
 
 ```python
 flash.get_filename()
@@ -72,9 +89,9 @@ Returns the current file name as:
 (name, ext)
 ```
 
-## Flash operations
+### Flash operations
 
-### `clear_flash()`
+#### `clear_flash()`
 
 ```python
 flash.clear_flash()
@@ -84,7 +101,7 @@ Erase the entire external flash memory.
 
 This removes the stored file content. The config zone (managed by `DaplinkBridge`) is not affected.
 
-### `write(data)`
+#### `write(data)`
 
 ```python
 flash.write("hello")
@@ -107,7 +124,7 @@ Notes:
 * large writes are automatically split into protocol-sized chunks
 * raises `OSError` if the bridge reports a write error
 
-### `write_line(text)`
+#### `write_line(text)`
 
 ```python
 flash.write_line("temperature;humidity;pressure")
@@ -119,9 +136,9 @@ Returns:
 
 * number of bytes written
 
-## Read operations
+### Read operations
 
-### `read_sector(sector)`
+#### `read_sector(sector)`
 
 ```python
 data = flash.read_sector(0)
@@ -139,7 +156,7 @@ Returns:
 
 This is useful for low-level inspection of flash content.
 
-### `read(length=None)`
+#### `read(length=None)`
 
 ```python
 content = flash.read()
@@ -161,26 +178,9 @@ Behavior:
 * if `length` is `None`, the driver reads until the first `0xFF`
 * if `length` is provided, it reads up to that many bytes
 
-# Examples
-
-| Example          | Description                                                            |
-| ---------------- | ---------------------------------------------------------------------- |
-| `flash_info.py`  | Display bridge ID, status, error register, busy flag, and filename     |
-| `write_csv.py`   | Create a CSV file in flash, write a few lines, then read it back       |
-| `read_file.py`   | Read and display the currently stored file                             |
-| `erase_flash.py` | Erase the external flash memory                                       |
-| `sensor_log.py`  | Log simulated sensor data to CSV, read it back, and compute statistics |
-| `config_zone.py` | Test and demonstrate persistent config zone operations                 |
-
-# Notes
+## Notes
 
 * Flash file data is written to external memory through the DAPLink STM32F103 bridge.
 * The config zone is managed separately by `DaplinkBridge` and survives `clear_flash()` operations.
 * File naming follows the classic **8.3** format: up to 8 characters for the base name and 3 for the extension.
 * For bridge-level operations (device ID, status, config zone), see the [`daplink_bridge`](../daplink_bridge/) documentation.
-
-# Example mount command
-
-```bash
-mpremote mount lib run lib/daplink_flash/examples/flash_info.py
-```

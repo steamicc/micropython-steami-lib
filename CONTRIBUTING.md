@@ -26,6 +26,29 @@ lib/<component>/
 * Drivers must be self-contained (no cross-driver dependencies)
 * Every driver is automatically checked against the upstream firmware manifest by `tests/test_frozen_manifest.py`. If a driver is intentionally **not** frozen (experimental, not yet integrated, etc.), add a `lib/<driver>/.not-frozen` marker file (it may be empty; optionally include a one-line reason) — the test will skip it and display the reason if present.
 
+### Driver README
+
+Every `lib/<driver>/README.md` uses the same sections, in this order. It is
+the order of the driver READMEs of
+[arduino-steami-lib](https://github.com/steamicc/arduino-steami-lib/blob/main/CONTRIBUTING.md#driver-readme),
+so that a section has the same name and place in both libraries
+([`lib/ism330dl/README.md`](lib/ism330dl/README.md) is a good model):
+
+1. `# <Chip> MicroPython Driver`, the only level-1 title, and a short
+   description.
+2. `## Features` (optional): what the driver supports, as a list.
+3. `## Hardware`: the chip, its bus and I2C address, and the STeaMi releases
+   (V1a, V1b, V1c) that carry it. Details go in `###` subsections
+   (`### I2C address`, wiring, ...). A package with no chip of its own
+   (`steami`, `steami_config`, `daplink_flash`) has `## Dependencies` here
+   instead.
+4. `## Quick start`: a short program.
+5. `## Examples`: the examples of `examples/` and how to run them.
+6. `## API`: one `###` subsection per group of methods.
+7. Sections specific to the driver (calibration notes, limitations, JSON
+   format, ...), as `##` sections.
+8. `## Testing`, then `## References`, when the README has them.
+
 ## Coding conventions
 
 - **Constants**: use `from micropython import const` wrapper in `const.py` files.

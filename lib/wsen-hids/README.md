@@ -6,9 +6,7 @@ The driver provides an easy-to-use API for reading **relative humidity** and **t
 
 The implementation is designed for **MicroPython** and integrates with the **STeaMi ecosystem**.
 
----
-
-# Features
+## Features
 
 * I²C communication
 * Relative humidity measurement
@@ -20,9 +18,7 @@ The implementation is designed for **MicroPython** and integrates with the **STe
 * Calibration handling
 * Data-ready status helpers
 
----
-
-# Supported Sensor
+## Hardware
 
 This driver targets:
 
@@ -39,7 +35,9 @@ Main characteristics:
 | Humidity accuracy    | ±1.8 %RH          |
 | Temperature accuracy | ±0.2 °C           |
 
-# Quick Example
+STeaMi releases: V1a and V1b (the V1c has a BME280 instead).
+
+## Quick start
 
 ```python
 from machine import I2C
@@ -59,11 +57,26 @@ while True:
     sleep(1)
 ```
 
----
+## Examples
 
-# API Overview
+The `examples/` directory provides practical scripts demonstrating how to use the WSEN-HIDS sensor in different scenarios.
 
-## Initialization
+### Overview
+
+| Example | Description |
+|--------|------------|
+| `one_shot_mode.py` | Basic one-shot measurements: trigger a measurement and read humidity and temperature on demand |
+| `continuous_mode.py` | Continuous measurement mode: sensor runs continuously and values are read periodically |
+| `humidity_temperature.py` | Beginner-friendly example: perform a single read and print humidity and temperature |
+| `comfort_monitor.py` | Read every 2 seconds and display a comfort indicator (`Dry`, `Comfortable`, `Humid`) based on humidity |
+| `data_logger.py` | Log data every 5 seconds in CSV format (`timestamp, humidity, temperature`) for serial capture |
+| `dew_point.py` | Compute and display dew point using temperature and humidity (Magnus formula) |
+| `heater_demo.py` | Demonstrate the built-in heater: compare readings before and after enabling it |
+| `low_power_sampling.py` | Low-power sampling: one-shot every 10 s with `power_off()` between reads. Requires MicroPython firmware >= v0.1.0 (#238) |
+
+## API
+
+### Initialization
 
 ```python
 sensor = WSEN_HIDS(i2c)
@@ -80,7 +93,7 @@ sensor = WSEN_HIDS(
 )
 ```
 
-### `device_id()`
+#### `device_id()`
 
 Read the device identification register.
 
@@ -90,8 +103,7 @@ sensor.device_id()
 
 **Returns:** `int` — Device ID (`WHO_AM_I` register value)
 
-
-### `enable_bdu(enable=True)`
+#### `enable_bdu(enable=True)`
 
 Enable or disable Block Data Update (BDU).
 
@@ -101,11 +113,9 @@ sensor.enable_bdu(enable=True)
 
 When enabled, output registers are not updated until both high and low bytes are read. Recommended to avoid reading inconsistent data.
 
----
+### Reading Measurements
 
-# Reading Measurements
-
-### Combined reading
+#### Combined reading
 
 ```python
 humidity, temperature = sensor.read()
@@ -114,21 +124,19 @@ humidity, temperature = sensor.read()
 The Arduino `ReadResult` struct has the same values in the other order
 (`temperature`, `humidity`): unpack by name when porting code.
 
-### Humidity only
+#### Humidity only
 
 ```python
 humidity = sensor.humidity()
 ```
 
-### Temperature only
+#### Temperature only
 
 ```python
 temperature = sensor.temperature()
 ```
 
----
-
-### Measurement behavior
+#### Measurement behavior
 
 After initialization, the sensor is in **power-down** with ODR = 00: the driver clears `CTRL_2` (a latched `ONE_SHOT` bit, the heater) and `CTRL_1` (a running continuous mode) left by a previous program, since a soft reset of the MCU does not power-cycle the sensor.
 If `read()`, `humidity()`, or `temperature()` are called while the sensor is not in continuous mode, the driver **automatically takes a single measurement** (as `read_one_shot()` does) to ensure fresh data is returned.
@@ -143,9 +151,7 @@ Continuous measurements can be enabled with:
 sensor.set_continuous(WSEN_HIDS.ODR_1_HZ)
 ```
 
----
-
-# One-Shot Measurement
+### One-Shot Measurement
 
 Take a single measurement:
 
@@ -164,9 +170,7 @@ You can specify a timeout:
 sensor.read_one_shot(timeout_ms=500)
 ```
 
----
-
-# Continuous Measurement Mode
+### Continuous Measurement Mode
 
 Start continuous measurements:
 
@@ -189,9 +193,7 @@ Return to one-shot mode:
 sensor.set_one_shot_mode()
 ```
 
----
-
-# Averaging Configuration
+### Averaging Configuration
 
 Configure internal measurement averaging for **temperature and humidity**:
 
@@ -226,9 +228,7 @@ AVG_H_DEFAULT = AVG_16
 * Temperature (AV_CONF bits 5:3) and humidity (bits 2:0) are set separately; for one code, humidity averages twice as many samples
 * Higher averaging improves noise performance but increases conversion time
 
----
-
-# Power Management
+### Power Management
 
 The driver provides basic power control methods:
 
@@ -250,9 +250,7 @@ sensor.reboot()
 
 Reloads internal memory and calibration data from non-volatile memory.
 
----
-
-# Heater Control
+### Heater Control
 
 The sensor contains an internal heater to help remove condensation. It is
 driven by the `HEATER` bit (bit 1) of `CTRL_2`; the other bits of `CTRL_2`
@@ -272,9 +270,7 @@ sensor.enable_heater(False)
 
 Measurements should **not be taken while the heater is active**.
 
----
-
-# Status Helpers
+### Status Helpers
 
 Check measurement readiness:
 
@@ -286,9 +282,7 @@ sensor.temperature_ready()
 
 These helpers read the **STATUS register** and indicate when fresh data is available.
 
----
-
-# Calibration
+### Calibration
 
 The driver automatically reads the sensor’s **factory calibration coefficients** during initialization and applies the conversion formulas internally.
 
@@ -300,22 +294,3 @@ sensor.calibrate_temperature(ref_low, measured_low, ref_high, measured_high)
 ```
 
 No calibration is required for basic usage.
-
----
-
-## Examples
-
-The `examples/` directory provides practical scripts demonstrating how to use the WSEN-HIDS sensor in different scenarios.
-
-### Overview
-
-| Example | Description |
-|--------|------------|
-| `one_shot_mode.py` | Basic one-shot measurements: trigger a measurement and read humidity and temperature on demand |
-| `continuous_mode.py` | Continuous measurement mode: sensor runs continuously and values are read periodically |
-| `humidity_temperature.py` | Beginner-friendly example: perform a single read and print humidity and temperature |
-| `comfort_monitor.py` | Read every 2 seconds and display a comfort indicator (`Dry`, `Comfortable`, `Humid`) based on humidity |
-| `data_logger.py` | Log data every 5 seconds in CSV format (`timestamp, humidity, temperature`) for serial capture |
-| `dew_point.py` | Compute and display dew point using temperature and humidity (Magnus formula) |
-| `heater_demo.py` | Demonstrate the built-in heater: compare readings before and after enabling it |
-| `low_power_sampling.py` | Low-power sampling: one-shot every 10 s with `power_off()` between reads. Requires MicroPython firmware >= v0.1.0 (#238) |

@@ -4,7 +4,16 @@ MicroPython driver for the **VL53L1X Time-of-Flight (ToF) distance sensor**.
 
 This library is a port of [vl53l1x_pico](https://github.com/drakxtwo/vl53l1x_pico).
 
-## Supported Sensor
+## Features
+
+* Time-of-Flight distance measurement in millimeters
+* Model ID verification on initialization
+* Start / stop ranging control
+* Data-ready polling
+* Power management (on/off, reset)
+* Continuous measurement support
+
+## Hardware
 
 | Feature              | Value                |
 | -------------------- | -------------------- |
@@ -16,16 +25,9 @@ This library is a port of [vl53l1x_pico](https://github.com/drakxtwo/vl53l1x_pic
 | Default I²C address  | `0x29`               |
 | Device ID            | `0xEACC`             |
 
-## Features
+STeaMi releases: V1a, V1b and V1c.
 
-* Time-of-Flight distance measurement in millimeters
-* Model ID verification on initialization
-* Start / stop ranging control
-* Data-ready polling
-* Power management (on/off, reset)
-* Continuous measurement support
-
-## Basic Usage
+## Quick start
 
 ```python
 from machine import I2C
@@ -38,7 +40,17 @@ distance = tof.read()
 print("Distance:", distance, "mm")
 ```
 
-## API Reference
+## Examples
+
+| File          | Description                         |
+| ------------- | ----------------------------------- |
+| `distance.py` | Continuous distance measurement loop |
+
+```bash
+mpremote mount lib/vl53l1x run lib/vl53l1x/examples/distance.py
+```
+
+## API
 
 ### Initialization
 
@@ -68,16 +80,6 @@ The constructor checks the device ID (`0xEACC`) and raises `OSError` if the sens
 
 * `power_on()` — power up sensor
 * `power_off()` — power down sensor
-
-## Examples
-
-| File          | Description                         |
-| ------------- | ----------------------------------- |
-| `distance.py` | Continuous distance measurement loop |
-
-```bash
-mpremote mount lib/vl53l1x run lib/vl53l1x/examples/distance.py
-```
 
 ## Notes
 

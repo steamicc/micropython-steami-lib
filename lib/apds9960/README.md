@@ -4,7 +4,17 @@ MicroPython driver for the **Broadcom APDS-9960** proximity, gesture, color, and
 
 This library is a port of [python-apds9960](https://github.com/liske/python-apds9960/).
 
-## Supported Sensor
+## Features
+
+* Ambient light sensing (ALS) — clear channel
+* RGB color sensing — red, green, blue channels
+* Proximity detection — object distance estimation
+* Gesture detection — directional gestures (up, down, left, right, near, far)
+* Power management (on/off)
+* Configurable gains, LED drive, and thresholds
+* Interrupt support for light, proximity, and gesture
+
+## Hardware
 
 | Parameter           | Value                             |
 | ------------------- | --------------------------------- |
@@ -16,17 +26,9 @@ This library is a port of [python-apds9960](https://github.com/liske/python-apds
 | Proximity range     | 0–255 (relative)                  |
 | ALS resolution      | 16-bit per channel                |
 
-## Features
+STeaMi releases: V1a and V1b (the V1c has no APDS-9960).
 
-* Ambient light sensing (ALS) — clear channel
-* RGB color sensing — red, green, blue channels
-* Proximity detection — object distance estimation
-* Gesture detection — directional gestures (up, down, left, right, near, far)
-* Power management (on/off)
-* Configurable gains, LED drive, and thresholds
-* Interrupt support for light, proximity, and gesture
-
-## Basic Usage
+## Quick start
 
 ```python
 from machine import I2C
@@ -44,7 +46,22 @@ prox = sensor.proximity()
 print("Proximity:", prox)
 ```
 
-## API Reference
+## Examples
+
+| File               | Description                      |
+| ------------------ | -------------------------------- |
+| `ambient_light.py` | Read ambient light and RGB values |
+| `proximity.py`     | Detect nearby objects             |
+| `gesture.py`       | Detect directional gestures       |
+| `color_lamp.py`         | Reactive color lamp with auto-calibration, shown on the board screen. **Dependency: `steami` (`Screen`)** |
+| `light_thermein.py`| Theremin controlled by light using the buzzer |
+
+
+```bash
+mpremote mount lib/apds9960 run lib/apds9960/examples/ambient_light.py
+```
+
+## API
 
 ### General
 
@@ -146,21 +163,6 @@ if sensor.is_gesture_available():
 * `APDS9960Error` — base class of the driver errors, a subclass of `OSError`
 * `APDS9960InvalidDevId` — raised when device ID does not match `0xAB` (an `APDS9960Error`)
 * `APDS9960InvalidMode` — raised for invalid mode selection (a `ValueError`: an invalid argument)
-
-## Examples
-
-| File               | Description                      |
-| ------------------ | -------------------------------- |
-| `ambient_light.py` | Read ambient light and RGB values |
-| `proximity.py`     | Detect nearby objects             |
-| `gesture.py`       | Detect directional gestures       |
-| `color_lamp.py`         | Reactive color lamp with auto-calibration, shown on the board screen. **Dependency: `steami` (`Screen`)** |
-| `light_thermein.py`| Theremin controlled by light using the buzzer |
-
-
-```bash
-mpremote mount lib/apds9960 run lib/apds9960/examples/ambient_light.py
-```
 
 ## Notes
 
