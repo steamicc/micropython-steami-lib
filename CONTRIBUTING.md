@@ -166,7 +166,7 @@ test(mcp23009e): Add mock scenarios for mcp23009e driver.
 For local development (without dev container):
 
 * Python 3.10+
-* Node.js 22+ (for husky, commitlint, lint-staged, semantic-release)
+* Node.js 22+ (for husky, commitlint, lint-staged); semantic-release itself needs Node.js 26.13+, the version of the release workflow
 * `arm-none-eabi-gcc` toolchain (for `make micropython-firmware`; `make daplink-firmware` ignores the system toolchain and downloads its own pinned 10.3-2021.10 build)
 * `ccache` and `ninja-build` (for `make daplink-firmware`)
 * For `make daplink-firmware`: Linux x86_64, Linux aarch64, or Intel macOS only (the pinned toolchain is not published for Apple Silicon or Windows — use the dev container on those platforms)
