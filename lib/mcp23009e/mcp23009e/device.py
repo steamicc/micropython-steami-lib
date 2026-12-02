@@ -145,8 +145,13 @@ class MCP23009E(object):
         """
         Maintient le MCP23009E en reset
 
-        Les interruptions du composant sont désactivées, comme par reset() :
-        les callbacks doivent être enregistrés à nouveau après power_on().
+        Les interruptions du composant sont désactivées et le suivi de
+        watch_changes() retiré, comme par reset() : après power_on(), un GPIO
+        n'est activé à nouveau que par un nouvel enregistrement ou par
+        watch_changes(). Les callbacks du programme restent enregistrés dans
+        le driver : quand steami.Buttons remet le suivi du D-pad en place,
+        ceux de ces GPIO sont appelés de nouveau, comme dans
+        arduino-steami-lib. disable_interrupt() les efface.
         """
         self._enabled = 0
         self._watched = 0
@@ -161,8 +166,10 @@ class MCP23009E(object):
         """
         Réinitialise le composant avec les valeurs par défaut
 
-        Les interruptions sont désactivées : les callbacks doivent être
-        enregistrés à nouveau.
+        Les interruptions sont désactivées, comme par reset() : les
+        callbacks du programme restent enregistrés et sont appelés de
+        nouveau quand leur GPIO est activé à nouveau (par un enregistrement
+        ou par watch_changes()) ; disable_interrupt() les efface.
         """
         self._enabled = 0
         self._watched = 0
@@ -571,6 +578,11 @@ class MCP23009E(object):
         ou une erreur de bus) appelle aussi les callbacks que le programme
         y a enregistrés et n'a pas effacés par disable_interrupt().
 
+        Tous les GPIO de mask sont essayés, même si l'un échoue, comme
+        watchChanges() dans arduino-steami-lib : une erreur sur un GPIO
+        n'empêche pas d'activer les suivants. La première exception est
+        levée à la fin.
+
         Args:
             mask: GPIO suivis (un bit par GPIO)
             callback: Fonction appelée à chaque changement, avec le GPIO et
@@ -578,17 +590,37 @@ class MCP23009E(object):
 
         Raises:
             OSError: erreur de bus en activant un GPIO de mask (comme
-                interrupt_on_change()) : watched() le laisse de côté, et un
-                nouvel appel l'active
+                interrupt_on_change()), une fois tous les GPIO de mask
+                essayés : watched() laisse de côté seulement les GPIO en
+                erreur, et un nouvel appel les active. L'exception peut
+                aussi venir d'un callback d'un autre GPIO, appelé pour son
+                événement en attente
         """
         self._watch = callback
         self._watched = 0 if callback is None else mask
         # Les lectures déjà en file ne lui transmettent rien
         self._generation += 1
         self._watched_since = self._generation
+        error = None
         for i in range(8):
             if (self._watched & ~self._enabled) >> i & 1:
-                self._enable_interrupt(i)
+                exc = self._try_enable_interrupt(i)
+                if error is None:
+                    error = exc
+        if error is not None:
+            raise error
+
+    def _try_enable_interrupt(self, gpx):
+        """
+        Comme _enable_interrupt(), mais renvoie l'exception au lieu de la
+        lever (None sans erreur), pour que watch_changes() essaie les GPIO
+        suivants
+        """
+        try:
+            self._enable_interrupt(gpx)
+        except Exception as exc:
+            return exc
+        return None
 
     def watched(self):
         """GPIO que suit le callback de watch_changes() (un bit par GPIO), 0 sans suivi"""

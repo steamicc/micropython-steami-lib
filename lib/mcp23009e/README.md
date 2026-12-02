@@ -177,6 +177,10 @@ Bus errors:
   error is raised first when there are both. For a pin the watch follows,
   `watched()` tells whether it is enabled; for a pin of the program,
   registering again is harmless (no event at registration).
+* `watch_changes()` tries every pin of `mask` even when one fails, as
+  Arduino's `watchChanges()` does, then raises the first error: only the
+  pins that failed are left out of `watched()`, and a new call enables
+  them.
 * `disable_interrupt()` tries the three registers it clears (GPINTEN,
   INTCON, DEFVAL) even when one fails, never writes one it could not read,
   clears the callbacks of the pin, then raises the first `OSError`. The pin
@@ -197,10 +201,12 @@ Bus errors:
 
 Same semantics as arduino-steami-lib, except:
 
-* Errors are raised: a registration, `disable_interrupt()` and
-  `interrupt_event()` raise `OSError` where Arduino's `interruptOnChange()`,
-  `interruptOnFalling()`, `interruptOnRising()` and `interruptEvent()`
-  return `false` (Arduino's `disableInterrupt()` returns nothing).
+* Errors are raised: a registration, `disable_interrupt()`,
+  `watch_changes()` and `interrupt_event()` raise `OSError` where Arduino's
+  `interruptOnChange()`, `interruptOnFalling()`, `interruptOnRising()` and
+  `interruptEvent()` return `false` (Arduino's `disableInterrupt()` and
+  `watchChanges()` return nothing; `watched()` tells which pins the watch
+  got).
 * MicroPython has no `poll()`: the soft timer above reads the chip again,
   where Arduino keeps the interrupt flagged and reads again at the next
   `poll()` call of the sketch.
@@ -251,7 +257,7 @@ MCP23009E(i2c, address, reset_pin, interrupt_pin=None)
 * `interrupt_on_rising(gpx, callback)` - Register rising edge callback; raises `OSError` as `interrupt_on_change()`
 * `interrupt_on_raising(gpx, callback)` - Deprecated alias of `interrupt_on_rising()`, kept for the whole 1.x series and removed in 2.0.0
 * `disable_interrupt(gpx)` - Disable interrupts on a GPIO and clear its callbacks; a pin followed by `watch_changes()` stays enabled for it. Raises `OSError` on a bus error, once the three registers are tried
-* `watch_changes(mask, callback)` - Follow the pins of `mask` with `callback(gpx, level)`, a callback the program does not replace (see above). Raises `OSError` when a pin cannot be enabled; `watched()` then leaves it out
+* `watch_changes(mask, callback)` - Follow the pins of `mask` with `callback(gpx, level)`, a callback the program does not replace (see above). Every pin of `mask` is tried, then the first `OSError` is raised; `watched()` leaves out only the pins that could not be enabled
 * `watched()` - The pins the watch follows (one bit per pin); `0` without a watch
 
 ### MCP23009Pin Class
@@ -269,7 +275,7 @@ MCP23009Pin(mcp, pin_number, mode=-1, pull=-1, value=None)
 * `on()` - Set pin high
 * `off()` - Set pin low
 * `toggle()` - Toggle pin state
-* `irq(handler, trigger)` - Configure interrupt; the handler receives the pin
+* `irq(handler, trigger)` - Configure interrupt; the handler receives the pin. Raises `OSError` as `interrupt_on_change()` (also for `MCP23009ActiveLowPin`)
 * `irq_level()` - Level of the event being handled (0 or 1, `None` before the first one); read it in the handler
 * `mode(mode=None)` - Get or set mode
 * `pull(pull=None)` - Get or set pull configuration

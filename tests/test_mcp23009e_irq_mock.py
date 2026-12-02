@@ -1273,6 +1273,50 @@ def test_failed_watch_registration_leaves_the_pin_out(drv, dev, chip):
     assert dev.watched() == 1 << UP
 
 
+def test_failed_watch_pin_does_not_stop_the_other_pins(drv, dev, chip):
+    # Same as watchChanges() in arduino-steami-lib: every pin of mask is
+    # tried, then the first error is raised. The pins are enabled from GP0:
+    # the first one fails, the second one is still enabled.
+    first, second = sorted((UP, DOWN))
+    dpad_input(dev, first)
+    dpad_input(dev, second)
+    read = chip.readfrom_mem
+    failures = [GPINTEN]
+
+    def failing_read(addr, reg, nbytes, **kw):
+        if reg in failures:
+            failures.remove(reg)
+            raise OSError(reg, "EIO")
+        return read(addr, reg, nbytes, **kw)
+
+    chip.readfrom_mem = failing_read
+    watched = []
+    with pytest.raises(OSError):
+        dev.watch_changes((1 << first) | (1 << second), lambda gpx, level: watched.append(gpx))
+    assert dev.watched() == 1 << second
+    assert chip.regs[GPINTEN] == 1 << second
+    chip.press(second)
+    dev.interrupt_event()
+    assert watched == [second]
+
+
+def test_watch_handler_error_does_not_stop_the_other_pins(drv, dev, chip):
+    # A handler of another pin, called for its pending event while the watch
+    # enables its first pin, raises: the second pin is still enabled, then
+    # the error is raised.
+    def fail(level):
+        raise ValueError("left")
+
+    dpad_input(dev, LEFT)
+    dpad_input(dev, UP)
+    dpad_input(dev, DOWN)
+    dev.interrupt_on_change(LEFT, fail)
+    chip.press(LEFT)
+    with pytest.raises(ValueError, match="left"):
+        dev.watch_changes((1 << UP) | (1 << DOWN), lambda gpx, level: None)
+    assert dev.watched() == (1 << UP) | (1 << DOWN)
+
+
 def test_failed_registration_on_a_watched_pin_shows_it_lost(drv, dev, chip):
     watched = watched_chip(drv, dev, 1 << UP)
     chip.fail_read_regs = 1 << GPINTEN

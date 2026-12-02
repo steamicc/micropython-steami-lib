@@ -2035,7 +2035,9 @@ def test_mock_buttons_dpad_one_failed_registration_is_retried(rig):
     # stay registered and LEFT is registered again at the next call.
     intcon_writes = _fail_one_registration(rig, 3)
     assert rig.buttons.begin() is True
-    assert len(intcon_writes) == 3  # RIGHT, DOWN, then LEFT fails
+    # RIGHT, DOWN, LEFT fails, then UP is still tried (as watchChanges() in
+    # arduino-steami-lib)
+    assert len(intcon_writes) == 4
     rig.chip.fail_read_regs = 0
     rig.chip.on_write = None
     assert rig.buttons.is_pressed("LEFT") is False
