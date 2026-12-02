@@ -34,5 +34,5 @@ display.lookup([0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 20, 28])
 sleep(1)
 
 # revert to default linear scale
-display.write_cmd(0xB9)
+display.linear_lookup()
 sleep(1)

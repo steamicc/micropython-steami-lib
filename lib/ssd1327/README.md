@@ -67,7 +67,7 @@ The buffer is stored in 4-bit greyscale format (GS4_HMSB). The internal buffer u
 | `hello_world.py`      | Minimal "Hello World" display example                |
 | `illusion.py`         | Render an optical illusion pattern                   |
 | `invert.py`           | Toggle display inversion on and off                  |
-| `lookup_table.py`     | Display a greyscale gradient using all 16 levels     |
+| `lookup_table.py`     | Show 16 grey bands under custom greyscale tables     |
 | `micropython_logo.py` | Display the MicroPython logo as a bitmap             |
 | `random_pixels.py`    | Fill the screen with randomly placed pixels          |
 | `rotating_3d_cube.py` | Animate a rotating wireframe 3D cube                 |
@@ -115,6 +115,10 @@ display = WS_OLED_128X128_SPI(spi, dc, res, cs)
 * `contrast(value)` — set brightness (0–255)
 * `invert(enable)` — enable/disable display inversion
 * `rotate(enable)` — rotate display 180°
+* `lookup(table)` — load a custom greyscale table: a list of 15 pulse widths for
+  the levels 1 to 15, in increasing order (level 0 stays black). Raises
+  `ValueError` if the list does not have 15 values.
+* `linear_lookup()` — go back to the default linear greyscale table
 
 ### Power Management
 

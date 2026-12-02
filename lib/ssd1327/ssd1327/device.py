@@ -16,6 +16,7 @@ from ssd1327.const import (
     SET_FN_SELECT_A,
     SET_FN_SELECT_B,
     SET_GRAYSCALE_LINEAR,
+    SET_GRAYSCALE_TABLE,
     SET_MUX_RATIO,
     SET_PHASE_LEN,
     SET_PRECHARGE,
@@ -141,7 +142,17 @@ class SSD1327(object):
         self.write_data(self.buffer)
 
     def lookup(self, data):
-        pass
+        # Load a custom greyscale table: 15 pulse widths for levels 1 to 15
+        # (level 0 has none), in increasing order.
+        if len(data) != 15:
+            raise ValueError("lookup table needs 15 values")
+        self.write_cmd(SET_GRAYSCALE_TABLE)
+        for value in data:
+            self.write_cmd(value)
+
+    def linear_lookup(self):
+        # Go back to the default linear greyscale table.
+        self.write_cmd(SET_GRAYSCALE_LINEAR)
 
     def fill(self, col):
         self.framebuf.fill(col)
