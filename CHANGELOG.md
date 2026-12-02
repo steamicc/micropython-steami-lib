@@ -3,6 +3,14 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.57.8](https://github.com/steamicc/micropython-steami-lib/compare/v0.57.7...v0.57.8) (2026-12-02)
+
+
+### Bug Fixes
+
+* **steami_screen:** Round the gauge fill sweep as on Arduino. ([#635](https://github.com/steamicc/micropython-steami-lib/issues/635)) ([a8f5957](https://github.com/steamicc/micropython-steami-lib/commit/a8f5957f9b16cb1f03153853d1d43e761263a408))
+* **steami:** Leave the accelerometer untouched when the compass is missing. ([#633](https://github.com/steamicc/micropython-steami-lib/issues/633)) ([9702d35](https://github.com/steamicc/micropython-steami-lib/commit/9702d354aa140c383113afe34b9f2f16d3c97a91))
+
 ## [0.57.7](https://github.com/steamicc/micropython-steami-lib/compare/v0.57.6...v0.57.7) (2026-12-02)
 
 
