@@ -248,6 +248,24 @@ tests:
     expect: [false, 0, []]
     mode: [mock]
 
+  - name: "write_extended_data() rejects a write past the 32-byte block"
+    action: script
+    script: |
+      # The fake bus keeps one byte per BlockData register: skip the checksum.
+      dev.compute_block_checksum = lambda: 0
+
+      def attempt(offset, length):
+          i2c.clear_write_log()
+          ok = dev.write_extended_data(0x52, offset, [0xAA] * length, length)
+          data_writes = [
+              reg for reg, _ in i2c.get_write_log() if reg is not None and 0x40 <= reg <= 0x5F
+          ]
+          return [ok, len(data_writes)]
+
+      result = [attempt(31, 2), attempt(0, 33), attempt(31, 1), attempt(0, 32)]
+    expect: [[false, 0], [false, 0], [true, 1], [true, 32]]
+    mode: [mock]
+
   - name: "Percentage setters clamp negative values to 0"
     action: script
     script: |

@@ -635,7 +635,9 @@ class BQ27441(object):
     # class ID, position offset.
 
     def write_extended_data(self, class_id, offset, data, length):
-        if length > 32:
+        # The write must fit in one 32-byte BlockData window: past it, a
+        # byte would land in BlockDataCheckSum (0x60).
+        if length > 32 or (offset % 32) + length > 32:
             return False
 
         # Without CONFIG UPDATE the gauge ignores the write.
