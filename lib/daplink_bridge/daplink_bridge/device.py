@@ -134,6 +134,15 @@ class DaplinkBridge(object):
         """Read raw error register."""
         return self._read_reg(REG_ERROR)
 
+    def read_error(self):
+        """Read the error register, which clears it.
+
+        Return the raw byte: test it with ERROR_BAD_PARAM and
+        ERROR_CMD_FAILED from daplink_bridge.const. Raises OSError if the
+        bridge does not answer.
+        """
+        return self._error()
+
     def busy(self):
         """Return True if bridge is busy."""
         return bool(self._status() & STATUS_BUSY)
