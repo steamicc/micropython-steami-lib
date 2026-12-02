@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.55.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.54.0...v0.55.0) (2026-12-02)
+
+
+### Features
+
+* **steami_screen:** Add arc(), triangle(), text_width() and three examples. ([#620](https://github.com/steamicc/micropython-steami-lib/issues/620)) ([2bf3f13](https://github.com/steamicc/micropython-steami-lib/commit/2bf3f134708ace5f2fcd76cba8e9cbd9ad493804))
+
 # [0.54.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.53.0...v0.54.0) (2026-12-02)
 
 
