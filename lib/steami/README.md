@@ -507,9 +507,13 @@ silences them, and `Steami.last_error()` returns the last one.
   `power_off()`, the next call sets the D-pad up again, calls made while the
   expander was off included (the D-pad then reads released). A direction
   that a bus error left unregistered is set up again by the next calls too,
-  its level read then (held: a press). When a bus error stops that call from
-  reading the level of the D-pad, the next call reads it again: a held
-  direction is not taken as released meanwhile. Arduino: `watchChanges()`.
+  its level read then (held: a press); the directions registered before or
+  after it stay followed, and only the failed ones are set up again. Setting
+  the D-pad up reads the latch before the level, the first time included: a
+  tap made while a call sets it up again is counted. When a bus error stops
+  that call from reading the level of the D-pad, the next call reads it
+  again: a held direction is not taken as released meanwhile. Arduino:
+  `watchChanges()`, `watchDpad()`.
 * `Steami.end()` also resets the logger to `print`; Arduino keeps it.
 * `tone(frequency, duration_ms)` takes no pin: the board has one buzzer.
   Arduino calls `tone(SPEAKER, frequency, duration)`.
