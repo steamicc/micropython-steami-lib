@@ -428,8 +428,10 @@ class BQ27441(object):
     # Enter configuration mode - set user_control if calling from user code
     # and you want control over when to exit_config
     def enter_config(self, user_control):
-        if self.sealed():
-            self._seal_flag = True
+        # Refresh the seal flag on every call: a gauge unsealed since a
+        # previous enter_config() must not be sealed again by exit_config().
+        self._seal_flag = bool(self.sealed())
+        if self._seal_flag:
             self.unseal()  # be unsealed before making changes
 
         if self.execute_control_word(BQ27441_CONTROL_SET_CFGUPDATE):
@@ -465,7 +467,10 @@ class BQ27441(object):
                 start_ms = self.get_time_ms()
                 timeout = False
 
-                while not (self.flags() & BQ27441_FLAG_CFGUPMODE):
+                # SOFT_RESET makes the gauge leave CONFIG UPDATE and clear
+                # CFGUPMODE: enter_config() waits for the flag to go high,
+                # exit_config() waits for it to go low.
+                while self.flags() & BQ27441_FLAG_CFGUPMODE:
                     sleep_ms(1)
                     elapsed_ms = self.get_time_ms() - start_ms
                     if elapsed_ms > BQ27441_I2C_TIMEOUT:
@@ -605,8 +610,9 @@ class BQ27441(object):
 
     # Read a byte from extended data specifying a class ID and position offset
     def read_extended_data(self, class_id, offset):
-        if not self._user_config_control:
-            self.enter_config(False)
+        # Without CONFIG UPDATE the gauge ignores the block access.
+        if not self._user_config_control and not self.enter_config(False):
+            return 0
 
         if not self.block_data_control():  # enable block data memory control
             return False  # Return false if enable fails
@@ -629,11 +635,14 @@ class BQ27441(object):
     # class ID, position offset.
 
     def write_extended_data(self, class_id, offset, data, length):
-        if length > 32:
+        # The write must fit in one 32-byte BlockData window: past it, a
+        # byte would land in BlockDataCheckSum (0x60).
+        if length > 32 or (offset % 32) + length > 32:
             return False
 
-        if not self._user_config_control:
-            self.enter_config(False)
+        # Without CONFIG UPDATE the gauge ignores the write.
+        if not self._user_config_control and not self.enter_config(False):
+            return False
 
         if not self.block_data_control():  # enable block data memory control
             return False  # Return false if enable fails

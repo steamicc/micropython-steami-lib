@@ -145,7 +145,7 @@ bq.enter_config(user_control=True)
 bq.exit_config(resim=True)
 ```
 
-With `user_control=True` and a `True` return, the setters write without entering or leaving the configuration mode themselves until `exit_config()`, so several writes share one session. A failed `enter_config(True)` opens no session; `exit_config()` always ends it. The percentage setters clamp their arguments to 0–100.
+With `user_control=True` and a `True` return, the setters write without entering or leaving the configuration mode themselves until `exit_config()`, so several writes share one session. A failed `enter_config(True)` opens no session; `exit_config()` always ends it. Outside a session, a setter returns `False` (a read returns `0`) when the gauge does not enter the configuration mode, and a gauge found sealed is sealed again on the way out. The percentage setters clamp their arguments to 0–100.
 
 ### GPOUT / Alerts
 
