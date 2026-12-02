@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.59.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.58.0...v0.59.0) (2026-12-02)
+
+
+### Features
+
+* **mcp23009e:** Add a music player example ported from the Arduino one. ([#645](https://github.com/steamicc/micropython-steami-lib/issues/645)) ([033f9d0](https://github.com/steamicc/micropython-steami-lib/commit/033f9d070a0577b56c3f641e11d989bb3f6d88c2))
+
 # [0.58.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.57.9...v0.58.0) (2026-12-02)
 
 
