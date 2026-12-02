@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.57.1](https://github.com/steamicc/micropython-steami-lib/compare/v0.57.0...v0.57.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* **steami_config:** Print the real cause of calibrate_temperature stops. ([#597](https://github.com/steamicc/micropython-steami-lib/issues/597)) ([245b985](https://github.com/steamicc/micropython-steami-lib/commit/245b985bd2c07f245249fdb98d48b4012217c886)), closes [#550](https://github.com/steamicc/micropython-steami-lib/issues/550)
+
 # [0.57.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.56.0...v0.57.0) (2026-12-02)
 
 
