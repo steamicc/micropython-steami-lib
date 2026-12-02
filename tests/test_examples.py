@@ -432,11 +432,12 @@ def test_weather_station_gauge_is_blue_on_the_colour_screen(monkeypatch):
     assert gauges == [const.BLUE]
 
 
-def _run_pads_example(monkeypatch, contact_levels):
+def _run_pads_example(monkeypatch, contact_levels, expander=True):
     """Run pads.py with fake modules; return the values written to the LED pad.
 
     P24 reads each level of contact_levels in turn, then sleep_ms() stops the
-    program with KeyboardInterrupt, as Ctrl-C would.
+    program with KeyboardInterrupt, as Ctrl-C would. With expander=False,
+    Steami.mcp23009e() returns None, as when the expander does not answer.
     """
     from tests.fake_machine import micropython_stub
 
@@ -467,7 +468,7 @@ def _run_pads_example(monkeypatch, contact_levels):
     class Board:
         @staticmethod
         def mcp23009e():
-            return object()
+            return object() if expander else None
 
     steami = types.ModuleType("steami")
     steami.Steami = Board
@@ -494,6 +495,41 @@ def test_pads_example_sinks_the_led_current_through_the_open_drain_pad(monkeypat
     # back to 1 when P24 opens, and is released again on Ctrl-C.
     writes = _run_pads_example(monkeypatch, [1, 0, 0, 1])
     assert writes == [1, 1, 0, 1, 1]
+
+
+def test_pads_example_prints_why_it_stops_without_the_expander(monkeypatch, capsys):
+    # The STeaMi firmware never prints the value of a SystemExit: the example
+    # prints its message, then raises a bare SystemExit.
+    with pytest.raises(SystemExit) as stop:
+        _run_pads_example(monkeypatch, [], expander=False)
+    assert stop.value.code is None
+    assert "The MCP23009E expander (I2C 0x20) did not answer." in capsys.readouterr().out
+
+
+def test_sound_level_example_prints_why_it_stops_without_the_microphone(monkeypatch, capsys):
+    # Same rule as pads.py: a bare SystemExit after the printed message, and
+    # the microphone is not used once begin() failed.
+    calls = []
+
+    class FakeMicrophone:
+        def begin(self):
+            calls.append("begin")
+            return False
+
+        def __getattr__(self, name):
+            calls.append(name)
+            return lambda *args: None
+
+    im34dt05 = types.ModuleType("im34dt05")
+    im34dt05.IMP34DT05 = FakeMicrophone
+    monkeypatch.setitem(sys.modules, "im34dt05", im34dt05)
+    path = LIB_DIR / "im34dt05" / "examples" / "sound_level.py"
+    code = compile(path.read_text(encoding="utf-8"), str(path), "exec")
+    with pytest.raises(SystemExit) as stop:
+        exec(code, {"__name__": "__main__"})
+    assert stop.value.code is None
+    assert capsys.readouterr().out == "Microphone not detected\n"
+    assert calls == ["begin"]
 
 
 def test_pads_example_wiring_puts_the_led_between_3v3_and_the_pad():
