@@ -1,9 +1,9 @@
 """Compute the dew point from temperature and humidity, and warn when
 condensation risk is high (T - Td < 2 C).
 
-dew_point() uses the Magnus formula. It takes its own measurement, a few
-milliseconds after read(): the driver has no helper that computes the dew
-point from values already read (Arduino dewPointFrom()).
+dew_point_from() uses the Magnus formula. dew_point() would take a new
+reading; here the values already come from a single read() so that
+temperature and humidity stay consistent.
 
 The BME280 of the STeaMi V1c sits on the internal I2C bus.
 Port of the Arduino DewPointMonitor example.
@@ -34,7 +34,7 @@ print("Dew point monitor started.")
 while True:
     try:
         temperature, _, humidity = sensor.read()
-        dew_point = sensor.dew_point()
+        dew_point = BME280.dew_point_from(temperature, humidity)
     except OSError:
         print("BME280 read failed.")
     else:

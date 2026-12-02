@@ -492,13 +492,30 @@ class BME280(object):
     def dew_point(self):
         """Return dew point temperature in degrees Celsius.
 
-        Uses the Magnus formula (Alduchov & Eskridge, 1996) with the
+        Uses the Magnus formula (see :meth:`dew_point_from`) with the
         current temperature and relative humidity readings.  Both values
         come from a single ``read()`` call to ensure consistency.
         """
+        t, _, rh = self.read()
+        return BME280.dew_point_from(t, rh)
+
+    @staticmethod
+    def dew_point_from(temperature_c, humidity_pct):
+        """Return the dew point in degrees Celsius from values already read.
+
+        Magnus formula (Alduchov & Eskridge, 1996), as Arduino
+        ``dewPointFrom(temperatureC, humidityPct)``. It takes no new
+        measurement: pass the temperature and humidity from :meth:`read`
+        so that the dew point matches them.
+
+        Args:
+            temperature_c: temperature in degrees Celsius.
+            humidity_pct: relative humidity in %. Values below 0.01 % are
+                          clamped to 0.01 %, since the logarithm needs a
+                          strictly positive argument.
+        """
         from math import log
 
-        t, _, rh = self.read()
-        rh = max(rh, 0.01)
-        gamma = log(rh / 100.0) + 17.625 * t / (243.04 + t)
+        rh = max(humidity_pct, 0.01)
+        gamma = log(rh / 100.0) + 17.625 * temperature_c / (243.04 + temperature_c)
         return 243.04 * gamma / (17.625 - gamma)

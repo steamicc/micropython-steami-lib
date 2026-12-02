@@ -723,6 +723,44 @@ tests:
     expect_true: true
     mode: [mock]
 
+  - name: "dew_point_from() matches dew_point() on the same values"
+    action: script
+    script: |
+      from bme280 import BME280
+      t, _, rh = dev.read()
+      # Static helper, as Arduino dewPointFrom(): no new measurement
+      result = (
+          abs(BME280.dew_point_from(t, rh) - dev.dew_point()) < 0.01
+          and abs(dev.dew_point_from(t, rh) - BME280.dew_point_from(t, rh)) < 1e-9
+      )
+    expect_true: true
+    mode: [mock]
+
+  - name: "dew_point_from() gives the Magnus reference values"
+    action: script
+    script: |
+      from bme280 import BME280
+      # 20 C at 100 % -> Td = T; 25 C at 50 % -> about 13.85 C
+      result = (
+          abs(BME280.dew_point_from(20.0, 100.0) - 20.0) < 0.01
+          and abs(BME280.dew_point_from(25.0, 50.0) - 13.85) < 0.05
+      )
+    expect_true: true
+    mode: [mock]
+
+  - name: "dew_point_from() clamps the humidity to 0.01 %"
+    action: script
+    script: |
+      from bme280 import BME280
+      at_floor = BME280.dew_point_from(20.0, 0.01)
+      result = (
+          BME280.dew_point_from(20.0, 0.0) == at_floor
+          and BME280.dew_point_from(20.0, -5.0) == at_floor
+          and at_floor < -50.0
+      )
+    expect_true: true
+    mode: [mock]
+
   # ----- Measurement time -----
 
   - name: "measurement_time_ms returns int ceiling with default x1"

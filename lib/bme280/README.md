@@ -195,6 +195,15 @@ dp = sensor.dew_point()
 
 Returns the dew point temperature in **degrees Celsius**, computed from the current temperature and humidity using the Magnus formula.
 
+To compute the dew point from values already read, without a new measurement, use the static helper `dew_point_from(temperature_c, humidity_pct)` (Arduino `dewPointFrom()`):
+
+```python
+temperature, pressure, humidity = sensor.read()
+dp = BME280.dew_point_from(temperature, humidity)
+```
+
+It uses the same Magnus constants as `dew_point()` (17.625 and 243.04 °C). A humidity below 0.01 % is clamped to 0.01 %.
+
 #### Measurement Time
 
 ```python

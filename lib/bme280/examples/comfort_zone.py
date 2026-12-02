@@ -8,9 +8,8 @@ Thresholds picked for indoor comfort in temperate climates:
 Anything outside these bounds is flagged with a textual label. The dew
 point is printed too: above about 16 C the air feels muggy.
 
-dew_point() takes its own measurement, a few milliseconds after read():
-the driver has no helper that computes the dew point from values already
-read (Arduino dewPointFrom()).
+dew_point_from() computes the dew point from the values of the same
+read(), so that the three values printed on a line stay consistent.
 
 The BME280 of the STeaMi V1c sits on the internal I2C bus.
 Port of the Arduino ComfortZone example.
@@ -57,7 +56,7 @@ print("Comfort zone monitor started.")
 while True:
     try:
         temperature, _, humidity = sensor.read()
-        dew_point = sensor.dew_point()
+        dew_point = BME280.dew_point_from(temperature, humidity)
     except OSError:
         print("BME280 read failed.")
     else:
