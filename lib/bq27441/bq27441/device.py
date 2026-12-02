@@ -610,8 +610,9 @@ class BQ27441(object):
 
     # Read a byte from extended data specifying a class ID and position offset
     def read_extended_data(self, class_id, offset):
-        if not self._user_config_control:
-            self.enter_config(False)
+        # Without CONFIG UPDATE the gauge ignores the block access.
+        if not self._user_config_control and not self.enter_config(False):
+            return 0
 
         if not self.block_data_control():  # enable block data memory control
             return False  # Return false if enable fails
@@ -637,8 +638,9 @@ class BQ27441(object):
         if length > 32:
             return False
 
-        if not self._user_config_control:
-            self.enter_config(False)
+        # Without CONFIG UPDATE the gauge ignores the write.
+        if not self._user_config_control and not self.enter_config(False):
+            return False
 
         if not self.block_data_control():  # enable block data memory control
             return False  # Return false if enable fails

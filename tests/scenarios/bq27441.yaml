@@ -229,6 +229,25 @@ tests:
     expect: false
     mode: [mock]
 
+  - name: "Setters and reads fail when CFGUPMODE never rises"
+    action: script
+    script: |
+      i2c.cfgupmode_rises = False
+      clock = [0]
+
+      def fast_clock():
+          clock[0] += 1000
+          return clock[0]
+
+      dev.get_time_ms = fast_clock
+      i2c.clear_write_log()
+      written = dev.set_socf_thresholds(2, 5)
+      read = dev.soci_delta()
+      block_writes = [reg for reg, _ in i2c.get_write_log() if reg is not None and reg >= 0x3E]
+      result = [written, read, block_writes]
+    expect: [false, 0, []]
+    mode: [mock]
+
   - name: "Percentage setters clamp negative values to 0"
     action: script
     script: |
