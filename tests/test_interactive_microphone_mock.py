@@ -36,7 +36,7 @@ LOUD_DB = 85.0  # a voice or claps close to the board
 TONE_DB = 80.0
 LOUD_MS_PLUS = 5300  # the loud sound lasts the 5 s of step 3, and a little more
 HEAP_FREE = 80000
-DRIVER_HEAP = 6600
+DRIVER_HEAP = 6900
 CPU_HZ = 64000000
 PRINT_ROUNDING_DB = 0.11  # two values printed with one decimal each
 
@@ -681,6 +681,18 @@ def test_mock_mounted_lib_has_no_screen_and_says_why(steami, monkeypatch, capsys
     ) in run.out, run.out
     assert sys.path[:3] == ["/remote/steami", "/remote/im34dt05", "/remote/steami_config"]
     assert run.status(1) == "PASS", run.out
+
+
+def test_mock_step_9_expects_the_heap_the_driver_takes(steami, monkeypatch, capsys):  # noqa: F811
+    # 6 896 bytes measured on a V1c; the README and the E31 message say about 6900.
+    run = run_script(steami, monkeypatch, capsys, 9)
+    assert run.status(9) == "PASS", run.out
+    taken = "{} bytes taken while running (about {} expected)".format(DRIVER_HEAP, DRIVER_HEAP)
+    assert taken in run.out, run.out
+    assert (
+        "lines",
+        ("{} octets pris".format(DRIVER_HEAP), "environ {} attendus".format(DRIVER_HEAP)),
+    ) in run.person.log
 
 
 def test_mock_step_7_counts_the_taps_of_the_reference(steami, monkeypatch, capsys):  # noqa: F811
