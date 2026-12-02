@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.57.6](https://github.com/steamicc/micropython-steami-lib/compare/v0.57.5...v0.57.6) (2026-12-02)
+
+
+### Bug Fixes
+
+* **steami:** Read the D-pad latch first and retry only failed directions. ([#639](https://github.com/steamicc/micropython-steami-lib/issues/639)) ([ec221e6](https://github.com/steamicc/micropython-steami-lib/commit/ec221e6deb9fa0539e7c395cb3591cdb9ec1e6c2)), closes [#423](https://github.com/steamicc/micropython-steami-lib/issues/423) [#637](https://github.com/steamicc/micropython-steami-lib/issues/637)
+
 ## [0.57.5](https://github.com/steamicc/micropython-steami-lib/compare/v0.57.4...v0.57.5) (2026-12-02)
 
 
