@@ -8,7 +8,8 @@ The init sequence, the reset timing and the V1c orientation come from the Arduin
 
 * 16-colour frame of 28 800 bytes: a full RGB565 frame (115 200 bytes) does not fit next to BLE
 * RGB565 conversion while sending, a few rows at a time
-* FrameBuffer drawing primitives: pixels, lines, rectangles, text, blit
+* FrameBuffer drawing primitives: pixels, lines, rectangles, text, blit, scroll
+* Colour inversion and 180° rotation, with the same commands as the Arduino driver
 * Panel RAM cleared before the display turns on, so no stale content shows at boot
 * Power management: display on/off
 
@@ -94,14 +95,19 @@ Coordinates are in pixels; drawing outside the screen is clipped.
 * `fill_rect(x, y, w, h, i)` — draw a filled rectangle
 * `rect(x, y, w, h, i)` — draw a rectangle outline
 * `line(x1, y1, x2, y2, i)` — draw a line
+* `scroll(dx, dy)` — move the frame by `dx`, `dy` pixels; the rows and columns left behind are cleared to 0 (BLACK), as `scroll()` of the Arduino driver does, while `FrameBuffer.scroll()` alone leaves the old pixels there
 * `text(s, x, y, i)` — draw text with the 8x8 framebuf font
 * `blit(fb, x, y, key=-1, palette=None)` — copy a FrameBuffer, or a read-only `(buffer, w, h, format)` tuple; with a palette each source pixel is mapped through it before the key test; pixels equal to `key` are skipped
 
-The GS4_HMSB FrameBuffer itself is `display.framebuf`, for the other FrameBuffer methods (`ellipse()`, `poly()`, `scroll()`...).
+The GS4_HMSB FrameBuffer itself is `display.framebuf`, for the other FrameBuffer methods (`ellipse()`, `poly()`...).
 
 ### Display Control
 
 * `show()` — send the frame to the screen (required after drawing)
+* `invert(invert)` — show the colours inverted (`True`) or as drawn (`False`); the frame is not changed and no `show()` is needed
+* `rotate(rotate)` — turn the picture by 180° (`True`) or back (`False`), then send the frame again (no `show()` needed)
+
+`invert()` and `rotate()` send the same commands as `invert()` and `rotate()` of the Arduino driver `SteamiGC9A01`. The V1c panel is IPS: its colours are right with the controller inversion on, so `invert(False)` sends INVON (0x21) and `invert(True)` INVOFF (0x20). `rotate()` writes MADCTL (0x36): `ORIENT_NORMAL` (0x08, BGR, the V1c orientation of `init()`) or `ORIENT_ROTATED` (0xC8, MY | MX | BGR). `init()` sets both back to normal.
 
 `show()` takes about 74 ms (see Memory) and is not synchronised with the panel refresh: the tearing-effect (TE) output of the GC9A01 is not wired on the STeaMi V1c, so a fast animation can tear.
 
