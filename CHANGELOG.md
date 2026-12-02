@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.47.1](https://github.com/steamicc/micropython-steami-lib/compare/v0.47.0...v0.47.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* **ism330dl:** Wait for a sample at the default range in the constructor. ([#602](https://github.com/steamicc/micropython-steami-lib/issues/602)) ([051cf05](https://github.com/steamicc/micropython-steami-lib/commit/051cf05661f9cad52395982e893f3480ee3635ad)), closes [#601](https://github.com/steamicc/micropython-steami-lib/issues/601)
+
 # [0.47.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.46.3...v0.47.0) (2026-11-30)
 
 
