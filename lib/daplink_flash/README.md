@@ -31,14 +31,15 @@ print(content.decode())
 
 ## Examples
 
-| Example          | Description                                                            |
-| ---------------- | ---------------------------------------------------------------------- |
-| `flash_info.py`  | Display bridge ID, status, error register, busy flag, and filename     |
-| `write_csv.py`   | Create a CSV file in flash, write a few lines, then read it back       |
-| `read_file.py`   | Read and display the currently stored file                             |
-| `erase_flash.py` | Erase the external flash memory                                       |
-| `sensor_log.py`  | Log simulated sensor data to CSV, read it back, and compute statistics |
-| `config_zone.py` | Test and demonstrate persistent config zone operations                 |
+| Example          | Description                                                                  |
+| ---------------- | ---------------------------------------------------------------------------- |
+| `flash_info.py`  | Display bridge ID, status, error register, busy flag, and filename           |
+| `write_csv.py`   | Create a CSV file in flash, write a few lines, then read it back             |
+| `read_file.py`   | Read and display the currently stored file                                   |
+| `erase_flash.py` | Erase the external flash memory                                              |
+| `sensor_log.py`  | Log simulated sensor data to CSV, read it back, and compute statistics       |
+| `data_logger.py` | Append the analog value of pin P3 to the file every 10 s, without erasing it |
+| `config_zone.py` | Test and demonstrate persistent config zone operations                       |
 
 ### Example mount command
 
