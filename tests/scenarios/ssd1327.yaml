@@ -129,6 +129,45 @@ tests:
     expect_true: true
     mode: [mock]
 
+  # ----- Mock: Verify greyscale table commands -----
+
+  - name: "Lookup sends SET_GRAYSCALE_TABLE then the 15 values"
+    action: script
+    script: |
+      table = [0, 2, 3, 4, 5, 6, 7, 8, 10, 13, 16, 19, 22, 25, 28]
+      i2c.clear_write_log()
+      dev.lookup(table)
+      log = i2c.get_write_log()
+      cmds = [data[1] for reg, data in log if reg is None and len(data) == 2 and data[0] == 0x80]
+      # SET_GRAYSCALE_TABLE (0xB8), then GS1 to GS15
+      result = cmds == [0xB8] + table
+    expect_true: true
+    mode: [mock]
+
+  - name: "Lookup rejects a table without 15 values"
+    action: script
+    script: |
+      i2c.clear_write_log()
+      try:
+          dev.lookup([0, 2, 3])
+          result = False
+      except ValueError:
+          # Nothing is sent to the display
+          result = i2c.get_write_log() == []
+    expect_true: true
+    mode: [mock]
+
+  - name: "Linear lookup sends SET_GRAYSCALE_LINEAR"
+    action: script
+    script: |
+      i2c.clear_write_log()
+      dev.linear_lookup()
+      log = i2c.get_write_log()
+      cmds = [data[1] for reg, data in log if reg is None and len(data) == 2 and data[0] == 0x80]
+      result = cmds == [0xB9]
+    expect_true: true
+    mode: [mock]
+
   # ----- Mock: Verify show sends column/row addr + data -----
 
   - name: "Show sends column and row address then data"
