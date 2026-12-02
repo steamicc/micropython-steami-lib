@@ -6,10 +6,18 @@ i2c_address: 0x55
 i2c:
   id: 1
 
+# Mock gauge: the CFGUPMODE bit of FLAGS follows the CONTROL subcommands,
+# as on the real BQ27441 (see tests/fake_machine/bq27441_gauge.py). A script
+# sets i2c.cfgupmode_rises = False for a gauge that never enters CONFIG UPDATE.
+mock_init: |
+  from tests.fake_machine import bq27441_gauge
+  bq27441_gauge.attach(i2c, 0x55)
+  dev = BQ27441(i2c, address=0x55)
+
 # Register values for mock tests
 # BQ27441 uses 2-byte little-endian registers read via struct.unpack("<h")
-# The constructor calls power_on() -> set_capacity() -> write_extended_data()
-# which enters config mode (needs CFGUPMODE flag in FLAGS register).
+# The constructor calls power_on() -> set_capacity() -> write_extended_data(),
+# which enters and leaves config mode (see mock_init above).
 mock_registers:
   # CONTROL (0x00): status word (unsealed, INITCOMP set)
   0x00: [0x80, 0x00]
@@ -20,8 +28,8 @@ mock_registers:
   # VOLTAGE (0x04): 3700 mV
   0x04: [0x74, 0x0E]
 
-  # FLAGS (0x06): CFGUPMODE | BAT_DET | DSG
-  0x06: [0x19, 0x00]
+  # FLAGS (0x06): BAT_DET | DSG (CFGUPMODE follows CONTROL, see mock_init)
+  0x06: [0x09, 0x00]
 
   # REM_CAPACITY (0x0C): 600 mAh
   0x0C: [0x58, 0x02]
@@ -87,7 +95,7 @@ tests:
   - name: "Read flags register"
     action: call
     method: flags
-    expect: 25
+    expect: 9
     mode: [mock]
 
   - name: "Battery temperature in Celsius"
@@ -142,7 +150,7 @@ tests:
     action: script
     script: |
       from bq27441.const import BQ27441_CONTROL_SET_CFGUPDATE
-      i2c.writeto_mem(0x55, 0x06, bytes([0x00, 0x00]))  # CFGUPMODE never rises
+      i2c.cfgupmode_rises = False  # the gauge never enters CONFIG UPDATE
       clock = [0]
 
       def fast_clock():
@@ -151,7 +159,7 @@ tests:
 
       dev.get_time_ms = fast_clock
       entered = dev.enter_config(True)
-      i2c.writeto_mem(0x55, 0x06, bytes([0x19, 0x00]))  # CFGUPMODE back
+      i2c.cfgupmode_rises = True  # the gauge answers again
       i2c.clear_write_log()
       dev.set_socf_thresholds(2, 5)
       log = i2c.get_write_log()
@@ -173,6 +181,52 @@ tests:
       log = i2c.get_write_log()
       result = any(reg == 0x00 and data[0] == BQ27441_CONTROL_SET_CFGUPDATE for reg, data in log)
     expect_true: true
+    mode: [mock]
+
+  - name: "exit_config() waits for CFGUPMODE to clear, then seals again"
+    action: script
+    script: |
+      # SOFT_RESET clears CFGUPMODE (mock_init): exit_config() must see it
+      # low, return True and send SEALED back to a gauge found sealed.
+      clock = [0]
+
+      def fast_clock():
+          clock[0] += 1000
+          return clock[0]
+
+      dev.get_time_ms = fast_clock
+      dev.sealed = lambda: True
+      entered = dev.enter_config(True)
+      dev.sealed = lambda: False
+      i2c.clear_write_log()
+      exited = dev.exit_config()
+      resealed = (0x00, bytes([0x20, 0x00])) in i2c.get_write_log()
+      result = [entered, exited, resealed]
+    expect: [true, true, true]
+    mode: [mock]
+
+  - name: "exit_config() keeps polling while CFGUPMODE is still set"
+    action: script
+    script: |
+      # The gauge is still leaving CONFIG UPDATE on the first poll.
+      dev.enter_config(True)
+      i2c.set_register_sequence(0x06, [bytes([0x19, 0x00])])
+      i2c.clear_read_log()
+      exited = dev.exit_config()
+      result = [exited, i2c.get_read_log().count(0x06)]
+    expect: [true, 2]
+    mode: [mock]
+
+  - name: "A gauge unsealed by the user is not sealed again by a setter"
+    action: script
+    script: |
+      dev.sealed = lambda: True
+      dev.set_soci_delta(5)  # found sealed: unseal, write, seal again
+      dev.sealed = lambda: False  # the user has unsealed the gauge since
+      i2c.clear_write_log()
+      dev.set_soci_delta(5)
+      result = (0x00, bytes([0x20, 0x00])) in i2c.get_write_log()
+    expect: false
     mode: [mock]
 
   - name: "Percentage setters clamp negative values to 0"

@@ -428,8 +428,10 @@ class BQ27441(object):
     # Enter configuration mode - set user_control if calling from user code
     # and you want control over when to exit_config
     def enter_config(self, user_control):
-        if self.sealed():
-            self._seal_flag = True
+        # Refresh the seal flag on every call: a gauge unsealed since a
+        # previous enter_config() must not be sealed again by exit_config().
+        self._seal_flag = bool(self.sealed())
+        if self._seal_flag:
             self.unseal()  # be unsealed before making changes
 
         if self.execute_control_word(BQ27441_CONTROL_SET_CFGUPDATE):
@@ -465,7 +467,10 @@ class BQ27441(object):
                 start_ms = self.get_time_ms()
                 timeout = False
 
-                while not (self.flags() & BQ27441_FLAG_CFGUPMODE):
+                # SOFT_RESET makes the gauge leave CONFIG UPDATE and clear
+                # CFGUPMODE: enter_config() waits for the flag to go high,
+                # exit_config() waits for it to go low.
+                while self.flags() & BQ27441_FLAG_CFGUPMODE:
                     sleep_ms(1)
                     elapsed_ms = self.get_time_ms() - start_ms
                     if elapsed_ms > BQ27441_I2C_TIMEOUT:
