@@ -1096,7 +1096,22 @@ def test_mock_compass_tilt_heading_without_magnetometer(steami):
     s = board(steami, missing=("LIS2MDL",))
     compass = steami["Compass"]()
     set_accel_g(s, 0, 0, -1)
+    s.bus.clear_write_log()
+    s.reads.clear()
     assert math.isnan(compass.heading_tilt_compensated())
+    # As Arduino: the accelerometer is neither set up nor read (its range stays as it was).
+    assert [w for w in s.bus.get_write_log() if w[:2] == CTRL1_XL] == []
+    assert [r for r in s.reads if r[0] == 0x6B] == []
+
+
+def test_mock_compass_tilt_heading_without_both_sensors_reports_the_compass_only(steami):
+    s = board(steami, missing=("LIS2MDL", "ISM330DL"))
+    compass = steami["Compass"]()
+    assert math.isnan(compass.heading_tilt_compensated())
+    messages = s.messages()
+    assert len(messages) == 1
+    assert messages[0].startswith("[STeaMi] Compass: ")
+    assert "(E10)" in messages[0]
 
 
 @pytest.mark.parametrize("address", [0x6B, 0x1E])

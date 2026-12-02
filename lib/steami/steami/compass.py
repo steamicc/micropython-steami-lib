@@ -41,10 +41,13 @@ class Compass(Handle):
 
         Equals heading() when flat; nan when either sensor is unavailable.
         Needs the 3D calibration of calibrate() or of the board config; valid
-        up to about 60 degrees of tilt. The first call sets the ISM330DL to
-        +-8 g at 104 Hz, as Accelerometer does; a missing accelerometer is
-        reported under the Accelerometer name.
+        up to about 60 degrees of tilt. The first call with a working compass
+        sets the ISM330DL to +-8 g at 104 Hz, as Accelerometer does; a missing
+        accelerometer is reported under the Accelerometer name. Without the
+        compass, the accelerometer is left untouched.
         """
+        if self._driver() is None:
+            return NAN
         if self._accelerometer is None:
             self._accelerometer = Accelerometer()
         a = self._accelerometer.read()
