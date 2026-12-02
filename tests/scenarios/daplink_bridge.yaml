@@ -38,6 +38,21 @@ tests:
     expect: 0x00
     mode: [mock]
 
+  - name: "Read error register via read_error"
+    action: call
+    method: read_error
+    expect: 0x00
+    mode: [mock]
+
+  - name: "read_error returns the raw error bits"
+    action: script
+    script: |
+      # ERROR_CMD_FAILED (0x80) | ERROR_BAD_PARAM (0x01)
+      i2c._registers[0x81] = b"\x81"
+      result = dev.read_error() == 0x81
+    expect_true: true
+    mode: [mock]
+
   - name: "Not busy when status is 0"
     action: script
     script: |
@@ -175,6 +190,12 @@ tests:
   - name: "Error register readable"
     action: call
     method: _error
+    expect_not_none: true
+    mode: [hardware]
+
+  - name: "Error register readable via read_error"
+    action: call
+    method: read_error
     expect_not_none: true
     mode: [hardware]
 
