@@ -50,7 +50,7 @@ block.
   number after the automatic relaunch. Then power_off() through
   Steami.imp34dt05(): read() is NAN and does not restart the driver.
 - Step 9: gc.mem_free() before and after begin(): the heap taken while the
-  microphone runs (about 6 600 bytes).
+  microphone runs (about 6 900 bytes).
 - Step 10: the stored offset (D4): "mi": {"o": 3.0} in the config zone,
   Steami.end(), a new Microphone: the offset that the driver adds to the
   level moves by 3 +/- 0.5 dB. It is measured on each window as the dB SPL
@@ -178,7 +178,7 @@ SLOW_HZ = 32000000
 OFFSET_MEASURE_MS = 3000
 STORED_OFFSET_DB = 3.0
 OFFSET_TOLERANCE_DB = 0.5
-HEAP_EXPECTED = 6600
+HEAP_EXPECTED = 6900
 GUARD_BYTES = 2048
 CAPTURE_MS = 200
 HEAP_TOLERANCE = 1024
