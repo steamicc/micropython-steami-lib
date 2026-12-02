@@ -588,3 +588,115 @@ def test_ble_rssi_mean_rounds_toward_zero_as_the_arduino_examples():
     assert proximity["rssi_to_proximity"](-60) == 50
     assert proximity["rssi_to_proximity"](-95) == 0
     assert proximity["gauge"](50) == "[" + "=" * 9 + ">" + " " * 10 + "]"
+
+
+def _run_data_logger(monkeypatch, filename, stored, bridge_id=0x4C, write_error=False):
+    """Run daplink_flash/examples/data_logger.py for one loop with fakes.
+
+    filename is the (name, ext) the fake flash reports, or None for a file
+    that was never named (get_filename() then fails to decode 0xFF bytes).
+    stored is the file content: the fake flash pads it with 0xFF, as the
+    erased flash reads. bridge_id is the WHO_AM_I answer, or None when the
+    bridge does not answer. The first sleep_ms() stops the program, as
+    Ctrl-C would. Returns the lines written to the flash and the new name.
+    """
+    written, renamed = [], []
+
+    class Bridge:
+        def __init__(self, i2c):
+            pass
+
+        def device_id(self):
+            if bridge_id is None:
+                raise OSError(19)
+            return bridge_id
+
+    class Flash:
+        def __init__(self, bridge):
+            pass
+
+        def get_filename(self):
+            if filename is None:
+                raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
+            return filename
+
+        def set_filename(self, name, ext):
+            renamed.append((name, ext))
+
+        def read(self, length=None):
+            return (stored + b"\xff" * length)[:length]
+
+        def write_line(self, text):
+            if write_error:
+                raise OSError("DAPLink Flash write error: 0x04")
+            written.append(text)
+            return len(text) + 1
+
+    class ADC:
+        def __init__(self, pin):
+            pass
+
+        def read_u16(self):
+            return 0x8000
+
+    machine = types.ModuleType("machine")
+    machine.ADC, machine.I2C, machine.Pin = ADC, lambda bus: object(), lambda name: name
+    daplink_bridge = types.ModuleType("daplink_bridge")
+    daplink_bridge.DaplinkBridge = Bridge
+    bridge_const = types.ModuleType("daplink_bridge.const")
+    bridge_const.DAPLINK_BRIDGE_WHO_AM_I_VAL = 0x4C
+    daplink_flash = types.ModuleType("daplink_flash")
+    daplink_flash.DaplinkFlash = Flash
+    monkeypatch.setitem(sys.modules, "machine", machine)
+    monkeypatch.setitem(sys.modules, "daplink_bridge", daplink_bridge)
+    monkeypatch.setitem(sys.modules, "daplink_bridge.const", bridge_const)
+    monkeypatch.setitem(sys.modules, "daplink_flash", daplink_flash)
+
+    def stop(ms):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(time, "sleep_ms", stop, raising=False)
+    monkeypatch.setattr(time, "ticks_ms", lambda: 0, raising=False)
+    monkeypatch.setattr(time, "ticks_diff", lambda a, b: a - b, raising=False)
+    path = LIB_DIR / "daplink_flash" / "examples" / "data_logger.py"
+    code = compile(path.read_text(encoding="utf-8"), str(path), "exec")
+    try:
+        exec(code, {"__name__": "__main__"})
+    except SystemExit:
+        pass
+    return written, renamed
+
+
+def test_data_logger_names_an_unnamed_empty_file_and_writes_the_header(monkeypatch, capsys):
+    # As the Arduino data_logger sketch: no name yet -> LOG.CSV, an empty
+    # file gets the "seconds,light" header, then one line per period.
+    written, renamed = _run_data_logger(monkeypatch, None, b"")
+    assert renamed == [("LOG", "CSV")]
+    assert written == ["seconds,light", "0,512"]
+    out = capsys.readouterr().out.splitlines()
+    assert out[0] == "Current content (first 0 bytes):"
+    assert out[-1] == "Logged: 0,512"
+    assert not any(line.startswith("File:") for line in out)
+
+
+def test_data_logger_keeps_the_name_and_appends_after_the_content(monkeypatch, capsys):
+    # The file ends at the first 0xFF: only its bytes are shown, and a file
+    # that already has content gets no second header.
+    stored = b"seconds,light\n20,363\n"
+    written, renamed = _run_data_logger(monkeypatch, ("MESURES", "CSV"), stored)
+    assert renamed == []
+    assert written == ["0,512"]
+    out = capsys.readouterr().out.splitlines()
+    assert out[:2] == ["File: MESURES.CSV", "Current content (first 21 bytes):"]
+    assert out[2:4] == ["seconds,light", "20,363"]
+
+
+def test_data_logger_stops_when_the_bridge_does_not_answer(monkeypatch, capsys):
+    written, renamed = _run_data_logger(monkeypatch, None, b"", bridge_id=None)
+    assert (written, renamed) == ([], [])
+    assert capsys.readouterr().out == "DAPLink bridge not found.\n"
+
+
+def test_data_logger_reports_a_full_file(monkeypatch, capsys):
+    _run_data_logger(monkeypatch, ("LOG", "CSV"), b"seconds,light\n", write_error=True)
+    assert capsys.readouterr().out.splitlines()[-1] == "Write failed (flash full?)."
