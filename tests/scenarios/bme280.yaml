@@ -723,28 +723,53 @@ tests:
     expect_true: true
     mode: [mock]
 
-  - name: "dew_point_from() matches dew_point() on the same values"
+  - name: "dew_point_from() gives the hand-computed Magnus values"
     action: script
     script: |
       from bme280 import BME280
-      t, _, rh = dev.read()
-      # Static helper, as Arduino dewPointFrom(): no new measurement
-      result = (
-          abs(BME280.dew_point_from(t, rh) - dev.dew_point()) < 0.01
-          and abs(dev.dew_point_from(t, rh) - BME280.dew_point_from(t, rh)) < 1e-9
+      # Reference values computed outside the driver, with bc -l on
+      # g = ln(RH/100) + 17.625*T/(243.04+T), Td = 243.04*g/(17.625-g);
+      # Arduino dewPointFrom() gives the same values to 1e-4 C:
+      #   25 C at 50 %   -> 13.8576 C
+      #   10 C at 80 %   ->  6.7079 C
+      #   20 C at 0.01 % -> -75.0251 C (humidity floor)
+      references = ((25.0, 50.0, 13.8576), (10.0, 80.0, 6.7079), (20.0, 0.01, -75.0251))
+      result = all(
+          abs(BME280.dew_point_from(t, rh) - td) < 0.001
+          # Also callable on an instance, like any static method
+          and abs(dev.dew_point_from(t, rh) - td) < 0.001
+          for t, rh, td in references
       )
     expect_true: true
     mode: [mock]
 
-  - name: "dew_point_from() gives the Magnus reference values"
+  - name: "dew_point_from() equals the temperature at 100 %"
     action: script
     script: |
       from bme280 import BME280
-      # 20 C at 100 % -> Td = T; 25 C at 50 % -> about 13.85 C
-      result = (
-          abs(BME280.dew_point_from(20.0, 100.0) - 20.0) < 0.01
-          and abs(BME280.dew_point_from(25.0, 50.0) - 13.85) < 0.05
-      )
+      # ln(1) = 0, so Td = T for any temperature at saturation
+      result = all(abs(BME280.dew_point_from(t, 100.0) - t) < 0.001 for t in (-10.0, 0.0, 20.0))
+    expect_true: true
+    mode: [mock]
+
+  - name: "dew_point_from() returns nan at -243.04 C, as Arduino"
+    action: script
+    script: |
+      from math import isnan
+      from bme280 import BME280
+      # 243.04 + T == 0: Arduino divides by zero in float (-inf), then
+      # -inf / inf gives NaN, whatever the humidity
+      result = all(isnan(BME280.dew_point_from(-243.04, rh)) for rh in (0.0, 50.0, 100.0))
+    expect_true: true
+    mode: [mock]
+
+  - name: "dew_point_from() returns inf when 17.625 - gamma is zero, as Arduino"
+    action: script
+    script: |
+      from bme280 import BME280
+      # At 100 %, gamma = 17.625*T/(243.04+T); with T = 2**100 the sum
+      # rounds to T and gamma is exactly 17.625: Arduino gives +inf
+      result = BME280.dew_point_from(2.0**100, 100.0) == float("inf")
     expect_true: true
     mode: [mock]
 

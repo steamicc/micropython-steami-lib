@@ -202,7 +202,7 @@ temperature, pressure, humidity = sensor.read()
 dp = BME280.dew_point_from(temperature, humidity)
 ```
 
-It uses the same Magnus constants as `dew_point()` (17.625 and 243.04 °C). A humidity below 0.01 % is clamped to 0.01 %.
+It uses the same Magnus constants as `dew_point()` (17.625 and 243.04 °C). A humidity below 0.01 % is clamped to 0.01 %. Out of the formula's domain it returns the same values as Arduino instead of raising `ZeroDivisionError`: `nan` at -243.04 °C, and `inf` when `17.625 - gamma` is zero.
 
 #### Measurement Time
 
