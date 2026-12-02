@@ -110,6 +110,10 @@ def draw_everything(screen):
     screen.circle(20, 20, 5, fill=True)
     screen.rect(1, 1, 8, 8)
     screen.pixel(2, 2)
+    screen.arc(64, 64, 60, 225, 270, 1, 6)
+    screen.triangle(1, 1, 30, 5, 10, 25)
+    screen.triangle(1, 1, 30, 5, 10, 25, fill=True)
+    screen.text_width("STeaMi", 2)
     return screen.show()
 
 

@@ -26,6 +26,11 @@ class _Off(object):
     def __getattr__(self, name):
         return _nothing
 
+    def native_fill(self, color):
+        # The one call whose result is used (Screen.arc() rows): a fill that
+        # does nothing, and the colour unchanged.
+        return _nothing, color
+
 
 class Screen(Handle, _Screen):
     """The board screen: SSD1327 on V1a/V1b, GC9A01 on V1c.

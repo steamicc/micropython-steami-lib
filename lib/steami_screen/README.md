@@ -9,7 +9,7 @@ Provides a device-agnostic abstraction layer on top of display drivers (SSD1327,
 * Display abstraction (works with any FrameBuffer-based backend)
 * Automatic layout for round screens (cardinal positioning, safe margins)
 * Text rendering with alignment and scaling
-* Drawing primitives (pixel, line, rect, circle)
+* Drawing primitives (pixel, line, rect, circle, triangle, arc)
 * 10 widgets: title, subtitle, value, bar, gauge, graph, menu, compass, watch, face
 
 ## Quick start
@@ -53,7 +53,7 @@ The layout is designed on a 128 px screen and scaled to the real width.
 
 Units of the public API:
 
-* real pixels: `pixel`, `line`, `rect`, `circle`, `text(text, at=(x, y))` (the `scale` is used as given), `arc_width`, and the properties `width`, `height`, `center`, `radius`;
+* real pixels: `pixel`, `line`, `rect`, `circle`, `triangle`, `arc`, `text(text, at=(x, y))` (the `scale` is used as given), `arc_width`, and the properties `width`, `height`, `center`, `radius`;
 * scaled by `k`: widget text and text at a cardinal position (`at="N"`, `"CENTER"`, ...);
 * 128 px units: `y_offset` (for example in `bar()`).
 
@@ -68,7 +68,7 @@ screen.rect(screen.center[0] - box_w // 2, 10, box_w, screen.u(10), BLACK, fill=
 
 Text does not grow by `u()`: a character of `text()` is 8 px wide at scale 1 on both sizes, 8x8 on 128 px and 8x16 on 240 px (see Fonts), and `scale` multiplies both. Size a box that must hold `text(s, at, color, scale)`, at `(x, y)` or at a cardinal position, from its cells:
 
-* width: `len(s) * 8 * scale` (there is no public text-width method). On 240 px each character is one cell, accented or not. On 128 px a French accented letter or `°` is one cell too (folded to its base letter, or drawn as the 8x8 degree sign), but any other non-ASCII character, such as `€`, takes one cell per UTF-8 byte at scale 1;
+* width: `screen.text_width(s, scale)`, that is `len(s) * 8 * scale`. On 240 px each character is one cell, accented or not. On 128 px a French accented letter or `°` is one cell too (folded to its base letter, or drawn as the 8x8 degree sign), but any other non-ASCII character, such as `€`, takes one cell per UTF-8 byte at scale 1, so it is drawn wider than `text_width()` says;
 * height: `screen.text_height(scale)`, that is `8 * scale` on 128 px and `16 * scale` on 240 px;
 * `screen.max_chars` is the number of characters that fit the width at scale 1 (16 on 128 px, 30 on 240 px); at scale `s` it is `screen.max_chars // s`.
 
@@ -77,7 +77,7 @@ from steami_screen import DARK
 
 s = "Été"
 scale = 2
-w = len(s) * 8 * scale  # 48 on both sizes
+w = screen.text_width(s, scale)  # 48 on both sizes
 h = screen.text_height(scale)  # 16 on 128 px, 32 on 240 px
 screen.rect(10, 10, w + 4, h + 4, DARK, fill=True)
 screen.text(s, at=(12, 12), scale=scale)
@@ -87,7 +87,22 @@ On the round 240 px screen, text at a cardinal position is also kept inside the 
 
 ## Examples
 
-Examples are available in the [`examples`](examples/) directory.
+Examples are available in the [`examples`](examples/) directory. They draw through the board-level `steami.Screen`, which picks the panel of the release.
+
+| Example | Description |
+| ------- | ----------- |
+| `hello_world.py` | Title, subtitle and a counter, once per second |
+| `comfort_bar_demo.py` | Temperature with a bar up to 40 °C |
+| `station_env.py` | Temperature, humidity and pressure with a comfort index |
+| `gauge_demo.py` | VL53L1X distance on a gauge whose colour and width follow the distance |
+| `graph_demo.py` | VL53L1X distance on a scrolling graph |
+| `compass_demo.py` | Compass rose turned by the LIS2MDL heading |
+| `ddap_menu.py` | Menu moved with the D-pad |
+| `face_gallery.py` | The six faces, one after the other |
+| `watch.py` | Analog watch read from the RTC |
+| `battery_demo.py` | Battery charge, bar and voltage (Arduino `ScreenBattery`) |
+| `sound_level_demo.py` | Sound level meter: gauge from 30 to 100 dB SPL, red above 85 (Arduino `ScreenSoundLevel`) |
+| `drawing_demo.py` | Gallery of the pixel primitives and time taken by `show()` (Arduino `Drawing`) |
 
 ## API
 
@@ -106,7 +121,14 @@ screen.pixel(x, y, color)
 screen.line(x1, y1, x2, y2, color)
 screen.rect(x, y, w, h, color, fill=False)
 screen.circle(x, y, r, color, fill=False)
+screen.triangle(x0, y0, x1, y1, x2, y2, color, fill=False)
+screen.arc(cx, cy, r, start_deg, sweep_deg, color, width=1)
 ```
+
+As Arduino's `SteamiDisplay`:
+
+* `triangle()` draws the three sides, or the filled triangle with `fill=True`.
+* `arc()` draws a ring of outer radius `r` and radial thickness `width`, from `start_deg` over `sweep_deg` degrees. 0 is at noon (12 o'clock) and angles grow clockwise. A `sweep_deg` of 360 or more draws the full ring, and a `sweep_deg` or `width` not above 0 draws nothing.
 
 ### Text
 
@@ -268,9 +290,10 @@ screen.center      # (64, 64) for 128x128
 screen.radius      # 64 for 128x128
 screen.max_chars   # 16 on 128 px, 30 on 240 px
 screen.text_height(scale=1)   # 8 * scale on 128 px, 16 * scale on 240 px
+screen.text_width(s, scale=1) # len(s) * 8 * scale on both sizes
 ```
 
-`max_chars` is the number of text characters that fit the width at scale 1. `text_height(scale)` is the cell height of `text(s, (x, y), color, scale)` (a scale below 1 counts as 1), like Arduino's `textHeight()`.
+`max_chars` is the number of text characters that fit the width at scale 1. `text_height(scale)` is the cell height of `text(s, (x, y), color, scale)` (a scale below 1 counts as 1), like Arduino's `textHeight()`. `text_width(s, scale)` is its width, 8 px per character (not per UTF-8 byte) times the scale, like Arduino's `textWidth()`.
 
 ### Color Constants
 
