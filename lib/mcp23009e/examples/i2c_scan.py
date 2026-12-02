@@ -1,11 +1,24 @@
 """
-Script de scan I2C pour identifier tous les périphériques connectés
-Utile pour trouver l'adresse correcte du MCP23009E
+I2C scan of the two STeaMi buses, to find the MCP23009E and the other chips
+that answer.
+
+The script first resets the expander (RST_EXPANDER held low for one second),
+then scans every 7-bit address from 0x08 to 0x77 on:
+  - the internal bus, I2C(1) (SDA PB9, SCL PB8), where the MCP23009E and the
+    other on-board chips sit;
+  - the external bus, I2C(3) (SDA PC1, SCL PC0), the I2C pins of the edge
+    connector.
+Each address that answers is printed in hexadecimal and decimal. 0x20,
+MCP23009_I2C_ADDR, is marked as the MCP23009E default address, and the rest
+of 0x20-0x27 as a possible MCP23xxx.
 """
+
 from time import sleep
 
 from machine import I2C, Pin
+from mcp23009e.const import MCP23009_I2C_ADDR
 
+# Hold the expander in reset for one second, then release it.
 reset = Pin("RST_EXPANDER")
 reset.init(Pin.OUT)
 reset.value(0)
@@ -14,46 +27,49 @@ reset.value(1)
 
 
 print("=" * 60)
-print("Scanner I2C - Recherche des périphériques")
+print("I2C scanner - looking for devices")
 print("=" * 60)
 print()
 
-# Tester les différents bus I2C disponibles
-# Sur STM32, généralement I2C(1) et I2C(2) sont disponibles
-for bus_num in [0, 1]:
+# (name, bus id, pins) of the two board buses
+buses = [
+    ("internal", 1, "SDA=PB9 SCL=PB8"),
+    ("external", 3, "SDA=PC1 SCL=PC0"),
+]
+
+for name, bus_id, pins in buses:
     try:
-        print(f"Scan du bus I2C({bus_num})...")
-        i2c = I2C(bus_num)
+        print(f"Scanning the {name} I2C bus...")
+        i2c = I2C(bus_id)
 
-        print(f"  Configuration: {i2c}")
+        print(f"  Configuration: {pins}")
 
-        # Scanner toutes les adresses possibles (0x08 à 0x77)
+        # Scan every address from 0x08 to 0x77
         devices = i2c.scan()
 
         if devices:
-            print(f"  ✓ {len(devices)} périphérique(s) trouvé(s):")
+            print(f"  ✓ {len(devices)} device(s) found:")
             for addr in devices:
-                print(f"    - 0x{addr:02X} (décimal: {addr})")
+                print(f"    - 0x{addr:02X} (decimal: {addr})")
 
-                # Indiquer si c'est potentiellement le MCP23009E
-                if addr == 0x40:
-                    print("      → Pourrait être le MCP23009E (adresse par défaut)")
+                if addr == MCP23009_I2C_ADDR:
+                    print("      → Could be the MCP23009E (default address)")
                 elif addr in range(0x20, 0x28):
-                    print("      → Pourrait être un MCP23xxx")
+                    print("      → Could be an MCP23xxx")
         else:
-            print(f"  ✗ Aucun périphérique trouvé sur I2C({bus_num})")
+            print(f"  ✗ No device found on the {name} bus")
 
         print()
 
     except Exception as e:
-        print(f"  ✗ Erreur lors du scan I2C({bus_num}): {e}")
+        print(f"  ✗ Error while scanning the {name} bus: {e}")
         print()
 
 print("=" * 60)
-print("Scan terminé!")
+print("Scan complete!")
 print()
 print("Notes:")
-print("  - L'adresse par défaut du MCP23009E est 0x40 (décimal 64)")
-print("  - Les MCP23xxx standards utilisent 0x20-0x27")
-print("  - Vérifiez le schéma de votre carte pour confirmer l'adresse")
+print("  - The MCP23009E default address is 0x20 (decimal 32)")
+print("  - Standard MCP23xxx chips use 0x20-0x27")
+print("  - Check your board schematic to confirm the address")
 print("=" * 60)
