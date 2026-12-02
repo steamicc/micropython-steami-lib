@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.56.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.55.0...v0.56.0) (2026-12-02)
+
+
+### Features
+
+* **daplink_flash:** Add the data_logger example of the Arduino library. ([#622](https://github.com/steamicc/micropython-steami-lib/issues/622)) ([f56c5a6](https://github.com/steamicc/micropython-steami-lib/commit/f56c5a60d8632cabd9c598609b1e0ae8117a3cf3))
+
 # [0.55.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.54.0...v0.55.0) (2026-12-02)
 
 
