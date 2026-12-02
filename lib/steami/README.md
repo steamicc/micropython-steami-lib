@@ -480,7 +480,8 @@ silences them, and `Steami.last_error()` returns the last one.
   calls give one. `get_presses(b)` counts every press since its last call
   for that button, up to 255, like `get_presses()` on the micro:bit
   (Arduino `getPresses()`): a program that counts taps with a slow loop uses
-  it. Two D-pad taps between two reads of the expander still give one: the
+  it. A button held at the first call is not a press, and a tap made between
+  `begin()` and the first call is not counted. Two D-pad taps between two reads of the expander still give one: the
   chip latches the first change only. With several `Buttons` objects, those
   taps go to the one started or called last; every object follows the
   levels of all the buttons.
@@ -504,7 +505,9 @@ silences them, and `Steami.last_error()` returns the last one.
   `power_off()`, the next call sets the D-pad up again, calls made while the
   expander was off included (the D-pad then reads released). A direction
   that a bus error left unregistered is set up again by the next calls too,
-  its level read then (held: a press). Arduino: `watchChanges()`.
+  its level read then (held: a press). When a bus error stops that call from
+  reading the level of the D-pad, the next call reads it again: a held
+  direction is not taken as released meanwhile. Arduino: `watchChanges()`.
 * `Steami.end()` also resets the logger to `print`; Arduino keeps it.
 * `tone(frequency, duration_ms)` takes no pin: the board has one buzzer.
   Arduino calls `tone(SPEAKER, frequency, duration)`.

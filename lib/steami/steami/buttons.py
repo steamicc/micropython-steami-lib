@@ -37,6 +37,9 @@ _active = None
 # The D-pad as the expander events left it, shared by every object since it is
 # the hardware: bit d for _DPAD_BITS[d] set while pressed.
 _dpad_level = 0
+# The D-pad buttons whose level a bus error kept from being read after their
+# watch was set up: the next call reads it again.
+_dpad_unread = 0
 
 
 def _locked(t, stamp):
@@ -117,13 +120,18 @@ def _setup_dpad(driver, lost):
     return port
 
 
-def _take_levels(port, lost):
-    # The level of the D-pad buttons of lost, read in port (None: released).
-    global _dpad_level
+def _take_levels(port, unread):
+    # The level of the D-pad buttons of unread, read in port. None: the read
+    # failed. Their level then stays as it was and the next call reads it
+    # again: the watch took the level at its registration as the last known
+    # one, so a held button taken for released would never get an event.
+    global _dpad_level, _dpad_unread
     if port is None:
-        port = 0xFF  # on an error the D-pad reads released
+        _dpad_unread |= unread
+        return
+    _dpad_unread &= ~unread
     for d, bit in enumerate(_DPAD_BITS):
-        if lost >> d & 1:
+        if unread >> d & 1:
             _dpad_level &= ~(1 << d)
             if not port & (1 << bit):
                 _dpad_level |= 1 << d
@@ -199,11 +207,15 @@ class Buttons(Handle):
     working; after a reset() of the expander, or after power_on() following
     a power_off(), the next call sets the D-pad up again (while the expander
     is off, the D-pad reads released), as it does for a direction that a bus
-    error left unregistered (held then: a press). With several Buttons
-    objects, the taps made between two calls go to the one started or called
-    last only; every object follows the levels of all the buttons. A pad
-    callback set with Steami.mcp23009e().interrupt_on_*() runs during the
-    calls; an error it raises is printed and does not stop the call.
+    error left unregistered (held then: a press). When a bus error stops it
+    from reading the level of the D-pad then, the level is read again at the
+    next call, and a held button is not taken as released meanwhile. A
+    button held at the first call is not a press, and a press made between
+    begin() and the first call is not counted. With several Buttons objects,
+    the taps made between two calls go to the one started or called last
+    only; every object follows the levels of all the buttons. A pad callback
+    set with Steami.mcp23009e().interrupt_on_*() runs during the calls; an
+    error it raises is printed and does not stop the call.
     """
 
     _NOUN = "D-PAD expander"
@@ -260,7 +272,8 @@ class Buttons(Handle):
     def get_presses(self, name):
         """The presses since the last get_presses() for that button, then 0.
 
-        As get_presses() on the micro:bit: it stops at 255 and does not depend
+        The first call counts the presses since the first call after begin():
+        a tap made before it is not counted. As get_presses() on the micro:bit: it stops at 255 and does not depend
         on was_pressed() or wait_for_press().
         """
         i = _index(name)
@@ -382,7 +395,9 @@ class Buttons(Handle):
         _active = self
         lost = self._read(0, _lost)
         if lost:
-            _take_levels(self._read(None, _setup_dpad, lost), lost)
+            _take_levels(self._read(None, _setup_dpad, lost), lost | _dpad_unread)
+        elif _dpad_unread:
+            _take_levels(self._read(None, "get_gpio"), _dpad_unread)
         # The D-pad first, IRQs enabled: the read uses the I2C bus.
         dpad, down, up, ok = self._read_dpad()
 
