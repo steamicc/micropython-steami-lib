@@ -98,7 +98,9 @@ def _setup_dpad(driver, lost):
     # watch is registered (enabling a button would dispatch it), then
     # dispatched. On a bus error, watch_changes() still tries every button:
     # those it enabled stay followed, and the others are left out, their
-    # level kept as it was. The next call sets those up again (_lost()) and
+    # level kept as it was. An error in setup() skips watch_changes() for
+    # this call (no interrupt on a pin whose pull-up may be off), where
+    # watchDpad() in arduino-steami-lib calls watchChanges() anyway. The next call sets those up again (_lost()) and
     # reads their level then (held: a press), as watchDpad() in
     # arduino-steami-lib (mask & ~done).
     driver._dispatching = True
@@ -139,8 +141,8 @@ def _take_levels(port, unread):
 
 
 def _lost(driver):
-    # The D-pad buttons whose watch a reset() or power_off() of the program
-    # removed.
+    # The D-pad buttons the watch does not follow: removed by a reset() or
+    # power_off() of the program, or left out by a failed registration.
     watched = driver.watched()
     lost = 0
     for d, bit in enumerate(_DPAD_BITS):
@@ -220,9 +222,8 @@ class Buttons(Handle):
     before the level: a tap made while a call sets it up again is counted.
     When a bus error stops it from reading the level of the D-pad then, the
     level is read again at the next call, and a held button is not taken as
-    released meanwhile. A
-    button held at the first call is not a press, and a press made between
-    begin() and the first call is not counted. With several Buttons objects,
+    released meanwhile. A button held at the first call is not a press, and
+    a press made between begin() and the first call is not counted. With several Buttons objects,
     the taps made between two calls go to the one started or called last
     only; every object follows the levels of all the buttons. A pad callback
     set with Steami.mcp23009e().interrupt_on_*() runs during the calls; an
