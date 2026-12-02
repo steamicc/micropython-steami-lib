@@ -506,6 +506,32 @@ def test_pads_example_prints_why_it_stops_without_the_expander(monkeypatch, caps
     assert "The MCP23009E expander (I2C 0x20) did not answer." in capsys.readouterr().out
 
 
+def test_sound_level_example_prints_why_it_stops_without_the_microphone(monkeypatch, capsys):
+    # Same rule as pads.py: a bare SystemExit after the printed message, and
+    # the microphone is not used once begin() failed.
+    calls = []
+
+    class FakeMicrophone:
+        def begin(self):
+            calls.append("begin")
+            return False
+
+        def __getattr__(self, name):
+            calls.append(name)
+            return lambda *args: None
+
+    im34dt05 = types.ModuleType("im34dt05")
+    im34dt05.IMP34DT05 = FakeMicrophone
+    monkeypatch.setitem(sys.modules, "im34dt05", im34dt05)
+    path = LIB_DIR / "im34dt05" / "examples" / "sound_level.py"
+    code = compile(path.read_text(encoding="utf-8"), str(path), "exec")
+    with pytest.raises(SystemExit) as stop:
+        exec(code, {"__name__": "__main__"})
+    assert stop.value.code is None
+    assert capsys.readouterr().out == "Microphone not detected\n"
+    assert calls == ["begin"]
+
+
 def test_pads_example_wiring_puts_the_led_between_3v3_and_the_pad():
     doc = ast.get_docstring(
         ast.parse((LIB_DIR / "steami" / "examples" / "pads.py").read_text(encoding="utf-8"))
