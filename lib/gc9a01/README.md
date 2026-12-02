@@ -57,9 +57,24 @@ display.show()
 
 ## Examples
 
-| File         | Description                                  |
-| ------------ | -------------------------------------------- |
-| `palette.py` | Show the 16 palette colours as a 4 x 4 grid  |
+| File                  | Description                                                    |
+| --------------------- | -------------------------------------------------------------- |
+| `palette.py`          | Show the 16 palette colours as a 4 x 4 grid                    |
+| `framebuf_pixels.py`  | A white pixel at the centre and four coloured ones             |
+| `framebuf_rects.py`   | Five nested coloured squares                                   |
+| `framebuf_lines.py`   | A star pattern of lines, from red to blue and in cyan          |
+| `framebuf_text.py`    | Five centred words in different colours                        |
+| `framebuf_scroll.py`  | Lines of text scrolling up without end, with `scroll()`        |
+| `invert.py`           | Colour inversion switched on and off every second              |
+| `rotation.py`         | The picture turned by 180 degrees every 2 seconds              |
+| `random_pixels.py`    | Random pixels of random colours, 50 per frame                  |
+| `rotating_3d_cube.py` | A 3D cube turning on two axes, in perspective                  |
+
+All the examples but `palette.py` come from the Arduino driver `SteamiGC9A01`
+and draw the same picture, with two differences: colours are palette
+indexes instead of RGB565 values, and text uses the 8x8 framebuf font instead of the 5x7
+Arduino font, so it is centred with 8 pixels per character. The examples
+that run without end stop with Ctrl-C and clear the screen.
 
 ```bash
 mpremote mount lib/gc9a01 run lib/gc9a01/examples/palette.py
