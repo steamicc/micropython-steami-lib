@@ -48,9 +48,13 @@ print("Current:", bq.current_average(), "mA")
 
 ## Examples
 
-| File             | Description                                      |
-| ---------------- | ------------------------------------------------ |
-| `fuel_gauge.py`  | Battery monitoring (voltage, SoC, current, health) |
+| File                   | Description                                                            |
+| ---------------------- | ---------------------------------------------------------------------- |
+| `fuel_gauge.py`        | Battery monitoring (voltage, SoC, current, health)                     |
+| `battery_logger.py`    | Log the battery every minute to BATTERY.CSV on the STeaMi USB drive    |
+| `charging_monitor.py`  | Charging or on battery, with the charge and the time left on screen    |
+| `low_battery_alert.py` | Blink the red LED at 20 % or less, and beep at 5 % or less             |
+| `tamagotchi.py`        | Game: a creature that grows with the battery charge (D-PAD, screen)    |
 
 ```bash
 mpremote mount lib/bq27441 run lib/bq27441/examples/fuel_gauge.py
