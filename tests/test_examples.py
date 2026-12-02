@@ -2,6 +2,7 @@
 
 import ast
 import importlib.util
+import math
 import sys
 import time
 import types
@@ -502,3 +503,88 @@ def test_pads_example_wiring_puts_the_led_between_3v3_and_the_pad():
     assert "3V3" in doc
     assert "open-drain" in doc
     assert "to GND, and" not in doc
+
+
+# ----- BLE examples (lib/ble: examples only, no driver) -----
+
+BLE_EXAMPLES = LIB_DIR / "ble" / "examples"
+ROOM_BEACONS = ("Beacon_M1", "Beacon_M2", "Beacon_M3")
+
+
+def _ble_definitions(name):
+    """The constants and functions of a BLE example, without running it.
+
+    The examples start the radio and asyncio at import: only the top-level
+    assignments of constants and the function definitions are executed.
+    """
+    path = BLE_EXAMPLES / name
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    kept = [
+        node
+        for node in tree.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        or (
+            isinstance(node, ast.Assign)
+            and all(isinstance(t, ast.Name) and t.id.isupper() for t in node.targets)
+        )
+    ]
+    namespace = {"math": math}
+    exec(compile(ast.Module(body=kept, type_ignores=[]), str(path), "exec"), namespace)
+    return namespace
+
+
+def test_ble_receivers_look_for_names_the_beacon_can_advertise():
+    # beacon.py advertises STeaMi-Beacon by default, the name rssi_proximity
+    # looks for; the room examples look for Beacon_M1..M3, which beacon.py
+    # documents as values of BEACON_NAME.
+    beacon = _ble_definitions("beacon.py")
+    assert _ble_definitions("rssi_proximity.py")["BEACON_NAME"] == beacon["BEACON_NAME"]
+    doc = ast.get_docstring(ast.parse((BLE_EXAMPLES / "beacon.py").read_text(encoding="utf-8")))
+    for example in ("rssi_mapper.py", "trilateration.py", "indoor_map.py"):
+        assert _ble_definitions(example)["BEACON_NAMES"] == ROOM_BEACONS
+    for name in ROOM_BEACONS:
+        assert '"{}"'.format(name) in doc
+
+
+def test_ble_room_examples_share_the_arduino_model():
+    # Same beacon coordinates and path loss calibration as the Arduino
+    # BleTrilateration and BleIndoorMap examples.
+    arduino = {
+        "BEACON_X": (0.0, 420.0, 330.0),
+        "BEACON_Y": (0.0, 0.0, 278.0),
+        "RSSI_REF": (-75.0, -75.0, -80.0),
+        "PATH_LOSS_N": (3.99, 4.32, 2.66),
+        "MAX_DIST_CM": 430.0,
+        "MAX_VALID_CM": 550.0,
+        "ALPHA": 0.15,
+        "MIN_MOVE_CM": 15.0,
+        "RSSI_SAMPLES": 8,
+    }
+    for example in ("trilateration.py", "indoor_map.py"):
+        model = _ble_definitions(example)
+        assert {name: model[name] for name in arduino} == arduino
+
+
+@pytest.mark.parametrize("example", ["trilateration.py", "indoor_map.py"])
+def test_ble_trilateration_finds_the_point_of_exact_distances(example):
+    model = _ble_definitions(example)
+    x, y = 200.0, 100.0
+    r = [math.hypot(x - bx, y - by) for bx, by in zip(model["BEACON_X"], model["BEACON_Y"])]
+    found = model["trilaterate"](*r)
+    assert found == pytest.approx((x, y))
+    # RSSI_REF is the RSSI at 1 m; a weak signal gives no distance at all.
+    assert model["rssi_to_distance"](-75, 0) == pytest.approx(100.0)
+    assert model["rssi_to_distance"](-120, 0) is None
+
+
+def test_ble_rssi_mean_rounds_toward_zero_as_the_arduino_examples():
+    # C integer division truncates toward 0: (-60 + -61) / 2 is -60, not -61.
+    proximity = _ble_definitions("rssi_proximity.py")
+    proximity["rssi_history"] = []  # a list the example creates at run time
+    smooth = proximity["smooth_rssi"]
+    smooth(-60)
+    assert smooth(-61) == -60
+    assert proximity["rssi_to_proximity"](-30) == 100
+    assert proximity["rssi_to_proximity"](-60) == 50
+    assert proximity["rssi_to_proximity"](-95) == 0
+    assert proximity["gauge"](50) == "[" + "=" * 9 + ">" + " " * 10 + "]"
