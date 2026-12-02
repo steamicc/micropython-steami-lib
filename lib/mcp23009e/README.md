@@ -220,7 +220,7 @@ The library includes several practical examples:
 | Example                | Description |
 |-----------------------|------------|
 | `buttons.py`          | Simple D-PAD button reading using polling (no interrupts) |
-| `i2c_scan.py`         | Scan the I2C bus to detect connected devices |
+| `i2c_scan.py`         | Scan the internal and external I2C buses to detect connected devices |
 | `reaction_timer.py`   | Reaction time game using D-PAD buttons and interrupts (best of 5 rounds) |
 | `simon.py`            | Simon Says memory game using the D-PAD |
 | `combination_lock.py` | Digital lock using a secret D-PAD sequence |
