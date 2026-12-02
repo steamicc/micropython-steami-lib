@@ -123,6 +123,13 @@ def test_mock_config_rev_130_prototype(board_module):
     assert banner(s)[0].endswith(", prototype)")
 
 
+def test_mock_is_prototype_detects_on_first_call(board_module):
+    # No begin() first: is_prototype() detects the release itself, as Arduino.
+    s = Setup(board_module, config='{"rev": 130}')
+    assert s.steami.is_prototype() is True
+    assert s.steami.origin() == s.const.Origin.CONFIG
+
+
 @pytest.mark.parametrize(("rev", "index"), [(130, 0), (131, 1), (139, 9), (112, 2)])
 def test_mock_schematic_index_is_the_units_digit(board_module, rev, index):
     s = Setup(board_module, config=f'{{"rev": {rev}}}')
@@ -134,9 +141,12 @@ def test_mock_schematic_index_none_without_a_valid_revision(board_module):
     assert s.steami.schematic_index() is None
     s = Setup(board_module, config="", zone=False)
     assert s.steami.schematic_index() is None
-    s = Setup(board_module)
+    # A forced release reads nothing, even with a valid code in the config zone.
+    s = Setup(board_module, config='{"rev": 131}')
     s.steami.begin("V1c")
     assert s.steami.schematic_index() is None
+    assert s.bridge.read_calls == 0
+    assert s.reads == []
 
 
 def test_mock_config_rev_111(board_module):
@@ -170,9 +180,12 @@ def test_mock_revision_is_the_code_read_even_when_invalid(board_module):
     assert s.steami.revision() == 42
     assert s.steami.schematic_index() is None
     assert s.steami.is_prototype() is False
-    s = Setup(board_module)
+    # Release forced before any detection: the code in the zone is not read.
+    s = Setup(board_module, config='{"rev": 131}')
     s.steami.begin("V1c")
     assert s.steami.revision() is None
+    assert s.bridge.read_calls == 0
+    assert s.reads == []
 
 
 def test_mock_config_rev_of_another_generation(board_module):
