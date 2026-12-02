@@ -533,6 +533,396 @@ def test_sound_level_example_prints_why_it_stops_without_the_microphone(monkeypa
     assert calls == ["begin"]
 
 
+# ----- IMP34DT05 examples ported from the Arduino ones -----
+
+MIC_EXAMPLES = LIB_DIR / "im34dt05" / "examples"
+MIC_MISSING = "Microphone not detected - check that this is a STeaMi board.\n"
+
+
+def _mic_functions(monkeypatch):
+    """compute_rms() and rms_to_dbfs() of the real driver (pure Python)."""
+    import importlib
+
+    from tests.fake_machine.im34dt05_cmod import FakeIm34dt05
+    from tests.runner.executor import cleanup_driver, load_driver_mock
+
+    monkeypatch.setitem(sys.modules, "_im34dt05", FakeIm34dt05())
+    load_driver_mock("im34dt05", None)
+    try:
+        driver = importlib.import_module("im34dt05")
+        return driver.compute_rms, driver.rms_to_dbfs
+    finally:
+        cleanup_driver("im34dt05")
+
+
+class _ScriptedMic:
+    """IMP34DT05 stand-in that plays scripted measures on a fake clock.
+
+    levels: (rms, peak, dbfs, db_spl) of the windows, one per level();
+    level_ready() is True while some are left. frequencies: values of
+    dominant_frequency_hz(). dbfs: values of level_dbfs() (-60 once used
+    up). frames: lists of samples for readinto(). level() moves the clock
+    by the window, readinto() by the frame. When the scripted values run
+    out, the next call raises KeyboardInterrupt, as Ctrl-C would.
+    """
+
+    def __init__(self, clock, present=True, levels=(), frequencies=(), dbfs=(), frames=()):
+        self.clock = clock
+        self.present = present
+        self.levels = list(levels)
+        self.frequencies = list(frequencies)
+        self.dbfs = list(dbfs)
+        self.frames = list(frames)
+        self.window_ms = 100
+        self.calls = []
+
+    def begin(self):
+        self.calls.append("begin")
+        return self.present
+
+    def end(self):
+        self.calls.append("end")
+
+    def set_level_window_ms(self, ms):
+        self.window_ms = ms
+
+    def level_ready(self):
+        if not self.levels:
+            raise KeyboardInterrupt
+        return True
+
+    def level(self):
+        self.clock[0] += self.window_ms
+        return self.levels.pop(0)
+
+    def level_dbfs(self):
+        return self.dbfs.pop(0) if self.dbfs else -60.0
+
+    def dominant_frequency_hz(self):
+        if not self.frequencies:
+            raise KeyboardInterrupt
+        self.clock[0] += 35
+        return self.frequencies.pop(0)
+
+    def readinto(self, buf, block=False):
+        if not self.frames:
+            raise KeyboardInterrupt
+        frame = self.frames.pop(0)
+        for i, sample in enumerate(frame):
+            buf[i] = sample
+        self.clock[0] += 20
+        return len(frame)
+
+
+class _FakePin:
+    """machine.Pin that records the levels written: True on, False off."""
+
+    OUT, IN, PULL_UP = "out", "in", "pull_up"
+
+    def __init__(self, pins, inputs, name, mode=None, pull=None):
+        self.name = name
+        self.inputs = inputs
+        self.written = []
+        pins[name] = self
+
+    def value(self, level=None):
+        if level is None:
+            return self.inputs.get(self.name, 1)
+        self.written.append(bool(level))
+        return None
+
+    def on(self):
+        self.written.append(True)
+
+    def off(self):
+        self.written.append(False)
+
+
+def _run_mic_example(monkeypatch, name, mic, clock, inputs=None, modules=None):
+    """Run lib/im34dt05/examples/<name> over the scripted microphone.
+
+    Returns (SystemExit code or "end", {pin name: _FakePin}, steami calls).
+    """
+    compute_rms, rms_to_dbfs = _mic_functions(monkeypatch)
+    pins, tones = {}, []
+    inputs = inputs or {}
+
+    im34dt05 = types.ModuleType("im34dt05")
+    im34dt05.IMP34DT05 = lambda: mic
+    im34dt05.compute_rms = compute_rms
+    im34dt05.rms_to_dbfs = rms_to_dbfs
+    machine = types.ModuleType("machine")
+    machine.Pin = lambda *args: _FakePin(pins, inputs, *args)
+    machine.Pin.OUT, machine.Pin.IN, machine.Pin.PULL_UP = "out", "in", "pull_up"
+    machine.I2C = lambda bus: object()
+    steami = types.ModuleType("steami")
+    steami.tone = lambda frequency, duration_ms=0: tones.append(frequency)
+    steami.no_tone = lambda: tones.append(0)
+    monkeypatch.setitem(sys.modules, "im34dt05", im34dt05)
+    monkeypatch.setitem(sys.modules, "machine", machine)
+    monkeypatch.setitem(sys.modules, "steami", steami)
+    for module_name, module in (modules or {}).items():
+        monkeypatch.setitem(sys.modules, module_name, module)
+
+    def sleep_ms(ms):
+        clock[0] += ms
+
+    monkeypatch.setattr(time, "sleep_ms", sleep_ms, raising=False)
+    monkeypatch.setattr(time, "ticks_ms", lambda: clock[0], raising=False)
+    monkeypatch.setattr(time, "ticks_diff", lambda a, b: a - b, raising=False)
+    path = MIC_EXAMPLES / name
+    code = compile(path.read_text(encoding="utf-8"), str(path), "exec")
+    try:
+        exec(code, {"__name__": "__main__"})
+    except SystemExit as stop:
+        return stop.code, pins, tones
+    return "end", pins, tones
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["buzzer_selftest.py", "clap_detector.py", "frequency_meter.py", "voice_activity_detector.py"],
+)
+def test_mic_examples_print_the_arduino_message_without_the_microphone(monkeypatch, capsys, name):
+    clock = [0]
+    mic = _ScriptedMic(clock, present=False)
+    code, _, tones = _run_mic_example(monkeypatch, name, mic, clock)
+    assert code is None
+    assert capsys.readouterr().out.endswith(MIC_MISSING)
+    assert mic.calls == ["begin"]
+    assert tones == []
+
+
+def test_buzzer_selftest_keeps_the_median_and_names_the_harmonic(monkeypatch, capsys):
+    nan = float("nan")
+    measures = [
+        (2001.0, 2002.0, 2000.0),  # PASS
+        (nan, nan, nan),  # silence
+        (3000.0, 3000.0, 3000.0),  # PASS
+        (7000.0, 7001.0, 6999.0),  # second harmonic
+        (4300.0, 4300.0, 4300.0),  # 7.5 % off
+    ]
+    clock = [0]
+    mic = _ScriptedMic(
+        clock,
+        frequencies=[hz for three in measures for hz in three],
+        dbfs=[-62.44, -20.0, -21.0, -22.0, -23.0, -24.0],
+    )
+    code, _, tones = _run_mic_example(monkeypatch, "buzzer_selftest.py", mic, clock)
+    assert code == "end"
+    assert mic.window_ms == 50
+    assert capsys.readouterr().out.splitlines() == [
+        "Background level: -62.4 dBFS",
+        "Played 2000 Hz, heard 2001.0 Hz (-20 dBFS): PASS",
+        "Played 2500 Hz, heard nan Hz (-21 dBFS): FAIL",
+        "Played 3000 Hz, heard 3000.0 Hz (-22 dBFS): PASS",
+        "Played 3500 Hz, heard 7000.0 Hz (-23 dBFS): FAIL (harmonic x2)",
+        "Played 4000 Hz, heard 4300.0 Hz (-24 dBFS): FAIL",
+        "Result: 2/5 tones recognised - SELF-TEST FAILED",
+    ]
+    # Each tone is stopped before the next, and the buzzer is silent at the end.
+    assert tones == [2000, 0, 2500, 0, 3000, 0, 3500, 0, 4000, 0, 0]
+    assert mic.calls == ["begin", "end"]
+
+
+def test_clap_detector_toggles_the_led_and_skips_the_echo(monkeypatch, capsys):
+    quiet = (100.0, 300, -50.0, 50.0)
+    clap = (3000.0, 20000, -20.0, 80.0)
+    echo = (2000.0, 15000, -24.0, 76.0)  # would be a clap after the hold-off
+    windows = [quiet] * 5 + [clap] + [echo] * 29 + [clap] + [quiet] * 3
+    clock = [0]
+    mic = _ScriptedMic(clock, levels=windows)
+    code, pins, _ = _run_mic_example(monkeypatch, "clap_detector.py", mic, clock)
+    assert code == "end"
+    assert mic.window_ms == 10
+    assert capsys.readouterr().out.splitlines() == [
+        "Clap your hands near the board.",
+        "Clap #1  peak 20000  background RMS 100",
+        "Clap #2  peak 20000  background RMS 100",
+    ]
+    assert pins["LED_BLUE"].written == [False, True, False, False]
+    assert mic.calls == ["begin", "end"]
+
+
+def test_frequency_meter_prints_the_note_and_skips_quiet_sounds(monkeypatch, capsys):
+    nan = float("nan")
+    clock = [0]
+    mic = _ScriptedMic(
+        clock,
+        frequencies=[440.0, 261.63, 450.0, 430.0, nan, 1000.0],
+        dbfs=[-30.0, -30.0, -20.0, -25.0, -30.0, -60.0],
+    )
+    code, _, _ = _run_mic_example(monkeypatch, "frequency_meter.py", mic, clock)
+    assert code == "end"
+    assert mic.window_ms == 50
+    assert capsys.readouterr().out.splitlines() == [
+        "Make a sound: whistle, sing or play a note.",
+        "440.0 Hz  A4 +0 cents  (-30 dBFS)",
+        "261.6 Hz  C4 +0 cents  (-30 dBFS)",
+        "450.0 Hz  A4 +39 cents  (-20 dBFS)",
+        "430.0 Hz  A4 -40 cents  (-25 dBFS)",
+        "(too quiet)",
+        "(too quiet)",
+    ]
+    assert mic.calls == ["begin", "end"]
+
+
+def _sine(frequency, amplitude, count=320):
+    return [round(amplitude * math.sin(2 * math.pi * frequency * n / 16000)) for n in range(count)]
+
+
+def test_voice_activity_detector_waits_for_four_frames_and_the_hangover(monkeypatch, capsys):
+    hiss = _sine(3000, 10)  # quiet, many zero crossings
+    voice = _sine(200, 3000)  # loud, 0.025 crossings per sample
+    clock = [0]
+    mic = _ScriptedMic(clock, frames=[hiss] * 5 + [voice] * 10 + [hiss] * 25)
+    code, pins, _ = _run_mic_example(monkeypatch, "voice_activity_detector.py", mic, clock)
+    assert code == "end"
+    out = capsys.readouterr().out.splitlines()
+    # The 4th voice frame ends at 180 ms, the last one at 300 ms; the LED
+    # goes off 400 ms later.
+    assert out[:2] == ["Speak near the board.", "Voice"]
+    assert out[2].startswith("  level -70.")
+    assert out[2].endswith("zero crossings 0.37")
+    assert out[3:] == ["Silence (spoke for 120 ms)"]
+    assert pins["LED_GREEN"].written == [False, True, False, False]
+    assert mic.calls == ["begin", "end"]
+
+
+def _daplink_modules(filename, stored, bridge_id=0x4C, write_error=False):
+    """Fake daplink_bridge and daplink_flash modules, and their log.
+
+    filename is the (name, ext) of the file, or None when it was never
+    named; stored is the file content (the flash pads it with 0xFF).
+    """
+    log = {"renamed": [], "written": [], "cleared": 0}
+    state = {"filename": filename, "stored": stored}
+
+    class Bridge:
+        def __init__(self, i2c):
+            pass
+
+        def device_id(self):
+            if bridge_id is None:
+                raise OSError(19)
+            return bridge_id
+
+    class Flash:
+        def __init__(self, bridge):
+            pass
+
+        def get_filename(self):
+            if state["filename"] is None:
+                raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
+            return state["filename"]
+
+        def set_filename(self, name, ext):
+            log["renamed"].append((name, ext))
+            state["filename"] = (name, ext)
+
+        def clear_flash(self):
+            log["cleared"] += 1
+            state["stored"] = b""
+
+        def read_sector(self, sector):
+            return (state["stored"] + b"\xff" * 256)[:256]
+
+        def write_line(self, text):
+            if write_error:
+                raise OSError("DAPLink Flash write error: 0x04")
+            log["written"].append(text)
+            state["stored"] += text.encode() + b"\n"
+            return len(text) + 1
+
+    daplink_bridge = types.ModuleType("daplink_bridge")
+    daplink_bridge.DaplinkBridge = Bridge
+    bridge_const = types.ModuleType("daplink_bridge.const")
+    bridge_const.DAPLINK_BRIDGE_WHO_AM_I_VAL = 0x4C
+    daplink_flash = types.ModuleType("daplink_flash")
+    daplink_flash.DaplinkFlash = Flash
+    modules = {
+        "daplink_bridge": daplink_bridge,
+        "daplink_bridge.const": bridge_const,
+        "daplink_flash": daplink_flash,
+    }
+    return modules, log
+
+
+def _run_sound_logger(monkeypatch, filename, stored, button_a=1, **flash):
+    """Run sound_logger.py over ten 1 s windows (and a first empty one)."""
+    _, rms_to_dbfs = _mic_functions(monkeypatch)
+
+    def window(rms, peak):
+        dbfs = rms_to_dbfs(rms)
+        return rms, peak, dbfs, dbfs + 100.0
+
+    nan = float("nan")
+    windows = [(nan, 0, nan, nan)] + [window(100.0, 500)] * 9 + [window(1000.0, 4000)]
+    clock = [0]
+    mic = _ScriptedMic(clock, levels=windows)
+    modules, log = _daplink_modules(filename, stored, **flash)
+    code, pins, _ = _run_mic_example(
+        monkeypatch, "sound_logger.py", mic, clock, inputs={"A_BUTTON": button_a}, modules=modules
+    )
+    leq = rms_to_dbfs(math.sqrt((9 * 100.0**2 + 1000.0**2) / 10)) + 100.0
+    loudest = rms_to_dbfs(1000.0) + 100.0
+    # Eleven windows of 1 s: the line is written at 11 s.
+    line = "11,{:.1f},{:.1f},4000".format(leq, loudest)
+    return code, pins, log, mic, line
+
+
+def test_sound_logger_names_an_unnamed_empty_file_and_writes_the_header(monkeypatch, capsys):
+    code, pins, log, mic, line = _run_sound_logger(monkeypatch, None, b"")
+    assert code == "end"
+    assert mic.window_ms == 1000
+    assert log == {
+        "renamed": [("SOUND", "CSV")],
+        "written": ["seconds,leq_db_spl,max_db_spl,peak", line],
+        "cleared": 0,
+    }
+    assert capsys.readouterr().out.splitlines() == [
+        "File: SOUND.CSV",
+        "Logging the sound level every 10 s.",
+        line,
+    ]
+    assert pins["LED_BLUE"].written == [False, True, False, False]
+    assert mic.calls == ["begin", "end"]
+
+
+def test_sound_logger_appends_to_a_named_file_without_a_second_header(monkeypatch, capsys):
+    stored = b"seconds,leq_db_spl,max_db_spl,peak\n10,45.0,50.0,800\n"
+    code, _, log, _, line = _run_sound_logger(monkeypatch, ("BRUIT", "CSV"), stored)
+    assert code == "end"
+    assert log == {"renamed": [], "written": [line], "cleared": 0}
+    assert capsys.readouterr().out.splitlines()[0] == "File: BRUIT.CSV"
+
+
+def test_sound_logger_erases_the_file_when_button_a_is_held(monkeypatch, capsys):
+    stored = b"seconds,leq_db_spl,max_db_spl,peak\n10,45.0,50.0,800\n"
+    _, _, log, _, line = _run_sound_logger(monkeypatch, ("SOUND", "CSV"), stored, button_a=0)
+    assert log["cleared"] == 1
+    assert log["written"] == ["seconds,leq_db_spl,max_db_spl,peak", line]
+    assert capsys.readouterr().out.splitlines()[:2] == [
+        "File: SOUND.CSV",
+        "Button A held: erasing the file...",
+    ]
+
+
+def test_sound_logger_stops_when_the_bridge_does_not_answer(monkeypatch, capsys):
+    code, _, log, mic, _ = _run_sound_logger(monkeypatch, None, b"", bridge_id=None)
+    assert code is None
+    assert capsys.readouterr().out == "DAPLink bridge not found.\n"
+    assert log == {"renamed": [], "written": [], "cleared": 0}
+    assert mic.calls == []
+
+
+def test_sound_logger_reports_a_full_file(monkeypatch, capsys):
+    stored = b"seconds,leq_db_spl,max_db_spl,peak\n"
+    _, pins, _, _, _ = _run_sound_logger(monkeypatch, ("SOUND", "CSV"), stored, write_error=True)
+    assert capsys.readouterr().out.splitlines()[-1] == "Write failed (flash full?)."
+    assert pins["LED_BLUE"].written == [False, True, False, False]
+
+
 def test_pads_example_wiring_puts_the_led_between_3v3_and_the_pad():
     doc = ast.get_docstring(
         ast.parse((LIB_DIR / "steami" / "examples" / "pads.py").read_text(encoding="utf-8"))
