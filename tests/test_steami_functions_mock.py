@@ -2263,6 +2263,111 @@ def test_mock_buttons_dpad_tap_before_the_retried_level_read_is_counted(rig, mon
     assert rig.buttons.is_pressed("DOWN") is False
 
 
+def _tap_after_the_last_gpinten_write(rig, bit, k):
+    # A tap of bit between the k-th GPINTEN write and the next read, once.
+    gpinten_writes = []
+
+    def on_write(reg, value):
+        if reg == GPINTEN:
+            gpinten_writes.append(value)
+            if len(gpinten_writes) == k:
+                rig.chip.press(bit)
+                rig.chip.release(bit)
+
+    rig.chip.on_write = on_write
+    return gpinten_writes
+
+
+def test_mock_buttons_dpad_tap_between_the_setup_and_the_level_read_is_counted(rig):
+    # After a reset() of the expander, the next call sets the D-pad up again.
+    # DOWN is tapped just after the last GPINTEN write, before the level is
+    # read: the latch is read first (reading GPIO clears it), and the tap is
+    # counted. Same as watchDpad() in arduino-steami-lib (#423).
+    assert rig.buttons.is_pressed("DOWN") is False
+    rig.advance(50)
+    expander = rig.board.steami.mcp23009e()
+    expander.reset()
+    gpinten_writes = _tap_after_the_last_gpinten_write(rig, DOWN, 4)
+    rig.buttons.is_pressed("DOWN")
+    rig.chip.on_write = None
+    assert len(gpinten_writes) == 4
+    assert expander.watched() == 0xF0
+    assert rig.buttons.get_presses("DOWN") == 1
+    assert rig.buttons.was_pressed("DOWN") is True
+    rig.advance(30)
+    assert rig.buttons.is_pressed("DOWN") is False
+    assert rig.buttons.was_released("DOWN") is True
+
+
+def test_mock_buttons_dpad_tap_during_the_first_setup_reads_the_latch_first(rig):
+    # The same at begin(): the latch is read before the level, so the tap
+    # made after the last GPINTEN write reaches the watch (begin() does not
+    # count it: a tap before the first call is not a press) and leaves no
+    # interrupt pending.
+    expander = rig.board.steami.mcp23009e()
+    levels = []
+    watch = expander.watch_changes
+
+    def watch_changes(mask, callback):
+        def spy(gpx, level):
+            levels.append((gpx, level))
+            callback(gpx, level)
+
+        watch(mask, spy)
+
+    expander.watch_changes = watch_changes
+    _tap_after_the_last_gpinten_write(rig, LEFT, 4)
+    assert rig.buttons.begin() is True
+    rig.chip.on_write = None
+    assert levels == [(LEFT, 0), (LEFT, 1)]  # the press, then the release
+    assert rig.buttons.is_pressed("LEFT") is False
+    assert rig.buttons.was_pressed("LEFT") is False
+
+
+def test_mock_buttons_dpad_registration_error_keeps_the_other_directions_watched(rig):
+    # The registration of LEFT fails while a call sets the D-pad up again
+    # after a reset(): UP, DOWN and RIGHT stay watched, their level read,
+    # and the next call registers LEFT only. A tap on UP between the two
+    # calls is counted. Same as watchDpad() in arduino-steami-lib
+    # (mask & ~done).
+    assert rig.buttons.is_pressed("UP") is False
+    rig.advance(50)
+    expander = rig.board.steami.mcp23009e()
+    expander.reset()
+    intcon_writes = _fail_one_registration(rig, 3)
+    assert rig.buttons.is_pressed("UP") is False
+    assert len(intcon_writes) == 4
+    rig.chip.fail_read_regs = 0
+    assert expander.watched() == 0xF0 & ~(1 << LEFT)
+    rig.advance(50)
+    rig.chip.press(UP)
+    rig.advance(60)
+    rig.chip.release(UP)
+    rig.advance(60)
+    assert rig.buttons.was_pressed("UP") is True
+    assert len(intcon_writes) == 5  # LEFT only
+    assert expander.watched() == 0xF0
+    rig.chip.on_write = None
+    rig.advance(30)
+    rig.chip.press(LEFT)
+    rig.advance(30)
+    assert rig.buttons.was_pressed("LEFT") is True
+
+
+def test_mock_buttons_dpad_registration_error_at_begin_keeps_the_other_directions(rig):
+    # The same at begin(): LEFT fails, UP, DOWN and RIGHT stay watched and the
+    # first call registers LEFT only.
+    intcon_writes = _fail_one_registration(rig, 3)
+    assert rig.buttons.begin() is True
+    assert len(intcon_writes) == 4
+    rig.chip.fail_read_regs = 0
+    expander = rig.board.steami.mcp23009e()
+    assert expander.watched() == 0xF0 & ~(1 << LEFT)
+    assert rig.buttons.is_pressed("LEFT") is False
+    assert len(intcon_writes) == 5
+    assert expander.watched() == 0xF0
+
+
 def test_mock_buttons_dpad_level_read_error_at_begin_is_retried(rig, monkeypatch):
     # The same at begin(): UP held at start, the read of its level fails
     # once. The first call reads it again: held at start, not a press.

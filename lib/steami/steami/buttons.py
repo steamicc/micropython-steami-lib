@@ -91,35 +91,34 @@ def _dispatch(driver):
 
 
 def _setup_dpad(driver, lost):
-    # Set the D-pad buttons of lost (bit d for _DPAD_BITS[d]) up. The watch
-    # follows the four: the callbacks of the program do not replace it. A pad
-    # event pending before is held while the watch is registered (enabling a
-    # button would dispatch it), then dispatched. On a bus error, the watch
-    # leaves the buttons of lost out: they read as released and the next call
-    # sets them up again and reads their level then (held: a press), as in
-    # arduino-steami-lib. A bus error on the read of the level that follows
-    # keeps the watch: the latch keeps the taps made until the next call,
-    # which reads the level again (_read_level()).
+    # Set the D-pad buttons of lost (bit d for _DPAD_BITS[d]) up and return
+    # those of lost the watch follows now: their level is read next
+    # (_watch_dpad()). The watch follows the four: the callbacks of the
+    # program do not replace it. A pad event pending before is held while the
+    # watch is registered (enabling a button would dispatch it), then
+    # dispatched. On a bus error, watch_changes() still tries every button:
+    # those it enabled stay followed, and the others are left out, their
+    # level kept as it was. The next call sets those up again (_lost()) and
+    # reads their level then (held: a press), as watchDpad() in
+    # arduino-steami-lib (mask & ~done).
     driver._dispatching = True
     try:
-        try:
-            for d, bit in enumerate(_DPAD_BITS):
-                if lost >> d & 1:
-                    driver.setup(bit, MCP23009_DIR_INPUT, MCP23009_PULLUP)
-            # No event for the level at registration: it is read below.
-            driver.watch_changes(_DPAD_MASK, _dpad_change)
-        finally:
-            driver._dispatching = False
-    except OSError:
-        # The buttons the watch enabled, before or after the failing one,
-        # have a level the D-pad does not know yet.
         for d, bit in enumerate(_DPAD_BITS):
             if lost >> d & 1:
-                driver._watched &= ~(1 << bit)
-        raise
-    port = driver.get_gpio()
+                driver.setup(bit, MCP23009_DIR_INPUT, MCP23009_PULLUP)
+        # No event for the level at registration: it is read next.
+        driver.watch_changes(_DPAD_MASK, _dpad_change)
+    except OSError:
+        pass  # watched() tells which buttons the watch follows
+    finally:
+        driver._dispatching = False
     _dispatch(driver)
-    return port
+    watched = driver.watched()
+    done = 0
+    for d, bit in enumerate(_DPAD_BITS):
+        if lost >> d & 1 and watched >> bit & 1:
+            done |= 1 << d
+    return done
 
 
 def _take_levels(port, unread):
@@ -216,9 +215,12 @@ class Buttons(Handle):
     working; after a reset() of the expander, or after power_on() following
     a power_off(), the next call sets the D-pad up again (while the expander
     is off, the D-pad reads released), as it does for a direction that a bus
-    error left unregistered (held then: a press). When a bus error stops it
-    from reading the level of the D-pad then, the level is read again at the
-    next call, and a held button is not taken as released meanwhile. A
+    error left unregistered (held then: a press); the directions registered
+    before or after it stay followed. Setting the D-pad up reads the latch
+    before the level: a tap made while a call sets it up again is counted.
+    When a bus error stops it from reading the level of the D-pad then, the
+    level is read again at the next call, and a held button is not taken as
+    released meanwhile. A
     button held at the first call is not a press, and a press made between
     begin() and the first call is not counted. With several Buttons objects,
     the taps made between two calls go to the one started or called last
@@ -261,7 +263,7 @@ class Buttons(Handle):
             return super().begin()
         ok = super().begin()
         if ok:
-            _take_levels(self._read(None, _setup_dpad, 0x0F), 0x0F)
+            self._watch_dpad(0x0F)
         return ok
 
     def is_pressed(self, name):
@@ -350,6 +352,17 @@ class Buttons(Handle):
         if self._primed:
             self._debounce(i, self._pins[i].value() == 0, ticks_ms())
 
+    def _watch_dpad(self, lost):
+        # Set the D-pad buttons of lost up, then read the level of those the
+        # watch now follows and of those a bus error kept from being read:
+        # the latch first, then the level (_read_level()), so a tap made
+        # after the last GPINTEN write is not lost. As watchDpad() in
+        # arduino-steami-lib, the first registration included.
+        done = self._read(0, _setup_dpad, lost) if lost else 0
+        unread = done | _dpad_unread
+        if unread:
+            _take_levels(self._read(None, _read_level), unread)
+
     def _read_dpad(self):
         # Reads the latch, IRQs enabled (the read uses the I2C bus): the D-pad
         # pressed now (released on an error or without the expander), the
@@ -403,11 +416,7 @@ class Buttons(Handle):
         if self._status == Status.NOT_STARTED:
             self.begin()
         _active = self
-        lost = self._read(0, _lost)
-        if lost:
-            _take_levels(self._read(None, _setup_dpad, lost), lost | _dpad_unread)
-        elif _dpad_unread:
-            _take_levels(self._read(None, _read_level), _dpad_unread)
+        self._watch_dpad(self._read(0, _lost))
         # The D-pad first, IRQs enabled: the read uses the I2C bus.
         dpad, down, up, ok = self._read_dpad()
 
