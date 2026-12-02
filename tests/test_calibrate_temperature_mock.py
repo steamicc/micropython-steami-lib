@@ -12,13 +12,43 @@ TOOL = Path(__file__).parent.parent / "lib/steami_config/examples/calibrate_temp
 
 
 class WritableBridge(FakeBridge):
-    """A config zone that can also be cleared and written, as save() does."""
+    """A config zone that can also be cleared and written, as save() does.
+
+    present=False stands for a DAPLink bridge that does not answer.
+    """
+
+    def __init__(self, zone=True, config="", present=True):
+        super().__init__(zone, config)
+        self.present = present
+
+    def device_id(self):
+        if not self.present:
+            raise OSError(19)  # ENODEV: no ACK on the bus
+        return 0x4C
 
     def clear_config(self):
         self.config = ""
 
     def write_config(self, data):
         self.config = data
+
+
+@pytest.fixture(autouse=True)
+def tool_bridge(board_module, monkeypatch):  # noqa: F811
+    """The tool opens its own DaplinkBridge: give it the bridge of the fake board.
+
+    On the board, the tool and Steami talk to the same DAPLink chip on the
+    same bus; here they share the same fake bridge.
+    """
+    import daplink_bridge
+
+    steami = board_module[0].Steami
+
+    def own_bridge(i2c):
+        assert i2c is steami.i2c()  # the internal bus of the board
+        return steami._bridge
+
+    monkeypatch.setattr(daplink_bridge, "DaplinkBridge", own_bridge)
 
 
 def run_tool(board_module, release, config, before=None):  # noqa: F811
@@ -54,7 +84,11 @@ def test_mock_v1ab_uses_the_wsen_hids_and_drops_the_hts_key(board_module):  # no
     ref = s.steami.wsen_hids().temperature()
     assert s.steami.wsen_pads().temperature() == pytest.approx(ref, abs=0.01)
     assert tc["pad"]["o"] == pytest.approx(ref - 25.0, abs=0.01)  # raw fake reading: 25 C
-    # steami applies "hid" now, not the stale legacy correction.
+    # After a reset, steami applies "hid", not the stale legacy correction.
+    # The tool saved through its own SteamiConfig: the board reads the zone
+    # again at startup.
+    s.steami._config_tried = False
+    s.steami._config = None
     s.steami._calibration_tried = []
     assert s.steami.calibrate(s.const.Chip.WSEN_HIDS) is True
     assert s.steami.wsen_hids()._temp_offset == 0.0
@@ -73,15 +107,17 @@ def test_mock_measures_without_a_previous_calibration(board_module):  # noqa: F8
     assert raw + tc["mag"]["o"] == pytest.approx(s.steami.bme280().temperature(), abs=0.01)
 
 
-def run_stopped(board_module, capsys, missing, zone, config):  # noqa: F811
+def run_stopped(board_module, capsys, missing, zone, config, bridge=None, before=None):  # noqa: F811
     """Run the tool until it stops; return the bridge and what it printed.
 
     The STeaMi firmware never prints the value of a SystemExit, so the tool
     must print its message itself before a bare `raise SystemExit`.
     """
     s = Setup(board_module, release="V1c", missing=missing)
-    s.bridge = WritableBridge(zone, config)
+    s.bridge = bridge if bridge is not None else WritableBridge(zone, config)
     s.steami._bridge = s.bridge
+    if before is not None:
+        before(s.steami)
     with pytest.raises(SystemExit) as stop:
         runpy.run_path(str(TOOL), run_name="__main__")
     assert stop.value.code is None
@@ -102,6 +138,84 @@ def test_mock_prints_why_there_is_no_config_zone(board_module, capsys):  # noqa:
 
 def test_mock_prints_why_the_reference_is_missing(board_module, capsys):  # noqa: F811
     bridge, out = run_stopped(board_module, capsys, ("BME280",), True, '{"rev": 131}')
+    assert "The reference sensor bme280 does not answer." in out
+    assert bridge.config == '{"rev": 131}'
+
+
+def test_mock_prints_why_the_bridge_is_missing(board_module, capsys):  # noqa: F811
+    # The message of calibrate_temperature.ino, not the one of an old firmware.
+    bridge = WritableBridge(False, "", present=False)
+    bridge, out = run_stopped(board_module, capsys, (), False, "", bridge=bridge)
+    assert "DAPLink bridge not detected." in out
+    assert "update the DAPLink firmware" not in out
+    assert bridge.config == ""
+
+
+def test_mock_a_zone_that_is_not_an_object_is_not_a_missing_zone(board_module, capsys):  # noqa: F811
+    # Steami.config() gives None for a zone holding valid JSON that is not an
+    # object; the firmware has the zone, so updating it would not help.
+    bridge, out = run_stopped(board_module, capsys, (), True, "[]")
+    assert "The config zone does not hold valid JSON: nothing changed." in out
+    assert "update the DAPLink firmware" not in out
+    assert bridge.config == "[]"
+
+
+class StartupFailBridge(WritableBridge):
+    """A config zone whose first read fails on the bus, as at a busy startup."""
+
+    def __init__(self, zone, config):
+        super().__init__(zone, config)
+        self.failed = False
+
+    def read_config(self):
+        if not self.failed:
+            self.failed = True
+            raise OSError(5)  # EIO
+        return super().read_config()
+
+
+def test_mock_calibrates_after_a_failed_read_at_startup(board_module, capsys):  # noqa: F811
+    # Steami.config() gives None after a failed read at startup, and keeps
+    # it: the tool reads the zone itself instead of blaming the firmware.
+    s = Setup(board_module, release="V1c")
+    s.bridge = StartupFailBridge(True, '{"rev": 131}')
+    s.steami._bridge = s.bridge
+    runpy.run_path(str(TOOL), run_name="__main__")
+    out = capsys.readouterr().out
+    assert s.steami.config() is None
+    assert "update the DAPLink firmware" not in out
+    assert "Calibration saved." in out
+    saved = json.loads(s.bridge.config)
+    assert saved["rev"] == 131  # the other settings are kept
+    assert sorted(saved["tc"]) == ["bme", "ism", "mag"]
+
+
+def fail_reading(name):
+    """A `before` hook: the temperature reading of `name` fails on the bus."""
+
+    def before(steami):
+        def read_failed():
+            raise OSError(5)  # EIO
+
+        getattr(steami, name)().temperature = read_failed
+
+    return before
+
+
+def test_mock_a_failed_reading_saves_nothing(board_module, capsys):  # noqa: F811
+    # calibrate_temperature.ino prints the same line when the LIS2MDL gives NAN.
+    bridge, out = run_stopped(
+        board_module, capsys, (), True, '{"rev": 131}', before=fail_reading("lis2mdl")
+    )
+    assert "  lis2mdl   : read failed, nothing saved." in out
+    assert "Calibration saved." not in out
+    assert bridge.config == '{"rev": 131}'
+
+
+def test_mock_a_failed_reference_reading_saves_nothing(board_module, capsys):  # noqa: F811
+    bridge, out = run_stopped(
+        board_module, capsys, (), True, '{"rev": 131}', before=fail_reading("bme280")
+    )
     assert "The reference sensor bme280 does not answer." in out
     assert bridge.config == '{"rev": 131}'
 
