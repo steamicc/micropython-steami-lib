@@ -586,6 +586,43 @@ def test_mock_erase_config_needs_a_config_zone(hardware, monkeypatch, capsys):
 
 
 # --------------------------------------------------
+# populate_demo_config
+# --------------------------------------------------
+
+
+def test_mock_populate_demo_config_writes_after_a_press_on_a(hardware, monkeypatch, capsys):
+    monkeypatch.setattr(Buttons, "press", "A")
+    run_example("populate_demo_config.py")
+    out = capsys.readouterr().out
+    assert "Press A within 10 s to write them; B (or no press) cancels." in out
+    assert "Demo config written" in out
+    assert stored(hardware)["rev"] == 131
+    assert stored(hardware)["name"] == "STeaMi Demo Board"
+    assert Buttons.timeouts == [10000]
+
+
+@pytest.mark.parametrize(
+    ("press", "message"),
+    [
+        ("B", "Cancelled: nothing written."),
+        ("MENU", "Cancelled: nothing written."),
+        (None, "No press for 10 s: nothing written."),
+    ],
+)
+def test_mock_populate_demo_config_writes_nothing_without_a_press_on_a(
+    hardware, monkeypatch, capsys, press, message
+):
+    monkeypatch.setattr(Buttons, "press", press)
+    with pytest.raises(SystemExit):
+        run_example("populate_demo_config.py")
+    out = capsys.readouterr().out
+    assert message in out
+    assert "Demo config written" not in out
+    assert hardware.clears == 0
+    assert hardware.config == b'{"rev":131}'
+
+
+# --------------------------------------------------
 # load_strict() and is_empty()
 # --------------------------------------------------
 

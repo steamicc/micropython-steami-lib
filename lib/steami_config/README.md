@@ -36,7 +36,7 @@ print(config.board_revision)
 | `calibrate_microphone.py` | Calibrate the dB SPL level of the IMP34DT05 against a reference sound level meter (`REFERENCE_DB_SPL` to edit) and persist the offset, with `steami` |
 | `boot_counter.py` | Increment and display the boot counter |
 | `erase_config.py` | Erase the whole config zone after a press on A (B, or no press for 10 s, cancels); the way out of a zone that does not hold valid JSON |
-| `populate_demo_config.py` | **WARNING:** Overwrites all config with demo values (testing only) |
+| `populate_demo_config.py` | **WARNING:** Overwrites all config with demo values (testing only), after a press on A (B, or no press for 10 s, cancels); writes revision 131, so a V1a or a V1b is then taken for a V1c |
 
 The `calibrate_*` examples save nothing from a bad measurement:
 `calibrate_accelerometer.py` stops when the board is not flat, screen up
