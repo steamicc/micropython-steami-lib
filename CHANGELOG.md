@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.57.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.56.0...v0.57.0) (2026-12-02)
+
+
+### Features
+
+* **bme280:** Add `dew_point_from()` to match Arduino `dewPointFrom()`. ([#598](https://github.com/steamicc/micropython-steami-lib/issues/598)) ([8531842](https://github.com/steamicc/micropython-steami-lib/commit/85318429b4fa34763bd04f3802b01fbfacb13d71))
+
 # [0.56.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.55.0...v0.56.0) (2026-12-02)
 
 
