@@ -73,13 +73,37 @@ def test_mock_measures_without_a_previous_calibration(board_module):  # noqa: F8
     assert raw + tc["mag"]["o"] == pytest.approx(s.steami.bme280().temperature(), abs=0.01)
 
 
-def test_mock_unknown_release_writes_nothing(board_module):  # noqa: F811
-    s = Setup(board_module, release="V1c", missing=("BME280",))
-    s.bridge = WritableBridge(False, "")
+def run_stopped(board_module, capsys, missing, zone, config):  # noqa: F811
+    """Run the tool until it stops; return the bridge and what it printed.
+
+    The STeaMi firmware never prints the value of a SystemExit, so the tool
+    must print its message itself before a bare `raise SystemExit`.
+    """
+    s = Setup(board_module, release="V1c", missing=missing)
+    s.bridge = WritableBridge(zone, config)
     s.steami._bridge = s.bridge
-    with pytest.raises(SystemExit):
+    with pytest.raises(SystemExit) as stop:
         runpy.run_path(str(TOOL), run_name="__main__")
-    assert s.bridge.config == ""
+    assert stop.value.code is None
+    return s.bridge, capsys.readouterr().out
+
+
+def test_mock_unknown_release_writes_nothing(board_module, capsys):  # noqa: F811
+    bridge, out = run_stopped(board_module, capsys, ("BME280",), False, "")
+    assert 'Unknown board release: call Steami.begin("V1c") (or "V1b", "V1a").' in out
+    assert bridge.config == ""
+
+
+def test_mock_prints_why_there_is_no_config_zone(board_module, capsys):  # noqa: F811
+    bridge, out = run_stopped(board_module, capsys, (), False, "")
+    assert "No config zone: update the DAPLink firmware of the board." in out
+    assert bridge.config == ""
+
+
+def test_mock_prints_why_the_reference_is_missing(board_module, capsys):  # noqa: F811
+    bridge, out = run_stopped(board_module, capsys, ("BME280",), True, '{"rev": 131}')
+    assert "The reference sensor bme280 does not answer." in out
+    assert bridge.config == '{"rev": 131}'
 
 
 class FailingBridge(WritableBridge):

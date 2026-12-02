@@ -10,7 +10,8 @@ from im34dt05 import IMP34DT05
 
 mic = IMP34DT05()
 if not mic.begin():
-    raise SystemExit("Microphone not detected")
+    print("Microphone not detected")
+    raise SystemExit
 mic.set_level_window_ms(200)
 
 try:

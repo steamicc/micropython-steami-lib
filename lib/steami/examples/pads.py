@@ -20,7 +20,8 @@ from steami import PAD_P24, PAD_P28, Steami, no_tone, tone
 
 mcp = Steami.mcp23009e()
 if mcp is None:
-    raise SystemExit("The MCP23009E expander (I2C 0x20) did not answer.")
+    print("The MCP23009E expander (I2C 0x20) did not answer.")
+    raise SystemExit
 
 contact = MCP23009Pin(mcp, PAD_P24, MCP23009Pin.IN, MCP23009Pin.PULL_UP)
 led = MCP23009Pin(mcp, PAD_P28, MCP23009Pin.OUT, value=1)  # 1 = released, LED off

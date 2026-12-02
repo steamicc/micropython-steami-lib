@@ -85,11 +85,13 @@ def save_config(config):
 
 release = Steami.begin()
 if release == Release.UNKNOWN:
-    raise SystemExit('Unknown board release: call Steami.begin("V1c") (or "V1b", "V1a").')
+    print('Unknown board release: call Steami.begin("V1c") (or "V1b", "V1a").')
+    raise SystemExit
 
 config = Steami.config()
 if config is None:
-    raise SystemExit("No config zone: update the DAPLink firmware of the board.")
+    print("No config zone: update the DAPLink firmware of the board.")
+    raise SystemExit
 if not open_config(config):
     raise SystemExit
 
@@ -102,7 +104,8 @@ sensors += [("lis2mdl", Steami.lis2mdl()), ("ism330dl", Steami.ism330dl())]
 
 ref_name, ref = sensors[0]
 if ref is None:
-    raise SystemExit("The reference sensor {} does not answer.".format(ref_name))
+    print("The reference sensor {} does not answer.".format(ref_name))
+    raise SystemExit
 
 # Measure without any calibration, then let ISM330DL and LIS2MDL take a sample.
 for _, sensor in sensors:
