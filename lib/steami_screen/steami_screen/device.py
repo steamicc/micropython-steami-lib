@@ -529,9 +529,10 @@ class Screen:
         The arc is drawn close to the screen border. Call gauge() before
         title() so that text layers on top of the arc.
 
-        The fill sweeps int(270 * ratio) degrees, ratio = (val - min_val) /
-        (max_val - min_val) clamped to 0..1, so a value with 0 < ratio <
-        1/270 shows an empty gauge, as the Arduino gauge does. A NaN ratio
+        The fill sweeps 270 * ratio degrees rounded to nearest, halves up,
+        ratio = (val - min_val) / (max_val - min_val) clamped to 0..1, as the
+        Arduino gauge does (lroundf): a ratio below 1/540 shows an empty
+        gauge, and one from 539/540 up a full ring. A NaN ratio
         (a NaN argument, inf / inf) is an empty gauge, and a min/max label
         not below 1e9 in magnitude (NaN and infinities included) shows "--".
 
@@ -555,10 +556,11 @@ class Screen:
 
         # Background arc
         self._draw_arc(cx, cy, r, start_angle, sweep, DARK, arc_w)
-        # Filled arc, lifted over the DARK track on a grey panel
+        # Filled arc, lifted over the DARK track on a grey panel. Rounded as
+        # Arduino's lroundf: ratio is in 0..1, so + 0.5 rounds halves up.
         if ratio > 0:
             fill = self._lifted(color, DARK)
-            self._draw_arc(cx, cy, r, start_angle, int(sweep * ratio), fill, arc_w + 2)
+            self._draw_arc(cx, cy, r, start_angle, int(sweep * ratio + 0.5), fill, arc_w + 2)
 
         # Min/max labels, their top row on the point; when k > 1 at distance
         # outer - arc_w - u(10), in the 6x12 LABEL face, kept inside the circle.

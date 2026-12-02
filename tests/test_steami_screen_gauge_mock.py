@@ -253,15 +253,63 @@ def test_mock_gauge_allocation_is_bounded(panel, monkeypatch, size):
     assert lookups <= 4
 
 
-# ----- Small values -----
+# ----- Fill sweep, rounded as on Arduino -----
 
 
-def test_mock_gauge_below_one_degree_shows_an_empty_gauge(panel):
-    # As the Arduino gauge: the fill sweeps int(270 * ratio) degrees, so a
-    # value with 0 < ratio < 1/270 draws no fill (0.3 of 100: 0.81 degree).
+def fill_sweep(s, *args, **kwargs):
+    """The sweep in degrees of the fill arc of s.gauge(*args), 0 when none is drawn."""
+    sweeps = []
+    draw = s._draw_arc
+
+    def spy(cx, cy, r, start, sweep, color, width=3):
+        sweeps.append(sweep)
+        draw(cx, cy, r, start, sweep, color, width)
+
+    s._draw_arc = spy
+    s.gauge(*args, **kwargs)
+    assert sweeps[0] == 270  # the track
+    return sweeps[1] if len(sweeps) > 1 else 0
+
+
+@pytest.mark.parametrize(
+    ("val", "sweep"),
+    (
+        (0, 0),
+        (0.1, 0),  # 0.27 degree
+        (0.18, 0),  # 0.486 degree
+        (0.19, 1),  # 0.513 degree
+        (0.3, 1),  # 0.81 degree
+        (0.4, 1),  # 1.08 degree
+        (25, 68),  # 67.5 degrees: a half goes up
+        (50, 135),
+        (50.2, 136),  # 135.54 degrees
+        (75, 203),  # 202.5 degrees
+        (99.9, 270),  # 269.73 degrees: the full ring
+        (100, 270),
+    ),
+)
+def test_mock_gauge_fill_sweep_is_rounded_as_on_arduino(panel, val, sweep):
+    # Arduino gaugeSweep(): lroundf(270 * ratio), ratio clamped to 0..1. The
+    # values are those of the Arduino gauge (golden_layout.py rule 5).
+    s, _ = panel()
+    assert fill_sweep(s, val) == sweep
+
+
+def test_mock_gauge_below_half_a_degree_shows_an_empty_gauge(panel):
+    # 0.1 of 100 is 0.27 degree: rounded to 0, no fill, as on Arduino.
+    s, raw = panel()
+    s.gauge(0.1)
+    assert LIGHT not in {b >> 4 for b in raw.buffer} | {b & 15 for b in raw.buffer}
+    # 0.3 of 100 is 0.81 degree: a 1 degree fill, as on Arduino.
     s, raw = panel()
     s.gauge(0.3)
-    assert LIGHT not in {b >> 4 for b in raw.buffer} | {b & 15 for b in raw.buffer}
-    s, raw = panel()
-    s.gauge(0.4)  # 1.08 degree: a 1 degree fill
     assert LIGHT in {b >> 4 for b in raw.buffer} | {b & 15 for b in raw.buffer}
+
+
+def test_mock_gauge_of_99_9_fills_the_whole_ring(panel):
+    # 269.73 degrees rounds to 270: the same frame as gauge(100).
+    s, full = panel()
+    s.gauge(100)
+    s, almost = panel()
+    s.gauge(99.9)
+    assert bytes(almost.buffer) == bytes(full.buffer)
