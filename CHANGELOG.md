@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.51.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.50.0...v0.51.0) (2026-12-02)
+
+
+### Features
+
+* **bq27441:** Add the battery logger, charging and low battery examples. ([#612](https://github.com/steamicc/micropython-steami-lib/issues/612)) ([3744321](https://github.com/steamicc/micropython-steami-lib/commit/3744321d816b8d758f8c4c4ae6aaddfa20c79d90))
+
 # [0.50.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.49.0...v0.50.0) (2026-12-02)
 
 
