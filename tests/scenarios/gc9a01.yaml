@@ -1,0 +1,192 @@
+driver: gc9a01
+driver_class: GC9A01
+
+# The GC9A01 screen is on the V1c only. These scenarios are mock tests of
+# invert(), rotate() and scroll(), with the same commands and behaviour as
+# the Arduino driver (SteamiGC9A01.cpp). The rest of the driver is tested in
+# tests/test_gc9a01_mock.py.
+releases: [V1c]
+
+mock_init: |
+  from tests.fake_machine import FakePin, FakeSPI
+  dc = FakePin("dc")
+  cs = FakePin("cs")
+  spi = FakeSPI(1, dc=dc, cs=cs)
+  dev = GC9A01(spi, dc, cs)
+
+tests:
+  # ----- Constants -----
+
+  - name: "Inversion and MADCTL commands match the Arduino driver"
+    action: script
+    script: |
+      import gc9a01.const as c
+      result = (
+          c.INVOFF == 0x20
+          and c.INVON == 0x21
+          and c.MADCTL == 0x36
+          and c.ORIENT_NORMAL == 0x08
+          and c.ORIENT_ROTATED == 0xC8
+      )
+    expect_true: true
+    mode: [mock]
+
+  - name: "Normal orientation is the MADCTL of the init sequence"
+    action: script
+    script: |
+      import gc9a01.const as c
+      result = b"\x36\x01" + bytes([c.ORIENT_NORMAL]) + b"\x21\x00" in c.INIT_SEQUENCE
+    expect_true: true
+    mode: [mock]
+
+  # ----- invert() -----
+
+  - name: "Invert true sends INVOFF (IPS panel)"
+    action: script
+    script: |
+      dev.invert(True)
+      result = dev.spi.commands() == [(0x20, b"")]
+    expect_true: true
+    mode: [mock]
+
+  - name: "Invert false sends INVON (IPS panel)"
+    action: script
+    script: |
+      dev.invert(False)
+      result = dev.spi.commands() == [(0x21, b"")]
+    expect_true: true
+    mode: [mock]
+
+  - name: "Invert sets up the SPI bus and leaves the frame alone"
+    action: script
+    script: |
+      dev.pixel(10, 10, 7)
+      dev.invert(True)
+      result = (
+          dev.spi.inits == [{"baudrate": 32_000_000, "polarity": 0, "phase": 0}]
+          and dev.pixel(10, 10) == 7
+          and all(cs == 0 for _dc, cs, _data in dev.spi.writes)
+          and dev.cs.value() == 1
+      )
+    expect_true: true
+    mode: [mock]
+
+  # ----- rotate() -----
+
+  - name: "Rotate true sends MADCTL MY|MX|BGR then the frame"
+    action: script
+    script: |
+      dev.rotate(True)
+      cmds = dev.spi.commands()
+      result = (
+          cmds[0] == (0x36, b"\xc8")
+          and [c for c, _ in cmds[1:]] == [0x2A, 0x2B, 0x2C]
+          and len(cmds[3][1]) == 240 * 240 * 2
+      )
+    expect_true: true
+    mode: [mock]
+
+  - name: "Rotate false sends MADCTL BGR then the frame"
+    action: script
+    script: |
+      dev.rotate(False)
+      cmds = dev.spi.commands()
+      result = cmds[0] == (0x36, b"\x08") and [c for c, _ in cmds[1:]] == [0x2A, 0x2B, 0x2C]
+    expect_true: true
+    mode: [mock]
+
+  - name: "Rotate sends the frame as it is drawn"
+    action: script
+    script: |
+      dev.pixel(0, 0, 5)
+      dev.rotate(True)
+      frame = dev.spi.commands()[-1][1]
+      result = frame[0:2] == b"\xff\xff" and frame[2:] == bytes(240 * 240 * 2 - 2)
+    expect_true: true
+    mode: [mock]
+
+  # ----- scroll() -----
+
+  - name: "Scroll right moves pixels and clears the freed columns"
+    action: script
+    script: |
+      dev.fill(0)
+      dev.pixel(5, 0, 9)
+      dev.pixel(239, 3, 9)
+      dev.scroll(1, 0)
+      result = dev.pixel(6, 0) == 9 and dev.pixel(5, 0) == 0 and dev.pixel(239, 3) == 0
+    expect_true: true
+    mode: [mock]
+
+  - name: "Scroll up clears the freed rows at the bottom"
+    action: script
+    script: |
+      dev.fill(6)
+      dev.scroll(0, -3)
+      result = (
+          dev.pixel(0, 236) == 6
+          and dev.pixel(239, 236) == 6
+          and all(dev.pixel(x, y) == 0 for y in (237, 238, 239) for x in (0, 120, 239))
+      )
+    expect_true: true
+    mode: [mock]
+
+  - name: "Scroll down and left clear the top rows and right columns"
+    action: script
+    script: |
+      dev.fill(10)
+      dev.scroll(-4, 2)
+      result = (
+          dev.pixel(0, 1) == 0
+          and dev.pixel(100, 0) == 0
+          and dev.pixel(236, 100) == 0
+          and dev.pixel(239, 239) == 0
+          and dev.pixel(235, 100) == 10
+          and dev.pixel(234, 2) == 10
+          and dev.pixel(0, 239) == 10
+      )
+    expect_true: true
+    mode: [mock]
+
+  - name: "Scroll moves text up like the Arduino driver"
+    action: script
+    script: |
+      dev.fill(0)
+      dev.text("A", 100, 200, 5)
+      before = [dev.pixel(100 + x, 200 + y) for y in range(8) for x in range(8)]
+      dev.scroll(0, -12)
+      after = [dev.pixel(100 + x, 188 + y) for y in range(8) for x in range(8)]
+      result = any(before) and after == before
+    expect_true: true
+    mode: [mock]
+
+  - name: "Scroll by a whole screen or more clears the frame"
+    action: script
+    script: |
+      ok = True
+      for dx, dy in ((240, 0), (-240, 0), (0, 240), (0, -300), (500, -500)):
+          dev.fill(11)
+          dev.scroll(dx, dy)
+          ok = ok and not any(dev.buffer)
+      result = ok
+    expect_true: true
+    mode: [mock]
+
+  - name: "Scroll by zero changes nothing"
+    action: script
+    script: |
+      dev.fill(0)
+      dev.pixel(0, 0, 4)
+      dev.pixel(239, 239, 4)
+      dev.scroll(0, 0)
+      result = dev.pixel(0, 0) == 4 and dev.pixel(239, 239) == 4
+    expect_true: true
+    mode: [mock]
+
+  - name: "Scroll sends nothing to the panel"
+    action: script
+    script: |
+      dev.scroll(3, -3)
+      result = dev.spi.writes == []
+    expect_true: true
+    mode: [mock]

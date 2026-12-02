@@ -11,6 +11,11 @@ from gc9a01.const import (
     DISPON_DELAY_MS,
     HEIGHT,
     INIT_SEQUENCE,
+    INVOFF,
+    INVON,
+    MADCTL,
+    ORIENT_NORMAL,
+    ORIENT_ROTATED,
     PALETTE_RGB565,
     RAMWR,
     RASET,
@@ -174,6 +179,30 @@ class GC9A01(object):
         sleep_ms(SLEEP_DELAY_MS)
         self._command(DISPON)
 
+    def invert(self, invert):
+        """Show the colours inverted (True) or as drawn (False).
+
+        Same commands as GC9A01::invert() of the Arduino driver: the V1c
+        panel is IPS, its colours are right with the controller inversion
+        on, so invert(False) sends INVON and invert(True) INVOFF. The frame
+        is not changed and no show() is needed. init() sets it back to False.
+        """
+        self._begin()
+        self._command(INVOFF if invert else INVON)
+
+    def rotate(self, rotate):
+        """Turn the picture by 180 degrees (True) or back (False), then show().
+
+        Same MADCTL values as GC9A01::rotate() of the Arduino driver:
+        ORIENT_ROTATED or ORIENT_NORMAL (the V1c orientation of init()).
+        MADCTL only changes how new data is written to the panel RAM, so the
+        frame is sent again and the picture turns right away. init() sets it
+        back to False.
+        """
+        self._begin()
+        self._command(MADCTL, bytes((ORIENT_ROTATED if rotate else ORIENT_NORMAL,)))
+        self.show()
+
     def show(self):
         """Send the whole frame, converted to RGB565 strip by strip."""
         spi = self.spi
@@ -228,6 +257,27 @@ class GC9A01(object):
 
     def line(self, x1, y1, x2, y2, i):
         self.framebuf.line(x1, y1, x2, y2, i)
+
+    def scroll(self, dx, dy):
+        """Move the frame by dx, dy pixels; the freed rows and columns become 0.
+
+        As GC9A01::scroll() of the Arduino driver, the area left behind is
+        cleared to index 0 (BLACK): FrameBuffer.scroll() alone would leave
+        the old pixels there. A shift of a whole width or height clears the
+        frame.
+        """
+        fb = self.framebuf
+        fb.scroll(dx, dy)
+        width = self.width
+        height = self.height
+        if dy > 0:
+            fb.fill_rect(0, 0, width, dy, 0)
+        elif dy < 0:
+            fb.fill_rect(0, height + dy, width, -dy, 0)
+        if dx > 0:
+            fb.fill_rect(0, 0, dx, height, 0)
+        elif dx < 0:
+            fb.fill_rect(width + dx, 0, -dx, height, 0)
 
     def text(self, s, x, y, i):
         self.framebuf.text(s, x, y, i)

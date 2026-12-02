@@ -8,11 +8,24 @@ HEIGHT = const(240)
 SWRESET = const(0x01)
 SLPIN = const(0x10)
 SLPOUT = const(0x11)
+INVOFF = const(0x20)
+INVON = const(0x21)
 DISPOFF = const(0x28)
 DISPON = const(0x29)
 CASET = const(0x2A)
 RASET = const(0x2B)
 RAMWR = const(0x2C)
+MADCTL = const(0x36)
+
+# MADCTL (memory access control) bits
+MAD_MY = const(0x80)
+MAD_MX = const(0x40)
+MAD_BGR = const(0x08)
+
+# MADCTL values of rotate(), as GC9A01_ORIENT_* of the Arduino driver: the
+# V1c orientation of INIT_SEQUENCE, and the same turned by 180 degrees
+ORIENT_NORMAL = const(MAD_BGR)
+ORIENT_ROTATED = const(MAD_MY | MAD_MX | MAD_BGR)
 
 # SPI mode 0 at 32 MHz, the SPI1 maximum on the STeaMi (64 MHz PCLK2 / 2):
 # a 7 680-byte strip takes 2.0 ms instead of 3.9 ms at 16 MHz. Both speeds
