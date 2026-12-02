@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.54.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.53.0...v0.54.0) (2026-12-02)
+
+
+### Features
+
+* **ssd1327:** Load custom greyscale tables with lookup() and linear_lookup(). ([#618](https://github.com/steamicc/micropython-steami-lib/issues/618)) ([27c978a](https://github.com/steamicc/micropython-steami-lib/commit/27c978a8a4addcff3b3bc80044725a8af916960e))
+
 # [0.53.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.52.0...v0.53.0) (2026-12-02)
 
 
