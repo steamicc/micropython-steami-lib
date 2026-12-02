@@ -163,6 +163,18 @@ def test_mock_config_invalid_rev(board_module):
     assert s.steami.last_error() == s.lines[0]
 
 
+def test_mock_revision_is_the_code_read_even_when_invalid(board_module):
+    # As Arduino revision(): the code read, valid or not; None (Arduino -1) only
+    # when no code was read. schematic_index() is what tells an invalid code.
+    s = Setup(board_module, config='{"rev": 42}')
+    assert s.steami.revision() == 42
+    assert s.steami.schematic_index() is None
+    assert s.steami.is_prototype() is False
+    s = Setup(board_module)
+    s.steami.begin("V1c")
+    assert s.steami.revision() is None
+
+
 def test_mock_config_rev_of_another_generation(board_module):
     s = Setup(board_module, config='{"rev": 231}')
     assert s.steami.begin() == "V1c"

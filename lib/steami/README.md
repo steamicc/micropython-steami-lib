@@ -93,11 +93,15 @@ Steami.release_name()   # the release as text, "unknown" when it is not known
 Steami.is_v1c()
 Steami.is_v1ab()
 Steami.origin()         # Origin.FORCED, CONFIG, PROBE or NONE
-Steami.revision()       # the code of the board config, or None
+Steami.revision()       # the code read from the board config, or None if none
 Steami.is_prototype()
 Steami.schematic_index()  # units digit of a valid revision (0 = prototype), or None
 Steami.has(Function.LIGHT)   # True when this release has the function
 ```
+
+Each of these methods but `Steami.begin("V1c")` detects the release first
+when it was not detected yet, as in Arduino: `Steami.revision()` called
+first reads the board config.
 
 `Release`, `Chip` and `Function` constants are strings equal to the Arduino
 texts, so a constant and its text are interchangeable: `Release.V1C == "V1c"`.
@@ -428,8 +432,12 @@ silences them, and `Steami.last_error()` returns the last one.
   Arduino's boolean result is replaced by `is_available()`. `Color.rgb()`
   returns a tuple `(r, g, b)` (a `steami_screen` colour) instead of
   `SteamiRgb`, and `(0, 0, 0)` where Arduino returns `STEAMI_BLACK`.
-* `Steami.revision()` and `Steami.schematic_index()` return `None` when there
-  is no valid revision, where Arduino returns -1 and 0xFF.
+* `Steami.revision()` returns `None` when no revision was read (no config
+  zone, no `rev` in it, release forced before any detection), where Arduino
+  returns -1. Like Arduino, it returns the code read even when it is not a
+  valid revision (42, or a code of another generation):
+  `Steami.schematic_index()` returns `None` then (Arduino 0xFF), and
+  `is_prototype()` is `False`.
 * `Gesture.read()` returns a text (`Gesture.RIGHT == "RIGHT"`), where Arduino
   returns a `SteamiGesture::Direction` value.
 * Buttons are named by strings: `"A"`, `"B"`, `"MENU"`, `"UP"`, `"DOWN"`,
