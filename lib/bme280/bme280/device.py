@@ -492,13 +492,42 @@ class BME280(object):
     def dew_point(self):
         """Return dew point temperature in degrees Celsius.
 
-        Uses the Magnus formula (Alduchov & Eskridge, 1996) with the
+        Uses the Magnus formula (see :meth:`dew_point_from`) with the
         current temperature and relative humidity readings.  Both values
         come from a single ``read()`` call to ensure consistency.
         """
+        t, _, rh = self.read()
+        return BME280.dew_point_from(t, rh)
+
+    @staticmethod
+    def dew_point_from(temperature_c, humidity_pct):
+        """Return the dew point in degrees Celsius from values already read.
+
+        Magnus formula (Alduchov & Eskridge, 1996), as Arduino
+        ``dewPointFrom(temperatureC, humidityPct)``. It takes no new
+        measurement: pass the temperature and humidity from :meth:`read`
+        so that the dew point matches them.
+
+        Args:
+            temperature_c: temperature in degrees Celsius.
+            humidity_pct: relative humidity in %. Values below 0.01 % are
+                          clamped to 0.01 %, since the logarithm needs a
+                          strictly positive argument.
+
+        Returns ``nan`` at -243.04 °C, the pole of the formula, and ``inf``
+        when ``17.625 - gamma`` is zero, as the float divisions of Arduino
+        do, instead of raising ``ZeroDivisionError``.
+        """
         from math import log
 
-        t, _, rh = self.read()
-        rh = max(rh, 0.01)
-        gamma = log(rh / 100.0) + 17.625 * t / (243.04 + t)
-        return 243.04 * gamma / (17.625 - gamma)
+        rh = max(humidity_pct, 0.01)
+        sum_b_t = 243.04 + temperature_c
+        if sum_b_t == 0:
+            # Arduino: 17.625 * T / 0 is -inf, then -inf / inf is NaN
+            return float("nan")
+        gamma = log(rh / 100.0) + 17.625 * temperature_c / sum_b_t
+        a_minus_gamma = 17.625 - gamma
+        if a_minus_gamma == 0:
+            # Arduino: 243.04 * 17.625 / 0 is +inf
+            return float("inf")
+        return 243.04 * gamma / a_minus_gamma
