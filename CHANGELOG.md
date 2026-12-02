@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.50.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.49.0...v0.50.0) (2026-12-02)
+
+
+### Features
+
+* **wsen-hids:** Add humidity alert example. ([#610](https://github.com/steamicc/micropython-steami-lib/issues/610)) ([8b27d7d](https://github.com/steamicc/micropython-steami-lib/commit/8b27d7d9d0a6078859f7a6fa86ffb375ddf15f12))
+
 # [0.49.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.48.0...v0.49.0) (2026-12-02)
 
 
