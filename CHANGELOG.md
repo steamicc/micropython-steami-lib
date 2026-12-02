@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.57.2](https://github.com/steamicc/micropython-steami-lib/compare/v0.57.1...v0.57.2) (2026-12-02)
+
+
+### Bug Fixes
+
+* **mcp23009e:** Do not keep a pin enabled, or INT asserted, after a bus error. ([#599](https://github.com/steamicc/micropython-steami-lib/issues/599)) ([8a9d3b7](https://github.com/steamicc/micropython-steami-lib/commit/8a9d3b73b45e913905e621f7c9df3f93f0a2f8c3)), closes [arduino-steami-lib#332](https://github.com/arduino-steami-lib/issues/332) [#330](https://github.com/steamicc/micropython-steami-lib/issues/330)
+
 ## [0.57.1](https://github.com/steamicc/micropython-steami-lib/compare/v0.57.0...v0.57.1) (2026-12-02)
 
 
