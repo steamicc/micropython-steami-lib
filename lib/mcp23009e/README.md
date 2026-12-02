@@ -160,6 +160,20 @@ is enabled only when the chip answers: on a chip missing or held in reset by
 `power_off()`, the registration raises `OSError` and `watched()` leaves the
 pin out. Register again after `power_on()`.
 
+Bus errors (same as arduino-steami-lib):
+
+* A registration that hits a bus error raises `OSError` and leaves the pin
+  disabled, even if it was enabled before: no callback of the pin runs, and
+  `watched()` leaves it out. The other pins keep their state (a register
+  that could not be read is never written), and their events read before
+  the error are still delivered. Register again once the bus is back.
+* `disable_interrupt()` clears the callbacks of the pin even when a bus
+  error makes it raise `OSError`; the pin gives no event either way.
+* With an interrupt pin, a read that fails in the soft IRQ gives no event
+  and raises nothing. The chip interrupt then stays set, so INT gives no
+  new edge: a one-shot soft timer (`machine.Timer(-1)`) reads it again
+  10 ms later, and again until a read works.
+
 ## Examples
 
 The library includes several practical examples:
@@ -199,7 +213,7 @@ MCP23009E(i2c, address, reset_pin, interrupt_pin=None)
 * `setup(gpx, direction, pullup, polarity)` - Configure a GPIO
 * `set_level(gpx, level)` - Set output level
 * `get_level(gpx)` - Read input level
-* `interrupt_on_change(gpx, callback)` - Register change callback; `callback(level)` gets the level of the event (captured in INTCAP, or read in GPIO for a missed change)
+* `interrupt_on_change(gpx, callback)` - Register change callback; `callback(level)` gets the level of the event (captured in INTCAP, or read in GPIO for a missed change). On a bus error, raises `OSError` and leaves the pin disabled (see above)
 * `interrupt_on_falling(gpx, callback)` - Register falling edge callback
 * `interrupt_on_rising(gpx, callback)` - Register rising edge callback
 * `interrupt_on_raising(gpx, callback)` - Deprecated alias of `interrupt_on_rising()`, kept for the whole 1.x series and removed in 2.0.0

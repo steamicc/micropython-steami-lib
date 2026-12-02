@@ -10,6 +10,7 @@ does on a V1c.
 
 import ast
 import importlib
+import sys
 from itertools import pairwise
 from pathlib import Path
 
@@ -424,13 +425,21 @@ def test_interrupt_read_and_queueing_have_no_scheduler_point():
 def test_registration_has_no_scheduler_point_before_dispatch():
     """From the INTCON write to the GPINTEN write, the registration has no
     jump: a soft IRQ runs only once gpx is enabled, its level is read and
-    the pending events are queued."""
+    the pending events are queued. The jumps of the bus error handling
+    (#520) come after the GPINTEN write, around the dispatch."""
     func = _device_function("_send_enable_interrupt")
     for sub in ast.walk(func):
         assert not isinstance(sub, JUMPS)
     last = func.body[-1]
     assert isinstance(last, ast.Expr)
-    assert last.value.func.attr == "_dispatch_queued"
+    assert last.value.func.attr == "_write_reg"
+    assert last.value.args[0].id == "MCP23009_GPINTEN"
+    calls = [
+        sub.func.attr
+        for sub in ast.walk(_device_function("_enable_interrupt"))
+        if isinstance(sub, ast.Call) and isinstance(sub.func, ast.Attribute)
+    ]
+    assert calls.index("_send_enable_interrupt") < calls.index("_dispatch_queued")
 
 
 @pytest.mark.parametrize("name", ("_send_enable_interrupt", "_send_disable_interrupt"))
@@ -1166,3 +1175,264 @@ def test_watch_error_is_raised_after_all_events(drv, dev, chip):
     with pytest.raises(ValueError, match="watch"):
         dev.interrupt_event()
     assert levels == [0, 1]
+
+
+# ----- Bus errors (same as arduino-steami-lib #330) -----
+#
+# A registration reads INTCON, the pending interrupt and GPINTEN. A failed
+# read must not leave the pin enabled, with a level it could not read, nor
+# write a register it could not read. The registration raises OSError.
+
+
+def test_registration_gpinten_read_error_keeps_other_pins(drv, dev, chip):
+    events = []
+    up = dpad_pin(drv, dev, UP)
+    up.irq(recorder(events, "UP"), BOTH)
+    dpad_input(dev, DOWN)
+    chip.fail_read_regs = 1 << GPINTEN
+    with pytest.raises(OSError):
+        dev.interrupt_on_change(DOWN, lambda level: events.append(("DOWN", level)))
+    chip.fail_read_regs = 0
+    # UP is still enabled in the chip, DOWN is not.
+    assert chip.regs[GPINTEN] == 1 << UP
+    chip.press(DOWN)
+    dev.interrupt_event()
+    chip.press(UP)
+    dev.interrupt_event()
+    assert events == [("UP", 0, 0)]
+
+
+def test_registration_interrupt_read_error_gives_no_false_event(drv, dev, chip):
+    # The level of UP (released) cannot be read: the pin must not be enabled
+    # with a stale level, which the next read would report as a release.
+    levels = []
+    dpad_input(dev, UP)
+    chip.fail_read_regs = 1 << INTF
+    with pytest.raises(OSError):
+        dev.interrupt_on_change(UP, levels.append)
+    chip.fail_read_regs = 0
+    assert chip.regs[GPINTEN] == 0
+    dev.interrupt_event()
+    assert levels == []
+    # Registering again works and takes the current level, without event.
+    dev.interrupt_on_change(UP, levels.append)
+    assert chip.regs[GPINTEN] == 1 << UP
+    dev.interrupt_event()
+    assert levels == []
+    chip.press(UP)
+    dev.interrupt_event()
+    assert levels == [0]
+
+
+def test_registration_intcon_read_error_writes_nothing(drv, dev, chip):
+    dpad_input(dev, UP)
+    chip.fail_read_regs = 1 << INTCON
+    chip.log.clear()
+    with pytest.raises(OSError):
+        dev.interrupt_on_falling(UP, lambda: None)
+    assert [entry for entry in chip.log if entry[0] == "w"] == []
+
+
+def test_failed_reregistration_disables_pin(drv, dev, chip):
+    events = []
+    up = dpad_pin(drv, dev, UP)
+    up.irq(recorder(events, "UP"), BOTH)
+    chip.fail_read_regs = 1 << INTCAP
+    with pytest.raises(OSError):
+        dev.interrupt_on_rising(UP, lambda: events.append("RISE"))
+    chip.fail_read_regs = 0
+    chip.press(UP)
+    dev.interrupt_event()
+    chip.release(UP)
+    dev.interrupt_event()
+    assert events == []
+
+
+def test_failed_registration_still_delivers_the_other_pins_events(drv, dev, chip):
+    events = []
+    down = dpad_pin(drv, dev, DOWN)
+    down.irq(recorder(events, "DOWN"), BOTH)
+    dpad_input(dev, UP)
+    chip.press(DOWN)  # pending when UP is registered: read and cleared then
+    chip.fail_read_regs = 1 << GPINTEN
+    with pytest.raises(OSError):
+        dev.interrupt_on_change(UP, lambda level: events.append(("UP", level)))
+    assert events == [("DOWN", 0, 0)]
+
+
+def test_failed_watch_registration_leaves_the_pin_out(drv, dev, chip):
+    # watched() tells the owner of the watch which pins to register again.
+    dpad_input(dev, UP)
+    chip.fail_read_regs = 1 << GPINTEN
+    with pytest.raises(OSError):
+        dev.watch_changes(1 << UP, lambda gpx, level: None)
+    chip.fail_read_regs = 0
+    assert dev.watched() == 0
+    dev.watch_changes(1 << UP, lambda gpx, level: None)
+    assert dev.watched() == 1 << UP
+
+
+def test_failed_registration_on_a_watched_pin_shows_it_lost(drv, dev, chip):
+    watched = watched_chip(drv, dev, 1 << UP)
+    chip.fail_read_regs = 1 << GPINTEN
+    with pytest.raises(OSError):
+        dev.interrupt_on_change(UP, lambda level: None)
+    chip.fail_read_regs = 0
+    assert dev.watched() == 0
+    chip.press(UP)
+    dev.interrupt_event()
+    assert watched == []
+
+
+def test_disable_read_error_still_clears_the_callbacks(drv, dev, chip):
+    levels = []
+    falls = []
+    dpad_input(dev, UP)
+    dpad_input(dev, DOWN)
+    dev.interrupt_on_change(UP, lambda level: None)
+    dev.interrupt_on_change(DOWN, levels.append)
+    chip.fail_read_regs = 1 << GPINTEN
+    with pytest.raises(OSError):
+        dev.disable_interrupt(DOWN)
+    chip.fail_read_regs = 0
+    assert chip.regs[GPINTEN] & (1 << UP)
+    # The change callback of DOWN is gone: registering a falling callback
+    # does not bring it back.
+    dev.interrupt_on_falling(DOWN, lambda: falls.append(1))
+    chip.press(DOWN)
+    dev.interrupt_event()
+    assert levels == []
+    assert falls == [1]
+
+
+# With an interrupt pin, the soft IRQ reads the chip. A failed read leaves
+# the chip interrupt set: INT stays asserted and gives no new edge. The read
+# is tried again by a one-shot soft timer, until one works (#520).
+
+
+class FakeSoftTimer:
+    """machine.Timer: a one-shot soft timer fired by the test."""
+
+    ONE_SHOT = 0
+    PERIODIC = 1
+    armed = []
+
+    def __init__(self, timer_id=-1, mode=PERIODIC, period=-1, callback=None):
+        assert timer_id == -1
+        self.mode = mode
+        self.period = period
+        self.callback = callback
+        self.active = True
+        FakeSoftTimer.armed.append(self)
+
+    def deinit(self):
+        self.active = False
+
+    def fire(self):
+        assert self.active
+        self.active = False
+        self.callback(self)
+
+
+@pytest.fixture
+def timers(drv, monkeypatch):
+    FakeSoftTimer.armed = []
+    monkeypatch.setattr(sys.modules["machine"], "Timer", FakeSoftTimer, raising=False)
+    return FakeSoftTimer.armed
+
+
+@pytest.fixture
+def int_pin(drv):
+    return FakePin(1)
+
+
+@pytest.fixture
+def irq_dev(drv, chip, int_pin):
+    return drv.MCP23009E(chip, ADDR, reset_pin=FakePin(0), interrupt_pin=int_pin)
+
+
+def soft_irq(pin):
+    """Run the handler the driver set on its interrupt pin, as the board does."""
+    handler, _, _ = pin._irq
+    handler(pin)
+
+
+def test_failed_irq_read_is_retried(drv, irq_dev, chip, int_pin, timers):
+    events = []
+    up = dpad_pin(drv, irq_dev, UP)
+    up.irq(recorder(events, "UP"), BOTH)
+    chip.press(UP)
+    chip.fail_reads = True
+    soft_irq(int_pin)  # the error is not raised to the scheduler
+    assert events == []
+    assert chip.regs[INTF] == 1 << UP  # INT still asserted
+    assert len(timers) == 1
+    assert timers[0].mode == FakeSoftTimer.ONE_SHOT
+    assert timers[0].period > 0
+    chip.fail_reads = False
+    # No new edge: the retry comes from the timer alone.
+    timers[0].fire()
+    assert events == [("UP", 0, 0)]
+    assert chip.regs[INTF] == 0
+    assert len(timers) == 1  # the read worked: no new retry
+
+
+def test_irq_read_retried_while_the_bus_fails(drv, irq_dev, chip, int_pin, timers):
+    events = []
+    up = dpad_pin(drv, irq_dev, UP)
+    up.irq(recorder(events, "UP"), BOTH)
+    chip.press(UP)
+    chip.fail_reads = True
+    soft_irq(int_pin)
+    for _ in range(3):
+        timers[-1].fire()
+    assert len(timers) == 4
+    assert events == []
+    chip.fail_reads = False
+    timers[-1].fire()
+    assert events == [("UP", 0, 0)]
+    assert len(timers) == 4
+
+
+def test_irq_retry_after_another_read_reads_nothing(drv, irq_dev, chip, int_pin, timers):
+    events = []
+    up = dpad_pin(drv, irq_dev, UP)
+    up.irq(recorder(events, "UP"), BOTH)
+    chip.press(UP)
+    chip.fail_reads = True
+    soft_irq(int_pin)
+    chip.fail_reads = False
+    irq_dev.interrupt_event()  # a read of the program cleared the interrupt
+    assert events == [("UP", 0, 0)]
+    chip.log.clear()
+    timers[0].fire()
+    assert chip.log == []
+    assert events == [("UP", 0, 0)]
+
+
+def test_irq_retry_stops_at_power_off(drv, irq_dev, chip, int_pin, timers):
+    up = dpad_pin(drv, irq_dev, UP)
+    up.irq(lambda pin: None, BOTH)
+    chip.press(UP)
+    chip.fail_reads = True
+    soft_irq(int_pin)
+    irq_dev.power_off()
+    chip.held = True
+    timers[0].fire()
+    assert len(timers) == 1
+
+
+def test_handler_oserror_in_the_soft_irq_is_raised_without_retry(
+    drv, irq_dev, chip, int_pin, timers
+):
+    # The read worked: an OSError of a callback is the program's error.
+    def handler(pin):
+        raise OSError(5, "callback")
+
+    up = dpad_pin(drv, irq_dev, UP)
+    up.irq(handler, BOTH)
+    chip.press(UP)
+    with pytest.raises(OSError, match="callback"):
+        soft_irq(int_pin)
+    assert chip.regs[INTF] == 0
+    assert timers == []

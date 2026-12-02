@@ -63,6 +63,11 @@ class FakeMCP23009:
         self.on_read = None
         # Held in reset (power_off()): every transfer is NACKed.
         self.held = False
+        # Bus errors on reads: every read with fail_reads, or the reads of
+        # the registers of fail_read_regs (one bit per register address).
+        # Same as failReads and failReadRegs in arduino-steami-lib.
+        self.fail_reads = False
+        self.fail_read_regs = 0
 
     # ----- Chip side -----
 
@@ -108,6 +113,8 @@ class FakeMCP23009:
         assert addr == ADDR
         if self.held:
             raise OSError(19, "ENODEV")
+        if self.fail_reads or self.fail_read_regs >> reg & 1:
+            raise OSError(5, "EIO")
         self.log.append(("r", reg))
         value = self.pins if reg == GPIO else self.regs[reg]
         clearing = INTCAP if self.regs[IOCON] & 0x01 else GPIO

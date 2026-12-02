@@ -38,6 +38,10 @@ def _set_bit(reg, bit, value):
 _QUEUE_LEN = 8
 _RECORD = 5
 
+# Délai avant une nouvelle lecture de l'interruption, après une erreur de bus
+# dans l'IRQ logicielle (ms)
+_RETRY_MS = 10
+
 
 def _get_bit(reg, bit):
     """Lit un bit spécifique dans un registre"""
@@ -94,6 +98,9 @@ class MCP23009E(object):
         self._watch = None
         self._watched = 0
         self._watched_since = 0
+        # True quand l'IRQ logicielle n'a pas pu lire l'interruption : un
+        # minuteur la relit tant qu'aucune lecture n'a réussi
+        self._irq_pending = False
 
         # Configuration du pin de reset
         self.reset_pin.init(Pin.OUT)
@@ -115,6 +122,7 @@ class MCP23009E(object):
         """
         self._enabled = 0
         self._watched = 0
+        self._irq_pending = False
         self.reset_pin.value(0)
         sleep_ms(5)
         self.reset_pin.value(1)
@@ -129,6 +137,7 @@ class MCP23009E(object):
         """
         self._enabled = 0
         self._watched = 0
+        self._irq_pending = False
         self.reset_pin.value(0)
 
     def power_on(self):
@@ -323,7 +332,7 @@ class MCP23009E(object):
 
     # ===== Méthodes d'interruption =====
 
-    def _send_enable_interrupt(self, gpx):
+    def _enable_interrupt(self, gpx):
         """
         Active l'interruption pour un GPIO spécifique
 
@@ -336,14 +345,42 @@ class MCP23009E(object):
         abandonnés. Les événements en attente des autres GPIO sont transmis
         à leurs callbacks, pas perdus.
 
+        Sur une erreur de bus, gpx reste désactivé (retiré de _enabled, même
+        s'il était activé avant) et l'OSError est levée, une fois transmis
+        les événements des autres GPIO déjà lus : un niveau non lu
+        deviendrait un faux événement. Un registre qui n'a pas pu être lu
+        n'est pas écrit. Comme dans arduino-steami-lib.
+
+        Args:
+            gpx: Numéro de GPIO (0 à 7)
+        """
+        error = None
+        try:
+            self._send_enable_interrupt(gpx)
+        except OSError as exc:
+            self._enabled &= ~(1 << gpx)
+            error = exc
+        # Puis transmettre les événements des autres GPIO ; l'erreur de bus
+        # passe avant une exception levée par un callback
+        try:
+            self._dispatch_queued()
+        finally:
+            if error is not None:
+                raise error
+
+    def _send_enable_interrupt(self, gpx):
+        """
+        Écrit les registres qui activent l'interruption de gpx (voir
+        _enable_interrupt())
+
         Args:
             gpx: Numéro de GPIO (0 à 7)
         """
         # MicroPython n'exécute les IRQ logicielles qu'aux sauts (if, boucle,
-        # and, or) : il n'y en a aucun dans cette méthode avant
-        # _dispatch_queued(). Chaque lecture-modification-écriture de
-        # registre est donc atomique, et une IRQ logicielle qui suit compare
-        # gpx avec le niveau lu ici et transmet ses changements ultérieurs.
+        # and, or, try) : il n'y en a aucun dans cette méthode. Chaque
+        # lecture-modification-écriture de registre est donc atomique, et
+        # une IRQ logicielle qui suit compare gpx avec le niveau lu ici et
+        # transmet ses changements ultérieurs.
         # INTCON d'abord, bit à 0 = comparer avec l'état précédent : en mode
         # DEFVAL, activer GPINTEN déclencherait une interruption tout de suite
         self._write_reg(MCP23009_INTCON, self._read_reg(MCP23009_INTCON) & ~(1 << gpx))
@@ -360,9 +397,6 @@ class MCP23009E(object):
         self._registered[gpx] = self._generation
         self._enabled |= 1 << gpx
         self._write_reg(MCP23009_GPINTEN, self._read_reg(MCP23009_GPINTEN) | (1 << gpx))
-
-        # Puis transmettre les événements des autres GPIO
-        self._dispatch_queued()
 
     def _send_disable_interrupt(self, gpx):
         """
@@ -395,7 +429,7 @@ class MCP23009E(object):
             return
 
         self.events_change[gpx] = callback
-        self._send_enable_interrupt(gpx)
+        self._enable_interrupt(gpx)
 
     def interrupt_on_falling(self, gpx, callback):
         """
@@ -409,7 +443,7 @@ class MCP23009E(object):
             return
 
         self.events_fall[gpx] = callback
-        self._send_enable_interrupt(gpx)
+        self._enable_interrupt(gpx)
 
     def interrupt_on_rising(self, gpx, callback):
         """
@@ -423,7 +457,7 @@ class MCP23009E(object):
             return
 
         self.events_rise[gpx] = callback
-        self._send_enable_interrupt(gpx)
+        self._enable_interrupt(gpx)
 
     # Deprecated: old spelling, kept for the whole 1.x series and removed in
     # 2.0.0. Same as arduino-steami-lib interruptOnRaising().
@@ -439,14 +473,16 @@ class MCP23009E(object):
         if gpx > 7:
             return
 
-        # Un GPIO suivi par watch_changes() reste activé pour lui
-        if not (self.watched() >> gpx) & 1:
-            self._send_disable_interrupt(gpx)
-
-        # Effacer tous les callbacks pour ce GPIO
-        self.events_change[gpx] = None
-        self.events_fall[gpx] = None
-        self.events_rise[gpx] = None
+        try:
+            # Un GPIO suivi par watch_changes() reste activé pour lui
+            if not (self.watched() >> gpx) & 1:
+                self._send_disable_interrupt(gpx)
+        finally:
+            # Effacer tous les callbacks pour ce GPIO, même sur une erreur de
+            # bus : un enregistrement ultérieur ne les retrouve pas
+            self.events_change[gpx] = None
+            self.events_fall[gpx] = None
+            self.events_rise[gpx] = None
 
     def watch_changes(self, mask, callback):
         """
@@ -475,7 +511,7 @@ class MCP23009E(object):
         self._watched_since = self._generation
         for i in range(8):
             if (self._watched & ~self._enabled) >> i & 1:
-                self._send_enable_interrupt(i)
+                self._enable_interrupt(i)
 
     def watched(self):
         """GPIO que suit le callback de watch_changes() (un bit par GPIO), 0 sans suivi"""
@@ -484,9 +520,33 @@ class MCP23009E(object):
     def _irq_handler(self, pin):
         """
         Handler d'interruption appelé par MicroPython lors d'un événement IRQ
-        Ce handler appelle interrupt_event pour traiter l'interruption
+        Ce handler traite l'interruption comme interrupt_event()
+
+        Une lecture qui échoue (erreur de bus) laisse l'interruption du
+        composant en attente : INT reste à l'état actif et ne donne plus de
+        front. L'erreur n'est pas levée, aucun événement n'est transmis, et
+        un minuteur logiciel relit l'interruption _RETRY_MS ms plus tard,
+        jusqu'à ce qu'une lecture réussisse. Comme poll() dans
+        arduino-steami-lib, qui relit à l'appel suivant.
         """
-        self.interrupt_event()
+        self._irq_pending = True
+        try:
+            self._read_interrupt(0)
+        except OSError:
+            self._retry_later()
+            return
+        self._dispatch_queued()
+
+    def _retry_later(self):
+        """Relit l'interruption dans _RETRY_MS ms, depuis un minuteur logiciel"""
+        from machine import Timer
+
+        Timer(-1, mode=Timer.ONE_SHOT, period=_RETRY_MS, callback=self._retry_irq)
+
+    def _retry_irq(self, timer):
+        """Callback du minuteur : relit l'interruption, sauf si une lecture a réussi entre-temps"""
+        if self._irq_pending:
+            self._irq_handler(self.interrupt_pin)
 
     def interrupt_event(self):
         """
@@ -546,6 +606,8 @@ class MCP23009E(object):
         intf = self._read_reg(MCP23009_INTF)
         captured = self._read_reg(MCP23009_INTCAP)
         gpio = self._read_reg(MCP23009_GPIO)
+        # L'interruption est effacée : l'IRQ logicielle n'a plus à la relire
+        self._irq_pending = False
 
         enabled = self._enabled & ~skip_mask
         last = self._levels

@@ -91,17 +91,28 @@ def _setup_dpad(driver, lost):
     # Set the D-pad buttons of lost (bit d for _DPAD_BITS[d]) up. The watch
     # follows the four: the callbacks of the program do not replace it. A pad
     # event pending before is held while the watch is registered (enabling a
-    # button would dispatch it), then dispatched.
+    # button would dispatch it), then dispatched. On a bus error, the watch
+    # leaves the buttons of lost out: they read as released and the next call
+    # sets them up again and reads their level then (held: a press), as in
+    # arduino-steami-lib.
     driver._dispatching = True
     try:
+        try:
+            for d, bit in enumerate(_DPAD_BITS):
+                if lost >> d & 1:
+                    driver.setup(bit, MCP23009_DIR_INPUT, MCP23009_PULLUP)
+            # No event for the level at registration: it is read below.
+            driver.watch_changes(_DPAD_MASK, _dpad_change)
+        finally:
+            driver._dispatching = False
+        port = driver.get_gpio()
+    except OSError:
+        # The buttons registered before the error have a level the D-pad
+        # does not know yet.
         for d, bit in enumerate(_DPAD_BITS):
             if lost >> d & 1:
-                driver.setup(bit, MCP23009_DIR_INPUT, MCP23009_PULLUP)
-        # No event for the level at registration: it is read below.
-        driver.watch_changes(_DPAD_MASK, _dpad_change)
-    finally:
-        driver._dispatching = False
-    port = driver.get_gpio()
+                driver._watched &= ~(1 << bit)
+        raise
     _dispatch(driver)
     return port
 
@@ -187,11 +198,12 @@ class Buttons(Handle):
     the D-pad bits of Steami.mcp23009e(), or disable them, and both keep
     working; after a reset() of the expander, or after power_on() following
     a power_off(), the next call sets the D-pad up again (while the expander
-    is off, the D-pad reads released). With several Buttons objects, the
-    taps made between two calls go to the one started or called last only;
-    every object follows the levels of all the buttons. A pad callback set
-    with Steami.mcp23009e().interrupt_on_*() runs during the calls; an error
-    it raises is printed and does not stop the call.
+    is off, the D-pad reads released), as it does for a direction that a bus
+    error left unregistered (held then: a press). With several Buttons
+    objects, the taps made between two calls go to the one started or called
+    last only; every object follows the levels of all the buttons. A pad
+    callback set with Steami.mcp23009e().interrupt_on_*() runs during the
+    calls; an error it raises is printed and does not stop the call.
     """
 
     _NOUN = "D-PAD expander"
