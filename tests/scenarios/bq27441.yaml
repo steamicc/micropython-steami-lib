@@ -280,6 +280,35 @@ tests:
     expect: [0, 100, 0]
     mode: [mock]
 
+  - name: "Extended data getters return the stored byte as an int"
+    action: script
+    script: |
+      # The fake bus keeps one byte per BlockData register: skip the checksum.
+      dev.compute_block_checksum = lambda: 0
+      dev.set_soc1_thresholds(10, 15)
+      dev.set_socf_thresholds(2, 5)
+      dev.set_soci_delta(7)
+      result = [
+          dev.soc1_set_threshold(),
+          dev.soc1_clear_threshold(),
+          dev.socf_set_threshold(),
+          dev.socf_clear_threshold(),
+          dev.soci_delta(),
+      ]
+    expect: [10, 15, 2, 5, 7]
+    mode: [mock]
+
+  - name: "read_extended_data() selects the 32-byte block with an integer"
+    action: script
+    script: |
+      # Offset 40 sits in block 1 (DataBlock = 1), at BlockData byte 8 (0x48).
+      i2c.writeto_mem(0x55, 0x48, bytes([0x33]))
+      i2c.clear_write_log()
+      value = dev.read_extended_data(0x52, 40)
+      result = [value, (0x3F, bytes([1])) in i2c.get_write_log()]
+    expect: [0x33, true]
+    mode: [mock]
+
   - name: "Battery connected check"
     action: manual
     prompt: "Une batterie est-elle connectée à la carte ?"
