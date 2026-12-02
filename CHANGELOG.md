@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.60.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.59.1...v0.60.0) (2026-12-02)
+
+
+### Features
+
+* **steami_config:** Ask for a press on A before populate_demo_config writes. ([#651](https://github.com/steamicc/micropython-steami-lib/issues/651)) ([a6aa549](https://github.com/steamicc/micropython-steami-lib/commit/a6aa5498a2d973d5a4e88006bcfb53b7a0d2c9d8))
+
 ## [0.59.1](https://github.com/steamicc/micropython-steami-lib/compare/v0.59.0...v0.59.1) (2026-12-02)
 
 
