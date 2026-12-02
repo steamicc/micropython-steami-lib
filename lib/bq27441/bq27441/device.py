@@ -583,8 +583,7 @@ class BQ27441(object):
     # Use BlockData() to read a byte from the loaded extended data
     def read_block_data(self, offset):
         address = offset + BQ27441_EXTENDED_BLOCKDATA
-        ret = self._read_reg(address, 1)
-        return ret
+        return self._read_reg(address, 1)[0]
 
     # Use BlockData() to write a byte to an offset of the loaded data
     def write_block_data(self, offset, data):
@@ -619,7 +618,7 @@ class BQ27441(object):
         if not self.block_data_class(class_id):
             return False
 
-        self.block_data_offset(offset / 32)  # Write 32 - bit block offset(usually 0)
+        self.block_data_offset(offset // 32)  # Write 32-bit block offset (usually 0)
 
         self.compute_block_checksum()  # Compute checksum going in
         self.block_data_checksum()
@@ -650,7 +649,7 @@ class BQ27441(object):
         if not self.block_data_class(class_id):
             return False
 
-        self.block_data_offset(int(offset / 32))  # Write 32-bit block offset (usually 0)
+        self.block_data_offset(offset // 32)  # Write 32-bit block offset (usually 0)
         self.compute_block_checksum()  # Compute checksum going in
         self.block_data_checksum()
 
