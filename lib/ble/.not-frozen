@@ -1,0 +1,1 @@
+Examples only: no module to freeze. aioble, which they use, is frozen by the firmware.
