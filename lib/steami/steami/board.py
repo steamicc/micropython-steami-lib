@@ -44,6 +44,10 @@ class _Board(object):
         mic = getattr(self, "_drivers", {}).get(Chip.IMP34DT05)
         if mic is not None:
             mic.end()
+            # Its settings outlive the board: forget the calibration offset
+            # with the other calibrations, as Arduino does.
+            if Chip.IMP34DT05 in self._calibration_applied:
+                mic.set_level_offset(0)
         self._i2c = None
         self._bridge = None
         self._config = None
@@ -200,9 +204,18 @@ class _Board(object):
         return self._driver(Chip.MCP23009E)
 
     def imp34dt05(self):
-        """Return the started microphone driver, or None when no sound comes in."""
+        """Return the started microphone driver, or None when no sound comes in.
+
+        Starts the driver again when it was stopped (Microphone.end(), its
+        power_off()). A microphone that did not answer is not tried again
+        before end() (or an explicit Microphone.begin()).
+        """
         driver = self._driver(Chip.IMP34DT05)
-        self.calibrate(Chip.IMP34DT05)
+        if driver is not None and not driver.is_running() and not driver.begin():
+            self._drivers[Chip.IMP34DT05] = None
+            driver = None
+        if driver is not None:
+            self.calibrate(Chip.IMP34DT05)
         return driver
 
     def display(self):

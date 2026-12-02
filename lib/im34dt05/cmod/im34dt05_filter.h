@@ -41,6 +41,9 @@
 // samples still to come (FIR_KEEP plus the phase).
 #define IM34DT05_FIR_KEEP (IM34DT05_FIR_WINDOW - IM34DT05_FIR_DECIMATION)
 #define IM34DT05_FIR_HISTORY_MAX (IM34DT05_FIR_KEEP + IM34DT05_FIR_DECIMATION - 1)
+// Samples of the work array of im34dt05_isr_filter_process(): the kept
+// sinc3 outputs, then up to one block of new ones (394 bytes).
+#define IM34DT05_FILTER_WORK (IM34DT05_FIR_HISTORY_MAX + IM34DT05_PDM_BYTES_PER_BLOCK)
 
 // Lookup tables of the sinc3 stage, shared by every filter (1 536 B).
 // packed: for each byte value, its sinc3 terms as the newest byte (low
@@ -85,8 +88,11 @@ void im34dt05_isr_filter_reset(im34dt05_filter_t* f);
 // picks one slot of the SAI frames). Each byte holds 8 PDM bits, the
 // oldest one in the MSB. Writes one PCM sample per 10 bytes to `pcm`
 // (room for count / 10 + 1 samples) and returns the number written; the
-// remainder is kept for the next call.
+// remainder is kept for the next call. `work` holds IM34DT05_FILTER_WORK
+// samples, 4-byte aligned, and keeps nothing between calls: one array can
+// serve every filter that is not run at the same time (the module keeps it
+// in its stream, off the stack of the DMA interrupt).
 size_t im34dt05_isr_filter_process(im34dt05_filter_t* f, const uint8_t* pdm, size_t count,
-                                   size_t stride, int16_t* pcm);
+                                   size_t stride, int16_t* pcm, int16_t* work);
 
 #endif  // IM34DT05_FILTER_H

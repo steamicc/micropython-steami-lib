@@ -247,8 +247,10 @@ static mp_obj_t im34dt05_set_volume(mp_obj_t volume_in) {
     im34dt05_volume = (uint8_t)volume;
     im34dt05_obj_t* o = im34dt05_get();
     if (o != NULL) {
+        // A new volume drops the level window in progress: the next window
+        // holds samples of one gain only, and the last one keeps its own.
         mp_uint_t state = MICROPY_BEGIN_ATOMIC_SECTION();
-        (void)im34dt05_filter_set_volume(&o->stream->filter, (uint8_t)volume);
+        (void)im34dt05_stream_set_volume(o->stream, (uint8_t)volume);
         MICROPY_END_ATOMIC_SECTION(state);
     }
     return mp_const_none;
@@ -278,23 +280,31 @@ static MP_DEFINE_CONST_FUN_OBJ_1(im34dt05_set_window_obj, im34dt05_set_window);
 
 // --- Level and samples -------------------------------------------------------
 
+// (mean_square, peak, seq, volume) of the last completed window: `volume`
+// is the one its samples were filtered at, which the dB SPL must use.
+// (0.0, 0, 0, volume()) before the first window and without a stream.
 static mp_obj_t im34dt05_level(void) {
     float mean_square = 0.0f;
     uint16_t peak = 0;
     uint32_t seq = 0;
+    uint8_t volume = im34dt05_volume;
     im34dt05_obj_t* o = im34dt05_get();
     if (o != NULL) {
         mp_uint_t state = MICROPY_BEGIN_ATOMIC_SECTION();
         im34dt05_level_t copy = o->stream->level;
         MICROPY_END_ATOMIC_SECTION(state);
         seq = im34dt05_level_read(&copy, &mean_square, &peak);
+        if (seq != 0) {
+            volume = copy.volume;
+        }
     }
-    mp_obj_t items[3] = {
+    mp_obj_t items[4] = {
         mp_obj_new_float(mean_square),
         MP_OBJ_NEW_SMALL_INT(peak),
         mp_obj_new_int_from_uint(seq),
+        MP_OBJ_NEW_SMALL_INT(volume),
     };
-    return mp_obj_new_tuple(3, items);
+    return mp_obj_new_tuple(4, items);
 }
 static MP_DEFINE_CONST_FUN_OBJ_0(im34dt05_level_obj, im34dt05_level);
 
@@ -394,14 +404,13 @@ static mp_obj_t im34dt05_pair(float a, float b) {
 // Screen running, the heap may hold no free 4 KB block at all, even after
 // a collect (issue #565). They go on the heap, as before, only when the
 // call is made with too little C stack left.
-#define IM34DT05_FFT_SAMPLES_BYTES (IM34DT05_FFT_SIZE * sizeof(int16_t))  // 1 KB
-#define IM34DT05_FFT_WORK_BYTES (IM34DT05_FFT_WORK * sizeof(float))       // 4 KB
 
 #if MICROPY_STACK_CHECK
-// C stack kept free below the arrays before stack_limit, which itself stops
-// MICROPY_STACK_CHECK_MARGIN (1 KB on stm32) short of the end of the 16 KB
-// stack: 4 KB in all stay below the arrays. While frequency() waits 32 ms
-// for its samples, then runs the FFT, they hold:
+// C stack kept free below the arrays (IM34DT05_FFT_STACK_MARGIN, 3 KB)
+// before stack_limit, which itself stops MICROPY_STACK_CHECK_MARGIN (1 KB
+// on stm32) short of the end of the 16 KB stack: 4 KB in all stay below
+// the arrays. While frequency() waits 32 ms for its samples, then runs the
+// FFT, they hold:
 // - the call itself: the saved registers of the frame of the arrays,
 //   im34dt05_read_blocking(), mp_event_wait_ms(), mp_handle_pending() and
 //   im34dt05_fft_dominant(), about 170 bytes (gcc -fstack-usage);
@@ -410,20 +419,28 @@ static mp_obj_t im34dt05_pair(float a, float b) {
 //   are under 300 bytes, its deepest chain, pairing crypto, an estimated
 //   2 KB at most) and the Python callbacks, which MicroPython stops with
 //   RuntimeError at stack_limit instead of overflowing;
-// - the interrupt handlers, on the same stack (no RTOS): kept within the
-//   1 KB of MICROPY_STACK_CHECK_MARGIN, as for any Python code.
+// - the interrupt handlers, on the same stack (no RTOS). The DMA interrupt
+//   of the microphone takes at most: 104 bytes for the exception
+//   frame with the FPU context, then im34dt05_isr_half() 24,
+//   im34dt05_isr_block() 96, im34dt05_isr_filter_process() 64 and
+//   im34dt05_isr_fir() 152 (gcc -fstack-usage, -Os, Cortex-M4; the HAL
+//   handler and im34dt05_isr_dma_half() end in tail calls), 440 in all. The
+//   work array of the filter (394 bytes) lives in the stream, not on this
+//   stack: on the stack, it brought the interrupt to about 830 bytes. Within
+//   the 1 KB of MICROPY_STACK_CHECK_MARGIN, that leaves about 580 bytes for
+//   the C frames that run past the last stack check (mp_execute_bytecode()
+//   and the calls around it, up to about 280 bytes) and for raising its
+//   RuntimeError (110 to 220 bytes).
 // The (hz, mean_square) objects are made after the frame of the arrays is
 // gone. A normal call takes the stack path: it needs 8 KB free (5 KB of
 // arrays + 3 KB of margin), i.e. a caller depth (micropython.stack_use())
 // under about 7 KB of the 15 KB before stack_limit.
-#define IM34DT05_FFT_STACK_MARGIN 3072
 
-// True when `bytes` of arrays and the margin fit before stack_limit. Each
-// thread has its own stack_top and stack_limit (py/modthread.c).
+// True when `bytes` of arrays and the margin fit before stack_limit
+// (im34dt05_fft_stack_fits(), tested on the host). Each thread has its own
+// stack_top and stack_limit (py/modthread.c).
 static bool im34dt05_stack_fits(size_t bytes) {
-    size_t used = mp_cstack_usage();
-    size_t limit = MP_STATE_THREAD(stack_limit);
-    return used < limit && limit - used >= bytes + IM34DT05_FFT_STACK_MARGIN;
+    return im34dt05_fft_stack_fits(mp_cstack_usage(), MP_STATE_THREAD(stack_limit), bytes);
 }
 #endif
 

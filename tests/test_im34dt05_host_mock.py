@@ -53,6 +53,9 @@ CASES = [
     "ring",
     "slot_detect",
     "slot_forced",
+    "volume_change",
+    "slot_change_level",
+    "stack_fits",
 ]
 
 

@@ -36,7 +36,7 @@ E10 = (
     "sent no sound. Check the board or try another one. (E10)"
 )
 E31 = (
-    "[STeaMi] Microphone: not enough RAM for the microphone (about 6900 bytes). "
+    "[STeaMi] Microphone: not enough RAM for the microphone (about 7300 bytes). "
     "Create the Screen before the microphone in the program. (E31)"
 )
 
@@ -276,6 +276,82 @@ def test_mock_volume_zero(mic):
     assert math.isnan(m.frequency())
     assert mic.fake.called("frequency") == []
     assert coded(mic) == []
+
+
+def test_mock_volume_change_keeps_the_last_window_at_its_volume(mic):
+    # The last window was measured at volume 5: a new volume does not rescale it.
+    m = started(mic)
+    publish(mic, (window_for_db_spl(60), 100))
+    assert m.set_volume(1)
+    assert abs(m.read() - 60) <= TOL_DB
+    # The next window is measured at volume 1 (gain 2 instead of 10): the same
+    # samples read 14 dB louder in dB SPL.
+    publish(mic, (window_for_db_spl(60), 100))
+    assert abs(m.read() - (60 + 20 * math.log10(5))) <= TOL_DB
+
+
+def test_mock_settings_do_not_start_the_microphone(mic):
+    m = mic.Microphone()
+    m.set_window(200)
+    assert m.window() == 200
+    assert m.set_volume(3) is True
+    assert m.volume() == 3
+    assert mic.fake.called("start") == []
+    assert m.status() == mic.const.Status.NOT_STARTED
+    # The first reading starts it, with the settings.
+    assert m.level_ready() is False
+    assert mic.fake.called("start") == [(0xFF,)]
+    assert mic.fake.window_value == 200 * 16
+    assert mic.fake.volume_value == 3
+    assert m.status() == mic.const.Status.OK
+
+
+def test_mock_settings_after_end_do_not_start_again(mic):
+    m = started(mic)
+    m.end()
+    m.set_window(300)
+    assert m.window() == 300
+    assert m.set_volume(2)
+    assert m.volume() == 2
+    assert len(mic.fake.called("start")) == 1
+    assert not mic.fake.is_running
+
+
+def test_mock_settings_without_microphone(mic):
+    # Arduino SteamiMicrophone does the same: False, nothing changed.
+    mic.fake.start_error = OSError(19)
+    m = mic.Microphone()
+    assert m.set_volume(3) is True  # not tried yet: kept for the start
+    assert m.set_volume(5) is True
+    assert m.begin() is False
+    assert m.set_volume(3) is False
+    assert m.volume() == 5
+    m.set_window(300)
+    assert m.window() == 100
+    other = mic.Microphone()
+    assert other.set_volume(3) is False
+    assert len(mic.fake.called("start")) == 1
+
+
+def test_mock_window_and_slot_survive_steami_end(mic):
+    m = started(mic)
+    m.set_window(1000)
+    assert mic.steami.imp34dt05().set_slot(1)
+    mic.steami.end()
+    mic.steami._i2c = mic.bus
+    mic.steami._bridge = mic.bridge
+    mic.steami.set_logger(mic.lines.append)
+    assert m.begin() is True
+    # The module kept its window and slot; the new driver says the same.
+    assert m.window() == 1000
+    assert mic.Microphone().window() == 1000
+    assert mic.fake.window_value == 1000 * 16
+    assert mic.fake.called("start")[-1] == (1,)
+    # The first read waits for the first window of 1000 ms.
+    mic.fake.publish_delay_ms = 900
+    mic.fake.windows.append((window_for_db_spl(60), 100))
+    assert abs(m.read() - 60) <= TOL_DB
+    assert sum(mic.sleeps) == 900
 
 
 # --------------------------------------------------
@@ -609,6 +685,62 @@ def test_mock_other_object_after_end(mic):
     publish(mic, (window_for_db_spl(70), 100))
     assert abs(other.read() - 70) <= TOL_DB
     assert len(fake.called("start")) == 2
+
+
+def test_mock_failure_kept_until_end_or_begin(mic):
+    # A microphone that did not answer is not probed again by the other
+    # objects nor by the accessor, as Arduino SteamiMicrophone.
+    mic.fake.start_error = OSError(19)
+    m = mic.Microphone()
+    assert m.begin() is False
+    other = mic.Microphone()
+    assert math.isnan(other.read())
+    assert other.level_ready() is False
+    assert other.status() == mic.const.Status.NOT_RESPONDING
+    assert mic.steami.imp34dt05() is None
+    assert len(mic.fake.called("start")) == 1
+    assert coded(mic) == [E10]
+    # An explicit begin() probes again.
+    mic.fake.start_error = None
+    assert other.begin() is True
+    assert len(mic.fake.called("start")) == 2
+    assert mic.steami.imp34dt05() is not None
+
+
+def test_mock_end_forgets_the_failure(mic):
+    mic.fake.start_error = OSError(19)
+    m = mic.Microphone()
+    assert m.begin() is False
+    m.end()
+    mic.fake.start_error = None
+    other = mic.Microphone()
+    publish_later = (window_for_db_spl(60), 100)
+    mic.fake.windows.append(publish_later)
+    assert abs(other.read() - 60) <= TOL_DB
+    assert len(mic.fake.called("start")) == 2
+
+
+def test_mock_failed_restart_is_kept(mic):
+    fake = mic.fake
+    m = started(mic)
+    fake.alive_value = False
+    fake.start_error = OSError(19)
+    assert math.isnan(m.read())
+    starts = len(fake.called("start"))
+    other = mic.Microphone()
+    assert math.isnan(other.read())
+    assert mic.steami.imp34dt05() is None
+    assert len(fake.called("start")) == starts
+
+
+def test_mock_accessor_restarts_after_end(mic):
+    # As Arduino steamiImp34dt05(): the accessor returns a running driver.
+    m = started(mic)
+    m.end()
+    driver = mic.steami.imp34dt05()
+    assert driver is not None
+    assert driver.is_running()
+    assert len(mic.fake.called("start")) == 2
 
 
 def test_mock_start_twice_idempotent(mic):

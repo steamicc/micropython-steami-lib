@@ -286,11 +286,10 @@ IM34DT05_INLINE int16_t im34dt05_isr_high_pass(im34dt05_filter_t* f, int16_t sam
 }
 
 size_t im34dt05_isr_filter_process(im34dt05_filter_t* f, const uint8_t* pdm, size_t count,
-                                   size_t stride, int16_t* pcm) {
+                                   size_t stride, int16_t* pcm, int16_t* work) {
     // sinc3 outputs: the kept history, then up to one block of new ones.
     // The FIR windows start at 0, 10, 20... (even: whole 32-bit pairs).
-    int16_t cic[IM34DT05_FIR_HISTORY_MAX + IM34DT05_PDM_BYTES_PER_BLOCK]
-        __attribute__((aligned(4)));
+    int16_t* cic = work;
     size_t kept = IM34DT05_FIR_KEEP + f->fir_phase;
     for (size_t i = 0; i < kept; i++) {
         cic[i] = f->history[i];

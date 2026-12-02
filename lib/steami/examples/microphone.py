@@ -5,7 +5,7 @@ read() gives an estimate in dB SPL, from about 30 (a quiet room) to 100 at
 the default volume. It is not A-weighted: a low rumble reads louder than on
 a sound meter in dB(A).
 
-The microphone takes about 6900 bytes of RAM: in a program that also uses
+The microphone takes about 7300 bytes of RAM: in a program that also uses
 the Screen, create and begin() the Screen first.
 
 If the microphone sends no sound, begin() returns False and error() says why;

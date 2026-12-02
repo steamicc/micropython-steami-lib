@@ -235,16 +235,20 @@ the drawing calls do nothing and `show()` returns quietly:
 from steami import Microphone
 
 mic = Microphone()      # touches no hardware
-mic.set_window(200)     # level window, 1 to 4000 ms (default 100)
+mic.set_window(200)     # level window, 1 to 4000 ms (default 100); does not start it
 while True:
-    if mic.level_ready():
+    if mic.level_ready():   # the first call starts the microphone
         print(mic.read())   # dB SPL of the last completed window
 ```
 
 `Microphone` reads the IMP34DT05 PDM microphone (`MIC_CLK` PA3, `MIC_IN`
 PA10), on every release, through SAI1 and its DMA. `begin()`, or the first
-use, starts the shared driver (`Steami.imp34dt05()`): every `Microphone`
-reads the same stream.
+reading (`read()`, `dbfs()`, `peak()`, `is_loud()`, `level_ready()`,
+`frequency()`, `readinto()`), starts the shared driver
+(`Steami.imp34dt05()`): every `Microphone` reads the same stream. The
+settings (`set_window()`, `set_volume()`, `window()`, `volume()`) never start
+it: they are kept and applied at each start, also after `end()` and
+`Steami.end()`.
 
 | Method | Gives |
 |---|---|
@@ -254,7 +258,7 @@ reads the same stream.
 | `level_ready()` | `True` when a window completed since the last level reading, by any object or by the driver |
 | `set_window(ms)`, `window()` | length of the level window, 1 to 4000 ms, 100 by default |
 | `set_offset(db)`, `offset()` | dB added by `read()` of this object |
-| `set_volume(v)`, `volume()` | digital gain 2 × v, v from 0 (mute) to 6, 5 by default; `False` when out of range |
+| `set_volume(v)`, `volume()` | digital gain 2 × v, v from 0 (mute) to 6, 5 by default; `False` when out of range or when the microphone did not answer (E10) |
 | `frequency(min_db=50)` | Hz of the strongest component of 512 new samples (blocks about 35 ms); `nan` below `min_db` dB SPL (offset included) and at volume 0 |
 | `readinto(buf)` | fills an `array('h')` with new samples (blocks `len(buf)` / 16 ms) and returns how many; `TypeError` for any other buffer |
 | `is_loud(threshold_db=70)` | `read() > threshold_db` |
@@ -264,6 +268,12 @@ reads the same stream.
 waits for the first window (at most `window()` + 20 ms); after it, they never
 wait and return the last completed window, the same one twice when the loop is
 faster than the window.
+
+A new volume applies from the next window: `set_volume()` drops the window in
+progress, so that no window mixes two gains, and the last completed window
+keeps the volume it was measured at (`read()` right after `set_volume()`
+gives the same value as before it). Setting the same volume again changes
+nothing.
 
 The estimate uses the sensitivity of the datasheet (-26 dBFS at 94 dB SPL):
 `dB SPL = dBFS - 20 log10(2 v) + 120 + offset`, that is `dBFS + 100` at volume
@@ -276,7 +286,7 @@ than on a sound meter in dB(A). A gauge from 30 to 100 suits it
 (`screen.gauge(db, 30, 100)`); use a window of 200 ms for a sound meter
 with `show()`, of 10 to 20 ms to catch hand claps.
 
-The microphone takes about 6 900 bytes of RAM (DMA buffers, sample ring and
+The microphone takes about 7 300 bytes of RAM (DMA buffers, sample ring and
 filter). **Create the Screen before the microphone**: call `begin()` on the
 `Screen` first in the program, while the heap is not fragmented. When the
 buffers do not fit, the driver collects the heap and tries once more; if they
@@ -292,9 +302,13 @@ measures once more; if they still do not fit, `frequency()` raises
 so does `Steami.end()`. After `Steami.end()` or `power_off()` on the driver,
 the reads return `nan`, 0 or `False` until the next `begin()`, which starts the
 stream again. After `end()`, the object is back to `Status.NOT_STARTED`: its
-next read (or `level_ready()`) starts the microphone again and takes its RAM
-back, as for every class not started; the other `Microphone` objects read
+next reading (or `level_ready()`) starts the microphone again and takes its
+RAM back, as for every class not started; the other `Microphone` objects read
 `nan` while it is stopped. To keep the RAM free, stop reading after `end()`.
+A microphone that did not answer (E10) is not probed again by the other
+objects nor by `Steami.imp34dt05()`: they give `Status.NOT_RESPONDING` and
+`None` at once, and `set_volume()` gives `False`, until `end()`,
+`Steami.end()` or an explicit `begin()`, which probes it again.
 A stream that still runs but no longer delivers
 samples (after `machine.freq()` or a `lightsleep()`) is restarted once by the
 next read, which then waits for the new first window; when it stays silent,
