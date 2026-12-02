@@ -2192,12 +2192,11 @@ def _fail_get_gpio_once(expander, monkeypatch):
     return failed
 
 
-def test_mock_buttons_dpad_level_read_error_after_a_reset_is_retried(rig, monkeypatch):
+def test_mock_buttons_dpad_level_read_error_after_a_reset_keeps_a_held_button(rig, monkeypatch):
     # UP is held. After a reset() of the expander, the next call sets the
     # D-pad up again, but the read of the level that follows fails once. The
     # watch took UP pressed as its last known level and gives no event for
-    # it: the level is read again at the next call, and UP is never taken as
-    # released meanwhile. Same as arduino-steami-lib.
+    # it: UP is never taken as released meanwhile. Same as arduino-steami-lib.
     rig.chip.press(UP)
     assert rig.buttons.is_pressed("UP") is True
     expander = rig.board.steami.mcp23009e()
@@ -2217,6 +2216,51 @@ def test_mock_buttons_dpad_level_read_error_after_a_reset_is_retried(rig, monkey
     rig.advance(30)
     assert rig.buttons.is_pressed("UP") is False
     assert rig.buttons.was_released("UP") is True
+
+
+def test_mock_buttons_dpad_level_read_error_after_a_reset_is_retried(rig, monkeypatch):
+    # UP is held, then released while the expander is reset. The call that
+    # sets the D-pad up again fails to read the level: the watch took UP
+    # released as its last known level and gives no event for it. Only the
+    # read of the level at the next call finds the release. Same as
+    # arduino-steami-lib.
+    rig.chip.press(UP)
+    assert rig.buttons.is_pressed("UP") is True
+    expander = rig.board.steami.mcp23009e()
+    expander.reset()
+    rig.chip.release(UP)
+    failed = _fail_get_gpio_once(expander, monkeypatch)
+    held = []
+    for _ in range(4):
+        rig.advance(30)
+        held.append(rig.buttons.is_pressed("UP"))
+    assert failed == [True]
+    assert held == [True, False, False, False]
+    assert rig.buttons.was_released("UP") is True
+    assert rig.buttons.was_pressed("UP") is False
+
+
+def test_mock_buttons_dpad_tap_before_the_retried_level_read_is_counted(rig, monkeypatch):
+    # After a reset() of the expander, the read of the level fails once.
+    # DOWN is tapped before the next call, which reads the level again: the
+    # latch is read first (reading GPIO clears it), and the tap is counted.
+    # Same as arduino-steami-lib.
+    assert rig.buttons.is_pressed("DOWN") is False
+    expander = rig.board.steami.mcp23009e()
+    expander.reset()
+    failed = _fail_get_gpio_once(expander, monkeypatch)
+    rig.advance(30)
+    assert rig.buttons.is_pressed("DOWN") is False
+    assert failed == [True]
+    rig.advance(30)
+    rig.chip.press(DOWN)
+    rig.advance(60)
+    rig.chip.release(DOWN)
+    rig.advance(60)
+    assert rig.buttons.get_presses("DOWN") == 1
+    assert rig.buttons.was_pressed("DOWN") is True
+    assert rig.buttons.was_released("DOWN") is True
+    assert rig.buttons.is_pressed("DOWN") is False
 
 
 def test_mock_buttons_dpad_level_read_error_at_begin_is_retried(rig, monkeypatch):

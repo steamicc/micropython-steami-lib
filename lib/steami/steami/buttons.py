@@ -155,6 +155,13 @@ def _read_latch(driver):
     return True
 
 
+def _read_level(driver):
+    # The latch first, then the level: reading GPIO clears the interrupt, and
+    # a tap the latch kept would be lost.
+    _read_latch(driver)
+    return driver.get_gpio()
+
+
 def _wait(since, ms):
     waited = ticks_diff(ticks_ms(), since)
     if waited < ms:
@@ -397,7 +404,7 @@ class Buttons(Handle):
         if lost:
             _take_levels(self._read(None, _setup_dpad, lost), lost | _dpad_unread)
         elif _dpad_unread:
-            _take_levels(self._read(None, "get_gpio"), _dpad_unread)
+            _take_levels(self._read(None, _read_level), _dpad_unread)
         # The D-pad first, IRQs enabled: the read uses the I2C bus.
         dpad, down, up, ok = self._read_dpad()
 
