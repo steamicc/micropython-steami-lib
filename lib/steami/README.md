@@ -370,7 +370,9 @@ The calibrations of the DAPLink config zone (`tc`, `cm`, `ca`, `mi`; see
 when the release is forced. The `mi` offset of the microphone goes to the
 shared driver (`set_level_offset()`), so every `Microphone` object and
 `Steami.imp34dt05()` read it; `Microphone.set_offset()` adds on top, as
-`Temperature.set_offset()` does. For the WSEN-HIDS, the `tc.hid` key is used
+`Temperature.set_offset()` does. The config zone is read before the microphone
+stream starts (it takes about half a second, longer than the 64 ms ring), so
+a program starts with an empty ring and `overruns()` at 0. For the WSEN-HIDS, the `tc.hid` key is used
 like in Arduino, or `tc.hts` when `tc.hid` is missing or is the identity (the
 key that older versions of `steami_config/examples/calibrate_temperature.py`
 wrote, through the removed HTS221 driver; the current tool removes it). Arduino
