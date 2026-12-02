@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.57.4](https://github.com/steamicc/micropython-steami-lib/compare/v0.57.3...v0.57.4) (2026-12-02)
+
+
+### Bug Fixes
+
+* **steami:** Read the D-pad level again after a bus error on its read. ([#606](https://github.com/steamicc/micropython-steami-lib/issues/606)) ([4250b6b](https://github.com/steamicc/micropython-steami-lib/commit/4250b6b79bc41be1ef2ce542ae556ed96005f957)), closes [#605](https://github.com/steamicc/micropython-steami-lib/issues/605) [#599](https://github.com/steamicc/micropython-steami-lib/issues/599)
+
 ## [0.57.3](https://github.com/steamicc/micropython-steami-lib/compare/v0.57.2...v0.57.3) (2026-12-02)
 
 
