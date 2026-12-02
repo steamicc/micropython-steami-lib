@@ -63,13 +63,30 @@ LEFT = (0, -1)
 RIGHT = (0, 1)
 NONE = (0, 0)
 
-# Display safe zone for round screen: a square of 90 units (128 px layout,
-# scaled by screen.u) centred on the screen, so that its corners stay
-# inside the circle on 128 and 240 px.
-SAFE_SIZE = screen.u(90)
-CELL_SIZE = SAFE_SIZE // MAZE_W  # 8 px per cell on 128 px, 15 px on 240 px
+# Display layout. The step counter is the title: screen.title() draws a
+# short text (up to 11 characters on 128 px) on the N row, u(20) from the
+# top and one text line high. The maze starts just below it, centred
+# horizontally, with the largest cells that keep its four corners inside
+# the round screen: 7 px cells from y = 30 on 128 px, 14 px cells from
+# y = 56 on 240 px.
+SAFE_Y = screen.u(20) + screen.text_height() + screen.u(2)
+
+
+def maze_fits(cell):
+    """True when a maze of cell px cells, from SAFE_Y, fits in the circle."""
+    cy = screen.center[1]
+    diameter = 2 * screen.radius
+    width = cell * MAZE_W
+    for y in (SAFE_Y, SAFE_Y + cell * MAZE_H):
+        if width * width + 4 * (y - cy) * (y - cy) > diameter * diameter:
+            return False
+    return True
+
+
+CELL_SIZE = screen.u(90) // MAZE_W
+while not maze_fits(CELL_SIZE):
+    CELL_SIZE -= 1
 SAFE_X = (screen.width - CELL_SIZE * MAZE_W) // 2
-SAFE_Y = (screen.height - CELL_SIZE * MAZE_H) // 2
 
 # =============================================================================
 # === Maze generation (Recursive Backtracker / DFS) ===========================
