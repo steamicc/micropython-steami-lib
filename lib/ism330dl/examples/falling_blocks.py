@@ -1,4 +1,7 @@
-# Tetris for STeaMi — controlled via ISM330DL accelerometer
+# Falling Blocks for STeaMi — a generic falling-block puzzle controlled with
+# the ISM330DL accelerometer.
+# Pieces made of four squares fall into a 10 x 20 grid; complete rows are
+# cleared and add to the score.
 # Board screen through steami.Screen: SSD1327 128x128 OLED (greyscale) on
 # V1a/V1b, round GC9A01 240x240 TFT (colour) on V1c. The layout is given in
 # 128 px units and scaled with screen.u().
@@ -11,7 +14,7 @@ from time import sleep_ms, ticks_ms
 from ism330dl import ISM330DL
 from machine import I2C, Pin
 from steami import Screen
-from steami_screen import BLACK, BLUE, DARK, GRAY, LIGHT, RED, WHITE, YELLOW
+from steami_screen import BLACK, BLUE, DARK, GRAY, GREEN, LIGHT, RED, WHITE, YELLOW
 
 # === Display ===
 screen = Screen()
@@ -43,40 +46,40 @@ COL_TEXT = WHITE
 COL_VALUE = LIGHT
 COL_GHOST = (51, 51, 51)  # grey level 3 of 15
 
-# Piece colors, in PIECES order (I, O, T, S, Z, J, L), after an unused 0.
-# On the SSD1327 they are the grey levels 12, 14, 9, 13, 8, 6 and 10.
-CYAN = (85, 255, 255)
-MAGENTA = (255, 85, 255)
-LIGHT_GREEN = (150, 255, 150)  # GREEN on the GC9A01, a grey apart from CYAN
+# Piece colors, in PIECES order (bar, square, bump, right step, left step,
+# left hook, right hook), after an unused 0 (an empty cell). They are all
+# entries of the 16-colour V1c palette, as in the Arduino FallingBlocks
+# sketch; on the SSD1327 they are the grey levels 10, 12, 14, 8, 6, 15 and 9.
 ORANGE = (255, 165, 0)
-PIECE_COLORS = [BLACK, CYAN, YELLOW, MAGENTA, LIGHT_GREEN, RED, BLUE, ORANGE]
+MAGENTA = (255, 85, 255)
+PIECE_COLORS = [BLACK, ORANGE, GREEN, YELLOW, RED, BLUE, WHITE, MAGENTA]
 
-# === Tetris pieces (tetrominoes) ===
+# === Pieces (four squares each) ===
 # Format: list of rotations, each rotation = list of (row, col)
 PIECES = [
-    # I
+    # Bar: four squares in a line.
     [[(0, 0), (0, 1), (0, 2), (0, 3)], [(0, 0), (1, 0), (2, 0), (3, 0)]],
-    # O
+    # Square: two by two.
     [[(0, 0), (0, 1), (1, 0), (1, 1)]],
-    # T
+    # Bump: three in a line, one on the middle.
     [
         [(0, 1), (1, 0), (1, 1), (1, 2)],
         [(0, 0), (1, 0), (2, 0), (1, 1)],
         [(1, 0), (1, 1), (1, 2), (0, 1)],
         [(0, 1), (1, 1), (2, 1), (1, 0)],
     ],
-    # S
+    # Right step: two and two, the top pair shifted right.
     [[(0, 1), (0, 2), (1, 0), (1, 1)], [(0, 0), (1, 0), (1, 1), (2, 1)]],
-    # Z
+    # Left step: two and two, the top pair shifted left.
     [[(0, 0), (0, 1), (1, 1), (1, 2)], [(0, 1), (1, 0), (1, 1), (2, 0)]],
-    # J
+    # Left hook: three in a line, one above the left end.
     [
         [(0, 0), (1, 0), (1, 1), (1, 2)],
         [(0, 0), (0, 1), (1, 0), (2, 0)],
         [(1, 0), (1, 1), (1, 2), (0, 2)],
         [(0, 1), (1, 1), (2, 0), (2, 1)],
     ],
-    # L
+    # Right hook: three in a line, one above the right end.
     [
         [(0, 2), (1, 0), (1, 1), (1, 2)],
         [(0, 0), (1, 0), (2, 0), (2, 1)],
@@ -240,7 +243,7 @@ def draw_game_over():
 
 def draw_start():
     screen.clear()
-    draw_text_centered("TETRIS", 22, WHITE)
+    draw_text_centered("FALLING BLOCKS", 22, WHITE)
     draw_text_centered("Tilt=move", 45, LIGHT)
     draw_text_centered("Shake=rot", 57, LIGHT)
     draw_text_centered("B=rot", 69, LIGHT)
