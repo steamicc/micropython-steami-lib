@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.57.7](https://github.com/steamicc/micropython-steami-lib/compare/v0.57.6...v0.57.7) (2026-12-02)
+
+
+### Bug Fixes
+
+* **bq27441:** Wait for CFGUPMODE to clear when leaving config mode. ([#631](https://github.com/steamicc/micropython-steami-lib/issues/631)) ([6f4a421](https://github.com/steamicc/micropython-steami-lib/commit/6f4a4213306c9573bf1a646c365a1885deb51b90))
+
 ## [0.57.6](https://github.com/steamicc/micropython-steami-lib/compare/v0.57.5...v0.57.6) (2026-12-02)
 
 
