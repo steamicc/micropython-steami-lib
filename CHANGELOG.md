@@ -3,6 +3,14 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.57.3](https://github.com/steamicc/micropython-steami-lib/compare/v0.57.2...v0.57.3) (2026-12-02)
+
+
+### Bug Fixes
+
+* **im34dt05:** Fix the microphone review findings and align both libraries. ([#629](https://github.com/steamicc/micropython-steami-lib/issues/629)) ([623ef6a](https://github.com/steamicc/micropython-steami-lib/commit/623ef6a5a3ce6b469598ba3b3475086c7a607f80)), closes [#628](https://github.com/steamicc/micropython-steami-lib/issues/628)
+* **ism330dl:** Keep the maze game score title off the walls. ([#626](https://github.com/steamicc/micropython-steami-lib/issues/626)) ([bc4a653](https://github.com/steamicc/micropython-steami-lib/commit/bc4a6530a35f801ac10e31e3c1980991b764150d)), closes [#625](https://github.com/steamicc/micropython-steami-lib/issues/625)
+
 ## [0.57.2](https://github.com/steamicc/micropython-steami-lib/compare/v0.57.1...v0.57.2) (2026-12-02)
 
 
