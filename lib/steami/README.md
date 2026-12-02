@@ -188,7 +188,8 @@ edge with the USB connector, which is on the back of the board) points north, th
 clockwise. `Compass.heading_tilt_compensated()`
 also reads the accelerometer and corrects the heading when the board is tilted, up to
 about 60 degrees; it equals `heading()` when flat and is `nan` when either sensor is
-missing. Its first call sets the ISM330DL to +-8 g at 104 Hz, as `Accelerometer` does.
+missing. Its first call with a working compass sets the ISM330DL to +-8 g at 104 Hz, as
+`Accelerometer` does; without the compass, it leaves the accelerometer untouched.
 A missing accelerometer is reported once, under the `Accelerometer` name. It needs the
 3D calibration of `calibrate()` or of the board config: after `calibrate_minmax_2d()` on
 the driver, it is meaningless.

@@ -287,6 +287,19 @@ tests:
     expect_true: true
     mode: [mock]
 
+  - name: "calibrate_minmax_2d uses every sample and keeps Z"
+    action: script
+    script: |
+      dev.set_calibrate_step(0, 0, 30, 1, 1, 4)
+      fields = [(100, -50, 10), (300, 250, 20)]
+      dev.magnetic_field = lambda: fields.pop(0)
+      dev.calibrate_minmax_2d(samples=2, delay_ms=0)
+      del dev.magnetic_field
+      # X range 200, Y range 300: both scales take the mean half-range, 125.
+      result = dev.read_calibration() == (200, 100, 30, 125, 125, 4)
+    expect_true: true
+    mode: [mock]
+
   # ----- Heading -----
 
   - name: "heading_flat_only returns angle 0-360"
