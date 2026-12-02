@@ -107,6 +107,13 @@ class Screen:
         """Cell height of text(s, (x, y), c, scale): 8 x scale on 128, 16 x scale on 240."""
         return (8 if self.k == 1 else 16) * max(scale, 1)
 
+    def text_width(self, text, scale=1):
+        """Width of text(s, (x, y), c, scale): 8 x scale per character, as Arduino's textWidth().
+
+        Characters, not UTF-8 bytes; a scale below 1 counts as 1.
+        """
+        return self._tw(text, TEXT, max(scale, 1) * self.k)
+
     @property
     def k(self):
         """Glyph and stroke factor: 1 on 128 px, 2 on 240 px."""
@@ -884,6 +891,32 @@ class Screen:
         else:
             self._rect(x, y, w, h, color)
 
+    def triangle(self, x0, y0, x1, y1, x2, y2, color=WHITE, fill=False):
+        """Draw a triangle: its three sides, or filled when fill is True.
+
+        As Arduino's triangle(): the outline is the three line()s, the
+        filled triangle is drawn row by row and clipped to the screen.
+        """
+        if fill:
+            self._fill_triangle(x0, y0, x1, y1, x2, y2, color)
+        else:
+            self._line(x0, y0, x1, y1, color)
+            self._line(x1, y1, x2, y2, color)
+            self._line(x2, y2, x0, y0, color)
+
+    def arc(self, cx, cy, r, start_deg, sweep_deg, color=WHITE, width=1):
+        """Draw a ring of outer radius r and radial thickness width, as Arduino's arc().
+
+        Angles are in degrees, 0 at noon (12 o'clock), growing clockwise;
+        the ring covers the radii r - width + 1 to r, in real pixels. A
+        sweep_deg not above 0, a width not above 0 or a negative r draws
+        nothing; a sweep_deg from 360 up draws the full ring.
+        """
+        if sweep_deg <= 0 or width <= 0 or r < 0:
+            return
+        # The ring is drawn by _arc_rows, with 0 at 3 o'clock: 90 degrees earlier.
+        self._arc_rows(cx, cy, r, max(0, r - width + 1), start_deg - 90, sweep_deg, color)
+
     def pixel(self, x, y, color=WHITE):
         self._d.pixel(x, y, color)
 
@@ -1050,7 +1083,15 @@ class Screen:
         if sweep_deg <= 0:
             return
         half = width // 2
-        ro, ri = r + half, max(0, r - half)
+        self._arc_rows(cx, cy, r + half, max(0, r - half), start_deg, sweep_deg, color)
+
+    def _arc_rows(self, cx, cy, ro, ri, start_deg, sweep_deg, color):
+        """Draw the ring between the radii ri - 1/2 and ro + 1/2, clipped to a sector.
+
+        The rows of _draw_arc and arc(): angles as in _draw_arc (0 at
+        3 o'clock, clockwise), sweep_deg > 0, a sweep from 360 up is the
+        full ring.
+        """
         # Sectors of at most 180 deg: (start ray, end ray), Q14 cos and sin.
         secs = ()
         if sweep_deg < 360:

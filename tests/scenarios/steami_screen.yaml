@@ -350,3 +350,66 @@ tests:
           result = len(d.calls) == calls_default
       expect_true: true
       mode: [mock]
+
+    # ----- arc, triangle and text_width (Arduino arc, triangle, textWidth) -----
+
+    - name: 'text_width is 8 px per character times scale'
+      action: script
+      script: |
+          result = (
+              dev.text_width("STeaMi") == 48
+              and dev.text_width("STeaMi", 2) == 96
+              and dev.text_width("20°C é") == 48
+              and dev.text_width("ab", 0) == 16
+          )
+      expect_true: true
+      mode: [mock]
+
+    - name: 'triangle outline draws three lines'
+      action: script
+      script: |
+          d = dev._d
+          d.clear_calls()
+          dev.triangle(10, 10, 100, 10, 50, 80)
+          w = (255, 255, 255)
+          result = d.calls == [
+              ("line", 10, 10, 100, 10, w),
+              ("line", 100, 10, 50, 80, w),
+              ("line", 50, 80, 10, 10, w),
+          ]
+      expect_true: true
+      mode: [mock]
+
+    - name: 'triangle fill draws rows'
+      action: script
+      script: |
+          d = dev._d
+          d.clear_calls()
+          dev.triangle(64, 20, 20, 100, 108, 100, fill=True)
+          rows = [c for c in d.calls if c[0] == "line" and c[2] == c[4]]
+          result = len(rows) == 81 and len(rows) == len(d.calls)
+      expect_true: true
+      mode: [mock]
+
+    - name: 'arc draws spans of the ring'
+      action: script
+      script: |
+          d = dev._d
+          d.clear_calls()
+          dev.arc(64, 64, 60, 225, 270, (255, 255, 255), 6)
+          spans = [c for c in d.calls if c[0] == "fill_rect"]
+          result = len(spans) > 0 and len(spans) == len(d.calls)
+      expect_true: true
+      mode: [mock]
+
+    - name: 'arc with an empty sweep or width draws nothing'
+      action: script
+      script: |
+          d = dev._d
+          d.clear_calls()
+          dev.arc(64, 64, 60, 0, 0)
+          dev.arc(64, 64, 60, 0, 90, (255, 255, 255), 0)
+          dev.arc(64, 64, -1, 0, 90)
+          result = len(d.calls) == 0
+      expect_true: true
+      mode: [mock]
