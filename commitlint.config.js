@@ -14,6 +14,7 @@ module.exports = {
       'always',
       [
         'apds9960',
+        'ble',
         'bme280',
         'bq27441',
         'daplink_bridge',
