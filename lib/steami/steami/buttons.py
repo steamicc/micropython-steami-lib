@@ -107,8 +107,8 @@ def _setup_dpad(driver, lost):
             driver._dispatching = False
         port = driver.get_gpio()
     except OSError:
-        # The buttons registered before the error have a level the D-pad
-        # does not know yet.
+        # The buttons the watch enabled, before or after the failing one,
+        # have a level the D-pad does not know yet.
         for d, bit in enumerate(_DPAD_BITS):
             if lost >> d & 1:
                 driver._watched &= ~(1 << bit)
