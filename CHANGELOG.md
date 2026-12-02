@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.57.5](https://github.com/steamicc/micropython-steami-lib/compare/v0.57.4...v0.57.5) (2026-12-02)
+
+
+### Bug Fixes
+
+* **steami:** Read the config zone before the microphone stream starts. ([#638](https://github.com/steamicc/micropython-steami-lib/issues/638)) ([d4f2d56](https://github.com/steamicc/micropython-steami-lib/commit/d4f2d56b00ce369d243dc848c9641c078f9963cd)), closes [#636](https://github.com/steamicc/micropython-steami-lib/issues/636)
+
 ## [0.57.4](https://github.com/steamicc/micropython-steami-lib/compare/v0.57.3...v0.57.4) (2026-12-02)
 
 
