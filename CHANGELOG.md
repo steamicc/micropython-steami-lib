@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.48.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.47.1...v0.48.0) (2026-12-02)
+
+
+### Features
+
+* **ble:** Add the BLE examples of the Arduino library. ([#604](https://github.com/steamicc/micropython-steami-lib/issues/604)) ([ac8c5e1](https://github.com/steamicc/micropython-steami-lib/commit/ac8c5e199c5be307c5655961195cda081704d7aa))
+
 ## [0.47.1](https://github.com/steamicc/micropython-steami-lib/compare/v0.47.0...v0.47.1) (2026-12-02)
 
 
