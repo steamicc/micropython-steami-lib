@@ -300,12 +300,13 @@ measures once more; if they still do not fit, `frequency()` raises
 
 `end()` stops the microphone and frees SAI1, its DMA channel and the buffers;
 so does `Steami.end()`, also after a restart that failed (E10). `Steami.end()`
-also resets the offset of a stored calibration (`mi`) to 0, as Arduino. After `Steami.end()` or `power_off()` on the driver,
-the reads return `nan`, 0 or `False` until the next `begin()`, which starts the
-stream again. After `end()`, the object is back to `Status.NOT_STARTED`: its
-next reading (or `level_ready()`) starts the microphone again and takes its
-RAM back, as for every class not started; the other `Microphone` objects read
-`nan` while it is stopped. To keep the RAM free, stop reading after `end()`.
+also resets the offset of a stored calibration (`mi`) to 0, as Arduino. After
+`Steami.end()` or `power_off()` on the driver, the reads return `nan`, 0 or
+`False` until the next `begin()`, which starts the stream again. After `end()`,
+the object is back to `Status.NOT_STARTED`: its next reading (or
+`level_ready()`) starts the microphone again and takes its RAM back, as for
+every class not started; the other `Microphone` objects read `nan` while it is
+stopped. To keep the RAM free, stop reading after `end()`.
 A microphone that did not answer (E10) is not probed again by the other
 objects nor by `Steami.imp34dt05()`: they give `Status.NOT_RESPONDING` and
 `None` at once, and `set_volume()` gives `False`, until `end()`,

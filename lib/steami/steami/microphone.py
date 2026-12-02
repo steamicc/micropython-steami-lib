@@ -95,9 +95,9 @@ class Microphone(Handle):
         """Stop the microphone and free SAI1, its DMA channel and the buffers.
 
         Also after a restart that failed (E10), which keeps the buffers of
-        a microphone put to sleep by power_off(). The status goes back to NOT_STARTED: the next reading starts it
-        again. Also forgets a microphone that did not answer, which the
-        next start probes again.
+        a microphone put to sleep by power_off(). The status goes back to
+        NOT_STARTED: the next reading starts it again. Also forgets a
+        microphone that did not answer, which the next start probes again.
         """
         # The C module is shared and keeps its buffers after a failed
         # restart, even when the board cached the failure as None: stop it.
