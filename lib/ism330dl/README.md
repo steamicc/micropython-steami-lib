@@ -84,6 +84,13 @@ The repository provides several example scripts:
 imu = ISM330DL(i2c)
 ```
 
+The constructor verifies `WHO_AM_I`, resets the sensor, starts it at 104 Hz, ±2 g and ±250 dps,
+then waits 20 ms for the first sample.
+
+After a change of full scale (`configure_accel()`), the output registers keep the previous
+sample for one period (about 10 ms at 104 Hz), and a read in that window applies the new
+sensitivity to it. Wait two periods before the first read.
+
 ### Accelerometer
 
 #### Raw data

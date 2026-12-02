@@ -37,6 +37,13 @@ from ism330dl.const import (
 )
 from ism330dl.exceptions import ISM330DLConfigError, ISM330DLIOError, ISM330DLNotFound
 
+# The output registers survive an MCU restart and SW_RESET: until the sensor
+# takes its first sample at the new configuration (one period, about 10 ms at
+# 104 Hz), they hold the last sample of the previous program, which may have
+# used another range (+-8 g read at +-2 g gives 0.25 g). The constructor waits
+# two periods at 104 Hz, as SteamiISM330DL::begin() of the Arduino library.
+_INIT_SETTLE_MS = 20
+
 
 class ISM330DL(object):
     """MicroPython driver for the ISM330DL 6-axis IMU."""
@@ -62,6 +69,7 @@ class ISM330DL(object):
         self.soft_reset()
         self.configure_accel(ACCEL_ODR_104HZ, ACCEL_FS_2G)
         self.configure_gyro(GYRO_ODR_104HZ, GYRO_FS_250DPS)
+        sleep_ms(_INIT_SETTLE_MS)
 
     # --------------------------------------------------
     # Low level I2C
