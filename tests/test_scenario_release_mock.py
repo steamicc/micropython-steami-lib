@@ -164,6 +164,22 @@ def test_skip_reason_on_v1ab_tells_how_to_force():
     assert "--release V1a or V1b" in reason
 
 
+def test_skip_reason_on_v1ab_gives_no_hint_for_a_v1c_test():
+    # Forcing V1a or V1b never runs a V1c test: the hint would mislead.
+    reason = release.skip_reason({"name": "s"}, {"name": "t", "releases": ["V1c"]}, "V1a/V1b")
+    assert reason == "needs a STeaMi V1c, this board is a V1a/V1b"
+    assert "--release" not in reason
+
+
+def test_runner_skips_a_v1c_test_on_v1ab_without_hint():
+    scenario = _scenario("board_i2c_scan")
+    test = next(t for t in scenario["tests"] if t["name"] == "BME280 chip ID (0x76)")
+    request = FakeRequest("V1a/V1b")
+    with pytest.raises(pytest.skip.Exception) as skipped:
+        runner.test_scenario(scenario, test, "hardware", "/dev/ttyACM0", request)
+    assert "--release" not in str(skipped.value)
+
+
 def test_skip_reason_on_unknown_release_tells_how_to_force():
     reason = release.skip_reason({"name": "s"}, {"name": "t", "releases": ["V1c"]}, "")
     assert "release is unknown" in reason

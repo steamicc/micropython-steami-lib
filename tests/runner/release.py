@@ -92,7 +92,8 @@ def skip_reason(scenario, test, release):
             f"needs a STeaMi {wanted}, but the board release is unknown "
             "(pass --release V1a, V1b or V1c)"
         )
-    if release == V1AB:
+    if release == V1AB and (V1A in required or V1B in required):
+        # Only a V1a or a V1b test can run once the release is forced.
         return (
             f"needs a STeaMi {wanted}, this board is a {release} "
             "(probing cannot tell them apart: pass --release V1a or V1b)"
