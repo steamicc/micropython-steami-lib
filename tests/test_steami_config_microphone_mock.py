@@ -237,6 +237,45 @@ def test_mock_frequency_threshold_includes_the_stored_offset(board):
     assert math.isnan(m.frequency(min_db=51))
 
 
+def runs_at_each_read(s):
+    """Whether the stream ran at each read of the config zone, in order."""
+    runs = []
+    read_config = s.bridge.read_config
+
+    def read():
+        runs.append(s.fake.is_running)
+        return read_config()
+
+    s.bridge.read_config = read
+    return runs
+
+
+# The config zone comes through the DAPLink bridge (about 0.5 s on a board
+# whose zone is written), far longer than the ring holds (64 ms): read while
+# the stream runs, it would hand the program a full ring and thousands of
+# overruns(). A forced release reads no config to detect the board.
+@pytest.mark.parametrize("forced", [False, True])
+def test_mock_accessor_reads_the_zone_before_the_stream(board, forced):
+    zone(board, '{"rev": 131, "mi": {"o": 2.5}}')
+    runs = runs_at_each_read(board)
+    if forced:
+        board.steami.begin("V1c")
+    driver = board.steami.imp34dt05()
+    assert driver.level_offset() == STORED
+    assert runs == [False]
+
+
+@pytest.mark.parametrize("forced", [False, True])
+def test_mock_begin_reads_the_zone_before_the_stream(board, forced):
+    zone(board, '{"rev": 131, "mi": {"o": 2.5}}')
+    runs = runs_at_each_read(board)
+    if forced:
+        board.steami.begin("V1c")
+    started(board)
+    assert board.steami.calibrated(board.const.Chip.IMP34DT05)
+    assert runs == [False]
+
+
 def test_mock_steami_end_forgets_the_stored_offset(board):
     # The settings of the driver outlive Steami.end(); its calibration does
     # not, as under Arduino.

@@ -172,6 +172,10 @@ class _Board(object):
                 self.i2c().writeto(ADDRESS[chip], b"")
                 return driver
             if chip == Chip.IMP34DT05:
+                # The config zone first (about 0.5 s through the bridge): read
+                # while the stream runs, it overflows the 64 ms ring, and
+                # calibrate() reads it otherwise when the release is forced.
+                self._load_config()
                 # No bus: begin() is the probe (False when no PDM stream comes back).
                 driver = cls()
                 return driver if driver.begin() else None
