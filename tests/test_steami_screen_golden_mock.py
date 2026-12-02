@@ -28,6 +28,11 @@ The compass entry was re-recorded when the rose turned
 by -heading so that the needle shows north (#436, as Arduino): its compass(0)
 calls are unchanged, compass(45) and compass(200) moved their letters, ticks
 and needle; no other entry changed.
+The gauge entry was re-recorded when the fill sweep was rounded to the
+nearest degree, halves up, as Arduino's lroundf (it was truncated by int()):
+only gauge(25, arc_width=8) changed, 67.5 degrees now drawing 68 instead of
+67, so the end of its fill grew by one degree (3 calls replaced by 5 in
+colour 11, rows 39 to 43). No other call and no other entry changed.
 
 Regenerate (only on purpose): STEAMI_GOLDEN_WRITE=1 python3 -m pytest <this file>
 The writer rewrites every entry the same way, so `git diff` must show only the

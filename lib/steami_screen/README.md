@@ -226,7 +226,7 @@ screen.gauge(60, min_val=0, max_val=100)
 
 Draws a 270-degree arc gauge near the screen border.
 
-The fill covers `int(270 * ratio)` degrees, where `ratio = (val - min_val) / (max_val - min_val)` is clamped to 0..1. A value with `0 < ratio < 1/270` (less than one degree) therefore shows an empty gauge, as on Arduino: `gauge(0.3)` draws no fill, `gauge(0.4)` a 1-degree one. A NaN ratio (a NaN argument, `inf / inf`) also shows an empty gauge, and a `min_val` or `max_val` label that is NaN, infinite or not below 1e9 in magnitude shows `--`.
+The fill covers `270 * ratio` degrees rounded to the nearest degree, halves up, where `ratio = (val - min_val) / (max_val - min_val)` is clamped to 0..1, as on Arduino. A value with `ratio < 1/540` (less than half a degree) therefore shows an empty gauge, and one with `ratio >= 539/540` a full ring: `gauge(0.1)` draws no fill, `gauge(0.3)` a 1-degree one, `gauge(75)` 203 degrees and `gauge(99.9)` the whole ring. A NaN ratio (a NaN argument, `inf / inf`) also shows an empty gauge, and a `min_val` or `max_val` label that is NaN, infinite or not below 1e9 in magnitude shows `--`.
 
 The arc is drawn row by row with integer arithmetic and its colour converted once: a gauge allocates only a few small objects per call, most of them for its two labels.
 
