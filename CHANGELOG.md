@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.53.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.52.0...v0.53.0) (2026-12-02)
+
+
+### Features
+
+* **gc9a01:** Add invert(), rotate(), scroll() and port the Arduino examples. ([#616](https://github.com/steamicc/micropython-steami-lib/issues/616)) ([6d8cc7f](https://github.com/steamicc/micropython-steami-lib/commit/6d8cc7fc8bf1ea96995066135c9e8947b59c507c))
+
 # [0.52.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.51.0...v0.52.0) (2026-12-02)
 
 
