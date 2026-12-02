@@ -25,9 +25,10 @@ print("Busy:", bridge.busy())
 
 ## Examples
 
-| Example               | Description                                                       |
-| --------------------- | ----------------------------------------------------------------- |
-| `firmware_version.py` | Display the DAPLink release, or say that the firmware is too old |
+| Example               | Description                                                                         |
+| --------------------- | ----------------------------------------------------------------------------------- |
+| `bridge_info.py`      | Print the bridge identity, busy flag, error register and config zone (read only)    |
+| `firmware_version.py` | Display the DAPLink release, or say that the firmware is too old                    |
 
 ## API
 
@@ -89,6 +90,18 @@ bridge.busy()
 ```
 
 Returns `True` if the bridge is currently busy, otherwise `False`.
+
+#### `read_error()`
+
+```python
+from daplink_bridge.const import ERROR_BAD_PARAM, ERROR_CMD_FAILED
+
+error = bridge.read_error()
+if error & ERROR_CMD_FAILED:
+    print("The last command failed")
+```
+
+Read the `ERROR` register (`0x81`) and return its raw byte. Reading it clears it. Bit 0 (`ERROR_BAD_PARAM`) flags a bad parameter and bit 7 (`ERROR_CMD_FAILED`) a failed command. The firmware also clears the "command failed" bit on any later command, register reads included. Raises `OSError` if the bridge does not answer.
 
 ### Config zone
 
