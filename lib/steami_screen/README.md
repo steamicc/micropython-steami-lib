@@ -87,7 +87,22 @@ On the round 240 px screen, text at a cardinal position is also kept inside the 
 
 ## Examples
 
-Examples are available in the [`examples`](examples/) directory.
+Examples are available in the [`examples`](examples/) directory. They draw through the board-level `steami.Screen`, which picks the panel of the release.
+
+| Example | Description |
+| ------- | ----------- |
+| `hello_world.py` | Title, subtitle and a counter, once per second |
+| `comfort_bar_demo.py` | Temperature with a bar up to 40 °C |
+| `station_env.py` | Temperature, humidity and pressure with a comfort index |
+| `gauge_demo.py` | VL53L1X distance on a gauge whose colour and width follow the distance |
+| `graph_demo.py` | VL53L1X distance on a scrolling graph |
+| `compass_demo.py` | Compass rose turned by the LIS2MDL heading |
+| `ddap_menu.py` | Menu moved with the D-pad |
+| `face_gallery.py` | The six faces, one after the other |
+| `watch.py` | Analog watch read from the RTC |
+| `battery_demo.py` | Battery charge, bar and voltage (Arduino `ScreenBattery`) |
+| `sound_level_demo.py` | Sound level meter: gauge from 30 to 100 dB SPL, red above 85 (Arduino `ScreenSoundLevel`) |
+| `drawing_demo.py` | Gallery of the pixel primitives and time taken by `show()` (Arduino `Drawing`) |
 
 ## API
 
