@@ -97,7 +97,9 @@ def _setup_dpad(driver, lost):
     # button would dispatch it), then dispatched. On a bus error, the watch
     # leaves the buttons of lost out: they read as released and the next call
     # sets them up again and reads their level then (held: a press), as in
-    # arduino-steami-lib.
+    # arduino-steami-lib. A bus error on the read of the level that follows
+    # keeps the watch: the latch keeps the taps made until the next call,
+    # which reads the level again (_read_level()).
     driver._dispatching = True
     try:
         try:
@@ -108,7 +110,6 @@ def _setup_dpad(driver, lost):
             driver.watch_changes(_DPAD_MASK, _dpad_change)
         finally:
             driver._dispatching = False
-        port = driver.get_gpio()
     except OSError:
         # The buttons the watch enabled, before or after the failing one,
         # have a level the D-pad does not know yet.
@@ -116,6 +117,7 @@ def _setup_dpad(driver, lost):
             if lost >> d & 1:
                 driver._watched &= ~(1 << bit)
         raise
+    port = driver.get_gpio()
     _dispatch(driver)
     return port
 
@@ -280,8 +282,9 @@ class Buttons(Handle):
         """The presses since the last get_presses() for that button, then 0.
 
         The first call counts the presses since the first call after begin():
-        a tap made before it is not counted. As get_presses() on the micro:bit: it stops at 255 and does not depend
-        on was_pressed() or wait_for_press().
+        a tap made before it is not counted. As get_presses() on the micro:bit:
+        it stops at 255 and does not depend on was_pressed() or
+        wait_for_press().
         """
         i = _index(name)
         self._sample()
