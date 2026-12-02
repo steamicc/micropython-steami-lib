@@ -1,6 +1,7 @@
 """Run steami_config/examples/calibrate_temperature.py on fake boards."""
 
 import json
+import re
 import runpy
 from pathlib import Path
 
@@ -14,17 +15,19 @@ TOOL = Path(__file__).parent.parent / "lib/steami_config/examples/calibrate_temp
 class WritableBridge(FakeBridge):
     """A config zone that can also be cleared and written, as save() does.
 
-    present=False stands for a DAPLink bridge that does not answer.
+    present=False stands for a DAPLink bridge that does not answer, and
+    who_am_i for the value its WHO_AM_I register gives.
     """
 
-    def __init__(self, zone=True, config="", present=True):
+    def __init__(self, zone=True, config="", present=True, who_am_i=0x4C):
         super().__init__(zone, config)
         self.present = present
+        self.who_am_i = who_am_i
 
     def device_id(self):
         if not self.present:
             raise OSError(19)  # ENODEV: no ACK on the bus
-        return 0x4C
+        return self.who_am_i
 
     def clear_config(self):
         self.config = ""
@@ -149,6 +152,14 @@ def test_mock_prints_why_the_bridge_is_missing(board_module, capsys):  # noqa: F
     assert "DAPLink bridge not detected." in out
     assert "update the DAPLink firmware" not in out
     assert bridge.config == ""
+
+
+def test_mock_a_bridge_with_another_who_am_i_is_not_detected(board_module, capsys):  # noqa: F811
+    # bridge.begin() of calibrate_temperature.ino also checks the WHO_AM_I.
+    bridge = WritableBridge(True, '{"rev": 131}', who_am_i=0x00)
+    bridge, out = run_stopped(board_module, capsys, (), True, "", bridge=bridge)
+    assert "DAPLink bridge not detected." in out
+    assert bridge.config == '{"rev": 131}'
 
 
 def test_mock_a_zone_that_is_not_an_object_is_not_a_missing_zone(board_module, capsys):  # noqa: F811
@@ -317,3 +328,89 @@ def test_mock_refuses_a_zone_that_is_not_valid_json(board_module, capsys, conten
     out = capsys.readouterr().out
     assert "The config zone does not hold valid JSON: nothing changed." in out
     assert s.bridge.config == content  # never erased nor written
+
+
+def test_mock_prints_the_values_like_the_arduino_sketch(board_module, capsys):  # noqa: F811
+    # Serial.print(value, 2) of calibrate_temperature.ino: no padding before
+    # the value, "  lis2mdl   : 25.00 C", never "  lis2mdl   :  25.00 C".
+    run_tool(board_module, "V1c", '{"rev": 131}')
+    out = capsys.readouterr().out
+    assert re.search(r"^  lis2mdl   : \d+\.\d\d C -> offset [+-]\d+\.\d\d$", out, re.M)
+    verification = out.split("Verification (after reload):")[1]
+    lines = verification.strip("\n").split("\n")
+    assert len(lines) == 3
+    for name, line in zip(("bme280", "lis2mdl", "ism330dl"), lines):
+        assert re.fullmatch(r"  {:10s}: \d+\.\d\d C".format(name), line), line
+
+
+def test_mock_a_missing_sensor_does_not_answer_at_the_verification(board_module, capsys):  # noqa: F811
+    # calibrate_temperature.ino lists every sensor at the verification.
+    s = Setup(board_module, release="V1c", missing=("ISM330DL",))
+    s.bridge = WritableBridge(True, '{"rev": 131}')
+    s.steami._bridge = s.bridge
+    runpy.run_path(str(TOOL), run_name="__main__")
+    out = capsys.readouterr().out
+    assert "  ism330dl  : does not answer, skipped\n" in out
+    verification = out.split("Verification (after reload):")[1]
+    assert "  ism330dl  : does not answer\n" in verification
+    assert sorted(json.loads(s.bridge.config)["tc"]) == ["bme", "mag"]
+
+
+class ReadBackBridge(WritableBridge):
+    """A config zone whose reads after the write give `read_back`.
+
+    `read_back` is an exception to raise, a content, or None for the
+    content written.
+    """
+
+    def __init__(self, zone, config, read_back=None):
+        super().__init__(zone, config)
+        self.read_back = read_back
+        self.written = False
+
+    def write_config(self, data):
+        super().write_config(data)
+        self.written = True
+
+    def read_config(self):
+        if not self.written or self.read_back is None:
+            return super().read_config()
+        if isinstance(self.read_back, Exception):
+            raise self.read_back
+        return self.read_back
+
+
+@pytest.mark.parametrize(
+    "read_back",
+    [OSError(5), '{"rev": 131'],
+    ids=["bus error", "not valid JSON"],
+)
+def test_mock_says_when_the_zone_cannot_be_read_back(board_module, capsys, read_back):  # noqa: F811
+    # The message of calibrate_temperature.ino when load() fails after the save.
+    bridge = ReadBackBridge(True, '{"rev": 131}', read_back)
+    bridge, out = run_stopped(board_module, capsys, (), True, "", bridge=bridge)
+    assert "Calibration saved." in out
+    assert "The config zone could not be read back." in out
+    assert "Verification (after reload):" not in out
+    assert sorted(json.loads(bridge.config)["tc"]) == ["bme", "ism", "mag"]
+
+
+def test_mock_a_reading_that_fails_at_the_verification_does_not_answer(board_module, capsys):  # noqa: F811
+    s = Setup(board_module, release="V1c")
+    s.bridge = ReadBackBridge(True, '{"rev": 131}')
+    s.steami._bridge = s.bridge
+    lis = s.steami.lis2mdl()
+    measured = lis.temperature
+
+    def read_after_save():
+        if s.bridge.written:
+            raise OSError(5)  # EIO
+        return measured()
+
+    lis.temperature = read_after_save
+    runpy.run_path(str(TOOL), run_name="__main__")
+    out = capsys.readouterr().out
+    assert "Calibration saved." in out
+    verification = out.split("Verification (after reload):")[1]
+    assert "  lis2mdl   : does not answer\n" in verification
+    assert re.search(r"^  bme280    : \d", verification, re.M)

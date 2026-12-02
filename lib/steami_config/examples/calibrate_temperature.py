@@ -7,10 +7,21 @@ both the MicroPython and the Arduino libraries read ("bme", or "hid" and
 "pad", plus "mag" and "ism"), and survive power cycles. The legacy "hts" key
 of older versions of this tool is removed, never written.
 
-Same checks and messages as calibrate_temperature.ino, the Arduino example
-of the same name; only the call quoted for an unknown release and the word
-"example" ("sketch" in Arduino) differ. A sensor that answered at startup
-but whose reading then fails stops the tool: nothing is saved.
+Same steps, checks and messages as calibrate_temperature.ino, the Arduino
+example of the same name, with these differences:
+
+- the call quoted for an unknown release (``Steami.begin("V1c")`` here,
+  ``Steami.begin(SteamiRelease::V1C)`` in Arduino) and the word "example"
+  ("sketch" in Arduino);
+- a bus error while the config zone is read (``OSError``): this example
+  stops on the traceback when it opens the zone, before anything is
+  written, and prints "The config zone could not be read back." at the
+  verification. The Arduino bridge returns what it could read instead,
+  which the sketch takes for an empty zone or for a zone that does not
+  hold valid JSON.
+
+A sensor that answered at startup but whose reading then fails stops the
+tool: nothing is saved.
 
 Leave the board a few minutes at a stable room temperature, away from any
 heat source, before running it.
@@ -161,7 +172,7 @@ for name, sensor in sensors[1:]:
         raise SystemExit
     offset = ref_temp - raw
     config.set_temperature_calibration(name, gain=1.0, offset=offset)
-    print("  {:10s}: {:6.2f} C -> offset {:+.2f}".format(name, raw, offset))
+    print("  {:10s}: {:.2f} C -> offset {:+.2f}".format(name, raw, offset))
 
 if not save_config(config):
     raise SystemExit
@@ -169,16 +180,17 @@ print("\nCalibration saved.")
 
 # Verify: read the config zone back and apply it.
 try:
-    config.load()
-except OSError:
+    config.load_strict()
+except (OSError, ValueError):
     print("The config zone could not be read back.")
     raise SystemExit from None
 print("\nVerification (after reload):")
 for name, sensor in sensors:
+    value = None
     if sensor is not None:
         config.apply_temperature_calibration(sensor)
         value = read_temperature(sensor)
-        if value is None:
-            print("  {:10s}: does not answer".format(name))
-        else:
-            print("  {:10s}: {:6.2f} C".format(name, value))
+    if value is None:
+        print("  {:10s}: does not answer".format(name))
+    else:
+        print("  {:10s}: {:.2f} C".format(name, value))
