@@ -15,11 +15,20 @@
 
 void im34dt05_level_init(im34dt05_level_t* l) {
     l->window = IM34DT05_LEVEL_WINDOW_DEFAULT;
+    l->acc_volume = 0;
     im34dt05_isr_level_abandon(l);
     l->sum = 0;
     l->count = 0;
     l->peak = 0;
+    l->volume = 0;
     l->seq = 0;
+}
+
+void im34dt05_level_set_volume(im34dt05_level_t* l, uint8_t volume) {
+    if (volume != l->acc_volume) {
+        l->acc_volume = volume;
+        im34dt05_isr_level_abandon(l);
+    }
 }
 
 void im34dt05_level_set_window(im34dt05_level_t* l, uint32_t samples) {
@@ -56,6 +65,7 @@ IM34DT05_HOT void im34dt05_isr_level_add(im34dt05_level_t* l, const int16_t* pcm
             l->sum = squares;
             l->count = count;
             l->peak = peak;
+            l->volume = l->acc_volume;
             uint32_t seq = l->seq + 1;
             l->seq = seq != 0 ? seq : 1;  // 0 means "no window yet"
             squares = 0;

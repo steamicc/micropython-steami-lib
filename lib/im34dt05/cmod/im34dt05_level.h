@@ -6,7 +6,8 @@
 //
 // The interrupt only adds integers: at the end of each window it
 // publishes the raw 64-bit sum, the sample count and the peak, with a
-// sequence number. The float conversion is done by im34dt05_level_read(),
+// sequence number, and the volume its samples were filtered at. The float
+// conversion is done by im34dt05_level_read(),
 // outside the interrupt ((float) of a uint64_t calls a libgcc function
 // that lives in flash). Pure C, builds on the host.
 
@@ -26,19 +27,29 @@ typedef struct im34dt05_level {
     uint64_t acc_squares;
     uint32_t acc_count;
     uint16_t acc_peak;
+    // Volume (0..6) of the samples of the window in progress.
+    uint8_t acc_volume;
     // Window length in samples.
     uint32_t window;
-    // Last completed window: sum of the squares, sample count, peak, and
-    // its sequence number (0 before the first window).
+    // Last completed window: sum of the squares, sample count, peak, the
+    // volume of its samples, and its sequence number (0 before the first
+    // window). The dB SPL of a window is computed with its own volume, so a
+    // volume change never rescales a window measured before it.
     uint64_t sum;
     uint32_t count;
     uint16_t peak;
+    uint8_t volume;
     uint32_t seq;
 } im34dt05_level_t;
 
 // Clear everything, sequence number included (as at a start), and set
-// the default window.
+// the default window and volume 0 (the stream sets its own volume next).
 void im34dt05_level_init(im34dt05_level_t* l);
+
+// Set the volume of the next samples. A new volume drops the window in
+// progress, so that no window mixes two gains; the last completed window,
+// its volume and `seq` are kept. The same volume changes nothing.
+void im34dt05_level_set_volume(im34dt05_level_t* l, uint8_t volume);
 
 // Set the window length (clamped to 16..64 000 samples) and drop the
 // window in progress. The last completed window and `seq` are kept, so
@@ -53,7 +64,8 @@ void im34dt05_isr_level_abandon(im34dt05_level_t* l);
 
 // Return the sequence number of the last completed window, 0 before the
 // first one. When it is not 0, set *mean_square to (float)sum / (float)count
-// (the Arduino expression) and *peak to its peak (0 to 32768). Call it
+// (the Arduino expression) and *peak to its peak (0 to 32768); the volume
+// of that window is `volume`. Call it
 // outside the interrupt, on a copy taken atomically if the stream runs.
 uint32_t im34dt05_level_read(const im34dt05_level_t* l, float* mean_square, uint16_t* peak);
 

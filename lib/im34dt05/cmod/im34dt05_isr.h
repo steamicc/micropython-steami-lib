@@ -58,6 +58,11 @@ typedef struct im34dt05_stream {
     im34dt05_filter_t detect[IM34DT05_SAI_SLOTS];
     im34dt05_level_t level;
 
+    // Work array of im34dt05_isr_filter_process(), here rather than on the
+    // stack of the DMA interrupt (394 bytes): the interrupt is its only
+    // user, and it filters one slot at a time.
+    int16_t work[IM34DT05_FILTER_WORK] __attribute__((aligned(4)));
+
     // Ring of samples: one producer (the interrupt), one consumer.
     int16_t ring[IM34DT05_RING_SAMPLES];
     uint32_t head;
@@ -121,8 +126,15 @@ int im34dt05_stream_slot(const im34dt05_stream_t* s);
 // True when a block arrived within IM34DT05_ALIVE_MS of `now_ms`.
 bool im34dt05_stream_alive(const im34dt05_stream_t* s, uint32_t now_ms);
 
-// 0 or 1: use that slot now; if it changes, the main filter restarts and
-// IM34DT05_SETTLE_BLOCKS blocks are dropped. IM34DT05_SLOT_AUTO: detect
+// Set the volume (0..6) of the main filter now. A new volume drops the
+// level window in progress (no window mixes two gains); the last
+// completed window keeps the volume it was measured at. Returns false,
+// and changes nothing, above IM34DT05_VOLUME_MAX.
+bool im34dt05_stream_set_volume(im34dt05_stream_t* s, uint8_t volume);
+
+// 0 or 1: use that slot now; if it changes, the main filter restarts,
+// IM34DT05_SETTLE_BLOCKS blocks are dropped and so is the level window in
+// progress (no window mixes two slots). IM34DT05_SLOT_AUTO: detect
 // again at the next start, keep the current slot meanwhile. Returns false
 // for any other value.
 bool im34dt05_stream_set_slot(im34dt05_stream_t* s, uint8_t slot);

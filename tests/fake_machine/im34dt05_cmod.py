@@ -6,6 +6,10 @@ SAI1 and its DMA on the board. This fake keeps the same state rules:
 - start() allocates the buffers once; on a powered-off stream it is power(True)
   (no new allocation); on a running stream it returns the slot, nothing else;
 - start() and power(True) on a stopped stream restart seq at 0;
+- stop() frees the buffers: level() then gives (0.0, 0, 0, volume()) and
+  readinto() 0, as the real module once its object is gone;
+- each published window keeps the volume it was measured at, which level()
+  returns with it (a later set_volume() does not change it);
 - the setters work before start(): their values are kept and used at start;
 - readinto() raises TypeError unless buf is array('h') or a memoryview of one;
 - the diag functions (dominant, stats, reset_stats) exist only with has_diag.
@@ -50,6 +54,7 @@ class FakeIm34dt05:
         self.seq = 0
         self.mean_square = 0.0
         self.peak = 0
+        self.window_volume = 5
         self.overrun_count = 0
         self.dropped_count = 0
         self.now_ms = 0
@@ -89,6 +94,7 @@ class FakeIm34dt05:
         if self.seq == 0 and self.now_ms - self.started_ms < self.publish_delay_ms:
             return False
         self.mean_square, self.peak = self.windows.pop(0)
+        self.window_volume = self.volume_value
         self.seq += 1
         return True
 
@@ -121,6 +127,11 @@ class FakeIm34dt05:
         self._log("stop")
         self.is_running = False
         self.allocated = False
+        # The real stop frees the object: its level and its ring go with it.
+        self.seq = 0
+        self.mean_square = 0.0
+        self.peak = 0
+        self.samples = []
 
     def power(self, on):
         self._log("power", on)
@@ -172,7 +183,9 @@ class FakeIm34dt05:
 
     def level(self):
         self._log("level")
-        return (self.mean_square, self.peak, self.seq)
+        if self.seq == 0:
+            return (0.0, 0, 0, self.volume_value)
+        return (self.mean_square, self.peak, self.seq, self.window_volume)
 
     def available(self):
         self._log("available")
@@ -197,7 +210,10 @@ class FakeIm34dt05:
                 raise TypeError("buf must be array('h')")
         elif not (isinstance(buf, array) and buf.typecode == "h"):
             raise TypeError("buf must be array('h')")
-        n = len(buf) if block else min(len(buf), len(self.samples))
+        if not self.allocated:
+            return 0  # no object: nothing to read, no wait
+        # A blocking read waits for the stream: zeros past the given samples.
+        n = len(buf) if block and self.is_running else min(len(buf), len(self.samples))
         for i in range(n):
             buf[i] = self.samples.pop(0) if self.samples else 0
         return n

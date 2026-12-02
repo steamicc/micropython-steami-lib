@@ -32,6 +32,7 @@ void im34dt05_stream_init(im34dt05_stream_t* s, const im34dt05_tables_t* t, uint
         s->slot_energy[i] = 0;
     }
     im34dt05_level_init(&s->level);
+    im34dt05_level_set_volume(&s->level, s->filter.volume);
     s->head = 0;
     s->tail = 0;
     s->blocks = 0;
@@ -66,6 +67,14 @@ bool im34dt05_stream_alive(const im34dt05_stream_t* s, uint32_t now_ms) {
     return now_ms - s->last_block_ms <= IM34DT05_ALIVE_MS;
 }
 
+bool im34dt05_stream_set_volume(im34dt05_stream_t* s, uint8_t volume) {
+    if (!im34dt05_filter_set_volume(&s->filter, volume)) {
+        return false;
+    }
+    im34dt05_level_set_volume(&s->level, volume);
+    return true;
+}
+
 bool im34dt05_stream_set_slot(im34dt05_stream_t* s, uint8_t slot) {
     if (slot == IM34DT05_SLOT_AUTO) {
         s->slot_mode = IM34DT05_SLOT_AUTO;
@@ -81,6 +90,7 @@ bool im34dt05_stream_set_slot(im34dt05_stream_t* s, uint8_t slot) {
         s->slot = slot;
         im34dt05_isr_filter_reset(&s->filter);
         s->settle = IM34DT05_SETTLE_BLOCKS;
+        im34dt05_isr_level_abandon(&s->level);
     }
     s->slot_locked = true;
     s->slot_live = true;
@@ -154,8 +164,9 @@ static void im34dt05_isr_detect(im34dt05_stream_t* s, const uint8_t* frame, uint
         s->slot_score[slot] += live;
 
         int16_t pcm[IM34DT05_SAMPLES_PER_BLOCK + 1];
-        size_t count = im34dt05_isr_filter_process(
-            &s->detect[slot], frame + slot, IM34DT05_PDM_BYTES_PER_BLOCK, IM34DT05_SAI_SLOTS, pcm);
+        size_t count = im34dt05_isr_filter_process(&s->detect[slot], frame + slot,
+                                                   IM34DT05_PDM_BYTES_PER_BLOCK,
+                                                   IM34DT05_SAI_SLOTS, pcm, s->work);
         uint64_t energy = 0;
         for (size_t i = 0; i < count; i++) {
             int32_t value = pcm[i];
@@ -199,8 +210,9 @@ void im34dt05_isr_block(im34dt05_stream_t* s, const uint8_t* frame, uint32_t now
     }
 
     int16_t pcm[IM34DT05_SAMPLES_PER_BLOCK + 1];
-    size_t count = im34dt05_isr_filter_process(
-        &s->filter, frame + s->slot, IM34DT05_PDM_BYTES_PER_BLOCK, IM34DT05_SAI_SLOTS, pcm);
+    size_t count = im34dt05_isr_filter_process(&s->filter, frame + s->slot,
+                                               IM34DT05_PDM_BYTES_PER_BLOCK, IM34DT05_SAI_SLOTS,
+                                               pcm, s->work);
     if (s->settle > 0) {
         s->settle = s->settle - 1;  // filtered, not delivered
         return;

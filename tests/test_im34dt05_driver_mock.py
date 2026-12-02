@@ -45,6 +45,7 @@ GOLDEN_LEVELS = _golden_levels()
 
 TOL_DB = 0.01  # MicroPython against Arduino, spec annex A.2
 TOL = 0.001
+OFFSET_DB = 2.5
 
 
 @pytest.fixture
@@ -330,6 +331,47 @@ def test_mock_level_before_first_window(mic):
     assert peak == 0
     assert math.isnan(dbfs)
     assert math.isnan(db_spl)
+
+
+def test_mock_level_ready_stays_false_after_end(mic):
+    # The real module frees its level at stop(): seq goes back to 0, which
+    # the driver must not take for a new window.
+    drv, fake = mic
+    assert drv.begin()
+    _publish(fake, (1.0e6, 1000), (1.0e6, 1000))
+    drv.level()
+    drv.end()
+    assert fake.level()[2] == 0
+    assert drv.level_ready() is False
+    assert math.isnan(drv.level()[0])
+    assert drv.readinto(array("h", [0] * 4), True) == 0
+
+
+def test_mock_level_uses_the_volume_of_its_window(mic):
+    # A volume set after a window does not rescale it: its dB SPL stays.
+    drv, fake = mic
+    assert drv.begin()
+    _publish(fake, (1.0e6, 1000))
+    before = drv.level_db_spl()
+    assert drv.set_volume(1)
+    assert abs(drv.level_db_spl() - before) <= TOL
+    # The next window is measured at gain 2 instead of 10.
+    _publish(fake, (1.0e6, 1000))
+    assert abs(drv.level_db_spl() - (before + 20 * math.log10(5))) <= TOL
+
+
+def test_mock_settings_shared_by_every_driver(load):
+    im34dt05, fake = load()
+    first = im34dt05.IMP34DT05()
+    first.set_level_window_ms(500)
+    first.set_level_offset(OFFSET_DB)
+    assert first.set_slot(1)
+    second = im34dt05.IMP34DT05()
+    assert second.level_window_ms() == 500
+    assert second.level_offset() == OFFSET_DB
+    assert second.begin()
+    assert fake.called("start") == [(1,)]
+    assert fake.window_value == 500 * 16
 
 
 def test_mock_level_values(load):

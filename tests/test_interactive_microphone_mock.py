@@ -36,7 +36,7 @@ LOUD_DB = 85.0  # a voice or claps close to the board
 TONE_DB = 80.0
 LOUD_MS_PLUS = 5300  # the loud sound lasts the 5 s of step 3, and a little more
 HEAP_FREE = 80000
-DRIVER_HEAP = 6900
+DRIVER_HEAP = 7300
 CPU_HZ = 64000000
 PRINT_ROUNDING_DB = 0.11  # two values printed with one decimal each
 
@@ -684,7 +684,8 @@ def test_mock_mounted_lib_has_no_screen_and_says_why(steami, monkeypatch, capsys
 
 
 def test_mock_step_9_expects_the_heap_the_driver_takes(steami, monkeypatch, capsys):  # noqa: F811
-    # 6 896 bytes measured on a V1c; the README and the E31 message say about 6900.
+    # 6 896 bytes measured on a V1c, plus the 394 of the filter work array moved off the
+    # interrupt stack into the stream; the README and the E31 message say about 7300.
     run = run_script(steami, monkeypatch, capsys, 9)
     assert run.status(9) == "PASS", run.out
     taken = "{} bytes taken while running (about {} expected)".format(DRIVER_HEAP, DRIVER_HEAP)

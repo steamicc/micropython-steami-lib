@@ -98,8 +98,13 @@ The interrupt puts the samples in a 1024-sample ring (64 ms).
 
 | Method | Description |
 |--------|-------------|
-| `set_volume(v)` | Digital gain `2 * v`, `v` from `0` (mute) to `6`, default `5` (+20 dB). `False` when out of range. |
+| `set_volume(v)` | Digital gain `2 * v`, `v` from `0` (mute) to `6`, default `5` (+20 dB). `False` when out of range. Works stopped too: kept and applied at the next start. |
 | `volume()` | Current volume. |
+
+While the stream runs, a new volume applies from the next level window: the
+window in progress is dropped, so that no window mixes two gains, and the
+last completed window keeps the volume it was measured at, which
+`level_db_spl()` uses. Setting the same volume again changes nothing.
 
 ### Sound level
 
@@ -108,13 +113,13 @@ level methods return the values of the last **completed** window.
 
 | Method | Description |
 |--------|-------------|
-| `set_level_window_ms(ms)` | Window length, clamped to 1 .. 4000 ms. |
+| `set_level_window_ms(ms)` | Window length, clamped to 1 .. 4000 ms. Works stopped too: kept and applied at the next start. |
 | `level_window_ms()` | Current window length. |
 | `level_ready()` | `True` when a window completed since the last level reading of this driver object. Does not clear the flag. |
 | `rms()` | RMS of the window, `nan` before the first window. |
 | `peak()` | Largest absolute sample of the window (0 to 32768), `0` before the first window. |
 | `level_dbfs()` | `20 * log10(sqrt(2) * rms / 32768)`: a full-scale sine reads 0 dBFS. Never below -120. `nan` before the first window. |
-| `level_db_spl()` | Estimated sound pressure level, plus `level_offset()`. `nan` at volume 0 and before the first window. |
+| `level_db_spl()` | Estimated sound pressure level, plus `level_offset()`, at the volume the window was measured at. `nan` at volume 0, before the first window and once stopped. |
 | `level()` | `(rms, peak, dbfs, db_spl)` of the same window, at once. |
 | `set_level_offset(db)` / `level_offset()` | dB added by `level_db_spl()`, for a calibration against a sound level meter. |
 
@@ -128,7 +133,7 @@ clear `level_ready()`. To read several values of one window, call
 |--------|-------------|
 | `dominant_frequency_hz()` | Record 512 new samples (32 ms, blocks about 35 ms, clears the waiting samples) and return the frequency of the strongest component, in Hz. `nan` when stopped or on silence. |
 | `frequency_level()` | `(hz, mean_square)` of the same 512 samples: the frequency and the level it was measured at. |
-| `set_slot(s)` | Microphone slot of the SAI frame: `0` or `1` forces it at once, `SLOT_AUTO` (0xFF) makes the next `begin()` find it. `False` for any other value. |
+| `set_slot(s)` | Microphone slot of the SAI frame: `0` or `1` forces it at once (a new slot drops the level window in progress), `SLOT_AUTO` (0xFF) makes the next `begin()` find it. `False` for any other value. |
 | `slot()` | Slot in use. |
 
 ### Module functions
@@ -171,7 +176,7 @@ Window length:
 
 ## Things to know
 
-* **RAM.** `begin()` allocates about 6900 bytes (DMA buffers, sample ring,
+* **RAM.** `begin()` allocates about 7300 bytes (DMA buffers, sample ring,
   filter tables). Begin the Screen **before** the microphone in the program:
   the screen frame needs a large contiguous block, which the microphone
   buffers would otherwise split. When the buffers do not fit, `begin()`
@@ -187,6 +192,13 @@ Window length:
   stream. Use either this driver or `steami.Microphone`, not both; to reach
   the driver behind `steami.Microphone`, use `Steami.imp34dt05()` instead of
   creating a second `IMP34DT05`.
+* **Shared settings.** The volume, the level window, the slot and the level
+  offset belong to the microphone, not to an `IMP34DT05` object: every object
+  reads and changes the same values, which stay across `end()` and
+  `Steami.end()` (until a soft reset), as the one static driver of Arduino.
+  Except the level offset of a stored calibration (`mi`): `Steami.end()`
+  resets it to 0, as Arduino, and the next start applies it again.
+  Only `level_ready()` is per object.
 * **No automatic restart.** After `machine.freq()` or a lightsleep the
   stream stops: `is_alive()` turns `False` while `is_running()` stays
   `True`. The driver never restarts itself; call `end()` then `begin()`.

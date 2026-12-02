@@ -84,6 +84,17 @@ if hasattr(_m, "dominant"):
         return _collect_on_memory_error(_m.dominant, buf, fs)
 
 
+class _Settings:
+    # The settings of the one microphone, shared by every IMP34DT05 object as
+    # the C module keeps its own (volume, window, slot) until a soft reset,
+    # which imports this module again. A second driver, or the one Steami
+    # builds after Steami.end(), reads and keeps the same values, as the one
+    # static driver of Arduino does.
+    slot = SLOT_AUTO
+    window = LEVEL_WINDOW_DEFAULT_MS
+    offset = 0.0
+
+
 class IMP34DT05:
     """IMP34DT05 PDM microphone of the STeaMi board, through SAI1 and its DMA.
 
@@ -94,12 +105,13 @@ class IMP34DT05:
     heap) and TypeError (a buffer that is not array('h')) propagate. The
     driver never restarts itself, after machine.freq() or lightsleep for
     example: see is_alive().
+
+    The board has one microphone: every object shares its settings (volume,
+    level window, slot and level offset), kept while it is stopped and
+    applied at each start. Each object keeps its own level_ready() flag.
     """
 
     def __init__(self):
-        self._slot = SLOT_AUTO
-        self._window = LEVEL_WINDOW_DEFAULT_MS
-        self._offset = 0.0
         self._seq = 0  # seq of the last level window read
 
     # --- Lifecycle -------------------------------------------------------
@@ -114,9 +126,12 @@ class IMP34DT05:
         if sample_rate != SAMPLE_RATE:
             return False
         if not _m.running():
+            # The module keeps the window across a stop: give it the one this
+            # driver reports, so that both agree whatever happened meanwhile.
+            _m.set_window(_Settings.window * SAMPLES_PER_MS)
             try:
                 # The module takes its buffers before it touches the hardware.
-                _collect_on_memory_error(_m.start, self._slot)
+                _collect_on_memory_error(_m.start, _Settings.slot)
             except OSError:
                 return False
             self._seq = 0  # the module restarts its seq at 0
@@ -188,7 +203,13 @@ class IMP34DT05:
     # --- Volume ----------------------------------------------------------
 
     def set_volume(self, v):
-        """Digital gain 2 * v, v from 0 (mute) to 6; False when out of range."""
+        """Digital gain 2 * v, v from 0 (mute) to 6; False when out of range.
+
+        Works stopped too: kept and applied at the next start. While the
+        stream runs, a new volume drops the level window in progress (no
+        window mixes two gains); the last completed window keeps the volume
+        it was measured at, which level() uses for its dB SPL.
+        """
         if not 0 <= v <= VOLUME_MAX:
             return False
         _m.set_volume(v)
@@ -202,11 +223,11 @@ class IMP34DT05:
     def set_level_window_ms(self, ms):
         """Length of the level window, clamped to 1 .. 4000 ms (default 100)."""
         ms = min(max(int(ms), LEVEL_WINDOW_MIN_MS), LEVEL_WINDOW_MAX_MS)
-        self._window = ms
+        _Settings.window = ms
         _m.set_window(ms * SAMPLES_PER_MS)
 
     def level_window_ms(self):
-        return self._window
+        return _Settings.window
 
     def level_ready(self):
         """True when a window completed since the last level reading."""
@@ -216,15 +237,17 @@ class IMP34DT05:
     def level(self):
         """(rms, peak, dbfs, db_spl) of the last completed window.
 
-        (nan, 0, nan, nan) before the first one. Clears level_ready().
+        (nan, 0, nan, nan) before the first one, and once the stream is
+        stopped. Clears level_ready(). The dB SPL uses the volume the window
+        was measured at, not a volume set since.
         """
-        mean_square, peak, seq = _m.level()
+        mean_square, peak, seq, volume = _m.level()
         self._seq = seq
         if seq == 0:
             return NAN, 0, NAN, NAN
         rms = math.sqrt(mean_square)
         dbfs = rms_to_dbfs(rms)
-        return rms, peak, dbfs, db_spl_from_dbfs(dbfs, _m.volume(), self._offset)
+        return rms, peak, dbfs, db_spl_from_dbfs(dbfs, volume, _Settings.offset)
 
     def rms(self):
         return self.level()[0]
@@ -241,10 +264,10 @@ class IMP34DT05:
 
     def set_level_offset(self, db):
         """dB added by level_db_spl() (calibration against a sound meter)."""
-        self._offset = float(db)
+        _Settings.offset = float(db)
 
     def level_offset(self):
-        return self._offset
+        return _Settings.offset
 
     # --- Frequency -------------------------------------------------------
 
@@ -279,7 +302,7 @@ class IMP34DT05:
         """
         if s not in (0, 1, SLOT_AUTO):
             return False
-        self._slot = s
+        _Settings.slot = s
         return _m.set_slot(s)
 
     def slot(self):

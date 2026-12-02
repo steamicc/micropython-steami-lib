@@ -122,6 +122,8 @@ static const int16_t ST_FIR_TAPS[7][37] = {
 static const float PI_D = 3.14159265358979f;
 
 static im34dt05_tables_t tables;
+// Work array of im34dt05_isr_filter_process(), as the stream holds it.
+static int16_t filter_work[IM34DT05_FILTER_WORK] __attribute__((aligned(4)));
 
 // --- Generators --------------------------------------------------------------
 
@@ -196,7 +198,7 @@ static size_t filter_all(uint8_t volume, const uint8_t* pdm, size_t count, size_
                          int16_t* pcm) {
     im34dt05_filter_t filter;
     im34dt05_filter_init(&filter, &tables, volume);
-    return im34dt05_isr_filter_process(&filter, pdm, count, stride, pcm);
+    return im34dt05_isr_filter_process(&filter, pdm, count, stride, pcm, filter_work);
 }
 
 static float rms_of(const int16_t* pcm, size_t n) {
@@ -331,7 +333,7 @@ static int case_block_sizes(void) {
     im34dt05_filter_t filter;
     im34dt05_filter_init(&filter, &tables, IM34DT05_VOLUME_DEFAULT);
     int16_t got[330];
-    CHECK(im34dt05_isr_filter_process(&filter, pdm, 0, 1, got) == 0, "empty input");
+    CHECK(im34dt05_isr_filter_process(&filter, pdm, 0, 1, got, filter_work) == 0, "empty input");
 
     const size_t sizes[] = {1, 7, 13, 160, 333};
     size_t written = 0;
@@ -341,7 +343,12 @@ static int case_block_sizes(void) {
         if (offset + chunk > 3200) {
             chunk = 3200 - offset;
         }
-        written += im34dt05_isr_filter_process(&filter, pdm + offset, chunk, 1, got + written);
+        // The work array keeps nothing between calls: scramble it.
+        for (size_t k = 0; k < IM34DT05_FILTER_WORK; k++) {
+            filter_work[k] = (int16_t)(0x5A5A + k);
+        }
+        written += im34dt05_isr_filter_process(&filter, pdm + offset, chunk, 1, got + written,
+                                               filter_work);
         offset += chunk;
     }
     CHECK(written == n, "written = %zu", written);
@@ -1087,6 +1094,124 @@ static int case_slot_forced(void) {
     return 0;
 }
 
+// A volume change while running: the window in progress is dropped, the
+// last completed window keeps the volume it was measured at, and the next
+// one holds samples of the new volume only.
+static int case_volume_change(void) {
+    uint8_t* mic = pdm_sine(1000.0f, 0.1f, LEVEL_BYTES, 0.0f);
+    uint8_t* frames = sai_frames(mic, LEVEL_BYTES, 0, 0x00);
+    im34dt05_stream_init(&stream, &tables, 5, IM34DT05_SLOT_AUTO, 0);
+    CHECK(stream.level.acc_volume == 5, "volume of the first window %u", stream.level.acc_volume);
+    im34dt05_level_set_window(&stream.level, 1600);
+    size_t block = 0;
+    float mean_square = 0.0f;
+    uint16_t peak = 0;
+    while (im34dt05_level_read(&stream.level, &mean_square, &peak) == 0) {
+        CHECK(block < 200, "no window after %zu blocks", block);
+        im34dt05_isr_block(&stream, frames + block * IM34DT05_SAI_BYTES_PER_BLOCK, (uint32_t)block);
+        block++;
+    }
+    CHECK(stream.level.volume == 5, "first window measured at volume %u", stream.level.volume);
+    for (int i = 0; i < 50; i++, block++) {
+        im34dt05_isr_block(&stream, frames + block * IM34DT05_SAI_BYTES_PER_BLOCK, (uint32_t)block);
+    }
+    CHECK(stream.level.acc_count == 800, "%u samples in progress",
+          (unsigned)stream.level.acc_count);
+
+    // The same volume changes nothing.
+    CHECK(im34dt05_stream_set_volume(&stream, 5), "volume 5 refused");
+    CHECK(stream.level.acc_count == 800, "same volume dropped the window in progress");
+
+    // Out of range: refused, nothing changes.
+    CHECK(!im34dt05_stream_set_volume(&stream, 7), "volume 7 accepted");
+    CHECK(stream.filter.volume == 5 && stream.level.acc_count == 800, "volume 7 changed state");
+
+    CHECK(im34dt05_stream_set_volume(&stream, 1), "volume 1 refused");
+    CHECK(stream.filter.volume == 1, "filter volume %u", stream.filter.volume);
+    CHECK(stream.level.acc_count == 0, "window in progress kept: %u samples",
+          (unsigned)stream.level.acc_count);
+    float ms;
+    uint16_t pk;
+    CHECK(im34dt05_level_read(&stream.level, &ms, &pk) == 1, "last window lost");
+    CHECK(memcmp(&ms, &mean_square, sizeof(ms)) == 0 && pk == peak, "last window changed");
+    CHECK(stream.level.volume == 5, "last window volume %u", stream.level.volume);
+
+    // The next window: 1600 samples, all delivered after the change.
+    unsigned delivered = 0;
+    im34dt05_ring_clear(&stream);
+    while (im34dt05_level_read(&stream.level, &ms, &pk) == 1) {
+        CHECK(delivered <= 1600, "no window after %u samples", delivered);
+        im34dt05_isr_block(&stream, frames + block * IM34DT05_SAI_BYTES_PER_BLOCK, (uint32_t)block);
+        block++;
+        delivered += (unsigned)im34dt05_ring_available(&stream);
+        im34dt05_ring_clear(&stream);
+    }
+    CHECK(stream.level.seq == 2, "seq %u", (unsigned)stream.level.seq);
+    CHECK(delivered == 1600, "next window after %u samples", delivered);
+    CHECK(stream.level.count == 1600, "next window: %u samples", (unsigned)stream.level.count);
+    CHECK(stream.level.volume == 1, "next window measured at volume %u", stream.level.volume);
+    free(mic);
+    free(frames);
+    return 0;
+}
+
+// A slot change while running restarts the filter and drops the level
+// window in progress: no window mixes the samples of two slots.
+static int case_slot_change_level(void) {
+    uint8_t* mic = pdm_sine(1000.0f, 0.1f, LEVEL_BYTES, 0.0f);
+    uint8_t* frames = sai_frames(mic, LEVEL_BYTES, 0, 0x00);
+    im34dt05_stream_init(&stream, &tables, 5, 0, 0);
+    im34dt05_level_set_window(&stream.level, 1600);
+    size_t block = 0;
+    float mean_square;
+    uint16_t peak;
+    while (im34dt05_level_read(&stream.level, &mean_square, &peak) == 0) {
+        CHECK(block < 200, "no window after %zu blocks", block);
+        im34dt05_isr_block(&stream, frames + block * IM34DT05_SAI_BYTES_PER_BLOCK, (uint32_t)block);
+        block++;
+    }
+    for (int i = 0; i < 50; i++, block++) {
+        im34dt05_isr_block(&stream, frames + block * IM34DT05_SAI_BYTES_PER_BLOCK, (uint32_t)block);
+    }
+    CHECK(stream.level.acc_count == 800, "%u samples in progress",
+          (unsigned)stream.level.acc_count);
+    CHECK(im34dt05_stream_set_slot(&stream, 0), "slot 0 refused");
+    CHECK(stream.level.acc_count == 800, "the same slot dropped the window in progress");
+    CHECK(im34dt05_stream_set_slot(&stream, 1), "slot 1 refused");
+    CHECK(stream.level.acc_count == 0, "window in progress kept: %u samples",
+          (unsigned)stream.level.acc_count);
+    CHECK(stream.level.seq == 1, "last window lost");
+    free(mic);
+    free(frames);
+    return 0;
+}
+
+// The choice of frequency() between the C stack and the heap.
+static int case_stack_fits(void) {
+    const size_t arrays = IM34DT05_FFT_SAMPLES_BYTES + IM34DT05_FFT_WORK_BYTES;
+    const size_t limit = 15 * 1024;  // 16 KB stack, 1 KB of MICROPY_STACK_CHECK_MARGIN
+    CHECK(arrays == 5120, "arrays of %zu bytes", arrays);
+    CHECK(IM34DT05_FFT_STACK_MARGIN == 3072, "margin %d", IM34DT05_FFT_STACK_MARGIN);
+    // A shallow call: the stack.
+    CHECK(im34dt05_fft_stack_fits(0, limit, arrays), "empty stack refused");
+    CHECK(im34dt05_fft_stack_fits(1024, limit, arrays), "1 KB used refused");
+    // Exactly the arrays and the margin left: still the stack.
+    size_t edge = limit - arrays - IM34DT05_FFT_STACK_MARGIN;
+    CHECK(edge == 7168, "edge at %zu bytes", edge);
+    CHECK(im34dt05_fft_stack_fits(edge, limit, arrays), "edge refused");
+    // One byte deeper, or anything deeper: the heap.
+    CHECK(!im34dt05_fft_stack_fits(edge + 1, limit, arrays), "past the edge accepted");
+    CHECK(!im34dt05_fft_stack_fits(limit - 100, limit, arrays), "near the limit accepted");
+    CHECK(!im34dt05_fft_stack_fits(limit, limit, arrays), "at the limit accepted");
+    CHECK(!im34dt05_fft_stack_fits(limit + 100, limit, arrays), "past the limit accepted");
+    // The work array alone (dominant()) fits 1 KB deeper.
+    CHECK(im34dt05_fft_stack_fits(edge + 1024, limit, IM34DT05_FFT_WORK_BYTES),
+          "work array alone refused");
+    CHECK(!im34dt05_fft_stack_fits(edge + 1025, limit, IM34DT05_FFT_WORK_BYTES),
+          "work array alone past its edge accepted");
+    return 0;
+}
+
 // --- Main --------------------------------------------------------------------
 
 typedef struct {
@@ -1113,6 +1238,9 @@ static const test_case_t CASES[] = {
     {"ring", case_ring},
     {"slot_detect", case_slot_detect},
     {"slot_forced", case_slot_forced},
+    {"volume_change", case_volume_change},
+    {"slot_change_level", case_slot_change_level},
+    {"stack_fits", case_stack_fits},
 };
 
 int main(int argc, char** argv) {

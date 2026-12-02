@@ -17,12 +17,14 @@ from tests.test_steami_board_mock import board_module  # noqa: F401 (a fixture)
 from tests.test_steami_config_calibration_mock import FakeBridge as ZoneBridge
 from tests.test_steami_config_calibration_mock import cfg, stored  # noqa: F401 (cfg is a fixture)
 from tests.test_steami_microphone_mock import (  # noqa: F401 (mic is a fixture)
+    HZ,
     PEAK0,
     RMS0,
     SPL0,
     TOL_DB,
     mic,
     publish,
+    window_for_db_spl,
 )
 
 EXAMPLE = Path(__file__).parent.parent / "lib/steami_config/examples/calibrate_microphone.py"
@@ -223,6 +225,40 @@ def test_mock_mi_malformed(board, text):
     assert board.steami.imp34dt05().level_offset() == 0
     publish(board, GOLDEN)
     assert abs(m.read() - SPL0) <= TOL_DB
+
+
+def test_mock_frequency_threshold_includes_the_stored_offset(board):
+    # The threshold of frequency() compares the dB SPL with the stored "mi"
+    # offset of the driver, as read() gives it.
+    zone(board, MI_ZONE)
+    m = started(board)
+    board.fake.frequency_value = (HZ, window_for_db_spl(48))  # 50.5 with the offset
+    assert m.frequency(min_db=50) == HZ
+    assert math.isnan(m.frequency(min_db=51))
+
+
+def test_mock_steami_end_forgets_the_stored_offset(board):
+    # The settings of the driver outlive Steami.end(); its calibration does
+    # not, as under Arduino.
+    zone(board, MI_ZONE)
+    driver = board.steami.imp34dt05()
+    assert driver.level_offset() == STORED
+    board.steami.end()
+    assert driver.level_offset() == 0.0
+
+
+def test_mock_steami_end_forgets_the_stored_offset_after_a_failed_restart(board):
+    # The failed restart keeps None as the driver until Steami.end(): the
+    # calibration offset is forgotten all the same.
+    zone(board, MI_ZONE)
+    driver = board.steami.imp34dt05()
+    assert driver.level_offset() == STORED
+    driver.power_off()
+    board.fake.start_error = OSError(19)
+    assert board.steami.imp34dt05() is None
+    board.steami.end()
+    assert driver.level_offset() == 0.0
+    assert board.fake.allocated is False
 
 
 # --------------------------------------------------

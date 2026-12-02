@@ -14,6 +14,10 @@
 
 static const float PI_F = 3.14159265358979f;
 
+bool im34dt05_fft_stack_fits(size_t used, size_t limit, size_t bytes) {
+    return used < limit && limit - used >= bytes + IM34DT05_FFT_STACK_MARGIN;
+}
+
 float im34dt05_fft_dominant(const int16_t* samples, size_t count, float fs, float* work,
                             float* mean_square) {
     if (count < IM34DT05_FFT_MIN_SIZE || count > IM34DT05_FFT_SIZE || (count & (count - 1)) != 0) {
