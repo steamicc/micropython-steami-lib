@@ -39,8 +39,10 @@ _QUEUE_LEN = 8
 _RECORD = 5
 
 # Délai avant une nouvelle lecture de l'interruption, après une erreur de bus
-# dans l'IRQ logicielle (ms)
+# dans l'IRQ logicielle (ms) : _RETRY_MS, puis deux fois plus à chaque échec,
+# jusqu'à _RETRY_MAX_MS
 _RETRY_MS = 10
+_RETRY_MAX_MS = 1000
 
 
 def _get_bit(reg, bit):
@@ -99,8 +101,12 @@ class MCP23009E(object):
         self._watched = 0
         self._watched_since = 0
         # True quand l'IRQ logicielle n'a pas pu lire l'interruption : un
-        # minuteur la relit tant qu'aucune lecture n'a réussi
+        # minuteur la relit tant qu'aucune lecture n'a réussi. Un seul
+        # minuteur logiciel (créé au premier échec), réarmé à chaque échec
+        # avec un délai qui double : une seule chaîne de relectures
         self._irq_pending = False
+        self._retry_timer = None
+        self._retry_ms = _RETRY_MS
 
         # Configuration du pin de reset
         self.reset_pin.init(Pin.OUT)
@@ -117,12 +123,19 @@ class MCP23009E(object):
         """
         Effectue un reset hardware du MCP23009E
 
-        Le reset désactive les interruptions du composant : les callbacks,
-        celui de watch_changes() compris, doivent être enregistrés à nouveau.
+        Le reset désactive l'interruption de tous les GPIO, retire le suivi
+        de watch_changes() et arrête la relecture d'une interruption après
+        une erreur de bus. Les callbacks du programme restent enregistrés
+        dans le driver, mais ne sont plus appelés tant que leur GPIO n'est
+        pas activé à nouveau : par un nouvel enregistrement, ou par
+        watch_changes() (steami.Buttons remet ainsi le suivi du D-pad en
+        place à son appel suivant, et les callbacks du programme sur ces
+        GPIO sont alors appelés de nouveau, comme dans arduino-steami-lib).
+        disable_interrupt() les efface.
         """
         self._enabled = 0
         self._watched = 0
-        self._irq_pending = False
+        self._stop_retry()
         self.reset_pin.value(0)
         sleep_ms(5)
         self.reset_pin.value(1)
@@ -132,12 +145,12 @@ class MCP23009E(object):
         """
         Maintient le MCP23009E en reset
 
-        Les interruptions du composant sont désactivées : les callbacks
-        doivent être enregistrés à nouveau après power_on().
+        Les interruptions du composant sont désactivées, comme par reset() :
+        les callbacks doivent être enregistrés à nouveau après power_on().
         """
         self._enabled = 0
         self._watched = 0
-        self._irq_pending = False
+        self._stop_retry()
         self.reset_pin.value(0)
 
     def power_on(self):
@@ -153,6 +166,7 @@ class MCP23009E(object):
         """
         self._enabled = 0
         self._watched = 0
+        self._stop_retry()
         # Configuration par défaut : toutes les pins en entrée
         self._write_reg(MCP23009_IODIR, 0xFF)
         # Désactiver les pull-ups
@@ -349,10 +363,16 @@ class MCP23009E(object):
         s'il était activé avant) et l'OSError est levée, une fois transmis
         les événements des autres GPIO déjà lus : un niveau non lu
         deviendrait un faux événement. Un registre qui n'a pas pu être lu
-        n'est pas écrit. Comme dans arduino-steami-lib.
+        n'est pas écrit. Même sémantique que arduino-steami-lib, où
+        l'enregistrement renvoie false au lieu de lever OSError.
 
         Args:
             gpx: Numéro de GPIO (0 à 7)
+
+        Raises:
+            OSError: erreur de bus (gpx reste désactivé), ou exception levée
+                par un callback d'un autre GPIO dont l'événement en attente
+                est transmis ici (gpx est alors activé)
         """
         error = None
         try:
@@ -402,8 +422,17 @@ class MCP23009E(object):
         """
         Désactive l'interruption pour un GPIO spécifique
 
+        Les trois registres sont essayés même si l'un échoue, comme
+        sendDisableInterrupt() dans arduino-steami-lib : un registre qui n'a
+        pas pu être lu n'est pas écrit, et gpx ne transmet plus d'événement
+        dans tous les cas.
+
         Args:
             gpx: Numéro de GPIO (0 à 7)
+
+        Raises:
+            OSError: la première erreur de bus, une fois les trois registres
+                essayés
         """
         # Clear the gpx bit of GPINTEN, INTCON (previous state) and DEFVAL
         # (low). Each read-modify-write has no jump between its read and its
@@ -411,9 +440,21 @@ class MCP23009E(object):
         mask = ~(1 << gpx)
         # No event of gpx from now on, even one found in GPIO.
         self._enabled &= mask
-        self._write_reg(MCP23009_GPINTEN, self._read_reg(MCP23009_GPINTEN) & mask)
-        self._write_reg(MCP23009_INTCON, self._read_reg(MCP23009_INTCON) & mask)
-        self._write_reg(MCP23009_DEFVAL, self._read_reg(MCP23009_DEFVAL) & mask)
+        errors = []
+        try:
+            self._write_reg(MCP23009_GPINTEN, self._read_reg(MCP23009_GPINTEN) & mask)
+        except OSError as exc:
+            errors.append(exc)
+        try:
+            self._write_reg(MCP23009_INTCON, self._read_reg(MCP23009_INTCON) & mask)
+        except OSError as exc:
+            errors.append(exc)
+        try:
+            self._write_reg(MCP23009_DEFVAL, self._read_reg(MCP23009_DEFVAL) & mask)
+        except OSError as exc:
+            errors.append(exc)
+        if errors:
+            raise errors[0]
 
     def interrupt_on_change(self, gpx, callback):
         """
@@ -424,6 +465,14 @@ class MCP23009E(object):
             callback: Fonction appelée lors d'un changement (reçoit en paramètre
                 le niveau de l'événement : capturé dans INTCAP, ou lu dans
                 GPIO pour un changement que le composant n'a pas signalé)
+
+        Raises:
+            OSError: erreur de bus pendant l'enregistrement : gpx reste
+                désactivé (même s'il était activé avant). L'OSError peut
+                aussi venir d'un callback d'un autre GPIO, appelé ici pour
+                son événement en attente : gpx est alors activé. watched()
+                dit si un GPIO suivi par watch_changes() est activé ; pour
+                un autre GPIO, enregistrer à nouveau suffit (sans événement)
         """
         if gpx > 7:
             return
@@ -438,6 +487,9 @@ class MCP23009E(object):
         Args:
             gpx: Numéro de GPIO (0 à 7)
             callback: Fonction appelée lors d'un front descendant (pas de paramètre)
+
+        Raises:
+            OSError: comme interrupt_on_change()
         """
         if gpx > 7:
             return
@@ -452,6 +504,9 @@ class MCP23009E(object):
         Args:
             gpx: Numéro de GPIO (0 à 7)
             callback: Fonction appelée lors d'un front montant (pas de paramètre)
+
+        Raises:
+            OSError: comme interrupt_on_change()
         """
         if gpx > 7:
             return
@@ -467,8 +522,18 @@ class MCP23009E(object):
         """
         Désactive et désenregistre tous les callbacks pour un GPIO
 
+        Un GPIO suivi par watch_changes() reste activé pour lui. Sur une
+        erreur de bus, les trois registres (GPINTEN, INTCON, DEFVAL) sont
+        quand même essayés, les callbacks sont effacés et gpx ne transmet
+        plus d'événement, puis la première OSError est levée. Désactiver le
+        dernier GPIO activé arrête la relecture d'une interruption après une
+        erreur de bus.
+
         Args:
             gpx: Numéro de GPIO (0 à 7)
+
+        Raises:
+            OSError: erreur de bus sur l'un des trois registres
         """
         if gpx > 7:
             return
@@ -483,6 +548,9 @@ class MCP23009E(object):
             self.events_change[gpx] = None
             self.events_fall[gpx] = None
             self.events_rise[gpx] = None
+            # Plus aucun GPIO activé : plus rien à relire
+            if not self._enabled:
+                self._stop_retry()
 
     def watch_changes(self, mask, callback):
         """
@@ -499,10 +567,19 @@ class MCP23009E(object):
         retire (ses GPIO restent activés). reset(), power_off() et le reset
         logiciel le retirent.
 
+        Un GPIO que le suivi active à nouveau (après reset(), power_off()
+        ou une erreur de bus) appelle aussi les callbacks que le programme
+        y a enregistrés et n'a pas effacés par disable_interrupt().
+
         Args:
             mask: GPIO suivis (un bit par GPIO)
             callback: Fonction appelée à chaque changement, avec le GPIO et
                 le niveau, ou None
+
+        Raises:
+            OSError: erreur de bus en activant un GPIO de mask (comme
+                interrupt_on_change()) : watched() le laisse de côté, et un
+                nouvel appel l'active
         """
         self._watch = callback
         self._watched = 0 if callback is None else mask
@@ -526,8 +603,15 @@ class MCP23009E(object):
         composant en attente : INT reste à l'état actif et ne donne plus de
         front. L'erreur n'est pas levée, aucun événement n'est transmis, et
         un minuteur logiciel relit l'interruption _RETRY_MS ms plus tard,
-        jusqu'à ce qu'une lecture réussisse. Comme poll() dans
-        arduino-steami-lib, qui relit à l'appel suivant.
+        puis deux fois plus tard à chaque nouvel échec, jusqu'à
+        _RETRY_MAX_MS, sans limite du nombre d'essais : la relecture finit
+        par réussir quand le bus revient. Une lecture réussie remet le délai
+        à _RETRY_MS. reset(), power_off() et disable_interrupt() du dernier
+        GPIO activé arrêtent le minuteur. arduino-steami-lib n'a pas de
+        minuteur : poll() relit à l'appel suivant.
+
+        Une exception levée par un callback est levée à nouveau, sans
+        relecture : la lecture a réussi.
         """
         self._irq_pending = True
         try:
@@ -538,15 +622,39 @@ class MCP23009E(object):
         self._dispatch_queued()
 
     def _retry_later(self):
-        """Relit l'interruption dans _RETRY_MS ms, depuis un minuteur logiciel"""
+        """
+        Relit l'interruption plus tard, depuis l'unique minuteur logiciel
+
+        Réarmer le minuteur remplace l'échéance précédente : une seule
+        chaîne de relectures, même après plusieurs échecs rapprochés. Le
+        délai double à chaque appel, jusqu'à _RETRY_MAX_MS.
+        """
+        self._irq_pending = True
+        if self.interrupt_pin is None:
+            # Pas d'IRQ logicielle : la prochaine lecture du programme relit
+            return
         from machine import Timer
 
-        Timer(-1, mode=Timer.ONE_SHOT, period=_RETRY_MS, callback=self._retry_irq)
+        period = self._retry_ms
+        if self._retry_timer is None:
+            self._retry_timer = Timer(
+                -1, mode=Timer.ONE_SHOT, period=period, callback=self._retry_irq
+            )
+        else:
+            self._retry_timer.init(mode=Timer.ONE_SHOT, period=period, callback=self._retry_irq)
+        self._retry_ms = min(2 * self._retry_ms, _RETRY_MAX_MS)
 
     def _retry_irq(self, timer):
         """Callback du minuteur : relit l'interruption, sauf si une lecture a réussi entre-temps"""
         if self._irq_pending:
             self._irq_handler(self.interrupt_pin)
+
+    def _stop_retry(self):
+        """Arrête la relecture de l'interruption et remet son délai à _RETRY_MS"""
+        self._irq_pending = False
+        self._retry_ms = _RETRY_MS
+        if self._retry_timer is not None:
+            self._retry_timer.deinit()
 
     def interrupt_event(self):
         """
@@ -578,11 +686,17 @@ class MCP23009E(object):
         intermédiaires sont alors perdus, le dernier niveau transmis reste
         juste). Si un callback lève une exception, les autres événements
         sont transmis quand même, puis la première exception est levée à
-        nouveau.
+        nouveau. Si la relecture qui suit un débordement échoue, l'erreur
+        n'est pas levée : la lecture suivante relit (et, avec un pin
+        d'interruption, le minuteur de _irq_handler()).
 
         Limite : un appui et son relâchement survenus tous deux pendant
         qu'une interruption est en attente (entre la capture et cette
         lecture) s'annulent et restent invisibles.
+
+        Raises:
+            OSError: erreur de bus à la lecture (aucun événement transmis),
+                ou exception levée par un callback
         """
         self._read_interrupt(0)
         self._dispatch_queued()
@@ -606,8 +720,10 @@ class MCP23009E(object):
         intf = self._read_reg(MCP23009_INTF)
         captured = self._read_reg(MCP23009_INTCAP)
         gpio = self._read_reg(MCP23009_GPIO)
-        # L'interruption est effacée : l'IRQ logicielle n'a plus à la relire
+        # L'interruption est effacée : l'IRQ logicielle n'a plus à la relire,
+        # et la prochaine erreur de bus est relue après _RETRY_MS
         self._irq_pending = False
+        self._retry_ms = _RETRY_MS
 
         enabled = self._enabled & ~skip_mask
         last = self._levels
@@ -682,7 +798,16 @@ class MCP23009E(object):
                     # File vidée après un débordement : relire les
                     # changements qui n'y ont pas trouvé de place
                     self._overflow = 0
-                    self._read_interrupt(0)
+                    try:
+                        self._read_interrupt(0)
+                    except OSError:
+                        # Erreur de bus : rien n'est levé (pas même hors
+                        # de l'IRQ logicielle), le débordement reste
+                        # noté pour la lecture suivante, et le minuteur
+                        # relit
+                        self._overflow = 1
+                        self._retry_later()
+                        break
             finally:
                 self._dispatching = False
         if error is not None:

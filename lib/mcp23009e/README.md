@@ -158,21 +158,54 @@ earlier one, and `None` removes it (its pins stay enabled). `reset()`,
 `power_off()` and the soft reset remove it, as they disable every pin. A pin
 is enabled only when the chip answers: on a chip missing or held in reset by
 `power_off()`, the registration raises `OSError` and `watched()` leaves the
-pin out. Register again after `power_on()`.
+pin out. Register again after `power_on()`. A pin the watch enables again
+also runs the handlers the program stored on it: `reset()` and `power_off()`
+disable the pins but keep the program's handlers, so when `steami.Buttons`
+sets its watch on the D-pad up again (at its next call after the reset), a
+handler registered on a D-pad pin before the reset is called again.
+`disable_interrupt()` clears the handlers of a pin.
 
-Bus errors (same as arduino-steami-lib):
+Bus errors:
 
 * A registration that hits a bus error raises `OSError` and leaves the pin
   disabled, even if it was enabled before: no callback of the pin runs, and
   `watched()` leaves it out. The other pins keep their state (a register
   that could not be read is never written), and their events read before
   the error are still delivered. Register again once the bus is back.
-* `disable_interrupt()` clears the callbacks of the pin even when a bus
-  error makes it raise `OSError`; the pin gives no event either way.
+* The registration also delivers the pending events of the other pins, so
+  an `OSError` it raises can come from a handler of another pin; the bus
+  error is raised first when there are both. For a pin the watch follows,
+  `watched()` tells whether it is enabled; for a pin of the program,
+  registering again is harmless (no event at registration).
+* `disable_interrupt()` tries the three registers it clears (GPINTEN,
+  INTCON, DEFVAL) even when one fails, never writes one it could not read,
+  clears the callbacks of the pin, then raises the first `OSError`. The pin
+  gives no event either way.
 * With an interrupt pin, a read that fails in the soft IRQ gives no event
   and raises nothing. The chip interrupt then stays set, so INT gives no
   new edge: a one-shot soft timer (`machine.Timer(-1)`) reads it again
-  10 ms later, and again until a read works.
+  10 ms later, then twice as late after each failure, up to 1 s, with no
+  limit on the number of tries, so the read works again once the bus is
+  back. Any successful read (the soft IRQ, the timer, `interrupt_event()`
+  or a registration) sets the delay back to 10 ms. There is one timer per
+  expander, so failures close together never start a second chain of
+  retries. `reset()`, `power_off()` and `disable_interrupt()` of the last
+  enabled pin stop it.
+* Past 8 queued reads, the read made once the queue is empty is retried
+  the same way when it fails: it raises nothing, the next read (or the
+  timer, with an interrupt pin) reads again.
+
+Same semantics as arduino-steami-lib, except:
+
+* Errors are raised: a registration, `disable_interrupt()` and
+  `interrupt_event()` raise `OSError` where Arduino's `interruptOnChange()`,
+  `interruptOnFalling()`, `interruptOnRising()` and `interruptEvent()`
+  return `false` (Arduino's `disableInterrupt()` returns nothing).
+* MicroPython has no `poll()`: the soft timer above reads the chip again,
+  where Arduino keeps the interrupt flagged and reads again at the next
+  `poll()` call of the sketch.
+* A failed read after a queue overflow is read again (above); Arduino drops
+  it, and the changes it missed come with the next interrupt.
 
 ## Examples
 
@@ -213,12 +246,12 @@ MCP23009E(i2c, address, reset_pin, interrupt_pin=None)
 * `setup(gpx, direction, pullup, polarity)` - Configure a GPIO
 * `set_level(gpx, level)` - Set output level
 * `get_level(gpx)` - Read input level
-* `interrupt_on_change(gpx, callback)` - Register change callback; `callback(level)` gets the level of the event (captured in INTCAP, or read in GPIO for a missed change). On a bus error, raises `OSError` and leaves the pin disabled (see above)
-* `interrupt_on_falling(gpx, callback)` - Register falling edge callback
-* `interrupt_on_rising(gpx, callback)` - Register rising edge callback
+* `interrupt_on_change(gpx, callback)` - Register change callback; `callback(level)` gets the level of the event (captured in INTCAP, or read in GPIO for a missed change). Raises `OSError` on a bus error, leaving the pin disabled, or when a handler of another pin raises it (see above)
+* `interrupt_on_falling(gpx, callback)` - Register falling edge callback; raises `OSError` as `interrupt_on_change()`
+* `interrupt_on_rising(gpx, callback)` - Register rising edge callback; raises `OSError` as `interrupt_on_change()`
 * `interrupt_on_raising(gpx, callback)` - Deprecated alias of `interrupt_on_rising()`, kept for the whole 1.x series and removed in 2.0.0
-* `disable_interrupt(gpx)` - Disable interrupts on a GPIO and clear its callbacks; a pin followed by `watch_changes()` stays enabled for it
-* `watch_changes(mask, callback)` - Follow the pins of `mask` with `callback(gpx, level)`, a callback the program does not replace (see above)
+* `disable_interrupt(gpx)` - Disable interrupts on a GPIO and clear its callbacks; a pin followed by `watch_changes()` stays enabled for it. Raises `OSError` on a bus error, once the three registers are tried
+* `watch_changes(mask, callback)` - Follow the pins of `mask` with `callback(gpx, level)`, a callback the program does not replace (see above). Raises `OSError` when a pin cannot be enabled; `watched()` then leaves it out
 * `watched()` - The pins the watch follows (one bit per pin); `0` without a watch
 
 ### MCP23009Pin Class
@@ -289,7 +322,9 @@ mcp.power_off()
 ```
 
 Holds the reset pin low. The chip loses its configuration: register the
-interrupt handlers again after `power_on()`.
+interrupt handlers again after `power_on()`. As `reset()`, it keeps the
+handlers stored in the driver (see the watch above) and stops the retry
+timer.
 
 #### Power on
 
@@ -305,4 +340,7 @@ Releases the reset pin.
 mcp.reset()
 ```
 Toggles the reset pin to perform a hardware reset. Interrupts are disabled
-afterwards: register the handlers again.
+afterwards and the retry timer stops: register the handlers again. The
+handlers stay stored in the driver, so a pin enabled again by the watch
+(`steami.Buttons` sets it up again at its next call) calls them again;
+`disable_interrupt()` clears them.

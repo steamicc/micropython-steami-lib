@@ -158,6 +158,12 @@ class MCP23009Pin:
         Returns:
             Un objet callback (cette instance)
 
+        Raises:
+            OSError: erreur de bus pendant l'enregistrement (la pin reste
+                désactivée), ou exception levée par le handler d'une autre
+                pin appelé pour son événement en attente (voir
+                MCP23009E.interrupt_on_change())
+
         Exemple:
             >>> def callback(pin):
             ...     print("appuyé" if pin.irq_level() == 0 else "relâché")
