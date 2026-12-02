@@ -135,9 +135,11 @@ def test_every_scenario_release_value_is_valid():
         (("V1c",), "V1b", False),
         (("V1a", "V1b"), "V1a", True),
         (("V1a", "V1b"), "V1c", False),
-        # Probing cannot tell V1a from V1b.
+        # Probing cannot tell V1a from V1b: only the tests of both run.
         (("V1a", "V1b"), "V1a/V1b", True),
-        (("V1b",), "V1a/V1b", True),
+        (("V1a", "V1b", "V1c"), "V1a/V1b", True),
+        (("V1a",), "V1a/V1b", False),
+        (("V1b",), "V1a/V1b", False),
         (("V1c",), "V1a/V1b", False),
         # Unknown release: only the tests with no releases run.
         (("V1c",), "", False),
@@ -154,6 +156,28 @@ def test_skip_reason_names_both_releases():
     assert release.skip_reason(scenario, {"name": "t"}, "V1c") == (
         "needs a STeaMi V1a or V1b, this board is a V1c"
     )
+
+
+def test_skip_reason_on_v1ab_tells_how_to_force():
+    reason = release.skip_reason({"name": "s"}, {"name": "t", "releases": ["V1b"]}, "V1a/V1b")
+    assert reason.startswith("needs a STeaMi V1b, this board is a V1a/V1b")
+    assert "--release V1a or V1b" in reason
+
+
+def test_skip_reason_on_v1ab_gives_no_hint_for_a_v1c_test():
+    # Forcing V1a or V1b never runs a V1c test: the hint would mislead.
+    reason = release.skip_reason({"name": "s"}, {"name": "t", "releases": ["V1c"]}, "V1a/V1b")
+    assert reason == "needs a STeaMi V1c, this board is a V1a/V1b"
+    assert "--release" not in reason
+
+
+def test_runner_skips_a_v1c_test_on_v1ab_without_hint():
+    scenario = _scenario("board_i2c_scan")
+    test = next(t for t in scenario["tests"] if t["name"] == "BME280 chip ID (0x76)")
+    request = FakeRequest("V1a/V1b")
+    with pytest.raises(pytest.skip.Exception) as skipped:
+        runner.test_scenario(scenario, test, "hardware", "/dev/ttyACM0", request)
+    assert "--release" not in str(skipped.value)
 
 
 def test_skip_reason_on_unknown_release_tells_how_to_force():
@@ -202,23 +226,35 @@ def test_i2c_scan_v1c_runs_only_v1c_and_common_tests():
     assert not any(chip in n for n in names for chip in ("APDS9960", "WSEN-PADS", "WSEN-HIDS"))
 
 
-def test_i2c_scan_v1ab_skips_the_bme280():
+def test_i2c_scan_v1ab_runs_only_the_checks_common_to_v1a_and_v1b():
     names = _hardware_names(_scenario("board_i2c_scan"), "V1a/V1b")
     assert "I2C bus scan finds expected devices (V1a/V1b)" in names
-    assert "APDS9960 device ID (0x39)" in names
+    assert "No unexpected I2C devices (V1a/V1b)" in names
+    # The full V1b check runs on a V1b only (detected, or --release V1b).
+    assert not any("(V1b)" in n for n in names)
+    assert "APDS9960 device ID (0x39)" not in names
     assert "BME280 chip ID (0x76)" not in names
     assert not any("(V1c)" in n for n in names)
 
 
+def test_i2c_scan_v1b_runs_the_full_v1b_check():
+    names = _hardware_names(_scenario("board_i2c_scan"), "V1b")
+    assert "I2C bus scan finds expected devices (V1b)" in names
+    assert "No unexpected I2C devices (V1b)" in names
+    assert "APDS9960 device ID (0x39)" in names
+    assert "BME280 chip ID (0x76)" not in names
+
+
 def test_i2c_scan_v1c_addresses():
-    # One address list per release; the V1c has the BME280 and no V1a/V1b sensor.
+    # One address list per release; the V1c has the BME280 and no V1b sensor.
+    # tests/test_board_i2c_scan_mock.py checks the full lists.
     tests = {t["name"]: t for t in _scenario("board_i2c_scan")["tests"]}
     v1c = tests["I2C bus scan finds expected devices (V1c)"]["script"]
-    v1ab = tests["I2C bus scan finds expected devices (V1a/V1b)"]["script"]
+    v1b = tests["I2C bus scan finds expected devices (V1b)"]["script"]
     assert "0x76" in v1c
     assert not any(a in v1c for a in ("0x39", "0x5D", "0x5F"))
-    assert all(a in v1ab for a in ("0x39", "0x5D", "0x5F"))
-    assert "0x76" not in v1ab
+    assert all(a in v1b for a in ("0x39", "0x5D", "0x5F"))
+    assert "0x76" not in v1b
 
 
 @pytest.mark.parametrize("name", ["apds9960", "wsen_hids", "wsen_pads", "ssd1327"])

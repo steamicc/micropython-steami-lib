@@ -5,8 +5,10 @@ A scenario, or one of its tests, may list the STeaMi releases it applies to:
     releases: [V1c]          # or [V1a, V1b]
 
 The value on a test replaces the one of its scenario. A hardware test whose
-list does not contain the release of the board is skipped. Mock tests do not
-use the board and are never filtered.
+list does not contain the release of the board is skipped. A board found as
+V1a/V1b by probing runs only the tests that list both V1a and V1b, as Arduino
+gives a V1AB board the checks common to both. Mock tests do not use the board
+and are never filtered.
 
 The release is found on the board by ``Steami.begin()`` of lib/steami (board
 config first, then probing), so the runner has no detection rule of its own.
@@ -68,13 +70,14 @@ def required_releases(scenario, test):
 def applies(required, release):
     """Return True when a test with these releases runs on this release.
 
-    A V1a/V1b found by probing runs the tests of V1a or of V1b. An unknown
-    release runs only the tests with no releases.
+    A V1a/V1b found by probing runs the tests that apply to both V1a and V1b:
+    it may be either one. An unknown release runs only the tests with no
+    releases.
     """
     if required is None:
         return True
     if release == V1AB:
-        return V1A in required or V1B in required
+        return V1A in required and V1B in required
     return release in required
 
 
@@ -88,6 +91,12 @@ def skip_reason(scenario, test, release):
         return (
             f"needs a STeaMi {wanted}, but the board release is unknown "
             "(pass --release V1a, V1b or V1c)"
+        )
+    if release == V1AB and (V1A in required or V1B in required):
+        # Only a V1a or a V1b test can run once the release is forced.
+        return (
+            f"needs a STeaMi {wanted}, this board is a {release} "
+            "(probing cannot tell them apart: pass --release V1a or V1b)"
         )
     return f"needs a STeaMi {wanted}, this board is a {release}"
 

@@ -203,7 +203,7 @@ tests:
     ...
 ```
 
-Only hardware tests are filtered; mock tests always run. Probing cannot tell a V1a from a V1b, so a board found as `V1a/V1b` runs the tests of `V1a` and of `V1b`. A scenario or test without `releases` runs on every board. `tests/test_scenario_release_mock.py` checks that every `releases` value is a known release.
+Only hardware tests are filtered; mock tests always run. Probing cannot tell a V1a from a V1b, so a board found as `V1a/V1b` runs only the tests that list both `V1a` and `V1b`, the checks common to both releases (Arduino `Steami.release()` gives `V1AB` the same checks). A test listing only `V1a` or only `V1b` runs on that release when it is detected from the board config, or forced with `--release V1a` or `--release V1b`. A scenario or test without `releases` runs on every board. `tests/test_scenario_release_mock.py` checks that every `releases` value is a known release.
 
 ### Minimum DAPLink release of a scenario
 

@@ -1,14 +1,45 @@
 type: board
 name: "board_i2c_scan"
 
-# Devices of the internal I2C bus (I2C1, 7-bit addresses), per release
-# (lib/steami/steami/const.py and the wiki page "Capteurs et bus internes"):
-#   all releases: 0x1E=LIS2MDL, 0x20=MCP23009E, 0x29=VL53L1X,
-#                 0x3B=STM32F103CB (DAPLink bridge), 0x6B=ISM330DL,
-#                 0x55=BQ27441 (only present when a battery is connected)
-#   V1a/V1b only: 0x39=APDS9960, 0x5D=WSEN-PADS, 0x5F=WSEN-HIDS
-#   V1c only:     0x76=BME280
-# The tests limited by `releases` are skipped on the other releases.
+# Devices of the internal I2C bus (I2C1, 7-bit addresses), per release. The
+# lists are those of tests/hardware/test_board_i2c of arduino-steami-lib
+# (steamicc/arduino-steami-lib#418 and #419), so that both libraries give the
+# same verdict:
+#
+#   Release  Must answer                               May answer
+#   V1a      0x1E 0x20 0x29 0x6B                       0x28 0x39 0x3B 0x55
+#                                                      0x5D 0x5F 0x76
+#   V1b      0x1E 0x20 0x29 0x39 0x3B 0x5D 0x5F 0x6B   0x55
+#   V1c      0x1E 0x20 0x29 0x3B 0x6B 0x76             0x55
+#
+#   0x1E=LIS2MDL, 0x20=MCP23009E, 0x28=BNO055, 0x29=VL53L1X, 0x39=APDS-9960,
+#   0x3B=STM32F103CB (DAPLink bridge), 0x55=BQ27441, 0x5D=WSEN-PADS,
+#   0x5F=WSEN-HIDS, 0x6B=ISM330DL, 0x76=BME280
+#
+# Sources:
+# - every release: sensor sheet FP12, expander sheet FP7 and gauge sheet FP3
+#   of the schematics A/A1, B1 and C, and the BOMs VerA, VerB1 and VerC;
+#   lib/steami/steami/const.py for the driver addresses. The BQ27441 only
+#   answers with a battery connected.
+# - 0x3B, DAPLink bridge: DAPLink firmware (steami_i2c.c, I2C2 of the
+#   STM32F103 on PB10/PB11, own address 0x76 in 8-bit format). From index B1
+#   the bus reaches PB10/PB11; on indices A and A1 (V1a) it reaches PB6/PB7,
+#   so a V1a may not answer at 0x3B.
+# - V1a: the BOM VerA lists the APDS-9960, both Wurth sensors, the BME280 and
+#   the BNO055, all wired on the bus by the schematics A and A1; which ones
+#   are fitted on the V1a boards is not confirmed. A V1a carrying the BME280
+#   is probed as a V1c: pass --release V1a.
+# - V1b: the BME280 and the BNO055 are crossed out on the schematic B1 and
+#   absent from the BOM VerB1.
+# - V1c: the APDS-9960, the Wurth sensors and the BNO055 are gone from the
+#   schematic C and the BOM VerC.
+#
+# The tests limited by `releases` are skipped on the other releases. A board
+# probed as V1a/V1b runs only the tests listing both V1a and V1b, here the V1a
+# lists, which hold the V1b ones (as Arduino does for V1AB). For the full check
+# of a V1b, force its release:
+#
+#   python -m pytest tests/ -v -k board_i2c_scan --port /dev/ttyACM0 -s --release V1b
 
 tests:
   - name: "I2C bus scan finds expected devices (V1a/V1b)"
@@ -23,9 +54,10 @@ tests:
       sleep_ms(10)
       i2c = I2C(1)
       found = i2c.scan()
-      # 0x55=BQ27441 excluded (only present when battery connected)
-      expected = [0x1E, 0x20, 0x29, 0x39, 0x3B, 0x5D, 0x5F, 0x6B]
-      missing = sorted([hex(a) for a in expected if a not in found])
+      # V1a lists: they hold the V1b ones, so they also check a board
+      # probed as V1a/V1b. 0x3B and the BOM A parts may not answer.
+      required = [0x1E, 0x20, 0x29, 0x6B]
+      missing = sorted([hex(a) for a in required if a not in found])
       result = missing
     expect: []
     mode: [hardware]
@@ -41,8 +73,47 @@ tests:
       sleep_ms(10)
       i2c = I2C(1)
       found = i2c.scan()
-      known = [0x1E, 0x20, 0x29, 0x39, 0x3B, 0x55, 0x5D, 0x5F, 0x6B]
-      unexpected = sorted([hex(a) for a in found if a not in known])
+      required = [0x1E, 0x20, 0x29, 0x6B]
+      optional = [0x28, 0x39, 0x3B, 0x55, 0x5D, 0x5F, 0x76]
+      unexpected = sorted([hex(a) for a in found if a not in required + optional])
+      result = unexpected
+    expect: []
+    mode: [hardware]
+
+  - name: "I2C bus scan finds expected devices (V1b)"
+    releases: [V1b]
+    action: hardware_script
+    script: |
+      from machine import I2C, Pin
+      # Release MCP23009E from reset so it responds to scan
+      rst = Pin("RST_EXPANDER", Pin.OUT)
+      rst.on()
+      from time import sleep_ms
+      sleep_ms(10)
+      i2c = I2C(1)
+      found = i2c.scan()
+      # Full V1b check: a detected V1b, or --release V1b.
+      # 0x55=BQ27441 is optional (only present when a battery is connected).
+      required = [0x1E, 0x20, 0x29, 0x39, 0x3B, 0x5D, 0x5F, 0x6B]
+      missing = sorted([hex(a) for a in required if a not in found])
+      result = missing
+    expect: []
+    mode: [hardware]
+
+  - name: "No unexpected I2C devices (V1b)"
+    releases: [V1b]
+    action: hardware_script
+    script: |
+      from machine import I2C, Pin
+      rst = Pin("RST_EXPANDER", Pin.OUT)
+      rst.on()
+      from time import sleep_ms
+      sleep_ms(10)
+      i2c = I2C(1)
+      found = i2c.scan()
+      required = [0x1E, 0x20, 0x29, 0x39, 0x3B, 0x5D, 0x5F, 0x6B]
+      optional = [0x55]
+      unexpected = sorted([hex(a) for a in found if a not in required + optional])
       result = unexpected
     expect: []
     mode: [hardware]
@@ -59,9 +130,9 @@ tests:
       sleep_ms(10)
       i2c = I2C(1)
       found = i2c.scan()
-      # 0x55=BQ27441 excluded (only present when battery connected)
-      expected = [0x1E, 0x20, 0x29, 0x3B, 0x6B, 0x76]
-      missing = sorted([hex(a) for a in expected if a not in found])
+      # 0x55=BQ27441 is optional (only present when a battery is connected).
+      required = [0x1E, 0x20, 0x29, 0x3B, 0x6B, 0x76]
+      missing = sorted([hex(a) for a in required if a not in found])
       result = missing
     expect: []
     mode: [hardware]
@@ -77,8 +148,9 @@ tests:
       sleep_ms(10)
       i2c = I2C(1)
       found = i2c.scan()
-      known = [0x1E, 0x20, 0x29, 0x3B, 0x55, 0x6B, 0x76]
-      unexpected = sorted([hex(a) for a in found if a not in known])
+      required = [0x1E, 0x20, 0x29, 0x3B, 0x6B, 0x76]
+      optional = [0x55]
+      unexpected = sorted([hex(a) for a in found if a not in required + optional])
       result = unexpected
     expect: []
     mode: [hardware]
@@ -120,7 +192,7 @@ tests:
     mode: [hardware]
 
   - name: "APDS9960 device ID (0x39)"
-    releases: [V1a, V1b]
+    releases: [V1b]
     action: hardware_script
     script: |
       from machine import I2C
@@ -130,7 +202,7 @@ tests:
     mode: [hardware]
 
   - name: "WSEN-PADS device ID (0x5D)"
-    releases: [V1a, V1b]
+    releases: [V1b]
     action: hardware_script
     script: |
       from machine import I2C
@@ -140,7 +212,7 @@ tests:
     mode: [hardware]
 
   - name: "WSEN-HIDS device ID (0x5F)"
-    releases: [V1a, V1b]
+    releases: [V1b]
     action: hardware_script
     script: |
       from machine import I2C
