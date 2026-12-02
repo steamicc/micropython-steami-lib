@@ -10,9 +10,20 @@ from then on.
 
 Same steps and messages as the Arduino example of the same name.
 
-Play a steady sound (a tone or a noise from a speaker, not a voice), read
-its level on the reference meter, write it in REFERENCE_DB_SPL below, then
-run the example without changing the sound.
+With a phone sound level meter (often in dB(A)), play from a speaker a noise
+filtered to one third of an octave around 1 kHz: the A weighting changes it
+by less than 1 dB. Avoid a pure tone: room reflections change its level by
+several dB a few centimetres away (a 1 kHz tone gave an offset 9 dB off). A
+wide band noise (pink noise) is right only on an unweighted (Z) meter. Make
+the sound at least 15 dB louder than the room, and hold the phone right
+next to the microphone of the board. An online noise generator can make
+this noise, or ffmpeg:
+
+    f="bandpass=f=1000:width_type=o:w=0.33"
+    ffmpeg -f lavfi -i "anoisesrc=color=white:duration=60" -af "$f,$f" noise_1khz.wav
+
+Read the level on the reference meter, write it in REFERENCE_DB_SPL below,
+then run the example without changing the sound.
 
 Note: this example assumes the drivers are frozen into the firmware.
 Use ``make micropython-firmware && make micropython-deploy`` to build a
