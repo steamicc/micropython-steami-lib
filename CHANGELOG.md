@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.57.9](https://github.com/steamicc/micropython-steami-lib/compare/v0.57.8...v0.57.9) (2026-12-02)
+
+
+### Bug Fixes
+
+* **bq27441:** Read extended data with an integer block offset. ([#641](https://github.com/steamicc/micropython-steami-lib/issues/641)) ([d39afef](https://github.com/steamicc/micropython-steami-lib/commit/d39afef80fa8992e7c4741b0f795b6e3e45d2515))
+
 ## [0.57.8](https://github.com/steamicc/micropython-steami-lib/compare/v0.57.7...v0.57.8) (2026-12-02)
 
 
