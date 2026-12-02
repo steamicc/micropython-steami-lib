@@ -2177,6 +2177,112 @@ def test_mock_buttons_dpad_follows_again_after_a_reset_of_the_expander(rig, stea
     assert rig.buttons.was_pressed("LEFT") is True
 
 
+def _fail_get_gpio_once(expander, monkeypatch):
+    # The next get_gpio() of the expander raises a bus error, the later ones work.
+    get_gpio = expander.get_gpio
+    failed = []
+
+    def get_gpio_failing_once():
+        if not failed:
+            failed.append(True)
+            raise OSError(5, "bus")
+        return get_gpio()
+
+    monkeypatch.setattr(expander, "get_gpio", get_gpio_failing_once)
+    return failed
+
+
+def test_mock_buttons_dpad_level_read_error_after_a_reset_keeps_a_held_button(rig, monkeypatch):
+    # UP is held. After a reset() of the expander, the next call sets the
+    # D-pad up again, but the read of the level that follows fails once. The
+    # watch took UP pressed as its last known level and gives no event for
+    # it: UP is never taken as released meanwhile. Same as arduino-steami-lib.
+    rig.chip.press(UP)
+    assert rig.buttons.is_pressed("UP") is True
+    expander = rig.board.steami.mcp23009e()
+    expander.reset()
+    failed = _fail_get_gpio_once(expander, monkeypatch)
+    held = []
+    for _ in range(5):
+        rig.advance(30)
+        held.append(rig.buttons.is_pressed("UP"))
+    assert failed == [True]
+    assert held == [True] * 5
+    assert rig.buttons.was_released("UP") is False
+    assert rig.buttons.was_pressed("UP") is False
+    rig.chip.release(UP)
+    rig.advance(30)
+    rig.buttons.is_pressed("UP")
+    rig.advance(30)
+    assert rig.buttons.is_pressed("UP") is False
+    assert rig.buttons.was_released("UP") is True
+
+
+def test_mock_buttons_dpad_level_read_error_after_a_reset_is_retried(rig, monkeypatch):
+    # UP is held, then released while the expander is reset. The call that
+    # sets the D-pad up again fails to read the level: the watch took UP
+    # released as its last known level and gives no event for it. Only the
+    # read of the level at the next call finds the release. Same as
+    # arduino-steami-lib.
+    rig.chip.press(UP)
+    assert rig.buttons.is_pressed("UP") is True
+    expander = rig.board.steami.mcp23009e()
+    expander.reset()
+    rig.chip.release(UP)
+    failed = _fail_get_gpio_once(expander, monkeypatch)
+    held = []
+    for _ in range(4):
+        rig.advance(30)
+        held.append(rig.buttons.is_pressed("UP"))
+    assert failed == [True]
+    assert held == [True, False, False, False]
+    assert rig.buttons.was_released("UP") is True
+    assert rig.buttons.was_pressed("UP") is False
+
+
+def test_mock_buttons_dpad_tap_before_the_retried_level_read_is_counted(rig, monkeypatch):
+    # After a reset() of the expander, the read of the level fails once.
+    # DOWN is tapped before the next call, which reads the level again: the
+    # latch is read first (reading GPIO clears it), and the tap is counted.
+    # Same as arduino-steami-lib.
+    assert rig.buttons.is_pressed("DOWN") is False
+    expander = rig.board.steami.mcp23009e()
+    expander.reset()
+    failed = _fail_get_gpio_once(expander, monkeypatch)
+    rig.advance(30)
+    assert rig.buttons.is_pressed("DOWN") is False
+    assert failed == [True]
+    rig.advance(30)
+    rig.chip.press(DOWN)
+    rig.advance(60)
+    rig.chip.release(DOWN)
+    rig.advance(60)
+    assert rig.buttons.get_presses("DOWN") == 1
+    assert rig.buttons.was_pressed("DOWN") is True
+    assert rig.buttons.was_released("DOWN") is True
+    assert rig.buttons.is_pressed("DOWN") is False
+
+
+def test_mock_buttons_dpad_level_read_error_at_begin_is_retried(rig, monkeypatch):
+    # The same at begin(): UP held at start, the read of its level fails
+    # once. The first call reads it again: held at start, not a press.
+    rig.chip.press(UP)
+    expander = rig.board.steami.mcp23009e()
+    failed = _fail_get_gpio_once(expander, monkeypatch)
+    assert rig.buttons.begin() is True
+    assert failed == [True]
+    assert rig.buttons.is_pressed("UP") is True
+    assert rig.buttons.was_pressed("UP") is False
+    rig.advance(500)
+    assert rig.buttons.is_pressed("UP") is True
+    rig.chip.release(UP)
+    rig.advance(30)
+    rig.buttons.is_pressed("UP")
+    rig.advance(30)
+    assert rig.buttons.is_pressed("UP") is False
+    assert rig.buttons.was_released("UP") is True
+
+
 def test_mock_buttons_dpad_follows_again_after_calls_during_a_power_off(rig, steami):
     # The loop keeps calling Buttons while the expander is held in reset by
     # power_off(): the call after power_on() still sets the D-pad up again
