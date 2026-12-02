@@ -139,6 +139,12 @@ class MCP23009ActiveLowPin:
 
         Returns:
             Un objet callback
+
+        Raises:
+            OSError: comme MCP23009Pin.irq() : erreur de bus pendant
+                l'enregistrement (la pin reste désactivée), ou exception
+                levée par le handler d'une autre pin appelé pour son
+                événement en attente
         """
         if trigger is not None:
             # Inverser les triggers pour le mode active-low

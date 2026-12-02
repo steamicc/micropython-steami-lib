@@ -486,8 +486,9 @@ silences them, and `Steami.last_error()` returns the last one.
   bounces. Use `Buttons` to count presses.
   After a `reset()` of the expander, or after `power_on()` following a
   `power_off()`, the next call sets the D-pad up again, calls made while the
-  expander was off included (the D-pad then reads released). Arduino:
-  `watchChanges()`.
+  expander was off included (the D-pad then reads released). A direction
+  that a bus error left unregistered is set up again by the next calls too,
+  its level read then (held: a press). Arduino: `watchChanges()`.
 * `Steami.end()` also resets the logger to `print`; Arduino keeps it.
 * `tone(frequency, duration_ms)` takes no pin: the board has one buzzer.
   Arduino calls `tone(SPEAKER, frequency, duration)`.

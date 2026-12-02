@@ -16,6 +16,7 @@ from tests.fake_machine.mcp23009 import (
     GPINTEN,
     GPIO,
     GPPU,
+    INTCON,
     IODIR,
     LEFT,
     RIGHT,
@@ -1988,6 +1989,86 @@ def test_mock_buttons_dpad_bus_error_gives_no_false_press(rig):
     rig.chip.press(LEFT)
     rig.advance(30)
     assert rig.buttons.was_pressed("LEFT") is True
+
+
+def test_mock_buttons_dpad_registration_bus_error_is_retried(rig):
+    # A bus error while begin() sets the D-pad up leaves it unregistered in
+    # the driver: the next calls set it up again once the bus answers, and
+    # read its level then (held: a press). Same as arduino-steami-lib (#330).
+    rig.chip.fail_read_regs = 1 << INTCON  # every registration fails
+    assert rig.buttons.begin() is True
+    assert rig.buttons.is_pressed("UP") is False
+    rig.advance(50)
+    rig.chip.press(UP)  # held while the bus fails
+    rig.advance(30)
+    assert rig.buttons.was_pressed("UP") is False
+    rig.chip.fail_read_regs = 0
+    rig.advance(30)
+    assert rig.buttons.was_pressed("UP") is True  # level read at the registration
+    assert rig.buttons.is_pressed("UP") is True
+    rig.chip.release(UP)
+    rig.buttons.is_pressed("UP")
+    rig.advance(30)
+    assert rig.buttons.was_released("UP") is True
+    rig.chip.press(LEFT)  # a tap between two calls, through the latch
+    rig.advance(50)
+    rig.chip.release(LEFT)
+    rig.advance(50)
+    assert rig.buttons.was_pressed("LEFT") is True
+
+
+def _fail_one_registration(rig, k):
+    # The GPINTEN read of the k-th registration of the D-pad fails, once.
+    intcon_writes = []
+
+    def on_write(reg, value):
+        if reg == INTCON:
+            intcon_writes.append(value)
+            rig.chip.fail_read_regs = 1 << GPINTEN if len(intcon_writes) == k else 0
+
+    rig.chip.on_write = on_write
+    return intcon_writes
+
+
+def test_mock_buttons_dpad_one_failed_registration_is_retried(rig):
+    # The registration of LEFT (the third one) fails: the other directions
+    # stay registered and LEFT is registered again at the next call.
+    intcon_writes = _fail_one_registration(rig, 3)
+    assert rig.buttons.begin() is True
+    # RIGHT, DOWN, LEFT fails, then UP is still tried (as watchChanges() in
+    # arduino-steami-lib)
+    assert len(intcon_writes) == 4
+    rig.chip.fail_read_regs = 0
+    rig.chip.on_write = None
+    assert rig.buttons.is_pressed("LEFT") is False
+    assert rig.board.steami.mcp23009e().watched() == 0xF0
+    rig.advance(50)
+    for name, bit in (("UP", UP), ("DOWN", DOWN), ("LEFT", LEFT), ("RIGHT", RIGHT)):
+        rig.chip.press(bit)
+        rig.advance(30)
+        assert rig.buttons.was_pressed(name) is True
+        rig.chip.release(bit)
+        rig.buttons.is_pressed(name)
+        rig.advance(30)
+        assert rig.buttons.was_released(name) is True
+
+
+def test_mock_buttons_dpad_held_through_a_failed_registration_is_held(rig):
+    # DOWN is registered before the registration of LEFT fails: its level,
+    # read at the next setup, is held (not a press, at start), and its
+    # release is reported.
+    rig.chip.press(DOWN)
+    _fail_one_registration(rig, 3)
+    assert rig.buttons.begin() is True
+    rig.chip.fail_read_regs = 0
+    rig.chip.on_write = None
+    assert rig.buttons.is_pressed("DOWN") is True
+    assert rig.buttons.was_pressed("DOWN") is False
+    rig.advance(50)
+    rig.chip.release(DOWN)
+    rig.advance(30)
+    assert rig.buttons.was_released("DOWN") is True
+    assert rig.buttons.is_pressed("DOWN") is False
 
 
 def test_mock_buttons_dpad_held_at_start_is_not_a_press(rig):
