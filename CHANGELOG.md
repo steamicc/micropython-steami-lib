@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.58.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.57.9...v0.58.0) (2026-12-02)
+
+
+### Features
+
+* **im34dt05:** Port the five other Arduino examples to MicroPython. ([#643](https://github.com/steamicc/micropython-steami-lib/issues/643)) ([7c4920a](https://github.com/steamicc/micropython-steami-lib/commit/7c4920af670f0e546bb74365ed97151b40a6df37))
+
 ## [0.57.9](https://github.com/steamicc/micropython-steami-lib/compare/v0.57.8...v0.57.9) (2026-12-02)
 
 
