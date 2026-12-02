@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.59.1](https://github.com/steamicc/micropython-steami-lib/compare/v0.59.0...v0.59.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* **mcp23009e:** Scan the board I2C buses and fix the address in i2c_scan. ([#647](https://github.com/steamicc/micropython-steami-lib/issues/647)) ([df47f82](https://github.com/steamicc/micropython-steami-lib/commit/df47f82d234011c0e859f5b9dd8a3294a0273f6f))
+
 # [0.59.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.58.0...v0.59.0) (2026-12-02)
 
 
