@@ -94,13 +94,15 @@ class Microphone(Handle):
     def end(self):
         """Stop the microphone and free SAI1, its DMA channel and the buffers.
 
-        The status goes back to NOT_STARTED: the next reading starts it
+        Also after a restart that failed (E10), which keeps the buffers of
+        a microphone put to sleep by power_off(). The status goes back to NOT_STARTED: the next reading starts it
         again. Also forgets a microphone that did not answer, which the
         next start probes again.
         """
-        mic = self._mic or Steami._drivers.get(Chip.IMP34DT05)
-        if mic is not None:
-            mic.end()
+        # The C module is shared and keeps its buffers after a failed
+        # restart, even when the board cached the failure as None: stop it.
+        if self._mic is not None or Chip.IMP34DT05 in Steami._drivers:
+            self._settings().end()
         _forget_failure()
         self._status = Status.NOT_STARTED
         self._wait_first = False

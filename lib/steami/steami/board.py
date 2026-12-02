@@ -29,6 +29,14 @@ _FUNCTIONS = tuple(getattr(Function, n) for n in dir(Function) if not n.startswi
 _FORCEABLE = (Release.V1A, Release.V1B, Release.V1C)
 
 
+def _imp34dt05():
+    # A driver of the one C module of the microphone, which every driver
+    # shares: it stops the module even when the board lost its driver.
+    from im34dt05 import IMP34DT05
+
+    return IMP34DT05()
+
+
 class _Board(object):
     """The STeaMi board: release detection, shared bus and messages.
 
@@ -40,9 +48,11 @@ class _Board(object):
 
     def end(self):
         """Stop the microphone, then forget the release, drivers and messages already sent."""
-        # The C module of the microphone keeps running on its own: stop it.
-        mic = getattr(self, "_drivers", {}).get(Chip.IMP34DT05)
-        if mic is not None:
+        # The C module of the microphone keeps running on its own (or keeps
+        # its buffers after a failed restart, cached as None): stop it.
+        drivers = getattr(self, "_drivers", {})
+        if Chip.IMP34DT05 in drivers:
+            mic = drivers[Chip.IMP34DT05] or _imp34dt05()
             mic.end()
             # Its settings outlive the board: forget the calibration offset
             # with the other calibrations, as Arduino does.

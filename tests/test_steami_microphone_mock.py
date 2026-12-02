@@ -733,6 +733,34 @@ def test_mock_failed_restart_is_kept(mic):
     assert len(fake.called("start")) == starts
 
 
+def _fail_restart_after_power_off(s):
+    # The microphone sleeps (buffers kept), then its restart fails: the
+    # failure is kept in the cache, the buffers are still allocated.
+    m = started(s)
+    s.steami.imp34dt05().power_off()
+    s.fake.start_error = OSError(19)
+    assert s.steami.imp34dt05() is None
+    assert s.fake.allocated
+    return m
+
+
+def test_mock_steami_end_frees_after_a_failed_restart(mic):
+    _fail_restart_after_power_off(mic)
+    mic.steami.end()
+    assert len(mic.fake.called("stop")) == 1
+    assert mic.fake.allocated is False
+
+
+def test_mock_end_frees_after_a_failed_restart(mic):
+    _fail_restart_after_power_off(mic)
+    other = mic.Microphone()
+    assert other.begin() is False
+    assert mic.fake.allocated
+    other.end()
+    assert len(mic.fake.called("stop")) == 1
+    assert mic.fake.allocated is False
+
+
 def test_mock_accessor_restarts_after_end(mic):
     # As Arduino steamiImp34dt05(): the accessor returns a running driver.
     m = started(mic)

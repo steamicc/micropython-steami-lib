@@ -196,6 +196,8 @@ Window length:
   offset belong to the microphone, not to an `IMP34DT05` object: every object
   reads and changes the same values, which stay across `end()` and
   `Steami.end()` (until a soft reset), as the one static driver of Arduino.
+  Except the level offset of a stored calibration (`mi`): `Steami.end()`
+  resets it to 0, as Arduino, and the next start applies it again.
   Only `level_ready()` is per object.
 * **No automatic restart.** After `machine.freq()` or a lightsleep the
   stream stops: `is_alive()` turns `False` while `is_running()` stays

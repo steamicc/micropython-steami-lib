@@ -299,7 +299,8 @@ measures once more; if they still do not fit, `frequency()` raises
 `MemoryError`, the stream keeps running and the next call tries again.
 
 `end()` stops the microphone and frees SAI1, its DMA channel and the buffers;
-so does `Steami.end()`. After `Steami.end()` or `power_off()` on the driver,
+so does `Steami.end()`, also after a restart that failed (E10). `Steami.end()`
+also resets the offset of a stored calibration (`mi`) to 0, as Arduino. After `Steami.end()` or `power_off()` on the driver,
 the reads return `nan`, 0 or `False` until the next `begin()`, which starts the
 stream again. After `end()`, the object is back to `Status.NOT_STARTED`: its
 next reading (or `level_ready()`) starts the microphone again and takes its

@@ -247,6 +247,20 @@ def test_mock_steami_end_forgets_the_stored_offset(board):
     assert driver.level_offset() == 0.0
 
 
+def test_mock_steami_end_forgets_the_stored_offset_after_a_failed_restart(board):
+    # The failed restart keeps None as the driver until Steami.end(): the
+    # calibration offset is forgotten all the same.
+    zone(board, MI_ZONE)
+    driver = board.steami.imp34dt05()
+    assert driver.level_offset() == STORED
+    driver.power_off()
+    board.fake.start_error = OSError(19)
+    assert board.steami.imp34dt05() is None
+    board.steami.end()
+    assert driver.level_offset() == 0.0
+    assert board.fake.allocated is False
+
+
 # --------------------------------------------------
 # Example calibrate_microphone.py
 # --------------------------------------------------
