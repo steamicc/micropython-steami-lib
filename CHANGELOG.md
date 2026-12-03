@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.63.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.62.4...v0.63.0) (2026-12-03)
+
+
+### Features
+
+* **steami:** Add idle eyes boot screen helper. ([#678](https://github.com/steamicc/micropython-steami-lib/issues/678)) ([f54f6a6](https://github.com/steamicc/micropython-steami-lib/commit/f54f6a604bbd42823ec9c589a735228a38c452fb))
+
 ## [0.62.4](https://github.com/steamicc/micropython-steami-lib/compare/v0.62.3...v0.62.4) (2026-12-03)
 
 
