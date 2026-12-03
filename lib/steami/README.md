@@ -6,9 +6,9 @@ The STeaMi exists in three hardware releases (V1a, V1b, V1c) whose environment
 sensors differ: WSEN-HIDS, WSEN-PADS and APDS-9960 on V1a and V1b, BME280 on
 V1c. Their screens differ too: a 128×128 grey SSD1327 on V1a and V1b, a
 240×240 colour round GC9A01 on V1c. This package recognises the release and
-gives fifteen function classes (`Temperature`, `Compass`, `Microphone`, ...)
-and a `Screen`, each of which picks the right chip. A program written with it
-runs unchanged on every release.
+gives seventeen function classes (`Temperature`, `Compass`, `Microphone`,
+`Pad`, `UsbFile`, ...), the `Led` and a `Screen`, each of which picks the right
+chip. A program written with it runs unchanged on every release.
 
 It is the MicroPython counterpart of the Arduino library `steami_board`
 (`SteamiTemperature`, `SteamiCompass`, ...), with the same names in snake_case
@@ -23,6 +23,7 @@ The chip drivers are loaded only when a function needs them, and are the same
 packages as when used alone:
 
 * `daplink_bridge`, `steami_config` — board revision and calibrations
+* `daplink_flash` — the file of the USB drive (`UsbFile`)
 * `bme280`, `wsen-hids`, `wsen-pads`, `apds9960`, `vl53l1x`, `ism330dl`,
   `lis2mdl`, `bq27441`, `mcp23009e` — the chips
 * `steami_screen`, `ssd1327`, `gc9a01` — the screen
@@ -59,14 +60,18 @@ function uses. A program only spends RAM on the functions it imports.
 | Example | Description |
 | ------- | ----------- |
 | `board_info.py` | Print the release, where it comes from, and the state of each chip |
-| `temperature.py`, `humidity.py`, `pressure.py` | Environment sensors, on every release |
-| `distance.py`, `battery.py` | Distance in mm and battery charge, capacity, voltage and current |
+| `temperature.py`, `humidity.py`, `pressure.py` | Environment sensors, on every release; `humidity.py` also prints the dew point |
+| `distance.py`, `battery.py` | Distance in mm and battery charge, capacity, voltage, current, health, temperature and time left |
 | `accelerometer.py`, `gyroscope.py`, `magnetometer.py` | Motion and magnetic field, as vectors |
+| `orientation.py` | The face of the board that points down, and a free fall |
 | `compass.py` | Heading and direction, with a calibration on MENU |
+| `compass_calibration.py` | Calibrate the compass on A and save the calibration in the config zone (writes to the board) |
 | `light.py`, `proximity.py`, `color.py`, `gesture.py` | APDS-9960, V1a and V1b only |
 | `buttons.py` | Presses (counted with `get_presses()`) and releases of the seven buttons |
 | `weather_station.py` | Temperature, humidity, pressure graph and compass on four screen pages, changed with the buttons (and a swipe on V1a/V1b) |
-| `pads.py` | Read a crocodile pad and drive another one, on the expander |
+| `led.py` | Light the RGB LED in each colour and their mixes, then blink it with `toggle()` |
+| `pads.py` | Read a crocodile pad and drive another one with `Pad`, on the expander |
+| `usb_file.py` | Append the temperature to TEMP.CSV on the USB drive every 10 s (writes to the board, see below) |
 | `microphone.py` | Sound meter: the level in dB SPL of each 200 ms window |
 
 ## API
@@ -77,7 +82,9 @@ loading is lazy, so `from steami import *` imports nothing.
 Public names: `Steami`, `Release`, `Chip`, `Function`, `Status`, `Origin`,
 `Vector` and the classes `Temperature`, `Humidity`, `Pressure`, `Distance`,
 `Battery`, `Accelerometer`, `Gyroscope`, `Magnetometer`, `Compass`, `Light`,
-`Proximity`, `Color`, `Gesture`, `Buttons` and `Screen`.
+`Proximity`, `Color`, `Gesture`, `Buttons`, `Pad`, `UsbFile`, `Led` and
+`Screen`, and the
+pad numbers `PAD_P24`, `PAD_P25`, `PAD_P28` and `PAD_P29`.
 
 ### Steami
 
@@ -126,14 +133,17 @@ Steami.config()         # a SteamiConfig, or None
 Steami.claim(Chip.BME280)   # Status.OK, NOT_RESPONDING...
 Steami.bme280()         # the shared driver, or None when it does not answer
 # also wsen_hids(), wsen_pads(), apds9960(), vl53l1x(), ism330dl(),
-# lis2mdl(), bq27441() and mcp23009e()
+# lis2mdl(), bq27441(), mcp23009e() and daplink_bridge()
+Steami.daplink_flash()  # the shared DaplinkFlash on that bridge, or None
 Steami.imp34dt05()      # the started microphone driver, or None when no sound comes in
 Steami.calibrate(Chip.LIS2MDL)
 Steami.calibrated(Chip.LIS2MDL)
 Steami.display()        # the shared screen adapter of steami_screen, or None
 ```
 
-Each driver is created once and shared by the classes that need it. The
+Each driver is created once and shared by the classes that need it; the
+DAPLink bridge of `daplink_bridge()` is also the one that reads the config
+zone. `print_info()` does not list the bridge. The
 calibrations of the config zone are applied once per chip, on first use.
 
 `Steami.display()` builds the screen of the release on first call, on `SPI(1)`
@@ -169,19 +179,21 @@ create the function objects again.
 | Class | Reads | Value when the function is missing |
 |---|---|---|
 | `Temperature` | `read()` in °C, `set_offset(c)` | `nan` |
-| `Humidity` | `read()` in % RH | `nan` |
+| `Humidity` | `read()` in % RH, `dew_point()` in °C | `nan` |
 | `Pressure` | `read()` in hPa, `altitude(sea_level_hpa=1013.25)` in m | `nan` |
 | `Distance` | `read()` in mm, `cm()` | `-1`, `nan` |
-| `Battery` | `percent()`, `capacity()` and `full_capacity()` in mAh (remaining and at full charge), `voltage()` in V, `current()` in mA, `is_charging()` | `0`, `0`, `nan`, `0`, `False` |
-| `Accelerometer` | `read()` in g as a `Vector`, `x()`, `y()`, `z()`, `strength()`, `is_shaken(threshold_g=2)` | `nan`, `False` |
+| `Battery` | `percent()`, `capacity()` and `full_capacity()` in mAh (remaining and at full charge), `voltage()` in V, `current()` in mA, `is_charging()`, `health()` in %, `temperature()` in °C, `minutes_left()` | `0`, `0`, `nan`, `0`, `False`, `0`, `nan`, `-1` |
+| `Accelerometer` | `read()` in g as a `Vector`, `x()`, `y()`, `z()`, `strength()`, `is_shaken(threshold_g=2)`, `is_falling(threshold_g=0.3)`, `orientation()` | `nan`, `False`, `False`, `""` |
 | `Gyroscope` | `read()` in dps as a `Vector`, `x()`, `y()`, `z()` | `nan` |
-| `Magnetometer` | `read()` in µT as a `Vector`, `x()`, `y()`, `z()`, `strength()`, `calibrate(seconds=12)` | `nan` |
-| `Compass` | `heading()` in degrees, `heading_tilt_compensated()`, `direction()`, `set_declination(deg)`, `calibrate(seconds=12)` | `nan`, `""` |
+| `Magnetometer` | `read()` in µT as a `Vector`, `x()`, `y()`, `z()`, `strength()`, `calibrate(seconds=12, save=False)` | `nan` |
+| `Compass` | `heading()` in degrees, `heading_tilt_compensated()`, `direction()`, `set_declination(deg)`, `calibrate(seconds=12, save=False)` | `nan`, `""` |
 | `Light` | `read()`, the raw clear count | `0` |
 | `Proximity` | `read()`, the raw proximity count, 0 to 255, higher as an object comes closer (not a distance) | `0` |
 | `Color` | `read()` returns `(r, g, b)`, `red()`, `green()`, `blue()`; `rgb()`, the hue with the largest channel scaled to 255 (a `steami_screen` colour) | `(0, 0, 0)`, `0` |
 | `Gesture` | `read(timeout_ms=0)` returns `Gesture.NONE`, `LEFT`, `RIGHT`, `UP`, `DOWN`, `NEAR` or `FAR`; `name(g)` | `Gesture.NONE` |
 | `Buttons` | `is_pressed(b)`, `was_pressed(b)`, `was_released(b)`, `get_presses(b)`, `wait_for_press(timeout_ms=None)` | the D-pad stays released; A, B and MENU always work |
+| `Pad` | `Pad(pad)`, then `set_input(pullup=True)`, `set_output()`, `read()` (0 or 1), `write(value)`; see [Pads on the expander](#pads-on-the-expander) | `0`; the other calls do nothing |
+| `UsbFile` | `set_name(name, ext="CSV")`, `write_line(text)`, `clear()`, each `True` once done; see [File of the USB drive](#file-of-the-usb-drive) | `False` |
 | `Microphone` | `read()` in dB SPL, `dbfs()`, `peak()`, `is_loud(threshold_db=70)`, `frequency(min_db=50)` in Hz, `readinto(buf)`; see below | `nan`, `nan`, `0`, `False`, `nan`, `0` |
 
 `Compass.heading()` is for the board held flat: 0 when the top edge of the screen (the
@@ -195,7 +207,28 @@ A missing accelerometer is reported once, under the `Accelerometer` name. It nee
 3D calibration of `calibrate()` or of the board config: after `calibrate_minmax_2d()` on
 the driver, it is meaningless.
 
+`Accelerometer.is_falling(threshold_g=0.3)` is `True` while `strength()` is
+below `threshold_g`: in free fall, the accelerometer reads close to 0 g. As
+`is_shaken()`, it is computed from `strength()`, not by an interrupt of the
+chip: a loop must call it during the fall (a fall of 20 cm lasts 200 ms).
+`Accelerometer.orientation()` gives the text of the ISM330DL driver
+(`orientation()`): `"SCREEN_UP"`, `"SCREEN_DOWN"`, `"TOP_EDGE_DOWN"`,
+`"BOTTOM_EDGE_DOWN"`, `"LEFT_EDGE_DOWN"` or `"RIGHT_EDGE_DOWN"` when one axis
+reads more than 0.75 g, `"MOVING"` otherwise.
+
 When a vector is missing, `read()` returns `Vector(nan, nan, nan)`.
+
+`Humidity.dew_point()` is the dew point in °C, from `read()` and the
+temperature of `Temperature` (its calibration included), with the Magnus
+formula of `bme280.dew_point_from()`, on every release. It is `nan` when
+either sensor is missing; a missing temperature sensor is reported under the
+`Temperature` name.
+
+`Battery.health()` is the state of health of the gauge, the capacity left
+compared with a new battery, in %. `Battery.temperature()` is the temperature
+the gauge measures, in °C. `Battery.minutes_left()` is `capacity()` × 60 /
+|`current()`| while the battery discharges (negative current), in whole
+minutes, and -1 otherwise (idle, charging or no gauge).
 
 Statuses are `Status.OK`, `Status.NOT_STARTED`, `Status.NOT_RESPONDING`,
 `Status.NOT_ON_THIS_BOARD`, `Status.UNKNOWN_BOARD` and, for the screen and the
@@ -362,6 +395,8 @@ routed identically.
 | Magnetometer, Compass | LIS2MDL | LIS2MDL | LIS2MDL |
 | Battery | BQ27441 | BQ27441 | BQ27441 |
 | Buttons | A, B, MENU on the MCU; D-pad on MCP23009E | same | same |
+| Pads | MCP23009E | MCP23009E | MCP23009E |
+| UsbFile | DAPLink bridge (I2C 0x3B) | same | same |
 | Screen | SSD1327 | GC9A01 | none (E30) |
 | Microphone | IMP34DT05 | IMP34DT05 | IMP34DT05 |
 
@@ -380,6 +415,20 @@ key that older versions of `steami_config/examples/calibrate_temperature.py`
 wrote, through the removed HTS221 driver; the current tool removes it). Arduino
 reads it the same way (steamicc/arduino-steami-lib#301).
 
+`Magnetometer.calibrate(seconds=12, save=False)` and `Compass.calibrate()`
+keep their min/max calibration in the shared driver until the next reset.
+With `save=True`, they also write it to the config zone (`cm` key): **this
+changes the board**. `Steami.calibrate()` then applies it after a reset, as a
+calibration of the `steami_config` tool, and `Steami.calibrated(Chip.LIS2MDL)`
+is `True` at once. They return `True` once it is written, `False` otherwise
+(always with `save=False`). Nothing is written when an axis was not turned
+enough (`SteamiConfig.unturned_magnetometer_axis()`), when the calibration
+failed, without a config zone, or when the zone does not hold valid JSON. The
+zone is read again before it is written, so its other settings (board name,
+revision, other calibrations) are kept; a zone the board read with settings
+and that now reads empty three times is not written. A write that fails
+after the erase of the zone is tried again, twice.
+
 ### Buzzer
 
 ```python
@@ -395,23 +444,100 @@ no_tone()
 on first call. A frequency of 0 or less silences the buzzer. The timed stop
 uses a one-shot soft `machine.Timer`.
 
+### LED
+
+```python
+from steami import Led
+
+led = Led()             # touches no hardware
+led.on(Led.RED)
+led.on(Led.GREEN)       # red and green: yellow
+led.toggle(Led.RED)     # green only
+led.off()               # the three colours off
+```
+
+`Led` drives the RGB LED of the board, on every release: the MCU pins
+`LED_RED`, `LED_GREEN` and `LED_BLUE`, lit at 1. Each colour is on or off (no
+PWM, so no brightness); lit together, they mix (the three give white).
+
+| Method | Does |
+|---|---|
+| `on(color)` | lights `Led.RED`, `Led.GREEN` or `Led.BLUE` |
+| `off(color=None)` | turns one colour off, or the three with `None` |
+| `toggle(color)` | turns one colour on when it is off, off when it is on |
+
+The colours are the texts `"RED"`, `"GREEN"` and `"BLUE"`; any other name
+raises `ValueError`, as a wrong button name does. `Led` has no chip, so no
+`begin()` or `status()`: the first call on a colour sets its pin as an output.
+Every `Led` object drives the same three pins.
+
 ### Pads on the expander
 
 The crocodile pads P28, P29, P24 and P25 are GPIO 0 to 3 of the MCP23009E, not
-pins of the MCU. `PAD_P28`, `PAD_P29`, `PAD_P24` and `PAD_P25` give their GPIO
-number, for `MCP23009Pin`:
+pins of the MCU. `Pad` drives one of them through the shared driver of the
+expander (`Steami.mcp23009e()`, the one `Buttons` uses), on every release:
 
 ```python
-from mcp23009e import MCP23009Pin
-from steami import PAD_P24, Steami
+from steami import PAD_P24, PAD_P28, Pad
 
-pad = MCP23009Pin(Steami.mcp23009e(), PAD_P24, MCP23009Pin.IN, MCP23009Pin.PULL_UP)
-pad.value()
+contact = Pad(PAD_P24)  # touches no hardware
+contact.set_input()     # with the pull-up: 1 while open, 0 when grounded
+led = Pad(PAD_P28)
+led.set_output()        # released (1) until write(0)
+led.write(0 if contact.read() == 0 else 1)
 ```
 
-The expander outputs are open-drain: they sink current (25 mA at most per pin)
-but do not source it. Wire a load such as an LED from 3V3 to the pad and drive
-the pad to 0 to turn it on.
+`Pad(pad)` takes `PAD_P24`, `PAD_P25`, `PAD_P28` or `PAD_P29`; any other value
+raises `ValueError`. It has the common form (`begin()`, `is_available()`,
+`status()`, `error()`, `chip()`).
+
+| Method | Does |
+|---|---|
+| `set_input(pullup=True)` | makes the pad an input, with the pull-up of the expander or without it |
+| `set_output()` | makes the pad an output, released (1) until `write(0)` |
+| `read()` | the level of the pad, 0 or 1 (0 when the expander does not answer) |
+| `write(value)` | drives the pad to 0 or releases it (1); does nothing on an input |
+
+A pad is an input at power-on. The expander outputs are open-drain: they sink
+current (25 mA at most per pin) but do not source it, so `write(1)` leaves the
+pad floating. Wire a load such as an LED from 3V3 to the pad and write 0 to
+turn it on. When the expander does not answer, E10 is reported once, `read()`
+gives 0 and the other calls do nothing.
+
+`PAD_P28`, `PAD_P29`, `PAD_P24` and `PAD_P25` are the GPIO numbers, so they
+also work with `MCP23009Pin(Steami.mcp23009e(), PAD_P24, ...)` of the
+`mcp23009e` driver.
+
+### File of the USB drive
+
+```python
+from steami import UsbFile
+
+usb_file = UsbFile()    # touches no hardware
+usb_file.set_name("LOG", "CSV")
+usb_file.write_line("seconds,temperature_c")
+usb_file.write_line("10,21.5")
+```
+
+**These calls change the board.** The DAPLink chip (the STM32F103 next to
+the USB connector) keeps one user file in its external flash (W25Q64JV, 8 MB)
+and shows it on the USB drive of the board. `UsbFile` writes it through the
+I2C bridge of that chip (address 0x3B), with the shared drivers
+`Steami.daplink_bridge()` and `Steami.daplink_flash()`, on every release. What
+it writes stays after a reset or a power cycle: unplug and replug the board to
+see the file on the USB drive.
+
+| Method | Does |
+|---|---|
+| `set_name(name, ext="CSV")` | names the file in 8.3 form: up to 8 then 3 characters, upper-cased |
+| `write_line(text)` | appends `text` and a newline, about 6 ms per byte |
+| `clear()` | erases the content of the file (the whole external flash); returns at once, the next write waits for the end of the erase. The config zone is kept |
+
+Each returns `True` once done, `False` when the bridge does not answer (E10,
+reported once) or the write failed (flash full). There is a single file,
+shared with the other logging scripts (`daplink_flash`, `sound_logger.py`
+...): `write_line()` appends after what it holds. To read it back, use
+`Steami.daplink_flash().read()`.
 
 ## Messages
 
@@ -520,6 +646,7 @@ silences them, and `Steami.last_error()` returns the last one.
 * `tone(frequency, duration_ms)` takes no pin: the board has one buzzer.
   Arduino calls `tone(SPEAKER, frequency, duration)`.
 * The pad constants are `PAD_P24`... where Arduino has `STEAMI_PAD_P24`...
+* `Led` colours are texts (`Led.RED == "RED"`), as the `Gesture` directions.
 * `Steami.begin()` returns the release text (truthy when the release is
   known) where Arduino returns a bool.
 * Statuses are class constants (`Status.OK`, ...).

@@ -62,3 +62,20 @@ class Accelerometer(Handle):
     def is_shaken(self, threshold_g=2):
         """True when strength() is above threshold_g."""
         return self.strength() > threshold_g
+
+    def is_falling(self, threshold_g=0.3):
+        """True when strength() is below threshold_g: free fall, where it nears 0 g.
+
+        Computed from strength(), as is_shaken(); False when unavailable.
+        """
+        return self.strength() < threshold_g
+
+    def orientation(self):
+        """Which face of the board points down, as a text; "" when unavailable.
+
+        "SCREEN_UP", "SCREEN_DOWN", "TOP_EDGE_DOWN", "BOTTOM_EDGE_DOWN",
+        "LEFT_EDGE_DOWN" or "RIGHT_EDGE_DOWN" when one axis reads more than
+        0.75 g, "MOVING" otherwise: the texts of the ISM330DL driver
+        (orientation()). Calls begin() on first use.
+        """
+        return self._read("", "orientation")

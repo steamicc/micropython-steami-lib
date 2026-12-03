@@ -60,6 +60,7 @@ class _Board(object):
                 mic.set_level_offset(0)
         self._i2c = None
         self._bridge = None
+        self._flash = None
         self._config = None
         self._config_tried = False
         self._detected = False
@@ -171,6 +172,15 @@ class _Board(object):
                 # Its constructor makes no transfer: probe the address (ACK).
                 self.i2c().writeto(ADDRESS[chip], b"")
                 return driver
+            if chip == Chip.DAPLINK:
+                # The bridge of the config zone when it was built first: one
+                # driver for both. Its constructor makes no transfer.
+                if self._bridge is None:
+                    self._bridge = cls(self.i2c())
+                from daplink_bridge.const import DAPLINK_BRIDGE_WHO_AM_I_VAL
+
+                ok = self._bridge.device_id() == DAPLINK_BRIDGE_WHO_AM_I_VAL
+                return self._bridge if ok else None
             if chip == Chip.IMP34DT05:
                 # The config zone first (about 0.5 s through the bridge): read
                 # while the stream runs, it overflows the 64 ms ring, and
@@ -216,6 +226,27 @@ class _Board(object):
 
     def mcp23009e(self):
         return self._driver(Chip.MCP23009E)
+
+    def daplink_bridge(self):
+        """Return the shared DaplinkBridge, or None when it does not answer.
+
+        The same driver reads the config zone.
+        """
+        return self._driver(Chip.DAPLINK)
+
+    def daplink_flash(self):
+        """Return the shared DaplinkFlash (the file of the USB drive), or None.
+
+        None when the DAPLink bridge does not answer.
+        """
+        bridge = self.daplink_bridge()
+        if bridge is None:
+            return None
+        if self._flash is None:
+            from daplink_flash import DaplinkFlash
+
+            self._flash = DaplinkFlash(bridge)
+        return self._flash
 
     def imp34dt05(self):
         """Return the started microphone driver, or None when no sound comes in.
@@ -317,6 +348,13 @@ class _Board(object):
         if applied:
             self._calibration_applied.append(chip)
         return applied
+
+    def _set_calibrated(self, chip):
+        # A calibration just written to the config zone is in the driver.
+        if chip not in self._calibration_tried:
+            self._calibration_tried.append(chip)
+        if chip not in self._calibration_applied:
+            self._calibration_applied.append(chip)
 
     @staticmethod
     def _apply(config, chip, driver):
