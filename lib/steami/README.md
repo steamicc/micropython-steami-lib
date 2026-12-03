@@ -458,8 +458,6 @@ silences them, and `Steami.last_error()` returns the last one.
   valid revision (42, or a code of another generation):
   `Steami.schematic_index()` returns `None` then (Arduino 0xFF), and
   `is_prototype()` is `False`.
-* `Proximity`, `Battery.capacity()` and `Battery.full_capacity()` have no
-  Arduino counterpart yet.
 * `Gesture.read()` returns a text (`Gesture.RIGHT == "RIGHT"`), where Arduino
   returns a `SteamiGesture::Direction` value.
 * Buttons are named by strings: `"A"`, `"B"`, `"MENU"`, `"UP"`, `"DOWN"`,
