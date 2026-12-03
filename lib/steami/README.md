@@ -648,10 +648,6 @@ silences them, and `Steami.last_error()` returns the last one.
   that call from reading the level of the D-pad, the next call reads it
   again: a held direction is not taken as released meanwhile. Arduino:
   `watchChanges()`, `watchDpad()`.
-* `Magnetometer.calibrate()` and `Compass.calibrate()` without `save` return
-  `False` when an axis was not turned enough
-  (`SteamiConfig.unturned_magnetometer_axis()`); Arduino returns true as soon
-  as the samples are read, and checks the axes only with `save`.
 * `Steami.end()` also resets the logger to `print`; Arduino keeps it.
 * `tone(frequency, duration_ms)` takes no pin: the board has one buzzer.
   Arduino calls `tone(SPEAKER, frequency, duration)`.
