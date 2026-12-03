@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.62.4](https://github.com/steamicc/micropython-steami-lib/compare/v0.62.3...v0.62.4) (2026-12-03)
+
+
+### Bug Fixes
+
+* **lis2mdl:** Align the examples with their Arduino twins. ([#669](https://github.com/steamicc/micropython-steami-lib/issues/669)) ([b8f4435](https://github.com/steamicc/micropython-steami-lib/commit/b8f4435fbefeb36d69ef06750fa1ca6e5e64a9a7)), closes [#668](https://github.com/steamicc/micropython-steami-lib/issues/668)
+
 ## [0.62.3](https://github.com/steamicc/micropython-steami-lib/compare/v0.62.2...v0.62.3) (2026-12-03)
 
 
