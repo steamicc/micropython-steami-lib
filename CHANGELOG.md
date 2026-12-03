@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.62.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.61.0...v0.62.0) (2026-12-03)
+
+
+### Features
+
+* **steami:** Add the LED, the pads, the USB file and more board functions. ([#661](https://github.com/steamicc/micropython-steami-lib/issues/661)) ([b211b3a](https://github.com/steamicc/micropython-steami-lib/commit/b211b3aef6ead3452bd10d19af265dc9b8a436d7))
+
 # [0.61.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.60.1...v0.61.0) (2026-12-03)
 
 
