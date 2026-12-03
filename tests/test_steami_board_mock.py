@@ -529,6 +529,7 @@ def test_mock_has(board_module):
     assert s.steami.has(functions.TEMPERATURE) is True
     assert s.steami.has(functions.BUTTONS) is True
     assert s.steami.has(functions.PADS) is True
+    assert s.steami.has(functions.USB_FILE) is True
     s.steami.begin("V1a")
     assert s.steami.has(functions.LIGHT) is True
     assert s.steami.has(functions.PROXIMITY) is True
@@ -605,6 +606,7 @@ FUNCTION_MODULES = (
     "buttons",
     "led",
     "pad",
+    "usb_file",
 )
 
 
@@ -662,6 +664,7 @@ def test_mock_lazy_public_names(board_module):
         "Buttons",
         "Led",
         "Pad",
+        "UsbFile",
     ):
         assert getattr(steami, name).__name__ == name
 

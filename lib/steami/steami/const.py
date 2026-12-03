@@ -34,6 +34,8 @@ class Chip:
     GC9A01 = "GC9A01"
     # PDM microphone, on SAI1.
     IMP34DT05 = "IMP34DT05"
+    # I2C bridge of the DAPLink chip (STM32F103): the file of the USB drive.
+    DAPLINK = "DAPLink"
 
 
 class Function:
@@ -54,6 +56,7 @@ class Function:
     BATTERY = "battery"
     BUTTONS = "buttons"
     PADS = "pads"
+    USB_FILE = "usb_file"
     SCREEN = "screen"
     MICROPHONE = "microphone"
 
@@ -106,9 +109,11 @@ ADDRESS = {
     Chip.VL53L1X: const(0x29),
     Chip.BQ27441: const(0x55),
     Chip.MCP23009E: const(0x20),
+    Chip.DAPLINK: const(0x3B),
 }
 
-# Chips in the order of the Arduino enum, for printing.
+# Chips in the order of the Arduino enum, for printing. The DAPLink bridge is
+# not one of them: print_info() does not list it.
 CHIPS = (
     Chip.BME280,
     Chip.WSEN_HIDS,
@@ -133,6 +138,7 @@ DRIVERS = {
     Chip.BQ27441: ("bq27441", "BQ27441"),
     Chip.MCP23009E: ("mcp23009e", "MCP23009E"),
     Chip.IMP34DT05: ("im34dt05", "IMP34DT05"),
+    Chip.DAPLINK: ("daplink_bridge", "DaplinkBridge"),
 }
 
 # Chips that can serve each function: (V1a/V1b, V1c, unknown release), as in
@@ -165,6 +171,7 @@ _ROUTES = {
     Function.BATTERY: ((Chip.BQ27441,),) * 3,
     Function.BUTTONS: ((Chip.MCP23009E,),) * 3,
     Function.PADS: ((Chip.MCP23009E,),) * 3,
+    Function.USB_FILE: ((Chip.DAPLINK,),) * 3,
     Function.SCREEN: ((Chip.SSD1327,), (Chip.GC9A01,), ()),
     Function.MICROPHONE: ((Chip.IMP34DT05,),) * 3,
 }

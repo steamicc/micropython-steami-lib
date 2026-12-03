@@ -6,9 +6,9 @@ The STeaMi exists in three hardware releases (V1a, V1b, V1c) whose environment
 sensors differ: WSEN-HIDS, WSEN-PADS and APDS-9960 on V1a and V1b, BME280 on
 V1c. Their screens differ too: a 128×128 grey SSD1327 on V1a and V1b, a
 240×240 colour round GC9A01 on V1c. This package recognises the release and
-gives sixteen function classes (`Temperature`, `Compass`, `Microphone`,
-`Pad`, ...), the `Led` and a `Screen`, each of which picks the right chip. A
-program written with it runs unchanged on every release.
+gives seventeen function classes (`Temperature`, `Compass`, `Microphone`,
+`Pad`, `UsbFile`, ...), the `Led` and a `Screen`, each of which picks the right
+chip. A program written with it runs unchanged on every release.
 
 It is the MicroPython counterpart of the Arduino library `steami_board`
 (`SteamiTemperature`, `SteamiCompass`, ...), with the same names in snake_case
@@ -23,6 +23,7 @@ The chip drivers are loaded only when a function needs them, and are the same
 packages as when used alone:
 
 * `daplink_bridge`, `steami_config` — board revision and calibrations
+* `daplink_flash` — the file of the USB drive (`UsbFile`)
 * `bme280`, `wsen-hids`, `wsen-pads`, `apds9960`, `vl53l1x`, `ism330dl`,
   `lis2mdl`, `bq27441`, `mcp23009e` — the chips
 * `steami_screen`, `ssd1327`, `gc9a01` — the screen
@@ -68,6 +69,7 @@ function uses. A program only spends RAM on the functions it imports.
 | `weather_station.py` | Temperature, humidity, pressure graph and compass on four screen pages, changed with the buttons (and a swipe on V1a/V1b) |
 | `led.py` | Light the RGB LED in each colour and their mixes, then blink it with `toggle()` |
 | `pads.py` | Read a crocodile pad and drive another one with `Pad`, on the expander |
+| `usb_file.py` | Append the temperature to TEMP.CSV on the USB drive every 10 s (writes to the board, see below) |
 | `microphone.py` | Sound meter: the level in dB SPL of each 200 ms window |
 
 ## API
@@ -78,7 +80,8 @@ loading is lazy, so `from steami import *` imports nothing.
 Public names: `Steami`, `Release`, `Chip`, `Function`, `Status`, `Origin`,
 `Vector` and the classes `Temperature`, `Humidity`, `Pressure`, `Distance`,
 `Battery`, `Accelerometer`, `Gyroscope`, `Magnetometer`, `Compass`, `Light`,
-`Proximity`, `Color`, `Gesture`, `Buttons`, `Pad`, `Led` and `Screen`, and the
+`Proximity`, `Color`, `Gesture`, `Buttons`, `Pad`, `UsbFile`, `Led` and
+`Screen`, and the
 pad numbers `PAD_P24`, `PAD_P25`, `PAD_P28` and `PAD_P29`.
 
 ### Steami
@@ -128,14 +131,17 @@ Steami.config()         # a SteamiConfig, or None
 Steami.claim(Chip.BME280)   # Status.OK, NOT_RESPONDING...
 Steami.bme280()         # the shared driver, or None when it does not answer
 # also wsen_hids(), wsen_pads(), apds9960(), vl53l1x(), ism330dl(),
-# lis2mdl(), bq27441() and mcp23009e()
+# lis2mdl(), bq27441(), mcp23009e() and daplink_bridge()
+Steami.daplink_flash()  # the shared DaplinkFlash on that bridge, or None
 Steami.imp34dt05()      # the started microphone driver, or None when no sound comes in
 Steami.calibrate(Chip.LIS2MDL)
 Steami.calibrated(Chip.LIS2MDL)
 Steami.display()        # the shared screen adapter of steami_screen, or None
 ```
 
-Each driver is created once and shared by the classes that need it. The
+Each driver is created once and shared by the classes that need it; the
+DAPLink bridge of `daplink_bridge()` is also the one that reads the config
+zone. `print_info()` does not list the bridge. The
 calibrations of the config zone are applied once per chip, on first use.
 
 `Steami.display()` builds the screen of the release on first call, on `SPI(1)`
@@ -185,6 +191,7 @@ create the function objects again.
 | `Gesture` | `read(timeout_ms=0)` returns `Gesture.NONE`, `LEFT`, `RIGHT`, `UP`, `DOWN`, `NEAR` or `FAR`; `name(g)` | `Gesture.NONE` |
 | `Buttons` | `is_pressed(b)`, `was_pressed(b)`, `was_released(b)`, `get_presses(b)`, `wait_for_press(timeout_ms=None)` | the D-pad stays released; A, B and MENU always work |
 | `Pad` | `Pad(pad)`, then `set_input(pullup=True)`, `set_output()`, `read()` (0 or 1), `write(value)`; see [Pads on the expander](#pads-on-the-expander) | `0`; the other calls do nothing |
+| `UsbFile` | `set_name(name, ext="CSV")`, `write_line(text)`, `clear()`, each `True` once done; see [File of the USB drive](#file-of-the-usb-drive) | `False` |
 | `Microphone` | `read()` in dB SPL, `dbfs()`, `peak()`, `is_loud(threshold_db=70)`, `frequency(min_db=50)` in Hz, `readinto(buf)`; see below | `nan`, `nan`, `0`, `False`, `nan`, `0` |
 
 `Compass.heading()` is for the board held flat: 0 when the top edge of the screen (the
@@ -366,6 +373,7 @@ routed identically.
 | Battery | BQ27441 | BQ27441 | BQ27441 |
 | Buttons | A, B, MENU on the MCU; D-pad on MCP23009E | same | same |
 | Pads | MCP23009E | MCP23009E | MCP23009E |
+| UsbFile | DAPLink bridge (I2C 0x3B) | same | same |
 | Screen | SSD1327 | GC9A01 | none (E30) |
 | Microphone | IMP34DT05 | IMP34DT05 | IMP34DT05 |
 
@@ -462,6 +470,37 @@ gives 0 and the other calls do nothing.
 `PAD_P28`, `PAD_P29`, `PAD_P24` and `PAD_P25` are the GPIO numbers, so they
 also work with `MCP23009Pin(Steami.mcp23009e(), PAD_P24, ...)` of the
 `mcp23009e` driver.
+
+### File of the USB drive
+
+```python
+from steami import UsbFile
+
+usb_file = UsbFile()    # touches no hardware
+usb_file.set_name("LOG", "CSV")
+usb_file.write_line("seconds,temperature_c")
+usb_file.write_line("10,21.5")
+```
+
+**These calls change the board.** The DAPLink chip (the STM32F103 next to
+the USB connector) keeps one user file in its external flash (W25Q64JV, 8 MB)
+and shows it on the USB drive of the board. `UsbFile` writes it through the
+I2C bridge of that chip (address 0x3B), with the shared drivers
+`Steami.daplink_bridge()` and `Steami.daplink_flash()`, on every release. What
+it writes stays after a reset or a power cycle: unplug and replug the board to
+see the file on the USB drive.
+
+| Method | Does |
+|---|---|
+| `set_name(name, ext="CSV")` | names the file in 8.3 form: up to 8 then 3 characters, upper-cased |
+| `write_line(text)` | appends `text` and a newline, about 6 ms per byte |
+| `clear()` | erases the content of the file (the whole external flash); returns at once, the next write waits for the end of the erase. The config zone is kept |
+
+Each returns `True` once done, `False` when the bridge does not answer (E10,
+reported once) or the write failed (flash full). There is a single file,
+shared with the other logging scripts (`daplink_flash`, `sound_logger.py`
+...): `write_line()` appends after what it holds. To read it back, use
+`Steami.daplink_flash().read()`.
 
 ## Messages
 

@@ -75,6 +75,7 @@ def steami(board_module):  # noqa: F811 (the imported fixture)
     from steami.pressure import Pressure
     from steami.proximity import Proximity
     from steami.temperature import Temperature
+    from steami.usb_file import UsbFile
 
     yield {
         "board": board_module,
@@ -96,6 +97,7 @@ def steami(board_module):  # noqa: F811 (the imported fixture)
         "Buttons": Buttons,
         "Led": Led,
         "Pad": Pad,
+        "UsbFile": UsbFile,
     }
 
 
@@ -3206,3 +3208,160 @@ def test_mock_pad_failed_read(steami):
     assert pad.read() == 0
     pad.set_output()
     pad.write(1)
+
+
+# --------------------------------------------------
+# UsbFile
+# --------------------------------------------------
+
+LIB = Path(__file__).parent.parent / "lib"
+
+
+class FakeFlashBridge:
+    """Stands for DaplinkBridge: the calls of DaplinkFlash and of the config zone.
+
+    who is the WHO_AM_I answer, None when the bridge does not answer. The
+    file content is in data, the other commands in ops.
+    """
+
+    def __init__(self, who=0x4C, error=0):
+        self.who = who
+        self.error = error
+        self.ops = []
+        self.data = bytearray()
+        self.id_reads = 0
+
+    def has_config_zone(self):
+        return False
+
+    def device_id(self):
+        self.id_reads += 1
+        if self.who is None:
+            raise OSError(19)
+        return self.who
+
+    def _wait_busy(self, timeout_ms=30000):
+        return 0
+
+    def _write_reg(self, reg, data):
+        self.ops.append(("reg", reg, bytes(data)))
+
+    def _write_cmd(self, cmd):
+        self.ops.append(("cmd", cmd))
+
+    def _writeto(self, buf):
+        self.data += buf[2 : 2 + buf[1]]
+
+    def _error(self):
+        return self.error
+
+
+@pytest.fixture
+def usb(steami, monkeypatch):
+    """A V1c board whose DAPLink bridge is a FakeFlashBridge; returns (board, bridge)."""
+    monkeypatch.syspath_prepend(str(LIB / "daplink_flash"))
+
+    def make(**kwargs):
+        s = board(steami)
+        s.steami._bridge = FakeFlashBridge(**kwargs)
+        return s, s.steami._bridge
+
+    yield make
+    sys.modules.pop("daplink_flash", None)
+    sys.modules.pop("daplink_flash.device", None)
+    sys.modules.pop("daplink_flash.const", None)
+
+
+def test_mock_usb_file_creating_touches_no_hardware(steami, usb):
+    _, bridge = usb()
+    steami["UsbFile"]()
+    assert bridge.id_reads == 0
+    assert bridge.ops == []
+
+
+def test_mock_usb_file_set_name_writes_the_8_3_name(steami, usb):
+    s, bridge = usb()
+    usb_file = steami["UsbFile"]()
+    assert usb_file.set_name("log", "txt") is True
+    assert bridge.ops == [("reg", 0x03, b"LOG     TXT")]
+    assert usb_file.chip() == "DAPLink"
+    assert s.messages() == []
+
+
+def test_mock_usb_file_set_name_defaults_to_csv(steami, usb):
+    _, bridge = usb()
+    assert steami["UsbFile"]().set_name("TEMPERATURE") is True
+    assert bridge.ops == [("reg", 0x03, b"TEMPERATCSV")]
+
+
+def test_mock_usb_file_write_line_appends_a_newline(steami, usb):
+    _, bridge = usb()
+    usb_file = steami["UsbFile"]()
+    assert usb_file.write_line("seconds,temperature_c") is True
+    assert usb_file.write_line("10," + "9" * 40) is True  # more than one 30-byte chunk
+    assert bytes(bridge.data) == b"seconds,temperature_c\n10," + b"9" * 40 + b"\n"
+
+
+def test_mock_usb_file_clear_erases_the_flash(steami, usb):
+    _, bridge = usb()
+    assert steami["UsbFile"]().clear() is True
+    assert bridge.ops == [("cmd", 0x10)]
+
+
+def test_mock_usb_file_write_error_gives_false(steami, usb):
+    usb(error=0x02)
+    assert steami["UsbFile"]().write_line("full") is False
+
+
+@pytest.mark.parametrize("who", [None, 0x00])
+def test_mock_usb_file_absent(steami, usb, who):
+    s, bridge = usb(who=who)
+    usb_file = steami["UsbFile"]()
+    assert usb_file.begin() is False
+    assert usb_file.set_name("LOG") is False
+    assert usb_file.write_line("x") is False
+    assert usb_file.clear() is False
+    assert bridge.ops == []
+    assert bridge.data == b""
+    assert s.steami.daplink_bridge() is None
+    assert s.steami.daplink_flash() is None
+    assert s.messages() == [
+        (
+            "[STeaMi] UsbFile: the DAPLink bridge (I2C 0x3B) did not answer. "
+            "Check the board or update its DAPLink firmware. (E10)"
+        )
+    ]
+
+
+def test_mock_usb_file_uses_the_shared_drivers(steami, usb):
+    s, bridge = usb()
+    assert steami["UsbFile"]().begin() is True
+    assert s.steami.daplink_bridge() is bridge
+    flash = s.steami.daplink_flash()
+    assert flash is s.steami.daplink_flash()
+    assert steami["UsbFile"]()._driver() is flash
+    assert bridge.id_reads == 1  # the answer is kept
+    s.steami.end()
+    assert s.steami._flash is None
+
+
+def test_mock_daplink_bridge_is_the_one_of_the_config_zone(steami, usb):
+    s, bridge = usb()
+    s.steami.begin("V1c")
+    assert s.steami.config() is None  # this bridge has no config zone
+    assert s.steami.daplink_bridge() is bridge
+
+
+def test_mock_daplink_bridge_is_not_printed_by_print_info(steami, usb):
+    s, _ = usb()
+    s.steami.begin("V1c")
+    assert steami["UsbFile"]().begin() is True
+    s.lines.clear()
+    s.steami.print_info()
+    assert not [line for line in s.lines if "DAPLink" in line]
+
+
+@pytest.mark.parametrize("release", ["V1c", V1AB])
+def test_mock_usb_file_is_on_every_release(steami, release):
+    s = board(steami, release)
+    assert s.steami.has(steami["const"].Function.USB_FILE) is True

@@ -33,6 +33,7 @@ _SUBMODULES = {
     "Buttons": "buttons",
     "Led": "led",
     "Pad": "pad",
+    "UsbFile": "usb_file",
     "Screen": "screen",
     "Microphone": "microphone",
     "tone": "buzzer",
