@@ -16,6 +16,7 @@ RELEASE = Path(__file__).parent.parent / ".github" / "workflows" / "release.yml"
 TARGETS = [
     "wiki_steami suivre-micropython.yml",
     "micropython-steami suivre-micropython-steami-lib.yml",
+    "micropython-steami-lib update-vittascience-firmware.yml",
 ]
 
 
@@ -41,7 +42,7 @@ def _targets():
 
 def test_token_covers_the_downstream_repositories():
     repositories = [repo.strip() for repo in _token_step()["with"]["repositories"].split(",")]
-    assert repositories == ["wiki_steami", "micropython-steami"]
+    assert repositories == ["wiki_steami", "micropython-steami", "micropython-steami-lib"]
 
 
 def test_token_can_dispatch_workflows():
