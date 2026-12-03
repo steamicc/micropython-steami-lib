@@ -162,6 +162,22 @@ every sample was read. A failed read raises `OSError` and `samples < 1` raises
 `ValueError`, with the previous calibration kept (the Arduino driver returns
 `false` in both cases).
 
+#### Check that the board was turned enough
+
+`unturned_axis()` returns the first axis (`"X"`, `"Y"` or `"Z"`) whose range
+after the last calibration (2 x scale) is under `MIN_CALIBRATION_RANGE_LSB`
+(200 LSB, about 30 uT, the threshold of
+`SteamiConfig.unturned_magnetometer_axis()`) or is NaN, and `None` when every
+axis is plausible. After `calibrate_minmax_2d()`, which leaves Z unchanged,
+check X and Y only with `flat=True` (Arduino: `unturnedAxis()`, `'\0'` when
+every axis is plausible).
+
+```python
+mag.calibrate_minmax_3d()
+if mag.unturned_axis():
+    print("An axis was not turned enough: reset the board and try again.")
+```
+
 #### Apply and test calibration
 
 ```python

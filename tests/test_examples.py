@@ -1223,3 +1223,108 @@ def test_maze_game_score_title_stays_off_the_maze(maze_game, size):
     r = size // 2 + 1
     c = size // 2
     assert not [p for p in frame if (p[0] - c) ** 2 + (p[1] - c) ** 2 > r * r]
+
+
+# ----- LIS2MDL examples that calibrate -----
+
+LIS2MDL_EXAMPLES = LIB_DIR / "lis2mdl" / "examples"
+LIS2MDL_UNTURNED = "An axis was not turned enough: reset the board and try again."
+# Example and its message when every axis was turned enough.
+LIS2MDL_CALIBRATING_EXAMPLES = [
+    ("calibrate_2d.py", "Calibration done."),
+    ("compass_display.py", "Calibration complete."),
+    ("magnet_compass.py", "Calibration complete."),
+    ("magnet_fieldForce.py", "Calibration complete."),
+    ("tilt_compensated_heading.py", "Calibration done."),
+]
+
+
+class _StopExample(Exception):
+    """Raised by the fake magnetometer when the example reaches its loop."""
+
+
+def _run_lis2mdl_example(monkeypatch, name, fields):
+    """Run a LIS2MDL example up to its loop; the real calibration reads ``fields``.
+
+    The magnetometer is the real driver with magnetic_field() scripted
+    (fields are played in a loop) and sleep_ms() a no-op; its loop methods
+    stop the example.
+    """
+    import itertools
+
+    from tests.runner.executor import cleanup_driver, load_driver_mock
+
+    monkeypatch.setattr(time, "sleep_ms", lambda ms: None, raising=False)
+    device, _ = load_driver_mock("lis2mdl", None)
+    try:
+        samples = itertools.cycle(fields)
+
+        class FakeLIS2MDL(device.LIS2MDL):
+            def __init__(self, i2c):
+                self.calibrate_reset()
+
+            def magnetic_field(self):
+                return next(samples)
+
+            def _stop(self, *args, **kwargs):
+                raise _StopExample
+
+            heading_flat_only = magnitude_ut = heading_with_tilt_compensation = _stop
+
+        class Part:
+            def __init__(self, *args):
+                pass
+
+            def __getattr__(self, name):
+                return lambda *args, **kwargs: None
+
+        class FakeIMU(Part):
+            def acceleration_g(self):
+                return (0.0, 0.0, -1.0)
+
+        monkeypatch.setattr(sys.modules["lis2mdl"], "LIS2MDL", FakeLIS2MDL)
+        monkeypatch.setattr(device, "LIS2MDL", FakeLIS2MDL)
+        ism330dl = types.ModuleType("ism330dl")
+        ism330dl.ISM330DL = FakeIMU
+        steami = types.ModuleType("steami")
+        steami.Screen = Part
+        monkeypatch.setitem(sys.modules, "ism330dl", ism330dl)
+        monkeypatch.setitem(sys.modules, "steami", steami)
+        path = LIS2MDL_EXAMPLES / name
+        code = compile(path.read_text(encoding="utf-8"), str(path), "exec")
+        with pytest.raises(_StopExample):
+            exec(code, {"__name__": "__main__"})
+    finally:
+        cleanup_driver("lis2mdl")
+
+
+@pytest.mark.parametrize(("name", "done"), LIS2MDL_CALIBRATING_EXAMPLES)
+def test_lis2mdl_example_says_when_an_axis_was_not_turned_enough(
+    monkeypatch, capsys, name, done
+):
+    # A board left still: every range is 0, as calibrate() of the steami
+    # layer, the example must not claim a calibration (same message as the
+    # Arduino examples).
+    _run_lis2mdl_example(monkeypatch, name, [(400, -300, 200)])
+    out = capsys.readouterr().out
+    assert LIS2MDL_UNTURNED in out
+    assert done not in out
+
+
+@pytest.mark.parametrize(("name", "done"), LIS2MDL_CALIBRATING_EXAMPLES)
+def test_lis2mdl_example_says_done_when_every_axis_was_turned(monkeypatch, capsys, name, done):
+    # A range of 600 LSB on each axis, over the 200 LSB of unturned_axis().
+    _run_lis2mdl_example(monkeypatch, name, [(300, 300, 300), (-300, -300, -300)])
+    out = capsys.readouterr().out
+    assert done in out
+    assert LIS2MDL_UNTURNED not in out
+
+
+def test_lis2mdl_calibrating_examples_are_all_checked():
+    # Every lis2mdl example that runs a min/max calibration is in the list.
+    calibrating = sorted(
+        path.name
+        for path in LIS2MDL_EXAMPLES.glob("*.py")
+        if "calibrate_minmax_" in path.read_text(encoding="utf-8")
+    )
+    assert calibrating == [name for name, _ in LIS2MDL_CALIBRATING_EXAMPLES]

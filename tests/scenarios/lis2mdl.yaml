@@ -283,7 +283,8 @@ tests:
       dev.magnetic_field = lambda: fields.pop(0)
       dev.calibrate_minmax_3d(samples=3, delay_ms=0)
       del dev.magnetic_field
-      result = dev.read_calibration() == (200, 50, 30, 100, 100, 60)
+      # X and Y span 200 LSB, Z only 120: Z was not turned enough.
+      result = dev.read_calibration() == (200, 50, 30, 100, 100, 60) and dev.unturned_axis() == "Z"
     expect_true: true
     mode: [mock]
 
@@ -296,7 +297,45 @@ tests:
       dev.calibrate_minmax_2d(samples=2, delay_ms=0)
       del dev.magnetic_field
       # X range 200, Y range 300: both scales take the mean half-range, 125.
-      result = dev.read_calibration() == (200, 100, 30, 125, 125, 4)
+      result = dev.read_calibration() == (200, 100, 30, 125, 125, 4) and dev.unturned_axis(flat=True) is None
+    expect_true: true
+    mode: [mock]
+
+  - name: "unturned_axis names the first axis under the 200 LSB range"
+    action: script
+    script: |
+      checks = []
+      for scales, expected in (
+          ((100, 100, 100), None),
+          ((99, 100, 100), "X"),
+          ((300, 5, 2), "Y"),
+          ((300, 300, float("nan")), "Z"),
+      ):
+          dev.set_calibrate_step(0, 0, 0, *scales)
+          checks.append(dev.unturned_axis() == expected)
+      result = all(checks)
+    expect_true: true
+    mode: [mock]
+
+  - name: "unturned_axis with flat=True ignores Z"
+    action: script
+    script: |
+      dev.set_calibrate_step(0, 0, 0, 150, 150, 1)
+      first = dev.unturned_axis() == "Z" and dev.unturned_axis(flat=True) is None
+      dev.set_calibrate_step(0, 0, 0, 150, 50, 1)
+      result = first and dev.unturned_axis(flat=True) == "Y"
+    expect_true: true
+    mode: [mock]
+
+  - name: "unturned_axis after a calibration of a board left still"
+    action: script
+    script: |
+      dev.magnetic_field = lambda: (400, -300, 200)
+      dev.calibrate_minmax_3d(samples=5, delay_ms=0)
+      three_d = dev.unturned_axis() == "X"
+      dev.calibrate_minmax_2d(samples=5, delay_ms=0)
+      del dev.magnetic_field
+      result = three_d and dev.unturned_axis(flat=True) == "X"
     expect_true: true
     mode: [mock]
 
