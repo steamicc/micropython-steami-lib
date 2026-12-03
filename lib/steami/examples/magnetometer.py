@@ -30,8 +30,10 @@ while True:
     # A short tap on MENU made between two reads is found at the next read.
     if buttons.was_pressed("MENU"):
         print("Calibrating: turn the board in every direction...")
-        magnetometer.calibrate(12)
-        print("Calibration done.")
+        if magnetometer.calibrate(12):
+            print("Calibration done.")
+        else:
+            print("An axis was not turned enough: press MENU to try again.")
         last_print = ticks_ms()
 
     if ticks_diff(ticks_ms(), last_print) >= 500:

@@ -19,13 +19,20 @@ _UT_PER_LSB = 0.15  # 1.5 mG/LSB
 def calibrate_minmax(driver, seconds):
     """Min/max calibration of a LIS2MDL driver over `seconds`, kept in the driver.
 
-    Nothing is written to the config zone. Does nothing for 0 seconds: with no
-    sample the min/max would wipe the offsets and scales.
+    Nothing is written to the config zone. True when every axis was turned
+    enough (SteamiConfig.unturned_magnetometer_axis()), False otherwise. Does
+    nothing and gives False for 0 seconds: with no sample the min/max would
+    wipe the offsets and scales. A failed read raises OSError, with the
+    calibration unchanged.
     """
+    from steami_config import SteamiConfig
+
     if seconds <= 0:
-        return
+        return False
     samples = min(int(seconds * MAG_CAL_SAMPLES_PER_SECOND), MAG_CAL_MAX_SAMPLES)
     driver.calibrate_minmax_3d(samples, MAG_CAL_SAMPLE_DELAY_MS)
+    scales = (driver.x_scale, driver.y_scale, driver.z_scale)
+    return SteamiConfig.unturned_magnetometer_axis(*scales) is None
 
 
 def save_calibration(driver):
@@ -82,7 +89,8 @@ def save_calibration(driver):
 
 def calibrate_and_save(driver, seconds):
     """calibrate_minmax(), then save_calibration(); nothing is saved when it failed."""
-    calibrate_minmax(driver, seconds)
+    if not calibrate_minmax(driver, seconds):
+        return False
     return save_calibration(driver)
 
 
@@ -136,10 +144,9 @@ class Magnetometer(Handle):
         reset. With save=True, it is also written to the config zone of the
         DAPLink chip (this changes the board), where Steami.calibrate()
         applies it again after a reset; see save_calibration(). Returns True
-        once written, False otherwise (always with save=False). Does nothing
-        when unavailable or for 0.
+        when every axis was turned enough (and, with save=True, once the
+        calibration is written), False otherwise: an axis not turned enough,
+        a failed read, a failed write. Does nothing and returns False when
+        unavailable or for 0.
         """
-        if not save or seconds <= 0:
-            self._read(None, calibrate_minmax, seconds)
-            return False
-        return self._read(False, calibrate_and_save, seconds)
+        return self._read(False, calibrate_and_save if save else calibrate_minmax, seconds)
