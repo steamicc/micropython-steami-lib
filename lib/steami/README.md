@@ -6,7 +6,7 @@ The STeaMi exists in three hardware releases (V1a, V1b, V1c) whose environment
 sensors differ: WSEN-HIDS, WSEN-PADS and APDS-9960 on V1a and V1b, BME280 on
 V1c. Their screens differ too: a 128×128 grey SSD1327 on V1a and V1b, a
 240×240 colour round GC9A01 on V1c. This package recognises the release and
-gives fourteen function classes (`Temperature`, `Compass`, `Microphone`, ...)
+gives fifteen function classes (`Temperature`, `Compass`, `Microphone`, ...)
 and a `Screen`, each of which picks the right chip. A program written with it
 runs unchanged on every release.
 
@@ -60,10 +60,10 @@ function uses. A program only spends RAM on the functions it imports.
 | ------- | ----------- |
 | `board_info.py` | Print the release, where it comes from, and the state of each chip |
 | `temperature.py`, `humidity.py`, `pressure.py` | Environment sensors, on every release |
-| `distance.py`, `battery.py` | Distance in mm and battery charge, voltage and current |
+| `distance.py`, `battery.py` | Distance in mm and battery charge, capacity, voltage and current |
 | `accelerometer.py`, `gyroscope.py`, `magnetometer.py` | Motion and magnetic field, as vectors |
 | `compass.py` | Heading and direction, with a calibration on MENU |
-| `light.py`, `color.py`, `gesture.py` | APDS-9960, V1a and V1b only |
+| `light.py`, `proximity.py`, `color.py`, `gesture.py` | APDS-9960, V1a and V1b only |
 | `buttons.py` | Presses (counted with `get_presses()`) and releases of the seven buttons |
 | `weather_station.py` | Temperature, humidity, pressure graph and compass on four screen pages, changed with the buttons (and a swipe on V1a/V1b) |
 | `pads.py` | Read a crocodile pad and drive another one, on the expander |
@@ -77,7 +77,7 @@ loading is lazy, so `from steami import *` imports nothing.
 Public names: `Steami`, `Release`, `Chip`, `Function`, `Status`, `Origin`,
 `Vector` and the classes `Temperature`, `Humidity`, `Pressure`, `Distance`,
 `Battery`, `Accelerometer`, `Gyroscope`, `Magnetometer`, `Compass`, `Light`,
-`Color`, `Gesture`, `Buttons` and `Screen`.
+`Proximity`, `Color`, `Gesture`, `Buttons` and `Screen`.
 
 ### Steami
 
@@ -172,12 +172,13 @@ create the function objects again.
 | `Humidity` | `read()` in % RH | `nan` |
 | `Pressure` | `read()` in hPa, `altitude(sea_level_hpa=1013.25)` in m | `nan` |
 | `Distance` | `read()` in mm, `cm()` | `-1`, `nan` |
-| `Battery` | `percent()`, `voltage()` in V, `current()` in mA, `is_charging()` | `0`, `nan`, `0`, `False` |
+| `Battery` | `percent()`, `capacity()` and `full_capacity()` in mAh (remaining and at full charge), `voltage()` in V, `current()` in mA, `is_charging()` | `0`, `0`, `nan`, `0`, `False` |
 | `Accelerometer` | `read()` in g as a `Vector`, `x()`, `y()`, `z()`, `strength()`, `is_shaken(threshold_g=2)` | `nan`, `False` |
 | `Gyroscope` | `read()` in dps as a `Vector`, `x()`, `y()`, `z()` | `nan` |
 | `Magnetometer` | `read()` in µT as a `Vector`, `x()`, `y()`, `z()`, `strength()`, `calibrate(seconds=12)` | `nan` |
 | `Compass` | `heading()` in degrees, `heading_tilt_compensated()`, `direction()`, `set_declination(deg)`, `calibrate(seconds=12)` | `nan`, `""` |
 | `Light` | `read()`, the raw clear count | `0` |
+| `Proximity` | `read()`, the raw proximity count, 0 to 255, higher as an object comes closer (not a distance) | `0` |
 | `Color` | `read()` returns `(r, g, b)`, `red()`, `green()`, `blue()`; `rgb()`, the hue with the largest channel scaled to 255 (a `steami_screen` colour) | `(0, 0, 0)`, `0` |
 | `Gesture` | `read(timeout_ms=0)` returns `Gesture.NONE`, `LEFT`, `RIGHT`, `UP`, `DOWN`, `NEAR` or `FAR`; `name(g)` | `Gesture.NONE` |
 | `Buttons` | `is_pressed(b)`, `was_pressed(b)`, `was_released(b)`, `get_presses(b)`, `wait_for_press(timeout_ms=None)` | the D-pad stays released; A, B and MENU always work |
@@ -355,7 +356,7 @@ routed identically.
 | Temperature | WSEN-HIDS, then WSEN-PADS | BME280 | BME280, WSEN-HIDS, WSEN-PADS |
 | Humidity | WSEN-HIDS | BME280 | BME280, WSEN-HIDS |
 | Pressure | WSEN-PADS | BME280 | BME280, WSEN-PADS |
-| Light, Color, Gesture | APDS-9960 | none (E20) | APDS-9960 |
+| Light, Proximity, Color, Gesture | APDS-9960 | none (E20) | APDS-9960 |
 | Distance | VL53L1X | VL53L1X | VL53L1X |
 | Accelerometer, Gyroscope | ISM330DL | ISM330DL | ISM330DL |
 | Magnetometer, Compass | LIS2MDL | LIS2MDL | LIS2MDL |
@@ -457,6 +458,8 @@ silences them, and `Steami.last_error()` returns the last one.
   valid revision (42, or a code of another generation):
   `Steami.schematic_index()` returns `None` then (Arduino 0xFF), and
   `is_prototype()` is `False`.
+* `Proximity`, `Battery.capacity()` and `Battery.full_capacity()` have no
+  Arduino counterpart yet.
 * `Gesture.read()` returns a text (`Gesture.RIGHT == "RIGHT"`), where Arduino
   returns a `SteamiGesture::Direction` value.
 * Buttons are named by strings: `"A"`, `"B"`, `"MENU"`, `"UP"`, `"DOWN"`,

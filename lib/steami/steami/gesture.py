@@ -21,9 +21,10 @@ def _gesture(driver, timeout_ms):
 class Gesture(Handle):
     """Hand gestures: APDS-9960, on V1a and V1b only. A V1c reports E20.
 
-    Shares the chip with Light and Color. begin() turns the gesture engine on
-    without turning the light engine off; while a hand is over the sensor, the
-    light and colour readings pause. Creating it touches no hardware.
+    Shares the chip with Light, Proximity and Color. begin() turns the gesture
+    engine on without turning the light engine off; while a hand is over the
+    sensor, the light and colour readings pause. Creating it touches no
+    hardware.
     """
 
     NONE = "NONE"

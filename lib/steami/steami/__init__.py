@@ -27,6 +27,7 @@ _SUBMODULES = {
     "Magnetometer": "magnetometer",
     "Compass": "compass",
     "Light": "light",
+    "Proximity": "proximity",
     "Color": "color",
     "Gesture": "gesture",
     "Buttons": "buttons",

@@ -525,13 +525,16 @@ def test_mock_has(board_module):
     s.steami.begin("V1c")
     functions = s.const.Function
     assert s.steami.has(functions.LIGHT) is False
+    assert s.steami.has(functions.PROXIMITY) is False
     assert s.steami.has(functions.TEMPERATURE) is True
     assert s.steami.has(functions.BUTTONS) is True
     s.steami.begin("V1a")
     assert s.steami.has(functions.LIGHT) is True
+    assert s.steami.has(functions.PROXIMITY) is True
     s.steami.end()
     s.steami._i2c = steami_chips.board("V1c", missing=("BME280",))
     assert s.steami.has(functions.LIGHT) is True  # unknown release: any candidate
+    assert s.steami.has(functions.PROXIMITY) is True
 
 
 def test_mock_print_info(board_module):
@@ -595,6 +598,7 @@ FUNCTION_MODULES = (
     "magnetometer",
     "compass",
     "light",
+    "proximity",
     "color",
     "gesture",
     "buttons",
@@ -649,6 +653,7 @@ def test_mock_lazy_public_names(board_module):
         "Magnetometer",
         "Compass",
         "Light",
+        "Proximity",
         "Color",
         "Gesture",
         "Buttons",
