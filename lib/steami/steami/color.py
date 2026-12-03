@@ -11,7 +11,7 @@ def _rgb(driver):
 class Color(Handle):
     """Red, green and blue counts: APDS-9960, on V1a and V1b only. A V1c reports E20.
 
-    Shares the chip with Light, Proximity and Gesture; reading it turns the
+    Shares the chip with Light and Gesture; reading it turns the
     light engine on and leaves the other engines as they are. Creating it
     touches no hardware.
     """

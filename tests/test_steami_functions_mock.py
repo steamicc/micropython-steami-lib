@@ -572,7 +572,7 @@ def test_mock_read_with_a_function(steami):
 
 
 # --------------------------------------------------
-# Distance and Battery
+# Distance, Proximity and Battery
 # --------------------------------------------------
 
 
@@ -634,6 +634,96 @@ def test_mock_distance_failed_read(steami):
     del s.bus._devices[0x29]
     assert distance.read() == -1
     assert math.isnan(distance.cm())
+
+
+def at_distance(s, mm):
+    """Make the shared VL53L1X driver read mm millimetres."""
+    s.steami.vl53l1x().read = lambda: mm
+
+
+@pytest.mark.parametrize(
+    ("mm", "expected"),
+    [(1, 254), (100, 155), (254, 1), (255, 0), (1000, 0), (0, 0)],
+)
+def test_mock_proximity_read(steami, mm, expected):
+    s = board(steami)
+    proximity = steami["Proximity"]()
+    assert proximity.begin() is True
+    at_distance(s, mm)
+    assert proximity.read() == expected
+    assert isinstance(proximity.read(), int)
+    assert s.messages() == []
+
+
+def test_mock_proximity_reads_the_vl53l1x(steami):
+    s = board(steami)
+    proximity = steami["Proximity"]()
+    assert proximity.read() == 5  # the fake sensor reads 250 mm
+    assert proximity.chip() == "VL53L1X"
+    assert s.messages() == []
+
+
+@pytest.mark.parametrize("release", ["V1c", V1AB])
+def test_mock_proximity_is_on_every_release(steami, release):
+    s = board(steami, release)
+    proximity = steami["Proximity"]()
+    assert proximity.begin() is True
+    assert proximity.chip() == "VL53L1X"
+    at_distance(s, 100)
+    assert proximity.read() == 155
+    assert s.messages() == []
+
+
+def test_mock_proximity_shares_the_distance_driver(steami):
+    s = board(steami)
+    proximity, distance = steami["Proximity"](), steami["Distance"]()
+    assert proximity.begin() and distance.begin()
+    assert proximity._driver() is distance._driver() is s.steami.vl53l1x()
+    at_distance(s, 80)
+    assert distance.read() == 80
+    assert proximity.read() == 175
+
+
+@pytest.mark.parametrize(
+    ("mm", "threshold", "expected"),
+    [
+        (99, None, True),
+        (100, None, False),
+        (0, None, False),  # no target
+        (149, 150, True),
+        (150, 150, False),
+        (30, 20, False),
+    ],
+)
+def test_mock_proximity_is_near(steami, mm, threshold, expected):
+    s = board(steami)
+    proximity = steami["Proximity"]()
+    assert proximity.begin() is True
+    at_distance(s, mm)
+    near = proximity.is_near() if threshold is None else proximity.is_near(threshold)
+    assert near is expected
+
+
+def test_mock_proximity_absent(steami):
+    s = board(steami, missing=("VL53L1X",))
+    proximity = steami["Proximity"]()
+    assert proximity.read() == 0
+    assert proximity.is_near() is False
+    assert proximity.status() == steami["const"].Status.NOT_RESPONDING
+    assert s.messages() == [
+        "[STeaMi] Proximity: the VL53L1X distance sensor (I2C 0x29) did not answer. "
+        + HINT
+        + " (E10)"
+    ]
+
+
+def test_mock_proximity_failed_read(steami):
+    s = board(steami)
+    proximity = steami["Proximity"]()
+    assert proximity.begin() is True
+    del s.bus._devices[0x29]
+    assert proximity.read() == 0
+    assert proximity.is_near() is False
 
 
 def test_mock_battery_reads(steami):
@@ -1274,11 +1364,11 @@ def test_mock_compass_heading_uses_the_calibration(steami, fake_time):
 
 
 # --------------------------
-# Light, Proximity, Color and Gesture
+# Light, Color and Gesture
 # --------------------------
 
 ENABLE = 0x80
-AEN, PEN, GEN = 1 << 1, 1 << 2, 1 << 6  # ambient light, proximity and gesture engines in ENABLE
+AEN, GEN = 1 << 1, 1 << 6  # ambient light and gesture engines in ENABLE
 
 
 def enable_bits(s):
@@ -1310,33 +1400,6 @@ def test_mock_light_reads_the_clear_channel(steami):
     assert light.read() == 256
     assert light.chip() == "APDS-9960"
     assert s.messages() == []
-
-
-def test_mock_proximity_reads_the_proximity_count(steami):
-    s = board(steami, V1AB)
-    proximity = steami["Proximity"]()
-    assert proximity.read() == 0x50
-    assert isinstance(proximity.read(), int)
-    assert proximity.chip() == "APDS-9960"
-    assert s.messages() == []
-
-
-def test_mock_proximity_turns_its_engine_on_without_interrupts(steami):
-    s = board(steami, V1AB)
-    assert not enable_bits(s) & PEN
-    assert steami["Proximity"]().read() == 0x50
-    assert enable_bits(s) & PEN
-    assert not enable_bits(s) & (1 << 5)  # PIEN: no proximity interrupt
-
-
-def test_mock_proximity_keeps_the_other_engines(steami):
-    s = board(steami, V1AB)
-    assert steami["Light"]().read() == 256
-    assert steami["Gesture"]().begin() is True
-    assert steami["Proximity"]().read() == 0x50
-    assert enable_bits(s) & AEN and enable_bits(s) & GEN and enable_bits(s) & PEN
-    assert steami["Light"]().read() == 256
-    assert enable_bits(s) & PEN
 
 
 def test_mock_color_reads_a_tuple_and_each_channel(steami):
@@ -1393,10 +1456,8 @@ def test_mock_color_rgb_absent_or_failing_is_black(steami):
 def test_mock_light_color_and_gesture_share_one_driver(steami):
     s = board(steami, V1AB)
     light, color, gesture = steami["Light"](), steami["Color"](), steami["Gesture"]()
-    proximity = steami["Proximity"]()
-    assert light.begin() and color.begin() and gesture.begin() and proximity.begin()
+    assert light.begin() and color.begin() and gesture.begin()
     assert light._driver() is color._driver() is gesture._driver() is s.steami.apds9960()
-    assert proximity._driver() is s.steami.apds9960()
 
 
 def test_mock_light_and_color_do_not_turn_the_gesture_engine_on(steami):
@@ -1525,7 +1586,7 @@ def test_mock_gesture_retry_finds_the_gesture(steami, apds_time):
     assert gesture.read(1000) == "DOWN"
 
 
-@pytest.mark.parametrize("cls", ["Light", "Proximity", "Color", "Gesture"])
+@pytest.mark.parametrize("cls", ["Light", "Color", "Gesture"])
 def test_mock_apds_function_is_not_on_a_v1c(steami, cls):
     s = board(steami)
     function = steami[cls]()
@@ -1535,13 +1596,10 @@ def test_mock_apds_function_is_not_on_a_v1c(steami, cls):
     assert function.chip() == ""
     fallback = {
         "Light": "read() will return 0.",
-        "Proximity": "read() will return 0.",
         "Color": "read() will return (0, 0, 0).",
         "Gesture": "read() will return NONE.",
     }[cls]
-    noun = {"Light": "light", "Proximity": "proximity", "Color": "colour", "Gesture": "gesture"}[
-        cls
-    ]
+    noun = {"Light": "light", "Color": "colour", "Gesture": "gesture"}[cls]
     assert s.messages() == [
         "[STeaMi] {}: this STeaMi is a V1c, it has no {} sensor (APDS-9960 is on V1a/V1b "
         "only). {} (E20)".format(cls, noun, fallback)
@@ -1555,12 +1613,11 @@ def test_mock_apds_absence_values_on_a_v1c(steami):
     assert color.read() == (0, 0, 0)
     assert (color.red(), color.green(), color.blue()) == (0, 0, 0)
     assert steami["Gesture"]().read(100) == steami["Gesture"].NONE
-    assert steami["Proximity"]().read() == 0
-    assert len(s.messages()) == 4
+    assert len(s.messages()) == 3
     assert s.bus.get_write_log() == []
 
 
-@pytest.mark.parametrize("cls", ["Light", "Proximity", "Color", "Gesture"])
+@pytest.mark.parametrize("cls", ["Light", "Color", "Gesture"])
 def test_mock_apds_function_absent_on_a_v1ab_gives_e10(steami, cls):
     s = board(steami, V1AB, missing=("APDS-9960",))
     function = steami[cls]()
@@ -1573,11 +1630,9 @@ def test_mock_apds_function_absent_on_a_v1ab_gives_e10(steami, cls):
 def test_mock_apds_failed_reads(steami):
     s = board(steami, V1AB)
     light, color, gesture = steami["Light"](), steami["Color"](), steami["Gesture"]()
-    proximity = steami["Proximity"]()
-    assert light.begin() and color.begin() and gesture.begin() and proximity.begin()
+    assert light.begin() and color.begin() and gesture.begin()
     del s.bus._devices[0x39]
     assert light.read() == 0
-    assert proximity.read() == 0
     assert color.read() == (0, 0, 0)
     assert gesture.read(100) == "NONE"
 

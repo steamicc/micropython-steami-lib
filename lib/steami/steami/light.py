@@ -5,7 +5,7 @@ from steami.handle import Handle
 class Light(Handle):
     """Ambient light: APDS-9960, on V1a and V1b only. A V1c reports E20.
 
-    Shares the chip with Proximity, Color and Gesture; reading it turns the
+    Shares the chip with Color and Gesture; reading it turns the
     light engine on and leaves the other engines as they are. Creating it
     touches no hardware.
     """

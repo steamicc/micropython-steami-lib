@@ -66,7 +66,8 @@ function uses. A program only spends RAM on the functions it imports.
 | `orientation.py` | The face of the board that points down, and a free fall |
 | `compass.py` | Heading and direction, with a calibration on MENU |
 | `compass_calibration.py` | Calibrate the compass on A and save the calibration in the config zone (writes to the board) |
-| `light.py`, `proximity.py`, `color.py`, `gesture.py` | APDS-9960, V1a and V1b only |
+| `proximity.py` | Proximity gauge from the time-of-flight sensor and "near" under 100 mm, on every release |
+| `light.py`, `color.py`, `gesture.py` | APDS-9960, V1a and V1b only |
 | `buttons.py` | Presses (counted with `get_presses()`) and releases of the seven buttons |
 | `weather_station.py` | Temperature, humidity, pressure graph and compass on four screen pages, changed with the buttons (and a swipe on V1a/V1b) |
 | `led.py` | Light the RGB LED in each colour and their mixes, then blink it with `toggle()` |
@@ -141,10 +142,13 @@ Steami.calibrated(Chip.LIS2MDL)
 Steami.display()        # the shared screen adapter of steami_screen, or None
 ```
 
-Each driver is created once and shared by the classes that need it; the
+Each driver is created once and shared by the classes that need it
+(`Distance` and `Proximity` read the same VL53L1X driver); the
 DAPLink bridge of `daplink_bridge()` is also the one that reads the config
 zone. `print_info()` does not list the bridge. The
 calibrations of the config zone are applied once per chip, on first use.
+The raw infrared proximity count of the APDS-9960 (V1a and V1b) stays
+available through its driver: `Steami.apds9960().proximity()`.
 
 `Steami.display()` builds the screen of the release on first call, on `SPI(1)`
 with the pins `CS_DISPLAY`, `DATA_COMMAND_DISPLAY` and `RST_DISPLAY`: an
@@ -188,7 +192,7 @@ create the function objects again.
 | `Magnetometer` | `read()` in µT as a `Vector`, `x()`, `y()`, `z()`, `strength()`, `calibrate(seconds=12, save=False)` | `nan` |
 | `Compass` | `heading()` in degrees, `heading_tilt_compensated()`, `direction()`, `set_declination(deg)`, `calibrate(seconds=12, save=False)` | `nan`, `""` |
 | `Light` | `read()`, the raw clear count | `0` |
-| `Proximity` | `read()`, the raw proximity count, 0 to 255, higher as an object comes closer (not a distance) | `0` |
+| `Proximity` | `read()`, 0 to 255, 255 minus the distance in mm (0 at 255 mm and beyond, and when no target is seen); `is_near(threshold_mm=100)` | `0`, `False` |
 | `Color` | `read()` returns `(r, g, b)`, `red()`, `green()`, `blue()`; `rgb()`, the hue with the largest channel scaled to 255 (a `steami_screen` colour) | `(0, 0, 0)`, `0` |
 | `Gesture` | `read(timeout_ms=0)` returns `Gesture.NONE`, `LEFT`, `RIGHT`, `UP`, `DOWN`, `NEAR` or `FAR`; `name(g)` | `Gesture.NONE` |
 | `Buttons` | `is_pressed(b)`, `was_pressed(b)`, `was_released(b)`, `get_presses(b)`, `wait_for_press(timeout_ms=None)` | the D-pad stays released; A, B and MENU always work |
@@ -389,8 +393,8 @@ routed identically.
 | Temperature | WSEN-HIDS, then WSEN-PADS | BME280 | BME280, WSEN-HIDS, WSEN-PADS |
 | Humidity | WSEN-HIDS | BME280 | BME280, WSEN-HIDS |
 | Pressure | WSEN-PADS | BME280 | BME280, WSEN-PADS |
-| Light, Proximity, Color, Gesture | APDS-9960 | none (E20) | APDS-9960 |
-| Distance | VL53L1X | VL53L1X | VL53L1X |
+| Light, Color, Gesture | APDS-9960 | none (E20) | APDS-9960 |
+| Distance, Proximity | VL53L1X | VL53L1X | VL53L1X |
 | Accelerometer, Gyroscope | ISM330DL | ISM330DL | ISM330DL |
 | Magnetometer, Compass | LIS2MDL | LIS2MDL | LIS2MDL |
 | Battery | BQ27441 | BQ27441 | BQ27441 |
