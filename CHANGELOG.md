@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.62.2](https://github.com/steamicc/micropython-steami-lib/compare/v0.62.1...v0.62.2) (2026-12-03)
+
+
+### Bug Fixes
+
+* **steami:** Align calibrate(), UsbFile.clear() and Pad.write() with Arduino. ([#665](https://github.com/steamicc/micropython-steami-lib/issues/665)) ([8231050](https://github.com/steamicc/micropython-steami-lib/commit/823105091bb604b357c5c3a731116c8b02c1bce0)), closes [#664](https://github.com/steamicc/micropython-steami-lib/issues/664)
+
 ## [0.62.1](https://github.com/steamicc/micropython-steami-lib/compare/v0.62.0...v0.62.1) (2026-12-03)
 
 
