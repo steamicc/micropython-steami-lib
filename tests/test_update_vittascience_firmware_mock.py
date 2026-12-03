@@ -314,7 +314,7 @@ def test_workflow_yaml_is_valid_and_guarded():
         if "scripts/update_vittascience_firmware.py" in str(step.get("run", ""))
     )
     assert "FORK_TOKEN" in sync_step["env"]
-    assert "UPSTREAM_PR_TOKEN" in sync_step["env"]
+    assert sync_step["env"]["UPSTREAM_PR_TOKEN"] == "${{ secrets.UPSTREAM_PR_TOKEN }}"
     assert "GH_TOKEN" not in sync_step["env"]
     # Every action must be pinned by full 40-char SHA
     for step in steps:
