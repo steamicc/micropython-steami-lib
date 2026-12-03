@@ -68,8 +68,10 @@ def steami(board_module):  # noqa: F811 (the imported fixture)
     from steami.gyroscope import Gyroscope
     from steami.handle import Handle
     from steami.humidity import Humidity
+    from steami.led import Led
     from steami.light import Light
     from steami.magnetometer import Magnetometer
+    from steami.pad import Pad
     from steami.pressure import Pressure
     from steami.proximity import Proximity
     from steami.temperature import Temperature
@@ -92,6 +94,8 @@ def steami(board_module):  # noqa: F811 (the imported fixture)
         "Color": Color,
         "Gesture": Gesture,
         "Buttons": Buttons,
+        "Led": Led,
+        "Pad": Pad,
     }
 
 
@@ -3004,3 +3008,201 @@ def test_mock_buttons_dpad_read_during_a_press_bounce_gives_one_press(rig):
     assert rig.buttons.get_presses("RIGHT") == 0
     assert rig.buttons.was_released("RIGHT") is True
     assert rig.buttons.is_pressed("RIGHT") is False
+
+
+# --------------------------------------------------
+# Led
+# --------------------------------------------------
+
+
+@pytest.fixture
+def led_pins(steami, monkeypatch):
+    """The pins Led creates, by name: Pin("LED_RED") is the same object at every call."""
+    import steami.led as module
+
+    pins = {}
+
+    class PinStub(FakePin):
+        def __new__(cls, pin_id, *args, **kwargs):
+            return pins.get(pin_id) or super().__new__(cls)
+
+        def __init__(self, pin_id, mode=FakePin.IN, pull=None):
+            if pin_id in pins:
+                self.init(mode, pull)
+                return
+            super().__init__(pin_id, mode, pull)
+            pins[pin_id] = self
+
+    monkeypatch.setattr(module, "Pin", PinStub)
+    return pins
+
+
+def test_mock_led_creating_touches_no_pin(steami, led_pins):
+    steami["Led"]()
+    assert led_pins == {}
+
+
+def test_mock_led_colors_are_texts(steami):
+    led = steami["Led"]
+    assert (led.RED, led.GREEN, led.BLUE) == ("RED", "GREEN", "BLUE")
+
+
+def test_mock_led_on_and_off_drive_one_pin_as_an_output(steami, led_pins):
+    led = steami["Led"]()
+    led.on(led.GREEN)
+    assert list(led_pins) == ["LED_GREEN"]
+    assert led_pins["LED_GREEN"]._mode == FakePin.OUT
+    assert led_pins["LED_GREEN"].value() == 1
+    led.off(led.GREEN)
+    assert led_pins["LED_GREEN"].value() == 0
+
+
+def test_mock_led_off_without_color_turns_the_three_off(steami, led_pins):
+    led = steami["Led"]()
+    led.on("RED")
+    led.on("BLUE")
+    led.off()
+    assert {name: pin.value() for name, pin in led_pins.items()} == {
+        "LED_RED": 0,
+        "LED_GREEN": 0,
+        "LED_BLUE": 0,
+    }
+
+
+def test_mock_led_toggle_flips_one_color(steami, led_pins):
+    led = steami["Led"]()
+    led.toggle("BLUE")
+    assert led_pins["LED_BLUE"].value() == 1
+    led.toggle("BLUE")
+    assert led_pins["LED_BLUE"].value() == 0
+    assert list(led_pins) == ["LED_BLUE"]
+
+
+def test_mock_led_objects_share_the_pins(steami, led_pins):
+    steami["Led"]().on("RED")
+    steami["Led"]().toggle("RED")
+    assert led_pins["LED_RED"].value() == 0
+
+
+@pytest.mark.parametrize("color", ["red", "WHITE", None, 1])
+def test_mock_led_unknown_color_raises(steami, led_pins, color):
+    led = steami["Led"]()
+    with pytest.raises(ValueError):
+        led.on(color)
+    with pytest.raises(ValueError):
+        led.toggle(color)
+    assert led_pins == {}
+
+
+@pytest.mark.parametrize("release", ["V1c", V1AB])
+def test_mock_led_needs_no_chip(steami, led_pins, release):
+    s = board(steami, release, missing=("MCP23009E",))
+    steami["Led"]().on("RED")
+    assert s.reads == []
+    assert s.messages() == []
+
+
+# --------------------------------------------------
+# Pad
+# --------------------------------------------------
+
+MCP_IODIR, MCP_GPPU, MCP_GPIO, MCP_OLAT = 0x00, 0x06, 0x09, 0x0A
+
+
+def mcp_reg(s, reg):
+    value = s.bus._devices[0x20][reg]
+    return value[0] if isinstance(value, bytes) else value
+
+
+@pytest.mark.parametrize("release", ["V1c", V1AB])
+def test_mock_pad_input_with_pull_up(steami, release):
+    s = board(steami, release)
+    const = steami["const"]
+    pad = steami["Pad"](const.PAD_P24)
+    pad.set_input()
+    assert mcp_reg(s, MCP_IODIR) >> const.PAD_P24 & 1 == 1
+    assert mcp_reg(s, MCP_GPPU) >> const.PAD_P24 & 1 == 1
+    assert pad.chip() == "MCP23009E"
+    pad.set_input(pullup=False)
+    assert mcp_reg(s, MCP_GPPU) >> const.PAD_P24 & 1 == 0
+    assert s.messages() == []
+
+
+def test_mock_pad_read_gives_the_level_of_its_bit(steami):
+    s = board(steami)
+    const = steami["const"]
+    pad = steami["Pad"](const.PAD_P25)
+    s.bus._devices[0x20][MCP_GPIO] = bytes([0xF0 | 1 << const.PAD_P25])
+    assert pad.read() == 1
+    s.bus._devices[0x20][MCP_GPIO] = bytes([0xF0])
+    assert pad.read() == 0
+
+
+def test_mock_pad_output_starts_released_then_writes(steami):
+    s = board(steami)
+    const = steami["const"]
+    pad = steami["Pad"](const.PAD_P28)
+    pad.set_output()
+    # The latch is set before the pad becomes an output: no glitch to 0.
+    writes = [(reg, buf[0]) for addr, reg, buf in s.bus.get_write_log() if addr == 0x20 and buf]
+    assert writes[0] == (MCP_OLAT, 1 << const.PAD_P28)
+    assert mcp_reg(s, MCP_IODIR) >> const.PAD_P28 & 1 == 0
+    pad.write(0)
+    assert mcp_reg(s, MCP_GPIO) >> const.PAD_P28 & 1 == 0
+    assert mcp_reg(s, MCP_GPIO) & 0xF0 == 0xF0  # the D-pad bits are kept
+    pad.write(1)
+    assert mcp_reg(s, MCP_GPIO) >> const.PAD_P28 & 1 == 1
+
+
+def test_mock_pad_write_on_an_input_does_nothing(steami):
+    s = board(steami)
+    pad = steami["Pad"](steami["const"].PAD_P29)
+    pad.set_input()
+    s.bus.clear_write_log()
+    pad.write(0)
+    assert [w for w in s.bus.get_write_log() if w[0] == 0x20 and w[2]] == []
+
+
+def test_mock_pad_uses_the_shared_expander_driver(steami):
+    s = board(steami)
+    const = steami["const"]
+    pad = steami["Pad"](const.PAD_P24)
+    assert pad.begin() is True
+    assert steami["Buttons"]().begin() is True
+    assert s.steami.mcp23009e() is s.steami._drivers["MCP23009E"]
+    assert pad._driver() is s.steami.mcp23009e()
+
+
+@pytest.mark.parametrize("value", [4, -1, "P24", 24])
+def test_mock_pad_unknown_pad_raises(steami, value):
+    with pytest.raises(ValueError):
+        steami["Pad"](value)
+
+
+def test_mock_pad_creating_touches_no_hardware(steami):
+    s = board(steami)
+    steami["Pad"](steami["const"].PAD_P24)
+    assert s.reads == []
+
+
+def test_mock_pad_absent(steami):
+    s = board(steami, missing=("MCP23009E",))
+    pad = steami["Pad"](steami["const"].PAD_P24)
+    pad.set_input()
+    pad.set_output()
+    pad.write(0)
+    assert pad.read() == 0
+    assert pad.is_available() is False
+    assert s.messages() == [
+        "[STeaMi] Pad: the MCP23009E pad expander (I2C 0x20) did not answer. " + HINT + " (E10)"
+    ]
+
+
+def test_mock_pad_failed_read(steami):
+    s = board(steami)
+    pad = steami["Pad"](steami["const"].PAD_P24)
+    assert pad.begin() is True
+    del s.bus._devices[0x20]
+    assert pad.read() == 0
+    pad.set_output()
+    pad.write(1)

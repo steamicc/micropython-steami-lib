@@ -53,6 +53,7 @@ class Function:
     GESTURE = "gesture"
     BATTERY = "battery"
     BUTTONS = "buttons"
+    PADS = "pads"
     SCREEN = "screen"
     MICROPHONE = "microphone"
 
@@ -163,6 +164,7 @@ _ROUTES = {
     Function.GESTURE: ((Chip.APDS9960,), (), (Chip.APDS9960,)),
     Function.BATTERY: ((Chip.BQ27441,),) * 3,
     Function.BUTTONS: ((Chip.MCP23009E,),) * 3,
+    Function.PADS: ((Chip.MCP23009E,),) * 3,
     Function.SCREEN: ((Chip.SSD1327,), (Chip.GC9A01,), ()),
     Function.MICROPHONE: ((Chip.IMP34DT05,),) * 3,
 }
@@ -204,7 +206,7 @@ def decode_revision(rev):
 DEBOUNCE_MS = const(20)
 POLL_MS = const(5)
 
-# Crocodile pads on the MCP23009E expander: GPIO numbers, for MCP23009Pin.
+# Crocodile pads on the MCP23009E expander: GPIO numbers, for Pad and MCP23009Pin.
 PAD_P28 = const(0)
 PAD_P29 = const(1)
 PAD_P24 = const(2)

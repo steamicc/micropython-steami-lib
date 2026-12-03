@@ -6,9 +6,9 @@ The STeaMi exists in three hardware releases (V1a, V1b, V1c) whose environment
 sensors differ: WSEN-HIDS, WSEN-PADS and APDS-9960 on V1a and V1b, BME280 on
 V1c. Their screens differ too: a 128×128 grey SSD1327 on V1a and V1b, a
 240×240 colour round GC9A01 on V1c. This package recognises the release and
-gives fifteen function classes (`Temperature`, `Compass`, `Microphone`, ...)
-and a `Screen`, each of which picks the right chip. A program written with it
-runs unchanged on every release.
+gives sixteen function classes (`Temperature`, `Compass`, `Microphone`,
+`Pad`, ...), the `Led` and a `Screen`, each of which picks the right chip. A
+program written with it runs unchanged on every release.
 
 It is the MicroPython counterpart of the Arduino library `steami_board`
 (`SteamiTemperature`, `SteamiCompass`, ...), with the same names in snake_case
@@ -66,7 +66,8 @@ function uses. A program only spends RAM on the functions it imports.
 | `light.py`, `proximity.py`, `color.py`, `gesture.py` | APDS-9960, V1a and V1b only |
 | `buttons.py` | Presses (counted with `get_presses()`) and releases of the seven buttons |
 | `weather_station.py` | Temperature, humidity, pressure graph and compass on four screen pages, changed with the buttons (and a swipe on V1a/V1b) |
-| `pads.py` | Read a crocodile pad and drive another one, on the expander |
+| `led.py` | Light the RGB LED in each colour and their mixes, then blink it with `toggle()` |
+| `pads.py` | Read a crocodile pad and drive another one with `Pad`, on the expander |
 | `microphone.py` | Sound meter: the level in dB SPL of each 200 ms window |
 
 ## API
@@ -77,7 +78,8 @@ loading is lazy, so `from steami import *` imports nothing.
 Public names: `Steami`, `Release`, `Chip`, `Function`, `Status`, `Origin`,
 `Vector` and the classes `Temperature`, `Humidity`, `Pressure`, `Distance`,
 `Battery`, `Accelerometer`, `Gyroscope`, `Magnetometer`, `Compass`, `Light`,
-`Proximity`, `Color`, `Gesture`, `Buttons` and `Screen`.
+`Proximity`, `Color`, `Gesture`, `Buttons`, `Pad`, `Led` and `Screen`, and the
+pad numbers `PAD_P24`, `PAD_P25`, `PAD_P28` and `PAD_P29`.
 
 ### Steami
 
@@ -182,6 +184,7 @@ create the function objects again.
 | `Color` | `read()` returns `(r, g, b)`, `red()`, `green()`, `blue()`; `rgb()`, the hue with the largest channel scaled to 255 (a `steami_screen` colour) | `(0, 0, 0)`, `0` |
 | `Gesture` | `read(timeout_ms=0)` returns `Gesture.NONE`, `LEFT`, `RIGHT`, `UP`, `DOWN`, `NEAR` or `FAR`; `name(g)` | `Gesture.NONE` |
 | `Buttons` | `is_pressed(b)`, `was_pressed(b)`, `was_released(b)`, `get_presses(b)`, `wait_for_press(timeout_ms=None)` | the D-pad stays released; A, B and MENU always work |
+| `Pad` | `Pad(pad)`, then `set_input(pullup=True)`, `set_output()`, `read()` (0 or 1), `write(value)`; see [Pads on the expander](#pads-on-the-expander) | `0`; the other calls do nothing |
 | `Microphone` | `read()` in dB SPL, `dbfs()`, `peak()`, `is_loud(threshold_db=70)`, `frequency(min_db=50)` in Hz, `readinto(buf)`; see below | `nan`, `nan`, `0`, `False`, `nan`, `0` |
 
 `Compass.heading()` is for the board held flat: 0 when the top edge of the screen (the
@@ -362,6 +365,7 @@ routed identically.
 | Magnetometer, Compass | LIS2MDL | LIS2MDL | LIS2MDL |
 | Battery | BQ27441 | BQ27441 | BQ27441 |
 | Buttons | A, B, MENU on the MCU; D-pad on MCP23009E | same | same |
+| Pads | MCP23009E | MCP23009E | MCP23009E |
 | Screen | SSD1327 | GC9A01 | none (E30) |
 | Microphone | IMP34DT05 | IMP34DT05 | IMP34DT05 |
 
@@ -395,23 +399,69 @@ no_tone()
 on first call. A frequency of 0 or less silences the buzzer. The timed stop
 uses a one-shot soft `machine.Timer`.
 
+### LED
+
+```python
+from steami import Led
+
+led = Led()             # touches no hardware
+led.on(Led.RED)
+led.on(Led.GREEN)       # red and green: yellow
+led.toggle(Led.RED)     # green only
+led.off()               # the three colours off
+```
+
+`Led` drives the RGB LED of the board, on every release: the MCU pins
+`LED_RED`, `LED_GREEN` and `LED_BLUE`, lit at 1. Each colour is on or off (no
+PWM, so no brightness); lit together, they mix (the three give white).
+
+| Method | Does |
+|---|---|
+| `on(color)` | lights `Led.RED`, `Led.GREEN` or `Led.BLUE` |
+| `off(color=None)` | turns one colour off, or the three with `None` |
+| `toggle(color)` | turns one colour on when it is off, off when it is on |
+
+The colours are the texts `"RED"`, `"GREEN"` and `"BLUE"`; any other name
+raises `ValueError`, as a wrong button name does. `Led` has no chip, so no
+`begin()` or `status()`: the first call on a colour sets its pin as an output.
+Every `Led` object drives the same three pins.
+
 ### Pads on the expander
 
 The crocodile pads P28, P29, P24 and P25 are GPIO 0 to 3 of the MCP23009E, not
-pins of the MCU. `PAD_P28`, `PAD_P29`, `PAD_P24` and `PAD_P25` give their GPIO
-number, for `MCP23009Pin`:
+pins of the MCU. `Pad` drives one of them through the shared driver of the
+expander (`Steami.mcp23009e()`, the one `Buttons` uses), on every release:
 
 ```python
-from mcp23009e import MCP23009Pin
-from steami import PAD_P24, Steami
+from steami import PAD_P24, PAD_P28, Pad
 
-pad = MCP23009Pin(Steami.mcp23009e(), PAD_P24, MCP23009Pin.IN, MCP23009Pin.PULL_UP)
-pad.value()
+contact = Pad(PAD_P24)  # touches no hardware
+contact.set_input()     # with the pull-up: 1 while open, 0 when grounded
+led = Pad(PAD_P28)
+led.set_output()        # released (1) until write(0)
+led.write(0 if contact.read() == 0 else 1)
 ```
 
-The expander outputs are open-drain: they sink current (25 mA at most per pin)
-but do not source it. Wire a load such as an LED from 3V3 to the pad and drive
-the pad to 0 to turn it on.
+`Pad(pad)` takes `PAD_P24`, `PAD_P25`, `PAD_P28` or `PAD_P29`; any other value
+raises `ValueError`. It has the common form (`begin()`, `is_available()`,
+`status()`, `error()`, `chip()`).
+
+| Method | Does |
+|---|---|
+| `set_input(pullup=True)` | makes the pad an input, with the pull-up of the expander or without it |
+| `set_output()` | makes the pad an output, released (1) until `write(0)` |
+| `read()` | the level of the pad, 0 or 1 (0 when the expander does not answer) |
+| `write(value)` | drives the pad to 0 or releases it (1); does nothing on an input |
+
+A pad is an input at power-on. The expander outputs are open-drain: they sink
+current (25 mA at most per pin) but do not source it, so `write(1)` leaves the
+pad floating. Wire a load such as an LED from 3V3 to the pad and write 0 to
+turn it on. When the expander does not answer, E10 is reported once, `read()`
+gives 0 and the other calls do nothing.
+
+`PAD_P28`, `PAD_P29`, `PAD_P24` and `PAD_P25` are the GPIO numbers, so they
+also work with `MCP23009Pin(Steami.mcp23009e(), PAD_P24, ...)` of the
+`mcp23009e` driver.
 
 ## Messages
 
@@ -520,6 +570,7 @@ silences them, and `Steami.last_error()` returns the last one.
 * `tone(frequency, duration_ms)` takes no pin: the board has one buzzer.
   Arduino calls `tone(SPEAKER, frequency, duration)`.
 * The pad constants are `PAD_P24`... where Arduino has `STEAMI_PAD_P24`...
+* `Led` colours are texts (`Led.RED == "RED"`), as the `Gesture` directions.
 * `Steami.begin()` returns the release text (truthy when the release is
   known) where Arduino returns a bool.
 * Statuses are class constants (`Status.OK`, ...).

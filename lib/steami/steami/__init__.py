@@ -31,6 +31,8 @@ _SUBMODULES = {
     "Color": "color",
     "Gesture": "gesture",
     "Buttons": "buttons",
+    "Led": "led",
+    "Pad": "pad",
     "Screen": "screen",
     "Microphone": "microphone",
     "tone": "buzzer",

@@ -434,11 +434,12 @@ def test_weather_station_gauge_is_blue_on_the_colour_screen(monkeypatch):
 
 
 def _run_pads_example(monkeypatch, contact_levels, expander=True):
-    """Run pads.py with fake modules; return the values written to the LED pad.
+    """Run pads.py with fake modules; return what the LED pad was told.
 
     P24 reads each level of contact_levels in turn, then sleep_ms() stops the
     program with KeyboardInterrupt, as Ctrl-C would. With expander=False,
-    Steami.mcp23009e() returns None, as when the expander does not answer.
+    Pad.begin() returns False, as when the expander does not answer. The LED
+    pad records "output" for set_output() (released) and each written value.
     """
     from tests.fake_machine import micropython_stub
 
@@ -447,36 +448,35 @@ def _run_pads_example(monkeypatch, contact_levels, expander=True):
     writes = []
     levels = list(contact_levels)
 
-    class FakePin:
-        IN, OUT, PULL_UP = "in", "out", "pull_up"
+    class FakePad:
+        def __init__(self, pad):
+            assert pad in (const.PAD_P24, const.PAD_P28)
+            self.pad = pad
 
-        def __init__(self, mcp, gpio, mode, pull=None, value=None):
-            self.gpio = gpio
-            if gpio == const.PAD_P28:
-                writes.append(value)
+        def begin(self):
+            return expander
 
-        def value(self, *args):
-            if args:
-                assert self.gpio == const.PAD_P28
-                writes.append(int(args[0]))
-                return None
-            assert self.gpio == const.PAD_P24
+        def set_input(self, pullup=True):
+            assert self.pad == const.PAD_P24
+            assert pullup is True
+
+        def set_output(self):
+            assert self.pad == const.PAD_P28
+            writes.append("output")
+
+        def write(self, value):
+            assert self.pad == const.PAD_P28
+            writes.append(int(value))
+
+        def read(self):
+            assert self.pad == const.PAD_P24
             return levels.pop(0)
 
-    mcp23009e = types.ModuleType("mcp23009e")
-    mcp23009e.MCP23009Pin = FakePin
-
-    class Board:
-        @staticmethod
-        def mcp23009e():
-            return object() if expander else None
-
     steami = types.ModuleType("steami")
-    steami.Steami = Board
+    steami.Pad = FakePad
     steami.PAD_P24, steami.PAD_P28 = const.PAD_P24, const.PAD_P28
     steami.tone = lambda *args: None
     steami.no_tone = lambda: None
-    monkeypatch.setitem(sys.modules, "mcp23009e", mcp23009e)
     monkeypatch.setitem(sys.modules, "steami", steami)
 
     def sleep_ms(ms):
@@ -495,7 +495,7 @@ def test_pads_example_sinks_the_led_current_through_the_open_drain_pad(monkeypat
     # 0. The pad starts released (LED off), goes to 0 while P24 is grounded,
     # back to 1 when P24 opens, and is released again on Ctrl-C.
     writes = _run_pads_example(monkeypatch, [1, 0, 0, 1])
-    assert writes == [1, 1, 0, 1, 1]
+    assert writes == ["output", 1, 0, 1, 1]
 
 
 def test_pads_example_prints_why_it_stops_without_the_expander(monkeypatch, capsys):
