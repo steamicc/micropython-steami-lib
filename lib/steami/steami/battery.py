@@ -19,6 +19,14 @@ class Battery(Handle):
         """Remaining charge in percent; 0 when unavailable. Calls begin() on first use."""
         return self._read(0, "state_of_charge")
 
+    def capacity(self):
+        """Remaining capacity in mAh; 0 when unavailable."""
+        return self._read(0, "capacity_remaining")
+
+    def full_capacity(self):
+        """Capacity at full charge in mAh; 0 when unavailable."""
+        return self._read(0, "capacity_full")
+
     def voltage(self):
         """Battery voltage in volts; nan when unavailable."""
         mv = self._read(0, "voltage_mv")

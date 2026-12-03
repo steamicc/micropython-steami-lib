@@ -48,6 +48,7 @@ class Function:
     MAGNETOMETER = "magnetometer"
     COMPASS = "compass"
     LIGHT = "light"
+    PROXIMITY = "proximity"
     COLOR = "color"
     GESTURE = "gesture"
     BATTERY = "battery"
@@ -157,6 +158,7 @@ _ROUTES = {
     Function.MAGNETOMETER: ((Chip.LIS2MDL,),) * 3,
     Function.COMPASS: ((Chip.LIS2MDL,),) * 3,
     Function.LIGHT: ((Chip.APDS9960,), (), (Chip.APDS9960,)),
+    Function.PROXIMITY: ((Chip.APDS9960,), (), (Chip.APDS9960,)),
     Function.COLOR: ((Chip.APDS9960,), (), (Chip.APDS9960,)),
     Function.GESTURE: ((Chip.APDS9960,), (), (Chip.APDS9960,)),
     Function.BATTERY: ((Chip.BQ27441,),) * 3,

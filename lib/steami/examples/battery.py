@@ -1,8 +1,8 @@
-"""Print the battery charge, voltage and current once per second.
+"""Print the battery charge, capacity, voltage and current once per second.
 
-Works on every release (V1a, V1b and V1c): the BQ27441 gauge. The current is
-positive while the battery charges. Without a battery, the gauge does not
-answer.
+Works on every release (V1a, V1b and V1c): the BQ27441 gauge. The capacity is
+the remaining one over the one at full charge, in mAh. The current is positive
+while the battery charges. Without a battery, the gauge does not answer.
 
 If the gauge does not answer, begin() returns False and error() says why; the
 library also prints one message with its code.
@@ -22,8 +22,10 @@ else:
 while True:
     if battery.is_available():
         print(
-            "{} %, {:.2f} V, {} mA{}".format(
+            "{} %, {}/{} mAh, {:.2f} V, {} mA{}".format(
                 battery.percent(),
+                battery.capacity(),
+                battery.full_capacity(),
                 battery.voltage(),
                 battery.current(),
                 " (charging)" if battery.is_charging() else "",
