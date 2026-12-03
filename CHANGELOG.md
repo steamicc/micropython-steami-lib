@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.62.1](https://github.com/steamicc/micropython-steami-lib/compare/v0.62.0...v0.62.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **steami:** Base Proximity on the VL53L1X time-of-flight sensor. ([#663](https://github.com/steamicc/micropython-steami-lib/issues/663)) ([012ce7a](https://github.com/steamicc/micropython-steami-lib/commit/012ce7a0fc3f5a037f4cfb9a9d935a65aa1cb18b))
+
 # [0.62.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.61.0...v0.62.0) (2026-12-03)
 
 
