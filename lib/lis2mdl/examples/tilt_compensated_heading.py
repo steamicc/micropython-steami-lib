@@ -31,11 +31,15 @@ print("This example uses LIS2MDL + ISM330DL.")
 print("Rotate the board in all directions for 3D magnetometer calibration.")
 print()
 
-mag.calibrate_minmax_3d(samples=400, delay_ms=20)
-if mag.unturned_axis():
-    print("An axis was not turned enough: reset the board and try again.")
+try:
+    mag.calibrate_minmax_3d(samples=400, delay_ms=20)
+except OSError:
+    print("Read error: calibration not changed.")
 else:
-    print("Calibration done.")
+    if mag.unturned_axis():
+        print("An axis was not turned enough: reset the board and try again.")
+    else:
+        print("Calibration done.")
 mag.set_heading_filter(0.2)
 
 print("Press Ctrl+C to stop.")
