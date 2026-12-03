@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.61.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.60.1...v0.61.0) (2026-12-03)
+
+
+### Features
+
+* **steami:** Add Proximity and the battery capacity in mAh. ([#659](https://github.com/steamicc/micropython-steami-lib/issues/659)) ([e8c7a45](https://github.com/steamicc/micropython-steami-lib/commit/e8c7a45a57ef7b948d59c8815c172276cd233961))
+
 ## [0.60.1](https://github.com/steamicc/micropython-steami-lib/compare/v0.60.0...v0.60.1) (2026-12-02)
 
 # [0.60.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.59.1...v0.60.0) (2026-12-02)
