@@ -57,7 +57,7 @@ class FakeRunner:
         self.created_pr = None
 
     def run(self, args, cwd=None, env=None):
-        self.calls.append((list(args), str(cwd) if cwd else None))
+        self.calls.append((list(args), str(cwd) if cwd else None, dict(env or {})))
         if args[:2] == ["gh", "api"] and "/releases/" in args[2]:
             payload = {
                 "tag_name": self.release_tag,
@@ -118,7 +118,8 @@ class FakeRunner:
 
 def _base_env(**extra):
     env = {
-        "GH_TOKEN": "fake-token",
+        "FORK_TOKEN": "app-fork-token",
+        "UPSTREAM_PR_TOKEN": "pat-upstream-token",
         "ROBOT_GIT_NAME": "STeaMi Bot",
         "ROBOT_GIT_EMAIL": "bot@steami.cc",
     }
@@ -217,6 +218,25 @@ def test_sync_opens_pr_and_closes_superseded_bot_pr(tmp_path):
     init_text = (repo_dir / bot.INIT_JS_REL).read_text(encoding="utf-8")
     assert 'const STEAMI_FIRMWARE_VERSION = "v0.63.0";' in init_text
 
+    # Verify least-privilege token isolation across every subprocess call
+    for args, _cwd, call_env in runner.calls:
+        assert "FORK_TOKEN" not in call_env
+        assert "UPSTREAM_PR_TOKEN" not in call_env
+        is_fork_cmd = (
+            (args[:2] == ["gh", "api"] and "/releases/" in args[2])
+            or args[:3] == ["gh", "release", "download"]
+            or (args[0] == "git" and ("push" in args or "ls-remote" in args))
+        )
+        is_upstream_cmd = args[:2] == ["gh", "pr"] or (
+            args[:2] == ["gh", "api"] and "/commits" in args[2]
+        )
+        if is_fork_cmd:
+            assert call_env.get("GH_TOKEN") == "app-fork-token"
+        elif is_upstream_cmd:
+            assert call_env.get("GH_TOKEN") == "pat-upstream-token"
+        else:
+            assert "GH_TOKEN" not in call_env
+
 
 def test_sync_skips_when_already_up_to_date(tmp_path):
     runner = FakeRunner(release_tag="v0.62.2")
@@ -284,10 +304,18 @@ def test_workflow_yaml_is_valid_and_guarded():
     job = wf["jobs"]["update-vittascience"]
     assert job["if"] == "github.repository == 'steamicc/micropython-steami-lib'"
     steps = job["steps"]
-    assert any(
-        "scripts/update_vittascience_firmware.py" in str(step.get("run", ""))
+    app_step = next(step for step in steps if step.get("id") == "app")
+    assert app_step["with"]["owner"] == "steamicc"
+    assert app_step["with"]["repositories"] == "micropython-steami-lib,interfaces"
+    assert app_step["with"]["permission-contents"] == "write"
+    sync_step = next(
+        step
         for step in steps
+        if "scripts/update_vittascience_firmware.py" in str(step.get("run", ""))
     )
+    assert "FORK_TOKEN" in sync_step["env"]
+    assert "UPSTREAM_PR_TOKEN" in sync_step["env"]
+    assert "GH_TOKEN" not in sync_step["env"]
     # Every action must be pinned by full 40-char SHA
     for step in steps:
         uses = step.get("uses")
