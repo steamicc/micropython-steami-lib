@@ -503,6 +503,28 @@ class LIS2MDL(object):
         # Simple alias to calibrate_minmax_3d
         return self.calibrate_minmax_3d()
 
+    # Smallest plausible range (max - min, i.e. 2 x scale) of one axis after a
+    # min/max calibration, in LSB: about 30 uT at 1.5 mG/LSB. The Earth field
+    # spans about 2 x 300 LSB per axis on a board turned in every direction; an
+    # unturned board only spans the noise. Same threshold as
+    # SteamiConfig.MIN_MAGNETOMETER_RANGE_LSB.
+    MIN_CALIBRATION_RANGE_LSB = 200
+
+    def unturned_axis(self, flat=False):
+        """Return the first axis the board was not turned enough on, or None.
+
+        ``"X"``, ``"Y"`` or ``"Z"`` when the range of that axis (2 x scale, in
+        LSB) after the last calibration is under ``MIN_CALIBRATION_RANGE_LSB``,
+        or NaN. ``flat=True`` checks X and Y only, after calibrate_minmax_2d(),
+        which leaves Z unchanged.
+        """
+        scales = (("X", self.x_scale), ("Y", self.y_scale), ("Z", self.z_scale))
+        for axis, scale in scales[:2] if flat else scales:
+            # Written so that NaN is refused too: every comparison with NaN is False.
+            if not 2 * scale >= self.MIN_CALIBRATION_RANGE_LSB:
+                return axis
+        return None
+
     ##
     # --- Heading functions ---
     ##

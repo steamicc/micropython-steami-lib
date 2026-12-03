@@ -32,7 +32,10 @@ try:
 
     print("Calibrate the magnetometer by moving it in a figure-eight pattern.")
     mag.calibrate_minmax_3d()
-    print("Calibration complete.")
+    if mag.unturned_axis():
+        print("An axis was not turned enough: reset the board and try again.")
+    else:
+        print("Calibration complete.")
 
     # Main Compass Loop
     while True:
