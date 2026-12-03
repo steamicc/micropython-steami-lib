@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.62.3](https://github.com/steamicc/micropython-steami-lib/compare/v0.62.2...v0.62.3) (2026-12-03)
+
+
+### Bug Fixes
+
+* **lis2mdl:** Say when an axis was not turned enough during a calibration. ([#667](https://github.com/steamicc/micropython-steami-lib/issues/667)) ([e733a01](https://github.com/steamicc/micropython-steami-lib/commit/e733a016d08ce4c4244225de1aea5272622b66d6)), closes [steamicc/arduino-steami-lib#501](https://github.com/steamicc/arduino-steami-lib/issues/501) [#666](https://github.com/steamicc/micropython-steami-lib/issues/666)
+
 ## [0.62.2](https://github.com/steamicc/micropython-steami-lib/compare/v0.62.1...v0.62.2) (2026-12-03)
 
 
