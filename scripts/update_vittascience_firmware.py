@@ -21,10 +21,11 @@ Workflow:
    with `steami-micropython-firmware-<tag>.bin`, and update
    `STEAMI_FIRMWARE_VERSION` and `STEAMI_FIRMWARE_FILE` in `init.js`.
 5. Commit on `chore/steami-firmware-vX-Y-Z` under ROBOT_GIT_NAME /
-   ROBOT_GIT_EMAIL, push to `FORK_REPO` (`steamicc/interfaces`) using an
-   environment-based credential helper, open a cross-repo PR on `UPSTREAM_REPO`,
-   and close superseded older bot PRs (only when all their commits were made
-   by the bot).
+   ROBOT_GIT_EMAIL, push to `FORK_REPO` (`steamicc/interfaces`) using the
+   `steamicc` GitHub App token (`FORK_TOKEN`) via an environment-based
+   credential helper, open a cross-repo PR on `UPSTREAM_REPO` using
+   `UPSTREAM_PR_TOKEN`, and close superseded older bot PRs (only when all
+   their commits were made by the bot).
 
 Python 3.10+, standard library only. External commands (`gh`, `git`) run
 through a Runner object that unit tests replace.
@@ -66,10 +67,19 @@ OLD_FIRMWARE_PATTERNS = (
     "firmware-micropython_*.bin",
 )
 
-# Credentials read from the environment so GH_TOKEN never appears in argv or .git/config.
+# Credentials read from the environment so tokens never appear in argv or .git/config.
 CREDENTIAL_HELPER = (
     'credential.helper=!f() { echo "username=x-access-token"; echo "password=$GH_TOKEN"; }; f'
 )
+TOKEN_ENV_KEYS = ("GH_TOKEN", "GITHUB_TOKEN", "FORK_TOKEN", "UPSTREAM_PR_TOKEN")
+
+
+def scoped_env(base_env, token=None):
+    """Return a copy of `base_env` stripped of all token vars, with optional `GH_TOKEN`."""
+    clean = {k: v for k, v in base_env.items() if k not in TOKEN_ENV_KEYS}
+    if token:
+        clean["GH_TOKEN"] = token
+    return clean
 
 
 class BotError(Exception):
@@ -309,7 +319,9 @@ def close_superseded_prs(runner, upstream_repo, bot_prs, new_tag, new_pr_url, bo
     return closed
 
 
-def prepare_and_push_commit(runner, repo_dir, tag, asset_name, firmware_bytes, fork_repo, env):
+def prepare_and_push_commit(
+    runner, repo_dir, tag, asset_name, firmware_bytes, fork_repo, env, fork_env
+):
     """Update files in `repo_dir`, commit on the bot branch, and push to `fork_repo`."""
     init_path = Path(repo_dir) / INIT_JS_REL
     if not init_path.is_file():
@@ -323,8 +335,11 @@ def prepare_and_push_commit(runner, repo_dir, tag, asset_name, firmware_bytes, f
     ):
         return {"status": "up-to-date", "current_version": current_version}
 
+    local_env = scoped_env(env)
     branch = branch_for_tag(tag)
-    run_checked(runner, ["git", "checkout", "-b", branch], cwd=repo_dir, env=env, context="git checkout")
+    run_checked(
+        runner, ["git", "checkout", "-b", branch], cwd=repo_dir, env=local_env, context="git checkout"
+    )
 
     replace_firmware_files(repo_dir, tag, firmware_bytes)
     init_path.write_text(update_init_js(original_init, tag, asset_name), encoding="utf-8")
@@ -333,7 +348,7 @@ def prepare_and_push_commit(runner, repo_dir, tag, asset_name, firmware_bytes, f
         runner,
         ["git", "add", "--all", str(FIRMWARE_DIR_REL), str(INIT_JS_REL)],
         cwd=repo_dir,
-        env=env,
+        env=local_env,
         context="git add",
     )
 
@@ -353,7 +368,7 @@ def prepare_and_push_commit(runner, repo_dir, tag, asset_name, firmware_bytes, f
             commit_msg,
         ],
         cwd=repo_dir,
-        env=env,
+        env=local_env,
         context="git commit",
     )
 
@@ -370,7 +385,7 @@ def prepare_and_push_commit(runner, repo_dir, tag, asset_name, firmware_bytes, f
         runner,
         ["git", "-c", CREDENTIAL_HELPER, "ls-remote", "--heads", fork_url, f"refs/heads/{branch}"],
         cwd=repo_dir,
-        env=env,
+        env=fork_env,
         context=f"Check remote branch {branch} on {fork_repo}",
     )
     existing_sha = ls_res.stdout.strip().split()[0] if ls_res.stdout.strip() else ""
@@ -379,7 +394,7 @@ def prepare_and_push_commit(runner, repo_dir, tag, asset_name, firmware_bytes, f
         runner,
         ["git", "-c", CREDENTIAL_HELPER, "push", lease_arg, fork_url, f"HEAD:refs/heads/{branch}"],
         cwd=repo_dir,
-        env=env,
+        env=fork_env,
         context=f"git push to {fork_repo}",
     )
     return {
@@ -402,15 +417,24 @@ def sync_vittascience_firmware(runner=None, env=None, workdir=None):
     bot_email = env.get("ROBOT_GIT_EMAIL", "").strip()
     if not bot_name or not bot_email:
         raise BotError("ROBOT_GIT_NAME and ROBOT_GIT_EMAIL must be set")
-    if not env.get("GH_TOKEN"):
-        raise BotError("GH_TOKEN must be set")
+
+    fork_token = env.get("FORK_TOKEN") or env.get("GH_TOKEN")
+    upstream_token = env.get("UPSTREAM_PR_TOKEN") or env.get("GH_TOKEN")
+    if not fork_token:
+        raise BotError("FORK_TOKEN (or GH_TOKEN) must be set")
+    if not upstream_token:
+        raise BotError("UPSTREAM_PR_TOKEN (or GH_TOKEN) must be set")
+
+    fork_env = scoped_env(env, fork_token)
+    upstream_env = scoped_env(env, upstream_token)
+    local_env = scoped_env(env)
 
     fork_owner = fork_repo.split("/", 1)[0]
     requested_tag = env.get("RELEASE_TAG", "").strip()
-    tag, asset_name = resolve_release(runner, requested_tag, env)
+    tag, asset_name = resolve_release(runner, requested_tag, fork_env)
     log(f"Target release: {LIB_REPO} {tag} ({asset_name})")
 
-    bot_prs = list_bot_prs(runner, upstream_repo, fork_owner, env)
+    bot_prs = list_bot_prs(runner, upstream_repo, fork_owner, upstream_env)
     target_branch = branch_for_tag(tag)
     for pr in bot_prs:
         if pr.get("headRefName") != target_branch:
@@ -441,7 +465,7 @@ def sync_vittascience_firmware(runner=None, env=None, workdir=None):
                 str(dl_dir),
                 "--clobber",
             ],
-            env=env,
+            env=fork_env,
             context=f"Download {asset_name} from {LIB_REPO} {tag}",
         )
         fw_path = dl_dir / asset_name
@@ -465,12 +489,12 @@ def sync_vittascience_firmware(runner=None, env=None, workdir=None):
                 upstream_url,
                 str(repo_dir),
             ],
-            env=env,
+            env=local_env,
             context=f"Clone {upstream_repo} ({base_branch})",
         )
 
         outcome = prepare_and_push_commit(
-            runner, repo_dir, tag, asset_name, firmware_bytes, fork_repo, env
+            runner, repo_dir, tag, asset_name, firmware_bytes, fork_repo, env, fork_env
         )
         if outcome["status"] == "up-to-date":
             log(
@@ -503,13 +527,13 @@ def sync_vittascience_firmware(runner=None, env=None, workdir=None):
                 "--body",
                 pr_body,
             ],
-            env=env,
+            env=upstream_env,
             context=f"Open PR on {upstream_repo}",
         )
         pr_url = pr_res.stdout.strip()
         log(f"Opened pull request: {pr_url}")
         closed = close_superseded_prs(
-            runner, upstream_repo, bot_prs, tag, pr_url, bot_email, env
+            runner, upstream_repo, bot_prs, tag, pr_url, bot_email, upstream_env
         )
         return {"action": "opened", "tag": tag, "pr_url": pr_url, "closed": closed}
 

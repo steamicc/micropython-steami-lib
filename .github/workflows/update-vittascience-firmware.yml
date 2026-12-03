@@ -8,9 +8,14 @@
 # - daily cron catch-up;
 # - manual workflow_dispatch (with optional tag and dry_run inputs).
 #
-# Required repository/organization configuration:
-# - secret VITTASCIENCE_PR_TOKEN: fine-grained or classic PAT with push access to
-#   steamicc/interfaces and pull-request creation on vittascience/interfaces.
+# Least-privilege dual-token authentication:
+# - secrets RELEASE_APP_ID and RELEASE_APP_SECRET (semantic-release-updater App,
+#   installed on steamicc/micropython-steami-lib and steamicc/interfaces):
+#   reads/downloads release assets and pushes chore/steami-firmware-vX-Y-Z to
+#   steamicc/interfaces.
+# - secret VITTASCIENCE_PR_TOKEN: PAT scoped only to opening/closing pull
+#   requests on vittascience/interfaces (GitHub App installation tokens cannot
+#   open PRs on an external organization where the App is not installed).
 #   If unset, the workflow logs a warning and exits cleanly so releases stay green.
 # - variables ROBOT_GIT_NAME and ROBOT_GIT_EMAIL (standard steamicc bot identity).
 # - optional variables VITTASCIENCE_UPSTREAM_REPO (default: vittascience/interfaces),
@@ -51,6 +56,8 @@ jobs:
       - name: Check configuration
         id: config
         env:
+          APP_ID: ${{ secrets.RELEASE_APP_ID }}
+          APP_SECRET: ${{ secrets.RELEASE_APP_SECRET }}
           PR_TOKEN: ${{ secrets.VITTASCIENCE_PR_TOKEN }}
           ROBOT_GIT_NAME: ${{ vars.ROBOT_GIT_NAME }}
           ROBOT_GIT_EMAIL: ${{ vars.ROBOT_GIT_EMAIL }}
@@ -61,11 +68,29 @@ jobs:
             echo "ready=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          missing=()
+          [ -n "$APP_ID" ] || missing+=(RELEASE_APP_ID)
+          [ -n "$APP_SECRET" ] || missing+=(RELEASE_APP_SECRET)
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Missing secret(s): ${missing[*]}."
+            exit 1
+          fi
           if [ -z "$ROBOT_GIT_NAME" ] || [ -z "$ROBOT_GIT_EMAIL" ]; then
             echo "::error::ROBOT_GIT_NAME and ROBOT_GIT_EMAIL variables must be set."
             exit 1
           fi
           echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub App token for steamicc repositories
+        id: app
+        if: steps.config.outputs.ready == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_SECRET }}
+          owner: steamicc
+          repositories: micropython-steami-lib,interfaces
+          permission-contents: write
 
       - name: Checkout repository
         if: steps.config.outputs.ready == 'true'
@@ -82,7 +107,8 @@ jobs:
       - name: Sync STeaMi firmware to Vittascience
         if: steps.config.outputs.ready == 'true'
         env:
-          GH_TOKEN: ${{ secrets.VITTASCIENCE_PR_TOKEN }}
+          FORK_TOKEN: ${{ steps.app.outputs.token }}
+          UPSTREAM_PR_TOKEN: ${{ secrets.VITTASCIENCE_PR_TOKEN }}
           ROBOT_GIT_NAME: ${{ vars.ROBOT_GIT_NAME }}
           ROBOT_GIT_EMAIL: ${{ vars.ROBOT_GIT_EMAIL }}
           UPSTREAM_REPO: ${{ vars.VITTASCIENCE_UPSTREAM_REPO || 'vittascience/interfaces' }}
