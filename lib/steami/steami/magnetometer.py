@@ -1,9 +1,12 @@
 import math
+from time import sleep_ms
 
+from steami.board import Steami
 from steami.const import (
     MAG_CAL_MAX_SAMPLES,
     MAG_CAL_SAMPLE_DELAY_MS,
     MAG_CAL_SAMPLES_PER_SECOND,
+    Chip,
     Function,
     Vector,
 )
@@ -23,6 +26,64 @@ def calibrate_minmax(driver, seconds):
         return
     samples = min(int(seconds * MAG_CAL_SAMPLES_PER_SECOND), MAG_CAL_MAX_SAMPLES)
     driver.calibrate_minmax_3d(samples, MAG_CAL_SAMPLE_DELAY_MS)
+
+
+def save_calibration(driver):
+    """Write the calibration of a LIS2MDL driver to the config zone. True once written.
+
+    Steami.calibrate() applies it again after a reset. Nothing is written
+    when an axis was not turned enough (SteamiConfig.unturned_magnetometer_axis()),
+    without a config zone, or when the zone does not hold valid JSON. The
+    zone is read again first, so that its other settings are kept: a zone
+    that the board read with settings and now reads empty is not written.
+    save() erases the zone, then writes it: a write that fails after the
+    erase is tried again, twice.
+    """
+    from steami_config import SteamiConfig, SteamiConfigSaveError
+
+    scales = (driver.x_scale, driver.y_scale, driver.z_scale)
+    if SteamiConfig.unturned_magnetometer_axis(*scales) is not None:
+        return False
+    config = Steami.config()
+    if config is None:
+        return False
+    had_settings = not config.is_empty()
+    for attempt in range(3):
+        if attempt:
+            sleep_ms(200)
+        config.load_strict()  # ValueError on a zone that is not JSON: nothing written
+        if not config.is_empty():
+            break
+    else:
+        if had_settings:
+            return False  # a failed read, not an empty zone
+    config.set_magnetometer_calibration(
+        hard_iron_x=driver.x_off,
+        hard_iron_y=driver.y_off,
+        hard_iron_z=driver.z_off,
+        soft_iron_x=driver.x_scale,
+        soft_iron_y=driver.y_scale,
+        soft_iron_z=driver.z_scale,
+    )
+    for attempt in range(3):
+        if attempt:
+            sleep_ms(200)
+        try:
+            config.save()
+            break
+        except SteamiConfigSaveError as err:
+            if not err.zone_may_be_empty:
+                return False  # the zone was not changed
+    else:
+        return False
+    Steami._set_calibrated(Chip.LIS2MDL)
+    return True
+
+
+def calibrate_and_save(driver, seconds):
+    """calibrate_minmax(), then save_calibration(); nothing is saved when it failed."""
+    calibrate_minmax(driver, seconds)
+    return save_calibration(driver)
 
 
 def _field_ut(driver):
@@ -68,10 +129,17 @@ class Magnetometer(Handle):
         x, y, z = self.read()
         return math.sqrt(x * x + y * y + z * z)
 
-    def calibrate(self, seconds=12):
+    def calibrate(self, seconds=12, save=False):
         """Min/max calibration: turn the board in every direction meanwhile.
 
-        Blocks for `seconds`. The result stays in the driver (not in the config
-        zone) until the next reset. Does nothing when unavailable or for 0.
+        Blocks for `seconds`. The result stays in the driver until the next
+        reset. With save=True, it is also written to the config zone of the
+        DAPLink chip (this changes the board), where Steami.calibrate()
+        applies it again after a reset; see save_calibration(). Returns True
+        once written, False otherwise (always with save=False). Does nothing
+        when unavailable or for 0.
         """
-        self._read(None, calibrate_minmax, seconds)
+        if not save or seconds <= 0:
+            self._read(None, calibrate_minmax, seconds)
+            return False
+        return self._read(False, calibrate_and_save, seconds)

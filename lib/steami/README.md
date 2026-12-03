@@ -60,11 +60,12 @@ function uses. A program only spends RAM on the functions it imports.
 | Example | Description |
 | ------- | ----------- |
 | `board_info.py` | Print the release, where it comes from, and the state of each chip |
-| `temperature.py`, `humidity.py`, `pressure.py` | Environment sensors, on every release |
-| `distance.py`, `battery.py` | Distance in mm and battery charge, capacity, voltage and current |
+| `temperature.py`, `humidity.py`, `pressure.py` | Environment sensors, on every release; `humidity.py` also prints the dew point |
+| `distance.py`, `battery.py` | Distance in mm and battery charge, capacity, voltage, current, health, temperature and time left |
 | `accelerometer.py`, `gyroscope.py`, `magnetometer.py` | Motion and magnetic field, as vectors |
 | `orientation.py` | The face of the board that points down, and a free fall |
 | `compass.py` | Heading and direction, with a calibration on MENU |
+| `compass_calibration.py` | Calibrate the compass on A and save the calibration in the config zone (writes to the board) |
 | `light.py`, `proximity.py`, `color.py`, `gesture.py` | APDS-9960, V1a and V1b only |
 | `buttons.py` | Presses (counted with `get_presses()`) and releases of the seven buttons |
 | `weather_station.py` | Temperature, humidity, pressure graph and compass on four screen pages, changed with the buttons (and a swipe on V1a/V1b) |
@@ -178,14 +179,14 @@ create the function objects again.
 | Class | Reads | Value when the function is missing |
 |---|---|---|
 | `Temperature` | `read()` in °C, `set_offset(c)` | `nan` |
-| `Humidity` | `read()` in % RH | `nan` |
+| `Humidity` | `read()` in % RH, `dew_point()` in °C | `nan` |
 | `Pressure` | `read()` in hPa, `altitude(sea_level_hpa=1013.25)` in m | `nan` |
 | `Distance` | `read()` in mm, `cm()` | `-1`, `nan` |
-| `Battery` | `percent()`, `capacity()` and `full_capacity()` in mAh (remaining and at full charge), `voltage()` in V, `current()` in mA, `is_charging()` | `0`, `0`, `nan`, `0`, `False` |
+| `Battery` | `percent()`, `capacity()` and `full_capacity()` in mAh (remaining and at full charge), `voltage()` in V, `current()` in mA, `is_charging()`, `health()` in %, `temperature()` in °C, `minutes_left()` | `0`, `0`, `nan`, `0`, `False`, `0`, `nan`, `-1` |
 | `Accelerometer` | `read()` in g as a `Vector`, `x()`, `y()`, `z()`, `strength()`, `is_shaken(threshold_g=2)`, `is_falling(threshold_g=0.3)`, `orientation()` | `nan`, `False`, `False`, `""` |
 | `Gyroscope` | `read()` in dps as a `Vector`, `x()`, `y()`, `z()` | `nan` |
-| `Magnetometer` | `read()` in µT as a `Vector`, `x()`, `y()`, `z()`, `strength()`, `calibrate(seconds=12)` | `nan` |
-| `Compass` | `heading()` in degrees, `heading_tilt_compensated()`, `direction()`, `set_declination(deg)`, `calibrate(seconds=12)` | `nan`, `""` |
+| `Magnetometer` | `read()` in µT as a `Vector`, `x()`, `y()`, `z()`, `strength()`, `calibrate(seconds=12, save=False)` | `nan` |
+| `Compass` | `heading()` in degrees, `heading_tilt_compensated()`, `direction()`, `set_declination(deg)`, `calibrate(seconds=12, save=False)` | `nan`, `""` |
 | `Light` | `read()`, the raw clear count | `0` |
 | `Proximity` | `read()`, the raw proximity count, 0 to 255, higher as an object comes closer (not a distance) | `0` |
 | `Color` | `read()` returns `(r, g, b)`, `red()`, `green()`, `blue()`; `rgb()`, the hue with the largest channel scaled to 255 (a `steami_screen` colour) | `(0, 0, 0)`, `0` |
@@ -216,6 +217,18 @@ chip: a loop must call it during the fall (a fall of 20 cm lasts 200 ms).
 reads more than 0.75 g, `"MOVING"` otherwise.
 
 When a vector is missing, `read()` returns `Vector(nan, nan, nan)`.
+
+`Humidity.dew_point()` is the dew point in °C, from `read()` and the
+temperature of `Temperature` (its calibration included), with the Magnus
+formula of `bme280.dew_point_from()`, on every release. It is `nan` when
+either sensor is missing; a missing temperature sensor is reported under the
+`Temperature` name.
+
+`Battery.health()` is the state of health of the gauge, the capacity left
+compared with a new battery, in %. `Battery.temperature()` is the temperature
+the gauge measures, in °C. `Battery.minutes_left()` is `capacity()` × 60 /
+|`current()`| while the battery discharges (negative current), in whole
+minutes, and -1 otherwise (idle, charging or no gauge).
 
 Statuses are `Status.OK`, `Status.NOT_STARTED`, `Status.NOT_RESPONDING`,
 `Status.NOT_ON_THIS_BOARD`, `Status.UNKNOWN_BOARD` and, for the screen and the
@@ -401,6 +414,20 @@ like in Arduino, or `tc.hts` when `tc.hid` is missing or is the identity (the
 key that older versions of `steami_config/examples/calibrate_temperature.py`
 wrote, through the removed HTS221 driver; the current tool removes it). Arduino
 reads it the same way (steamicc/arduino-steami-lib#301).
+
+`Magnetometer.calibrate(seconds=12, save=False)` and `Compass.calibrate()`
+keep their min/max calibration in the shared driver until the next reset.
+With `save=True`, they also write it to the config zone (`cm` key): **this
+changes the board**. `Steami.calibrate()` then applies it after a reset, as a
+calibration of the `steami_config` tool, and `Steami.calibrated(Chip.LIS2MDL)`
+is `True` at once. They return `True` once it is written, `False` otherwise
+(always with `save=False`). Nothing is written when an axis was not turned
+enough (`SteamiConfig.unturned_magnetometer_axis()`), when the calibration
+failed, without a config zone, or when the zone does not hold valid JSON. The
+zone is read again before it is written, so its other settings (board name,
+revision, other calibrations) are kept; a zone the board read with settings
+and that now reads empty three times is not written. A write that fails
+after the erase of the zone is tried again, twice.
 
 ### Buzzer
 

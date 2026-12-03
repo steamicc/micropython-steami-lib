@@ -349,6 +349,13 @@ class _Board(object):
             self._calibration_applied.append(chip)
         return applied
 
+    def _set_calibrated(self, chip):
+        # A calibration just written to the config zone is in the driver.
+        if chip not in self._calibration_tried:
+            self._calibration_tried.append(chip)
+        if chip not in self._calibration_applied:
+            self._calibration_applied.append(chip)
+
     @staticmethod
     def _apply(config, chip, driver):
         if chip == Chip.ISM330DL:

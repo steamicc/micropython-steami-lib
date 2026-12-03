@@ -1,6 +1,7 @@
 """Tests of the STeaMi function classes (steami.handle and one module per function)."""
 
 import ast
+import json
 import math
 import sys
 import types
@@ -3419,3 +3420,341 @@ def test_mock_daplink_bridge_is_not_printed_by_print_info(steami, usb):
 def test_mock_usb_file_is_on_every_release(steami, release):
     s = board(steami, release)
     assert s.steami.has(steami["const"].Function.USB_FILE) is True
+
+
+# --------------------------------------------------
+# Dew point
+# --------------------------------------------------
+
+
+def magnus(t, rh):
+    import bme280
+
+    return bme280.BME280.dew_point_from(t, rh)
+
+
+@pytest.mark.parametrize(("release", "chip"), [("V1c", "BME280"), (V1AB, "WSEN-HIDS")])
+def test_mock_dew_point_from_the_board_temperature_and_humidity(steami, release, chip):
+    s = board(steami, release)
+    humidity = steami["Humidity"]()
+    t, rh = expected(chip, "temperature"), expected(chip, "humidity")
+    assert humidity.dew_point() == pytest.approx(magnus(t, rh))
+    assert humidity.dew_point() < t
+    assert s.messages() == []
+
+
+def test_mock_dew_point_uses_the_calibrated_temperature(steami):
+    board(steami, config=calibration(bme={"g": 1.0, "o": 2.0}), zone=True)
+    humidity = steami["Humidity"]()
+    t = steami["Temperature"]().read()
+    assert t == pytest.approx(expected("BME280", "temperature") + 2.0)
+    assert humidity.dew_point() == pytest.approx(magnus(t, humidity.read()))
+
+
+@pytest.mark.parametrize(
+    ("t", "rh", "dew"),
+    [(20.0, 50.0, 9.26), (25.0, 100.0, 25.0), (0.0, 80.0, -3.0), (30.0, 0.0, None)],
+)
+def test_mock_dew_point_formula_is_the_bme280_one(steami, t, rh, dew):
+    from steami.humidity import _dew_point
+
+    assert _dew_point(t, rh) == pytest.approx(magnus(t, rh))
+    if dew is not None:
+        assert _dew_point(t, rh) == pytest.approx(dew, abs=0.05)
+
+
+def test_mock_dew_point_absent(steami):
+    s = board(steami, missing=("BME280",))
+    s.steami.begin("V1c")
+    s.lines.clear()
+    assert math.isnan(steami["Humidity"]().dew_point())
+    # The humidity is missing: the temperature is not tried.
+    assert [line.split(":")[0] for line in s.messages()] == ["[STeaMi] Humidity"]
+
+
+def test_mock_dew_point_without_temperature_is_nan(steami, monkeypatch):
+    board(steami)
+    import steami.temperature as temperature_module
+
+    monkeypatch.setattr(temperature_module.Temperature, "read", lambda self: math.nan)
+    assert math.isnan(steami["Humidity"]().dew_point())
+
+
+def test_mock_dew_point_failed_read(steami):
+    s = board(steami)
+    humidity = steami["Humidity"]()
+    assert humidity.begin() is True
+    del s.bus._devices[0x76]
+    assert math.isnan(humidity.dew_point())
+
+
+# --------------------------------------------------
+# Battery health, temperature and time left
+# --------------------------------------------------
+
+
+def test_mock_battery_health_and_temperature(steami):
+    s = board(steami)
+    battery = steami["Battery"]()
+    assert battery.health() == 99
+    assert isinstance(battery.health(), int)
+    assert battery.temperature() == pytest.approx(298.1 - 273.15)
+    assert s.messages() == []
+
+
+@pytest.mark.parametrize(
+    ("raw", "minutes"),
+    [
+        (b"\xce\xff", 720),  # -50 mA: 600 mAh last 12 h
+        (b"\x18\xfc", 36),  # -1000 mA
+        (b"\x00\x00", -1),  # idle
+        (b"\x32\x00", -1),  # charging
+    ],
+)
+def test_mock_battery_minutes_left_while_discharging(steami, raw, minutes):
+    s = board(steami)
+    battery = steami["Battery"]()
+    assert battery.begin() is True
+    s.bus._devices[0x55][0x10] = raw
+    assert battery.minutes_left() == minutes
+    assert isinstance(battery.minutes_left(), int)
+
+
+def test_mock_battery_new_reads_absent(steami):
+    board(steami, missing=("BQ27441",))
+    battery = steami["Battery"]()
+    assert battery.health() == 0
+    assert math.isnan(battery.temperature())
+    assert battery.minutes_left() == -1
+
+
+def test_mock_battery_new_reads_failed(steami):
+    s = board(steami)
+    battery = steami["Battery"]()
+    assert battery.begin() is True
+    del s.bus._devices[0x55]
+    assert battery.health() == 0
+    assert math.isnan(battery.temperature())
+    assert battery.minutes_left() == -1
+
+
+# --------------------------------------------------
+# Magnetometer and Compass calibration saved to the config zone
+# --------------------------------------------------
+
+
+class SavingBridge:
+    """Stands for DaplinkBridge: a config zone that can be read, erased and written.
+
+    reads gives the answers of read_config() in turn, then the zone itself.
+    write_errors raises OSError on that many writes.
+    """
+
+    def __init__(self, config, zone=True, reads=(), write_errors=0):
+        self.config = config
+        self.zone = zone
+        self.reads = list(reads)
+        self.write_errors = write_errors
+        self.erases = 0
+        self.writes = 0
+
+    def has_config_zone(self):
+        return self.zone
+
+    def read_config(self):
+        if self.reads:
+            return self.reads.pop(0)
+        return self.config
+
+    def clear_config(self):
+        self.erases += 1
+        self.config = ""
+
+    def write_config(self, data):
+        self.writes += 1
+        if self.write_errors:
+            self.write_errors -= 1
+            raise OSError(5)
+        self.config = bytes(data).decode()
+
+
+@pytest.fixture
+def saving(steami, fake_time, monkeypatch):
+    """make(config, **bridge) -> (board, bridge, function factory), the sleeps recorded."""
+    import steami.magnetometer as magnetometer_module
+
+    monkeypatch.setattr(magnetometer_module, "sleep_ms", fake_time.append)
+
+    def make(config='{"rev": 131}', **kwargs):
+        s = board(steami, config=config, zone=True)
+        s.bridge = s.steami._bridge = SavingBridge(config, **kwargs)
+        return s, s.bridge
+
+    return make
+
+
+def turn(s, fields=((100, 200, 300), (300, 600, 500), (200, 400, 100))):
+    """Make the LIS2MDL read the fields in turn, as a board turned around."""
+    calls = []
+
+    def moving_field():
+        calls.append(1)
+        return fields[len(calls) % len(fields)]
+
+    s.steami.lis2mdl().magnetic_field = moving_field
+
+
+SAVED = {"hx": 200.0, "hy": 400.0, "hz": 300.0, "sx": 100.0, "sy": 200.0, "sz": 200.0}
+
+
+@pytest.mark.parametrize("cls", ["Magnetometer", "Compass"])
+def test_mock_calibrate_save_writes_the_config_zone(steami, saving, cls):
+    s, bridge = saving()
+    function = steami[cls]()
+    assert function.begin() is True
+    assert s.steami.calibrated("LIS2MDL") is False
+    turn(s)
+    assert function.calibrate(2, save=True) is True
+    assert json.loads(bridge.config) == {"rev": 131, "cm": SAVED}
+    assert (bridge.erases, bridge.writes) == (1, 1)
+    assert s.steami.calibrated("LIS2MDL") is True
+
+
+def test_mock_calibrate_saved_is_applied_after_a_reset(steami, saving):
+    s, bridge = saving()
+    compass = steami["Compass"]()
+    assert compass.begin() is True
+    turn(s)
+    assert compass.calibrate(2, save=True) is True
+    # A reset: a new board reads the zone and applies the calibration.
+    s2 = board(steami, config=bridge.config, zone=True)
+    assert steami["Magnetometer"]().begin() is True
+    mag = s2.steami.lis2mdl()
+    assert (mag.x_off, mag.y_off, mag.z_off) == (200, 400, 300)
+    assert (mag.x_scale, mag.y_scale, mag.z_scale) == (100, 200, 200)
+    assert s2.steami.calibrated("LIS2MDL") is True
+
+
+@pytest.mark.parametrize("cls", ["Magnetometer", "Compass"])
+def test_mock_calibrate_without_save_writes_nothing(steami, saving, cls):
+    s, bridge = saving()
+    function = steami[cls]()
+    assert function.begin() is True
+    turn(s)
+    assert function.calibrate(2) is False
+    assert function.calibrate(2, save=False) is False
+    assert (bridge.erases, bridge.writes) == (0, 0)
+    assert s.steami.lis2mdl().x_off == 200  # the driver has the calibration
+
+
+def test_mock_calibrate_save_zero_seconds_writes_nothing(steami, saving):
+    _, bridge = saving()
+    compass = steami["Compass"]()
+    assert compass.begin() is True
+    assert compass.calibrate(0, save=True) is False
+    assert (bridge.erases, bridge.writes) == (0, 0)
+
+
+def test_mock_calibrate_save_refuses_an_unturned_board(steami, saving):
+    s, bridge = saving()
+    compass = steami["Compass"]()
+    assert compass.begin() is True
+    turn(s, fields=((100, 200, 300), (110, 205, 310)))  # the noise only
+    assert compass.calibrate(2, save=True) is False
+    assert bridge.config == '{"rev": 131}'
+    assert (bridge.erases, bridge.writes) == (0, 0)
+
+
+def test_mock_calibrate_save_keeps_the_other_settings(steami, saving):
+    zone = '{"rev": 131, "name": "STeaMi-7", "tc": {"bme": {"gain": 1.0, "offset": 0.5}}}'
+    s, bridge = saving(zone)
+    compass = steami["Compass"]()
+    assert compass.begin() is True
+    turn(s)
+    assert compass.calibrate(2, save=True) is True
+    saved = json.loads(bridge.config)
+    assert saved["name"] == "STeaMi-7"
+    assert saved["tc"] == {"bme": {"gain": 1.0, "offset": 0.5}}
+    assert saved["cm"] == SAVED
+
+
+def test_mock_calibrate_save_without_config_zone(steami, saving):
+    s, bridge = saving("", zone=False)
+    compass = steami["Compass"]()
+    assert compass.begin() is True
+    turn(s)
+    assert compass.calibrate(2, save=True) is False
+    assert (bridge.erases, bridge.writes) == (0, 0)
+
+
+def test_mock_calibrate_save_refuses_a_zone_that_is_not_json(steami, saving):
+    s, bridge = saving("not json")
+    compass = steami["Compass"]()
+    assert compass.begin() is True
+    turn(s)
+    assert compass.calibrate(2, save=True) is False
+    assert bridge.config == "not json"
+    assert (bridge.erases, bridge.writes) == (0, 0)
+
+
+def test_mock_calibrate_save_refuses_a_zone_that_now_reads_empty(steami, saving, fake_time):
+    # The board read settings at start-up: an empty read is a failed read.
+    s, bridge = saving(reads=['{"rev": 131}', "", "", ""])
+    compass = steami["Compass"]()
+    assert compass.begin() is True
+    assert s.steami.config() is not None
+    turn(s)
+    fake_time.clear()
+    assert compass.calibrate(2, save=True) is False
+    assert (bridge.erases, bridge.writes) == (0, 0)
+    assert fake_time.count(200) == 2  # read three times, 200 ms apart
+
+
+def test_mock_calibrate_save_writes_an_empty_zone(steami, saving):
+    s, bridge = saving("")
+    compass = steami["Compass"]()
+    assert compass.begin() is True
+    turn(s)
+    assert compass.calibrate(2, save=True) is True
+    assert json.loads(bridge.config) == {"cm": SAVED}
+
+
+def test_mock_calibrate_save_tries_a_failed_write_again(steami, saving):
+    s, bridge = saving(write_errors=2)
+    compass = steami["Compass"]()
+    assert compass.begin() is True
+    turn(s)
+    assert compass.calibrate(2, save=True) is True
+    assert (bridge.erases, bridge.writes) == (3, 3)
+    assert json.loads(bridge.config)["cm"] == SAVED
+
+
+def test_mock_calibrate_save_gives_up_after_three_writes(steami, saving):
+    s, bridge = saving(write_errors=3)
+    compass = steami["Compass"]()
+    assert compass.begin() is True
+    turn(s)
+    assert compass.calibrate(2, save=True) is False
+    assert (bridge.erases, bridge.writes) == (3, 3)
+    assert s.steami.calibrated("LIS2MDL") is False
+
+
+def test_mock_calibrate_save_absent(steami, saving):
+    s, bridge = saving()
+    del s.bus._devices[0x1E]
+    compass = steami["Compass"]()
+    assert compass.calibrate(2, save=True) is False
+    assert (bridge.erases, bridge.writes) == (0, 0)
+
+
+def test_mock_calibrate_save_after_a_failed_calibration(steami, saving):
+    s, bridge = saving()
+    compass = steami["Compass"]()
+    assert compass.begin() is True
+
+    def broken(samples, delay):
+        raise OSError(5)
+
+    s.steami.lis2mdl().calibrate_minmax_3d = broken
+    assert compass.calibrate(2, save=True) is False
+    assert (bridge.erases, bridge.writes) == (0, 0)

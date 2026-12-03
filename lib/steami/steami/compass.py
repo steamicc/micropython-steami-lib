@@ -3,7 +3,7 @@ import math
 from steami.accelerometer import Accelerometer
 from steami.const import Function, Status
 from steami.handle import NAN, Handle
-from steami.magnetometer import calibrate_minmax
+from steami.magnetometer import calibrate_and_save, calibrate_minmax
 
 
 class Compass(Handle):
@@ -60,13 +60,20 @@ class Compass(Handle):
             return ""
         return self._read("", "direction_label", angle)
 
-    def calibrate(self, seconds=12):
+    def calibrate(self, seconds=12, save=False):
         """Min/max calibration: turn the board in every direction meanwhile.
 
-        Blocks for `seconds`. The result stays in the driver (not in the config
-        zone) until the next reset. Does nothing when unavailable or for 0.
+        Blocks for `seconds`. The result stays in the driver until the next
+        reset. With save=True, it is also written to the config zone of the
+        DAPLink chip (this changes the board), where Steami.calibrate()
+        applies it again after a reset; see save_calibration(). Returns True
+        once written, False otherwise (always with save=False). Does nothing
+        when unavailable or for 0.
         """
-        self._read(None, calibrate_minmax, seconds)
+        if not save or seconds <= 0:
+            self._read(None, calibrate_minmax, seconds)
+            return False
+        return self._read(False, calibrate_and_save, seconds)
 
     def set_declination(self, deg):
         """Magnetic declination in degrees, added to the heading. May be called before begin()."""

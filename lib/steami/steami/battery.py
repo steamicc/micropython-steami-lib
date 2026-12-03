@@ -2,6 +2,13 @@ from steami.const import Function
 from steami.handle import NAN, Handle
 
 
+def _minutes_left(driver):
+    current = driver.current_average()
+    if current >= 0:
+        return -1
+    return driver.capacity_remaining() * 60 // -current
+
+
 class Battery(Handle):
     """Battery gauge: BQ27441, on every release. It answers only with a battery plugged in.
 
@@ -39,3 +46,22 @@ class Battery(Handle):
     def is_charging(self):
         """True when current() is positive."""
         return self.current() > 0
+
+    def health(self):
+        """State of health in percent, the capacity left compared with a new battery.
+
+        0 when unavailable.
+        """
+        return self._read(0, "state_of_health")
+
+    def temperature(self):
+        """Battery temperature in degrees Celsius, measured by the gauge; nan when unavailable."""
+        return self._read(NAN, "temperature")
+
+    def minutes_left(self):
+        """Minutes until empty at the present average current; -1 when not discharging.
+
+        capacity() / |current()| x 60, while the current is negative. -1 also
+        when unavailable.
+        """
+        return self._read(-1, _minutes_left)
