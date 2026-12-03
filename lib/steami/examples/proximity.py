@@ -1,26 +1,29 @@
-"""Print the proximity measured by the APDS-9960 twice per second.
+"""Print a proximity gauge from the VL53L1X twice per second, and "near" under 100 mm.
 
-V1a and V1b only. A V1c has no proximity sensor: begin() returns False and the
-library prints one message ending in (E20).
+Works on every release (V1a, V1b and V1c): Proximity reads the time-of-flight
+sensor of Distance. read() gives 255 minus the distance in millimetres, from
+255 at contact down to 0 at 255 mm and beyond, and 0 when no target is seen.
+is_near() is True when a target is closer than 100 mm.
 
-read() is the raw proximity count of the sensor, from 0 to 255, higher as an
-object comes closer (not a distance: a light object reads higher than a dark
-one at the same place). Move a hand over the sensor, a few centimetres away.
+Move a hand towards the front of the board.
 """
 
 from time import sleep_ms
 
 from steami import Proximity
 
+GAUGE_WIDTH = 20
+
 proximity = Proximity()
 
-proximity.begin()
-if proximity.is_available():
+if proximity.begin():
     print("Proximity sensor:", proximity.chip())
 else:
     print("No proximity sensor:", proximity.error())
-    raise SystemExit
 
 while True:
-    print("proximity", proximity.read())
+    value = proximity.read()
+    filled = value * GAUGE_WIDTH // 255
+    gauge = "#" * filled + "." * (GAUGE_WIDTH - filled)
+    print("[{}] {:3d} {}".format(gauge, value, "near" if proximity.is_near() else ""))
     sleep_ms(500)

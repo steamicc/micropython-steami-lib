@@ -525,13 +525,15 @@ def test_mock_has(board_module):
     s.steami.begin("V1c")
     functions = s.const.Function
     assert s.steami.has(functions.LIGHT) is False
-    assert s.steami.has(functions.PROXIMITY) is False
+    assert s.steami.has(functions.PROXIMITY) is True  # the VL53L1X, as DISTANCE
     assert s.steami.has(functions.TEMPERATURE) is True
     assert s.steami.has(functions.BUTTONS) is True
     assert s.steami.has(functions.PADS) is True
     assert s.steami.has(functions.USB_FILE) is True
     s.steami.begin("V1a")
     assert s.steami.has(functions.LIGHT) is True
+    assert s.steami.has(functions.PROXIMITY) is True
+    s.steami.begin("V1b")
     assert s.steami.has(functions.PROXIMITY) is True
     s.steami.end()
     s.steami._i2c = steami_chips.board("V1c", missing=("BME280",))
