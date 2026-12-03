@@ -23,11 +23,11 @@ sensor = LIS2MDL(i2c)
 bridge = DaplinkBridge(i2c)
 flash = DaplinkFlash(bridge)
 
-flash.set_filename("LIS2MDL", "CSV")
 if ERASE_FLASH_ON_START:
     flash.clear_flash()
     sleep_ms(500)
     print("Flash erased.")
+flash.set_filename("LIS2MDL", "CSV")
 
 start_ms = ticks_ms()
 

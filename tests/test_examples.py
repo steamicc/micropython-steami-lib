@@ -1229,12 +1229,12 @@ def test_maze_game_score_title_stays_off_the_maze(maze_game, size):
 
 LIS2MDL_EXAMPLES = LIB_DIR / "lis2mdl" / "examples"
 LIS2MDL_UNTURNED = "An axis was not turned enough: reset the board and try again."
+LIS2MDL_READ_ERROR = "Read error: calibration not changed."
 # Example and its message when every axis was turned enough.
 LIS2MDL_CALIBRATING_EXAMPLES = [
     ("calibrate_2d.py", "Calibration done."),
-    ("compass_display.py", "Calibration complete."),
+    ("compass_display.py", "Calibration done."),
     ("magnet_compass.py", "Calibration complete."),
-    ("magnet_fieldForce.py", "Calibration complete."),
     ("tilt_compensated_heading.py", "Calibration done."),
 ]
 
@@ -1247,8 +1247,8 @@ def _run_lis2mdl_example(monkeypatch, name, fields):
     """Run a LIS2MDL example up to its loop; the real calibration reads ``fields``.
 
     The magnetometer is the real driver with magnetic_field() scripted
-    (fields are played in a loop) and sleep_ms() a no-op; its loop methods
-    stop the example.
+    (fields are played in a loop, ``None`` makes every read fail with an
+    OSError) and sleep_ms() a no-op; its loop methods stop the example.
     """
     import itertools
 
@@ -1257,14 +1257,31 @@ def _run_lis2mdl_example(monkeypatch, name, fields):
     monkeypatch.setattr(time, "sleep_ms", lambda ms: None, raising=False)
     device, _ = load_driver_mock("lis2mdl", None)
     try:
-        samples = itertools.cycle(fields)
+        samples = itertools.cycle(fields or [(0, 0, 0)])
 
         class FakeLIS2MDL(device.LIS2MDL):
             def __init__(self, i2c):
                 self.calibrate_reset()
 
             def magnetic_field(self):
+                if fields is None:
+                    raise OSError("LIS2MDL data ready timeout")
                 return next(samples)
+
+            def calibrate_quality(self, *args, **kwargs):
+                if fields is None:
+                    return {
+                        "mean_xy": (0.0, 0.0), "mean_z": 0.0, "std_xy": (0.0, 0.0),
+                        "std_z": 0.0, "r_mean_xy": 0.0, "r_std_xy": 0.0,
+                        "anisotropy_xy": 0.0,
+                    }
+                return super().calibrate_quality(*args, **kwargs)
+
+            def _write_reg(self, *args):
+                pass
+
+            def _read_reg(self, *args):
+                return 0
 
             def _stop(self, *args, **kwargs):
                 raise _StopExample
@@ -1317,6 +1334,17 @@ def test_lis2mdl_example_says_done_when_every_axis_was_turned(monkeypatch, capsy
     _run_lis2mdl_example(monkeypatch, name, [(300, 300, 300), (-300, -300, -300)])
     out = capsys.readouterr().out
     assert done in out
+    assert LIS2MDL_UNTURNED not in out
+
+
+@pytest.mark.parametrize(("name", "done"), LIS2MDL_CALIBRATING_EXAMPLES)
+def test_lis2mdl_example_says_when_a_calibration_read_failed(monkeypatch, capsys, name, done):
+    # A failed read keeps the previous calibration: same message as the
+    # Arduino examples, and no claim of a calibration.
+    _run_lis2mdl_example(monkeypatch, name, None)
+    out = capsys.readouterr().out
+    assert LIS2MDL_READ_ERROR in out
+    assert done not in out
     assert LIS2MDL_UNTURNED not in out
 
 

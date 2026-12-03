@@ -35,11 +35,15 @@ quality_before = mag.calibrate_quality(samples_check=120, delay_ms=15)
 print_quality("Before calibration:", quality_before)
 
 print("Starting 2D calibration now...")
-mag.calibrate_minmax_2d(samples=300, delay_ms=20)
-if mag.unturned_axis(flat=True):
-    print("An axis was not turned enough: reset the board and try again.")
+try:
+    mag.calibrate_minmax_2d(samples=300, delay_ms=20)
+except OSError:
+    print("Read error: calibration not changed.")
 else:
-    print("Calibration done.")
+    if mag.unturned_axis(flat=True):
+        print("An axis was not turned enough: reset the board and try again.")
+    else:
+        print("Calibration done.")
 
 print("Calibration values:")
 print(

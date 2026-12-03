@@ -110,17 +110,17 @@ the same value when the board is flat. It is nan when the acceleration is zero.
 
 | Example                      | Description |
 |-----------------------------|-------------|
-| basic_read.py               | Read raw magnetic field (X, Y, Z) in microtesla and temperature in a loop. Simplest entry point to the LIS2MDL driver. |
+| basic_read.py               | Read the raw magnetic field (X, Y, Z), its strength \|B\| in microtesla and the temperature every 500 ms. Simplest entry point to the LIS2MDL driver. |
 | calibrate_2d.py             | Interactive 2D hard-iron calibration. The user rotates the board flat to compute offsets using `calibrate_minmax_2d()`, then evaluates calibration quality with `calibrate_quality()`. |
 | tilt_compensated_heading.py | Tilt-compensated heading using both magnetometer and accelerometer. Combines `heading_with_tilt_compensation()` from LIS2MDL with acceleration data from the ISM330DL driver. **Dependency: `ism330dl` driver required.** |
 | metal_detector.py           | Detect nearby metal objects by monitoring magnetic field magnitude changes. Displays an intensity bar and triggers a buzzer with stronger beeps for stronger disturbances. **Dependency: board PWM/buzzer support required, no extra driver needed.** |
 | door_sensor.py              | Detect door open/close using a magnet. Compares live magnetic field magnitude to a closed-door baseline and prints state changes with timestamps. |
 | field_logger.py             | Log magnetic field (X, Y, Z) and temperature to a CSV file every second for 60 seconds. The file is written to DAPLink flash and can be read later over USB mass storage. **Dependency: `daplink_flash` driver/module required (`set_filename`, `write_line`).** |
 | field_map.py                | Real-time spatial magnetic field mapping. Displays X, Y, Z, field magnitude, and min/max tracking for each axis while the board is moved around. |
-| low_power_one_shot.py       | Energy-efficient sampling example. Uses `power_off()` between readings and `read_one_shot()` every 10 seconds, then prints values and free memory. |
-| magnet_compass.py           | Flat compass example that computes heading and cardinal direction from the LIS2MDL magnetic field. Useful for basic orientation demos. |
-| magnet_fieldForce.py        | Magnetic field magnitude example that shows total field strength in microtesla. Useful for observing magnetic disturbances and relative field changes. |
-| compass_display.py | Graphical compass on the board screen. **Dependency: `steami` (`Screen`) and `steami_screen` required.** |
+| low_power_one_shot.py       | Energy-efficient sampling example. Uses `power_off()` between readings and `read_one_shot()` every 10 seconds, then prints X, Y, Z, \|B\| and the temperature. |
+| magnet_compass.py           | Minimal console compass: a 3D calibration, then the heading and its direction label every 100 ms. Useful for basic orientation demos. |
+| magnet_fieldForce.py        | Print the magnetic field strength \|B\| in µT every 100 ms, without calibration. Useful for observing magnetic disturbances and relative field changes. |
+| compass_display.py | Flat compass: a 2D calibration, then the heading and its direction on the console and as a graphical compass on the board screen. **Dependency: `steami` (`Screen`) and `steami_screen` required.** |
 
 ## API
 

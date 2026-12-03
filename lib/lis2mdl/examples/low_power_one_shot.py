@@ -1,11 +1,10 @@
 """
 Energy-efficient sampling.
 Use power_off() between readings, trigger read_one_shot() every 10s.
-Print values and free memory.
+Print X, Y, Z and |B| in uT and the temperature.
 Demonstrates idle mode for battery-powered deployments.
 """
 
-import gc
 from math import sqrt
 from time import sleep_ms
 
@@ -39,11 +38,8 @@ while True:
     z_ut = raw_z * MAG_LSB_TO_UT
     magnitude_ut = sqrt(x_ut * x_ut + y_ut * y_ut + z_ut * z_ut)
 
-    gc.collect()
-    free_mem = gc.mem_free()
-
     print(
-        "One-shot read: X={:.2f} uT  Y={:.2f} uT  Z={:.2f} uT  |B|={:.2f} uT  Temp={:.2f} C  Free mem={} bytes".format(
-            x_ut, y_ut, z_ut, magnitude_ut, temp_c, free_mem
+        "One-shot read: X={:.2f} uT  Y={:.2f} uT  Z={:.2f} uT  |B|={:.2f} uT  Temp={:.2f} C".format(
+            x_ut, y_ut, z_ut, magnitude_ut, temp_c
         )
     )
