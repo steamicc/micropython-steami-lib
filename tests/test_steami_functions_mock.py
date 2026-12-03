@@ -3250,29 +3250,81 @@ def test_mock_pad_read_gives_the_level_of_its_bit(steami):
     assert pad.read() == 0
 
 
+def mcp_writes(s):
+    return [(reg, buf[0]) for addr, reg, buf in s.bus.get_write_log() if addr == 0x20 and buf]
+
+
 def test_mock_pad_output_starts_released_then_writes(steami):
     s = board(steami)
     const = steami["const"]
     pad = steami["Pad"](const.PAD_P28)
     pad.set_output()
     # The latch is set before the pad becomes an output: no glitch to 0.
-    writes = [(reg, buf[0]) for addr, reg, buf in s.bus.get_write_log() if addr == 0x20 and buf]
-    assert writes[0] == (MCP_OLAT, 1 << const.PAD_P28)
+    assert mcp_writes(s)[0] == (MCP_OLAT, 1 << const.PAD_P28)
     assert mcp_reg(s, MCP_IODIR) >> const.PAD_P28 & 1 == 0
-    pad.write(0)
-    assert mcp_reg(s, MCP_GPIO) >> const.PAD_P28 & 1 == 0
-    assert mcp_reg(s, MCP_GPIO) & 0xF0 == 0xF0  # the D-pad bits are kept
-    pad.write(1)
-    assert mcp_reg(s, MCP_GPIO) >> const.PAD_P28 & 1 == 1
-
-
-def test_mock_pad_write_on_an_input_does_nothing(steami):
-    s = board(steami)
-    pad = steami["Pad"](steami["const"].PAD_P29)
-    pad.set_input()
     s.bus.clear_write_log()
     pad.write(0)
-    assert [w for w in s.bus.get_write_log() if w[0] == 0x20 and w[2]] == []
+    assert mcp_writes(s) == [(MCP_OLAT, 0)]  # an output already: the latch only
+    pad.write(1)
+    assert mcp_reg(s, MCP_OLAT) >> const.PAD_P28 & 1 == 1
+
+
+def test_mock_pad_write_keeps_the_other_latch_bits(steami):
+    s = board(steami)
+    const = steami["const"]
+    s.bus._devices[0x20][MCP_OLAT] = bytes([0xF0 | 1 << const.PAD_P29])
+    pad = steami["Pad"](const.PAD_P28)
+    pad.write(0)
+    assert mcp_reg(s, MCP_OLAT) == 0xF0 | 1 << const.PAD_P29
+    pad.write(1)
+    assert mcp_reg(s, MCP_OLAT) == 0xF0 | 1 << const.PAD_P29 | 1 << const.PAD_P28
+
+
+@pytest.mark.parametrize("value", [0, 1])
+def test_mock_pad_write_on_an_input_makes_it_an_output(steami, value):
+    # As Arduino SteamiPad::write(): the latch first, then the direction, so
+    # the pad starts at the level written, with no pulse.
+    s = board(steami)
+    const = steami["const"]
+    pad = steami["Pad"](const.PAD_P29)
+    pad.set_input()
+    s.bus.clear_write_log()
+    pad.write(value)
+    writes = mcp_writes(s)
+    assert writes[0] == (MCP_OLAT, value << const.PAD_P29)
+    later = [reg for reg, _ in writes[1:]]
+    assert MCP_IODIR in later
+    assert MCP_OLAT not in later
+    assert mcp_reg(s, MCP_IODIR) >> const.PAD_P29 & 1 == 0
+    # An output now: the next write sets the latch only.
+    s.bus.clear_write_log()
+    pad.write(1 - value)
+    assert mcp_writes(s) == [(MCP_OLAT, (1 - value) << const.PAD_P29)]
+
+
+def test_mock_pad_write_after_set_input_sets_the_direction_again(steami):
+    s = board(steami)
+    const = steami["const"]
+    pad = steami["Pad"](const.PAD_P24)
+    pad.set_output()
+    pad.set_input()
+    assert mcp_reg(s, MCP_IODIR) >> const.PAD_P24 & 1 == 1
+    pad.write(0)
+    assert mcp_reg(s, MCP_IODIR) >> const.PAD_P24 & 1 == 0
+    assert mcp_reg(s, MCP_OLAT) >> const.PAD_P24 & 1 == 0
+
+
+def test_mock_pad_write_failed_sets_the_direction_at_the_next_write(steami):
+    s = board(steami)
+    const = steami["const"]
+    pad = steami["Pad"](const.PAD_P25)
+    assert pad.begin() is True
+    device = s.bus._devices.pop(0x20)
+    pad.write(0)  # no answer: nothing done, no error
+    s.bus._devices[0x20] = device
+    pad.write(0)
+    assert mcp_reg(s, MCP_IODIR) >> const.PAD_P25 & 1 == 0
+    assert mcp_reg(s, MCP_OLAT) >> const.PAD_P25 & 1 == 0
 
 
 def test_mock_pad_uses_the_shared_expander_driver(steami):
@@ -3334,12 +3386,20 @@ class FakeFlashBridge:
     file content is in data, the other commands in ops.
     """
 
-    def __init__(self, who=0x4C, error=0):
+    def __init__(self, who=0x4C, error=0, erase_polls=0, sector=0xFF):
         self.who = who
         self.error = error
         self.ops = []
         self.data = bytearray()
         self.id_reads = 0
+        # The answers of busy(), then idle: a count of True, or a list where
+        # None stands for no answer (OSError); "forever" stays busy. sector
+        # is the first byte of sector 0 read back.
+        if isinstance(erase_polls, int):
+            erase_polls = [True] * erase_polls
+        self.erase_polls = erase_polls
+        self.polls = []
+        self.sector = sector
 
     def has_config_zone(self):
         return False
@@ -3364,6 +3424,23 @@ class FakeFlashBridge:
 
     def _error(self):
         return self.error
+
+    def busy(self):
+        if self.erase_polls == "forever":
+            self.polls.append(True)
+            return True
+        if self.erase_polls:
+            answer = self.erase_polls.pop(0)
+            self.polls.append(answer)
+            if answer is None:
+                raise OSError(5)
+            return True
+        self.polls.append(False)
+        return False
+
+    def _readfrom(self, n):
+        self.ops.append(("read", n))
+        return bytes([self.sector]) + b"\xff" * (n - 1)
 
 
 @pytest.fixture
@@ -3412,10 +3489,53 @@ def test_mock_usb_file_write_line_appends_a_newline(steami, usb):
     assert bytes(bridge.data) == b"seconds,temperature_c\n10," + b"9" * 40 + b"\n"
 
 
-def test_mock_usb_file_clear_erases_the_flash(steami, usb):
-    _, bridge = usb()
+@pytest.fixture
+def usb_clock(steami, monkeypatch):
+    """The clock and the sleeps of steami.usb_file: each sleep moves the clock."""
+    import daplink_flash.device as flash_device
+    import steami.usb_file as usb_file_module
+
+    clock = [0]
+
+    def sleep(ms):
+        clock[0] += ms
+
+    monkeypatch.setattr(usb_file_module, "ticks_ms", lambda: clock[0])
+    monkeypatch.setattr(usb_file_module, "ticks_diff", lambda a, b: a - b)
+    monkeypatch.setattr(usb_file_module, "sleep_ms", sleep)
+    monkeypatch.setattr(flash_device, "sleep_ms", lambda ms: None)
+    return clock
+
+
+def test_mock_usb_file_clear_waits_then_checks_the_file(steami, usb, usb_clock):
+    # As Arduino SteamiUsbFile::clear(): CLEAR_FLASH, wait for the end of
+    # the erase, then read sector 0 back.
+    _, bridge = usb(erase_polls=3)
     assert steami["UsbFile"]().clear() is True
-    assert bridge.ops == [("cmd", 0x10)]
+    assert bridge.ops == [("cmd", 0x10), ("reg", 0x20, b"\x00\x00"), ("read", 256)]
+    assert bridge.polls == [True, True, True, False]
+    assert usb_clock[0] == 15
+
+
+def test_mock_usb_file_clear_waits_while_the_bridge_does_not_answer(steami, usb, usb_clock):
+    # During the erase, a status read that gets no answer counts as busy.
+    _, bridge = usb(erase_polls=[None, None, True])
+    assert steami["UsbFile"]().clear() is True
+    assert bridge.polls == [None, None, True, False]
+    assert bridge.ops[-1] == ("read", 256)
+
+
+def test_mock_usb_file_clear_fails_when_the_file_is_not_empty(steami, usb, usb_clock):
+    _, bridge = usb(sector=ord("s"))
+    assert steami["UsbFile"]().clear() is False
+    assert bridge.ops[0] == ("cmd", 0x10)
+
+
+def test_mock_usb_file_clear_fails_when_the_erase_does_not_end(steami, usb, usb_clock):
+    _, bridge = usb(erase_polls="forever")
+    assert steami["UsbFile"]().clear() is False
+    assert usb_clock[0] == 300000  # 5 min, as Arduino DAPLINK_FLASH_CLEAR_TIMEOUT_MS
+    assert bridge.ops == [("cmd", 0x10)]  # nothing read back
 
 
 def test_mock_usb_file_write_error_gives_false(steami, usb):
@@ -3692,14 +3812,47 @@ def test_mock_calibrate_saved_is_applied_after_a_reset(steami, saving):
 
 @pytest.mark.parametrize("cls", ["Magnetometer", "Compass"])
 def test_mock_calibrate_without_save_writes_nothing(steami, saving, cls):
+    # True once every axis was turned enough, even without save, as Arduino.
     s, bridge = saving()
     function = steami[cls]()
     assert function.begin() is True
     turn(s)
-    assert function.calibrate(2) is False
-    assert function.calibrate(2, save=False) is False
+    assert function.calibrate(2) is True
+    assert function.calibrate(2, save=False) is True
     assert (bridge.erases, bridge.writes) == (0, 0)
     assert s.steami.lis2mdl().x_off == 200  # the driver has the calibration
+
+
+@pytest.mark.parametrize("cls", ["Magnetometer", "Compass"])
+def test_mock_calibrate_without_save_unturned_gives_false(steami, saving, cls):
+    s, bridge = saving()
+    function = steami[cls]()
+    assert function.begin() is True
+    turn(s, fields=((100, 200, 300), (110, 205, 310)))  # the noise only
+    assert function.calibrate(2) is False
+    assert (bridge.erases, bridge.writes) == (0, 0)
+
+
+@pytest.mark.parametrize("cls", ["Magnetometer", "Compass"])
+def test_mock_calibrate_without_save_failed_read_gives_false(steami, saving, cls):
+    s, _ = saving()
+    function = steami[cls]()
+    assert function.begin() is True
+
+    def broken():
+        raise OSError(5)
+
+    s.steami.lis2mdl().magnetic_field = broken
+    assert function.calibrate(2) is False
+
+
+@pytest.mark.parametrize("cls", ["Magnetometer", "Compass"])
+def test_mock_calibrate_without_save_zero_seconds_or_no_answer_gives_false(steami, saving, cls):
+    s, _ = saving()
+    function = steami[cls]()
+    assert function.calibrate(0) is False
+    del s.bus._devices[0x1E]
+    assert steami[cls]().calibrate(2) is False
 
 
 def test_mock_calibrate_save_zero_seconds_writes_nothing(steami, saving):

@@ -67,13 +67,12 @@ class Compass(Handle):
         reset. With save=True, it is also written to the config zone of the
         DAPLink chip (this changes the board), where Steami.calibrate()
         applies it again after a reset; see save_calibration(). Returns True
-        once written, False otherwise (always with save=False). Does nothing
-        when unavailable or for 0.
+        when every axis was turned enough (and, with save=True, once the
+        calibration is written), False otherwise: an axis not turned enough,
+        a failed read, a failed write. Does nothing and returns False when
+        unavailable or for 0.
         """
-        if not save or seconds <= 0:
-            self._read(None, calibrate_minmax, seconds)
-            return False
-        return self._read(False, calibrate_and_save, seconds)
+        return self._read(False, calibrate_and_save if save else calibrate_minmax, seconds)
 
     def set_declination(self, deg):
         """Magnetic declination in degrees, added to the heading. May be called before begin()."""

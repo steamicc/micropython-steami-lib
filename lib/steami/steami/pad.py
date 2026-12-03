@@ -1,8 +1,6 @@
 from mcp23009e.const import (
     MCP23009_DIR_INPUT,
     MCP23009_DIR_OUTPUT,
-    MCP23009_LOGIC_HIGH,
-    MCP23009_LOGIC_LOW,
     MCP23009_NO_PULLUP,
     MCP23009_PULLUP,
 )
@@ -13,11 +11,15 @@ from steami.handle import Handle
 _PADS = (PAD_P28, PAD_P29, PAD_P24, PAD_P25)
 
 
-def _output(driver, gpx):
-    # The latch first: the pad becomes an output already released (1), so
-    # a load wired from 3V3 does not light before the first write(0).
-    driver.set_olat(driver.get_olat() | (1 << gpx))
-    driver.setup(gpx, MCP23009_DIR_OUTPUT)
+def _drive(driver, gpx, value, direction):
+    # The latch first, then the direction: the pad starts at the right level,
+    # with no pulse. set_level() of the driver would ignore a pad that is
+    # still an input.
+    olat = driver.get_olat()
+    driver.set_olat(olat | (1 << gpx) if value else olat & ~(1 << gpx) & 0xFF)
+    if direction:
+        driver.setup(gpx, MCP23009_DIR_OUTPUT)
+    return True
 
 
 class Pad(Handle):
@@ -40,6 +42,7 @@ class Pad(Handle):
             )
         super().__init__(Function.PADS)
         self._pad = pad
+        self._output = False  # set the direction at the next write
 
     def set_input(self, pullup=True):
         """Make the pad an input, with the pull-up of the expander or without it.
@@ -53,20 +56,23 @@ class Pad(Handle):
             MCP23009_DIR_INPUT,
             MCP23009_PULLUP if pullup else MCP23009_NO_PULLUP,
         )
+        self._output = False
 
     def set_output(self):
         """Make the pad an output, released (1) until write(0)."""
-        self._read(None, _output, self._pad)
+        self._output = False  # set the direction again, after the latch
+        self.write(1)
 
     def read(self):
         """Level of the pad, 0 or 1; 0 when unavailable."""
         return self._read(0, "get_level", self._pad)
 
     def write(self, value):
-        """Drive the pad to 0 (sinks current) or release it (1), after set_output().
+        """Drive the pad to 0 (sinks current) or release it (1).
 
-        Does nothing on an input, nor when unavailable.
+        A pad that is an input becomes an output first: the level is written
+        to the latch before the direction, so the pad starts at that level,
+        with no pulse. Does nothing when unavailable.
         """
-        self._read(
-            None, "set_level", self._pad, MCP23009_LOGIC_HIGH if value else MCP23009_LOGIC_LOW
-        )
+        if self._read(False, _drive, self._pad, value, not self._output):
+            self._output = True

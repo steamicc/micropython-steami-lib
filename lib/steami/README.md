@@ -424,10 +424,12 @@ keep their min/max calibration in the shared driver until the next reset.
 With `save=True`, they also write it to the config zone (`cm` key): **this
 changes the board**. `Steami.calibrate()` then applies it after a reset, as a
 calibration of the `steami_config` tool, and `Steami.calibrated(Chip.LIS2MDL)`
-is `True` at once. They return `True` once it is written, `False` otherwise
-(always with `save=False`). Nothing is written when an axis was not turned
-enough (`SteamiConfig.unturned_magnetometer_axis()`), when the calibration
-failed, without a config zone, or when the zone does not hold valid JSON. The
+is `True` at once. They return `True` when every axis was turned enough
+(`SteamiConfig.unturned_magnetometer_axis()`) and, with `save=True`, once the
+calibration is written; `False` otherwise. Nothing
+is written when an axis was not turned enough, when the calibration failed
+(a read error), without a config zone, or when the zone does not hold valid
+JSON. The
 zone is read again before it is written, so its other settings (board name,
 revision, other calibrations) are kept; a zone the board read with settings
 and that now reads empty three times is not written. A write that fails
@@ -500,7 +502,7 @@ raises `ValueError`. It has the common form (`begin()`, `is_available()`,
 | `set_input(pullup=True)` | makes the pad an input, with the pull-up of the expander or without it |
 | `set_output()` | makes the pad an output, released (1) until `write(0)` |
 | `read()` | the level of the pad, 0 or 1 (0 when the expander does not answer) |
-| `write(value)` | drives the pad to 0 or releases it (1); does nothing on an input |
+| `write(value)` | drives the pad to 0 or releases it (1); a pad that is an input becomes an output first, at that level with no pulse (the latch is written before the direction), as Arduino `write()` |
 
 A pad is an input at power-on. The expander outputs are open-drain: they sink
 current (25 mA at most per pin) but do not source it, so `write(1)` leaves the
@@ -535,10 +537,10 @@ see the file on the USB drive.
 |---|---|
 | `set_name(name, ext="CSV")` | names the file in 8.3 form: up to 8 then 3 characters, upper-cased |
 | `write_line(text)` | appends `text` and a newline, about 6 ms per byte |
-| `clear()` | erases the content of the file (the whole external flash); returns at once, the next write waits for the end of the erase. The config zone is kept |
+| `clear()` | erases the content of the file (the whole external flash), waits for the end of the erase (about 0.4 s for a small file, about 20 s for a full flash, 5 min at most), then reads the start of the file back, as Arduino `clear()`. The config zone is kept |
 
 Each returns `True` once done, `False` when the bridge does not answer (E10,
-reported once) or the write failed (flash full). There is a single file,
+reported once) or the write failed (flash full, erase not confirmed). There is a single file,
 shared with the other logging scripts (`daplink_flash`, `sound_logger.py`
 ...): `write_line()` appends after what it holds. To read it back, use
 `Steami.daplink_flash().read()`.
@@ -646,6 +648,10 @@ silences them, and `Steami.last_error()` returns the last one.
   that call from reading the level of the D-pad, the next call reads it
   again: a held direction is not taken as released meanwhile. Arduino:
   `watchChanges()`, `watchDpad()`.
+* `Magnetometer.calibrate()` and `Compass.calibrate()` without `save` return
+  `False` when an axis was not turned enough
+  (`SteamiConfig.unturned_magnetometer_axis()`); Arduino returns true as soon
+  as the samples are read, and checks the axes only with `save`.
 * `Steami.end()` also resets the logger to `print`; Arduino keeps it.
 * `tone(frequency, duration_ms)` takes no pin: the board has one buzzer.
   Arduino calls `tone(SPEAKER, frequency, duration)`.

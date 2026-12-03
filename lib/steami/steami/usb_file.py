@@ -1,11 +1,43 @@
+from time import sleep_ms, ticks_diff, ticks_ms
+
 from steami.board import Steami
 from steami.const import Function
 from steami.handle import Handle
+
+# A full erase of the W25Q64JV takes about 20 s (typical timing); as Arduino
+# DAPLINK_FLASH_CLEAR_TIMEOUT_MS.
+_CLEAR_TIMEOUT_MS = 300000
+_ERASED = 0xFF
 
 
 def _call(flash, method, *args):
     getattr(flash, method)(*args)
     return True
+
+
+def _wait_ready(bridge, timeout_ms):
+    # The DAPLink chip does nothing else during the erase: a status read that
+    # gets no answer counts as busy, as Arduino SteamiDaplinkBridge::busy().
+    start = ticks_ms()
+    while True:
+        try:
+            if not bridge.busy():
+                return True
+        except OSError:
+            pass
+        if ticks_diff(ticks_ms(), start) >= timeout_ms:
+            return False
+        sleep_ms(5)
+
+
+def _clear(flash):
+    # As Arduino SteamiDaplinkFlash::clearFlash(): erase, wait for the end of
+    # the erase, then check that the file is empty, since CLEAR_FLASH
+    # reports no error.
+    flash.clear_flash()
+    if not _wait_ready(Steami.daplink_bridge(), _CLEAR_TIMEOUT_MS):
+        return False
+    return flash.read_sector(0)[0] == _ERASED
 
 
 class UsbFile(Handle):
@@ -20,7 +52,8 @@ class UsbFile(Handle):
     set_name(), write_line() and clear() change the board: they write to the
     flash of the DAPLink chip, which keeps it after a reset or a power cycle.
     Writing takes about 6 ms per byte. Each returns True once done, False
-    when the bridge does not answer or the write failed (flash full).
+    when the bridge does not answer or the write failed (flash full, erase
+    not confirmed).
     """
 
     _NOUN = "bridge"
@@ -50,7 +83,10 @@ class UsbFile(Handle):
     def clear(self):
         """Erase the content of the file (the whole flash); the config zone is kept.
 
-        Returns at once: the DAPLink chip erases its flash meanwhile, and the
-        next write waits for the end of the erase.
+        Waits for the end of the erase (the DAPLink chip erases 64 KB at a
+        time: about 0.4 s for a small file, about 20 s for a full flash, 5 min
+        at most), then reads the start of the file back. True once it reads
+        erased, False when the bridge does not answer, the erase did not end
+        in time, or the file is not empty.
         """
-        return self._read(False, _call, "clear_flash")
+        return self._read(False, _clear)

@@ -24,9 +24,11 @@ if not usb_file.begin():
 
 usb_file.set_name("TEMP", "CSV")
 if Buttons().is_pressed("A"):
-    print("Button A held: erasing the file.")
-    usb_file.clear()
-    usb_file.write_line("seconds,temperature_c")
+    print("Button A held: erasing the file (up to about 20 s).")
+    if usb_file.clear():
+        usb_file.write_line("seconds,temperature_c")
+    else:
+        print("Erase failed: the file keeps its content.")
 
 temperature = Temperature()
 start_ms = ticks_ms()
