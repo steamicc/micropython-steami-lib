@@ -13,7 +13,7 @@
 #   installed on steamicc/micropython-steami-lib and steamicc/interfaces):
 #   reads/downloads release assets and pushes chore/steami-firmware-vX-Y-Z to
 #   steamicc/interfaces.
-# - secret VITTASCIENCE_PR_TOKEN: PAT scoped only to opening/closing pull
+# - secret UPSTREAM_PR_TOKEN: PAT scoped only to opening/closing pull
 #   requests on vittascience/interfaces (GitHub App installation tokens cannot
 #   open PRs on an external organization where the App is not installed).
 #   If unset, the workflow logs a warning and exits cleanly so releases stay green.
@@ -58,13 +58,13 @@ jobs:
         env:
           APP_ID: ${{ secrets.RELEASE_APP_ID }}
           APP_SECRET: ${{ secrets.RELEASE_APP_SECRET }}
-          PR_TOKEN: ${{ secrets.VITTASCIENCE_PR_TOKEN }}
+          PR_TOKEN: ${{ secrets.UPSTREAM_PR_TOKEN }}
           ROBOT_GIT_NAME: ${{ vars.ROBOT_GIT_NAME }}
           ROBOT_GIT_EMAIL: ${{ vars.ROBOT_GIT_EMAIL }}
         run: |
           set -euo pipefail
           if [ -z "$PR_TOKEN" ]; then
-            echo "::warning::VITTASCIENCE_PR_TOKEN secret is not configured: skipping Vittascience firmware PR."
+            echo "::warning::UPSTREAM_PR_TOKEN secret is not configured: skipping Vittascience firmware PR."
             echo "ready=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -108,7 +108,7 @@ jobs:
         if: steps.config.outputs.ready == 'true'
         env:
           FORK_TOKEN: ${{ steps.app.outputs.token }}
-          UPSTREAM_PR_TOKEN: ${{ secrets.VITTASCIENCE_PR_TOKEN }}
+          UPSTREAM_PR_TOKEN: ${{ secrets.UPSTREAM_PR_TOKEN }}
           ROBOT_GIT_NAME: ${{ vars.ROBOT_GIT_NAME }}
           ROBOT_GIT_EMAIL: ${{ vars.ROBOT_GIT_EMAIL }}
           UPSTREAM_REPO: ${{ vars.VITTASCIENCE_UPSTREAM_REPO || 'vittascience/interfaces' }}
