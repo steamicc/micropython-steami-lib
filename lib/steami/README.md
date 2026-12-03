@@ -63,6 +63,7 @@ function uses. A program only spends RAM on the functions it imports.
 | `temperature.py`, `humidity.py`, `pressure.py` | Environment sensors, on every release |
 | `distance.py`, `battery.py` | Distance in mm and battery charge, capacity, voltage and current |
 | `accelerometer.py`, `gyroscope.py`, `magnetometer.py` | Motion and magnetic field, as vectors |
+| `orientation.py` | The face of the board that points down, and a free fall |
 | `compass.py` | Heading and direction, with a calibration on MENU |
 | `light.py`, `proximity.py`, `color.py`, `gesture.py` | APDS-9960, V1a and V1b only |
 | `buttons.py` | Presses (counted with `get_presses()`) and releases of the seven buttons |
@@ -181,7 +182,7 @@ create the function objects again.
 | `Pressure` | `read()` in hPa, `altitude(sea_level_hpa=1013.25)` in m | `nan` |
 | `Distance` | `read()` in mm, `cm()` | `-1`, `nan` |
 | `Battery` | `percent()`, `capacity()` and `full_capacity()` in mAh (remaining and at full charge), `voltage()` in V, `current()` in mA, `is_charging()` | `0`, `0`, `nan`, `0`, `False` |
-| `Accelerometer` | `read()` in g as a `Vector`, `x()`, `y()`, `z()`, `strength()`, `is_shaken(threshold_g=2)` | `nan`, `False` |
+| `Accelerometer` | `read()` in g as a `Vector`, `x()`, `y()`, `z()`, `strength()`, `is_shaken(threshold_g=2)`, `is_falling(threshold_g=0.3)`, `orientation()` | `nan`, `False`, `False`, `""` |
 | `Gyroscope` | `read()` in dps as a `Vector`, `x()`, `y()`, `z()` | `nan` |
 | `Magnetometer` | `read()` in µT as a `Vector`, `x()`, `y()`, `z()`, `strength()`, `calibrate(seconds=12)` | `nan` |
 | `Compass` | `heading()` in degrees, `heading_tilt_compensated()`, `direction()`, `set_declination(deg)`, `calibrate(seconds=12)` | `nan`, `""` |
@@ -204,6 +205,15 @@ missing. Its first call with a working compass sets the ISM330DL to +-8 g at 104
 A missing accelerometer is reported once, under the `Accelerometer` name. It needs the
 3D calibration of `calibrate()` or of the board config: after `calibrate_minmax_2d()` on
 the driver, it is meaningless.
+
+`Accelerometer.is_falling(threshold_g=0.3)` is `True` while `strength()` is
+below `threshold_g`: in free fall, the accelerometer reads close to 0 g. As
+`is_shaken()`, it is computed from `strength()`, not by an interrupt of the
+chip: a loop must call it during the fall (a fall of 20 cm lasts 200 ms).
+`Accelerometer.orientation()` gives the text of the ISM330DL driver
+(`orientation()`): `"SCREEN_UP"`, `"SCREEN_DOWN"`, `"TOP_EDGE_DOWN"`,
+`"BOTTOM_EDGE_DOWN"`, `"LEFT_EDGE_DOWN"` or `"RIGHT_EDGE_DOWN"` when one axis
+reads more than 0.75 g, `"MOVING"` otherwise.
 
 When a vector is missing, `read()` returns `Vector(nan, nan, nan)`.
 

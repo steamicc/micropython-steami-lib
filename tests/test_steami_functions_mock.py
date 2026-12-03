@@ -828,6 +828,56 @@ def test_mock_accelerometer_shaken_is_a_strict_comparison(steami):
     assert accelerometer.is_shaken(accelerometer.strength()) is False
 
 
+@pytest.mark.parametrize(
+    ("raw", "g", "falling"),
+    [
+        ((0, 0, 4096), None, False),  # at rest: 1 g
+        ((0, 0, 400), None, True),  # about 0.1 g: free fall
+        ((0, 0, 1600), None, False),  # about 0.39 g
+        ((0, 0, 1600), 0.5, True),
+    ],
+)
+def test_mock_accelerometer_is_falling(steami, raw, g, falling):
+    s = board(steami)
+    accelerometer = steami["Accelerometer"]()
+    set_raw(s, 0x6B, 0x28, *raw)
+    assert (accelerometer.is_falling() if g is None else accelerometer.is_falling(g)) is falling
+
+
+def test_mock_accelerometer_falling_is_a_strict_comparison(steami):
+    s = board(steami)
+    accelerometer = steami["Accelerometer"]()
+    set_raw(s, 0x6B, 0x28, 0, 0, 400)
+    assert accelerometer.is_falling(accelerometer.strength()) is False
+
+
+@pytest.mark.parametrize(
+    ("raw", "text"),
+    [
+        ((0, 0, -4096), "SCREEN_UP"),
+        ((0, 0, 4096), "SCREEN_DOWN"),
+        ((4096, 0, 0), "TOP_EDGE_DOWN"),
+        ((-4096, 0, 0), "BOTTOM_EDGE_DOWN"),
+        ((0, 4096, 0), "RIGHT_EDGE_DOWN"),
+        ((0, -4096, 0), "LEFT_EDGE_DOWN"),
+        ((2048, 2048, 2048), "MOVING"),
+    ],
+)
+def test_mock_accelerometer_orientation_is_the_driver_text(steami, raw, text):
+    s = board(steami)
+    accelerometer = steami["Accelerometer"]()
+    set_raw(s, 0x6B, 0x28, *raw)
+    assert accelerometer.orientation() == text
+    assert accelerometer.orientation() == s.steami.ism330dl().orientation()
+
+
+def test_mock_accelerometer_orientation_reads_at_8g(steami):
+    # begin() sets +-8 g first: 4096 LSB is 1 g, not 0.25 g (which would be MOVING).
+    s = board(steami)
+    set_raw(s, 0x6B, 0x28, 0, 0, -4096)
+    assert steami["Accelerometer"]().orientation() == "SCREEN_UP"
+
+
 def test_mock_accelerometer_absent(steami):
     s = board(steami, missing=("ISM330DL",))
     accelerometer = steami["Accelerometer"]()
@@ -835,6 +885,8 @@ def test_mock_accelerometer_absent(steami):
     assert math.isnan(accelerometer.x())
     assert math.isnan(accelerometer.strength())
     assert accelerometer.is_shaken() is False
+    assert accelerometer.is_falling() is False
+    assert accelerometer.orientation() == ""
     assert s.messages() == [
         "[STeaMi] Accelerometer: the ISM330DL accelerometer (I2C 0x6B) did not answer. "
         + HINT
@@ -849,6 +901,8 @@ def test_mock_accelerometer_failed_read(steami):
     del s.bus._devices[0x6B]
     assert nan_vector(accelerometer.read())
     assert accelerometer.is_shaken() is False
+    assert accelerometer.is_falling() is False
+    assert accelerometer.orientation() == ""
 
 
 def test_mock_gyroscope_reads_dps(steami):
