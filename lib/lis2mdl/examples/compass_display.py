@@ -32,7 +32,7 @@ try:
     screen.show()
     sleep_ms(1000)
 
-    print("Rotate the board flat in a full circle for calibration for 30 seconds...")
+    print("Rotate the board flat in a full circle for calibration for about 25 seconds...")
     try:
         mag.calibrate_minmax_2d(samples=1000, delay_ms=20)
     except OSError:
