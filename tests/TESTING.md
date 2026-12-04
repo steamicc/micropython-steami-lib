@@ -32,7 +32,8 @@ the V1a, V1b and V1c mocks. The fixture
 records the source commit from `steamicc/interfaces`.
 
 To refresh it, run **Check Vittascience blocks** in GitHub Actions with the full
-commit SHA from `steamicc/interfaces`. Review the generated fixture and diff
+commit SHA from the `feat/steami-functional-blocks` branch of
+`steamicc/interfaces`. Review the generated fixture and diff
 in the uploaded artifact. After the mock tests pass, include the updated
 fixture in a pull request.
 
