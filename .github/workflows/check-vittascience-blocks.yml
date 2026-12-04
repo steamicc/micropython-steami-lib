@@ -1,0 +1,85 @@
+name: Check Vittascience blocks
+
+on:
+  workflow_dispatch:
+    inputs:
+      interfaces_sha:
+        description: Full commit SHA from steamicc/interfaces
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  regenerate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Validate interfaces revision
+        env:
+          INTERFACES_SHA: ${{ inputs.interfaces_sha }}
+        run: |
+          if ! [[ "$INTERFACES_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Provide a full lowercase commit SHA from steamicc/interfaces"
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: steamicc/interfaces
+          ref: ${{ inputs.interfaces_sha }}
+          path: .interfaces
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15.2"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install test dependencies
+        run: python3 -m pip install -e ".[test]"
+
+      - name: Extract Python from Blockly
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8000 --bind 127.0.0.1 --directory .interfaces > "$RUNNER_TEMP/interfaces-http.log" 2>&1 &
+          server_pid=$!
+          profile=$(mktemp -d)
+          google-chrome --headless --no-sandbox --disable-dev-shm-usage \
+            --remote-debugging-address=127.0.0.1 --remote-debugging-port=9222 \
+            --host-resolver-rules="MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1" \
+            --user-data-dir="$profile" about:blank > "$RUNNER_TEMP/interfaces-chrome.log" 2>&1 &
+          chrome_pid=$!
+          trap 'kill "$server_pid" "$chrome_pid" 2>/dev/null || true' EXIT
+          mkdir -p "$RUNNER_TEMP/vittascience-blocks"
+          fixture=tests/golden/vittascience-steami-blocks.json
+          output="$RUNNER_TEMP/vittascience-blocks/vittascience-steami-blocks.json"
+          node scripts/extract_vittascience_blocks.mjs .interfaces > "$output.tmp"
+          mv "$output.tmp" "$output"
+          diff -u --label tracked "$fixture" --label generated "$output" \
+            > "$RUNNER_TEMP/vittascience-blocks/fixture.diff" || test "$?" -eq 1
+          cp "$output" "$fixture"
+
+      - name: Validate the generated programs on all board revisions
+        run: python3 -m pytest -q tests/test_vittascience_blocks_mock.py
+
+      - name: Upload the generated fixture and diff
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: vittascience-steami-blocks
+          path: |
+            ${{ runner.temp }}/vittascience-blocks/vittascience-steami-blocks.json
+            ${{ runner.temp }}/vittascience-blocks/fixture.diff
+            ${{ runner.temp }}/interfaces-http.log
+            ${{ runner.temp }}/interfaces-chrome.log
