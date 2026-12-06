@@ -9,7 +9,7 @@
 # button B for soft rotation.
 
 import random
-from time import sleep_ms, ticks_ms
+from time import sleep_ms, ticks_diff, ticks_ms
 
 from ism330dl import ISM330DL
 from machine import I2C, Pin
@@ -294,14 +294,14 @@ while True:
 
     # Shake -> rotation
     magnitude = (ax * ax + ay * ay + az * az) ** 0.5
-    if magnitude > SHAKE_THRESH and (now - last_shake) > SHAKE_COOLDOWN:
+    if magnitude > SHAKE_THRESH and ticks_diff(now, last_shake) > SHAKE_COOLDOWN:
         new_rot = (piece_rot + 1) % len(PIECES[piece_type])
         if valid_pos(piece_row, piece_col, new_rot):
             piece_rot = new_rot
         last_shake = now
 
     # Tilt -> lateral movement
-    if (now - last_move) > MOVE_DELAY:
+    if ticks_diff(now, last_move) > MOVE_DELAY:
         if ay > TILT_THRESH:
             if valid_pos(piece_row, piece_col + 1, piece_rot):
                 piece_col += 1
@@ -321,7 +321,7 @@ while True:
         sleep_ms(150)
 
     # Button B -> soft rotation
-    if BTN_B.value() == 0 and (now - last_shake) > SHAKE_COOLDOWN:
+    if BTN_B.value() == 0 and ticks_diff(now, last_shake) > SHAKE_COOLDOWN:
         new_rot = (piece_rot + 1) % len(PIECES[piece_type])
         if valid_pos(piece_row, piece_col, new_rot):
             piece_rot = new_rot
@@ -329,7 +329,7 @@ while True:
         sleep_ms(150)
 
     # Automatic fall
-    if (now - last_fall) > fall_interval:
+    if ticks_diff(now, last_fall) > fall_interval:
         if valid_pos(piece_row + 1, piece_col, piece_rot):
             piece_row += 1
         else:

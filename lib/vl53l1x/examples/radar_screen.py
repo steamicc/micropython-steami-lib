@@ -32,7 +32,8 @@ def compute_display(distance):
 
     Returns (proximity, color) or (None, None) if out of range.
     """
-    if distance > MAX_DISTANCE_MM:
+    # 0 mm: the sensor found no target in range.
+    if distance == 0 or distance > MAX_DISTANCE_MM:
         return None, None
     proximity = MAX_DISTANCE_MM - distance
     if proximity > 700:

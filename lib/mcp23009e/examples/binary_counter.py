@@ -6,7 +6,7 @@ DOWN  -> decrement
 LEFT  -> reset
 RIGHT -> print current value
 
-The value is displayed on GPIO1..GPIO4 (expander pins 0..3)
+The value is displayed on GP0..GP3 (MCP23009_GPIO1..GPIO4, expander pins 0..3)
 as a 4-bit binary number.
 """
 
