@@ -14,6 +14,6 @@ while True:
     print("State of Charge:", fg.state_of_charge(), "%")
     print("Battery Voltage:", fg.voltage_mv(), "mV")
     print("Average Current:", fg.current_average(), "mA")
-    print("Full Capacity:", fg.capacity_full(), "/")
+    print("Full Capacity:", fg.capacity_full(), "mAh")
     print("Remaining Capacity:", fg.capacity_remaining(), "mAh")
     sleep(10)
