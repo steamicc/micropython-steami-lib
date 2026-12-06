@@ -45,9 +45,6 @@ print("Distance:", distance, "mm")
 | File                   | Description                                                  |
 | ---------------------- | ------------------------------------------------------------ |
 | `distance.py`          | Continuous distance measurement loop                         |
-| `proximity_alert.py`   | Buzzer pitch that rises as an object comes within 200 mm     |
-| `radar_screen.py`      | Proximity gauge on the board screen, like a parking radar    |
-| `parking_sensor.py`    | Beeps that get faster as an object gets closer               |
 | `object_counter.py`    | Count the objects passing in front of the sensor             |
 | `gesture_detection.py` | Toggle the blue LED with a quick hand wave                   |
 
