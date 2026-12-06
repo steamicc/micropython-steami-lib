@@ -1,5 +1,5 @@
 """steami_config: why save() failed, the unturned magnetometer check, and the
-calibrate_accelerometer / calibrate_magnetometer examples on fake hardware.
+calibrate_accelerometer example on fake hardware.
 
 Same rules and messages as the Arduino steami_config library.
 """
@@ -196,26 +196,6 @@ class ISM330DL:
         return self._offset
 
 
-class LIS2MDL:
-    """Fake LIS2MDL: magnetic_field() walks through `fields`, in LSB."""
-
-    fields = [(0, 0, 0)]
-
-    def __init__(self, i2c):
-        self._i = 0
-        self.x_off = self.y_off = self.z_off = 0.0
-        self.x_scale = self.y_scale = self.z_scale = 1.0
-
-    def magnetic_field(self):
-        fields = type(self).fields
-        field = fields[self._i % len(fields)]
-        self._i += 1
-        return field
-
-    def heading_flat_only(self):
-        return 0.0
-
-
 class Pin:
     """Fake MENU button: pressed at the first read, released after."""
 
@@ -284,8 +264,6 @@ def hardware(cfg, monkeypatch):
     daplink.DaplinkBridge = lambda i2c: bridge
     ism = types.ModuleType("ism330dl")
     ism.ISM330DL = ISM330DL
-    lis = types.ModuleType("lis2mdl")
-    lis.LIS2MDL = LIS2MDL
     steami = types.ModuleType("steami")
     steami.Screen = Screen
     steami.Buttons = Buttons
@@ -294,13 +272,11 @@ def hardware(cfg, monkeypatch):
         ("machine", machine),
         ("daplink_bridge", daplink),
         ("ism330dl", ism),
-        ("lis2mdl", lis),
         ("steami", steami),
     ):
         monkeypatch.setitem(sys.modules, name, module)
     monkeypatch.setattr(time, "sleep_ms", lambda ms: None, raising=False)
     monkeypatch.setattr(ISM330DL, "accel", (0.0, 0.0, -1.0))
-    monkeypatch.setattr(LIS2MDL, "fields", [(0, 0, 0)])
     monkeypatch.setattr(Buttons, "press", None)
     monkeypatch.setattr(BoardConfig, "empty", False)
     monkeypatch.setattr(Buttons, "timeouts", [])
@@ -385,13 +361,7 @@ INVALID_MESSAGE = "The config zone does not hold valid JSON: nothing changed."
 EMPTY_MESSAGE = "The config zone is empty: a new one is written."
 
 
-def run_accelerometer_or_magnetometer(name, monkeypatch):
-    if name == "calibrate_magnetometer.py":
-        monkeypatch.setattr(LIS2MDL, "fields", turned_fields())
-    run_example(name)
-
-
-EXAMPLES_WITH_BRIDGE = ["calibrate_accelerometer.py", "calibrate_magnetometer.py"]
+EXAMPLES_WITH_BRIDGE = ["calibrate_accelerometer.py"]
 
 
 @pytest.mark.parametrize("name", EXAMPLES_WITH_BRIDGE)
@@ -421,12 +391,12 @@ def test_mock_example_refuses_a_zone_that_is_not_valid_json(hardware, capsys, na
 def test_mock_example_reads_an_empty_zone_again_then_finds_it(hardware, monkeypatch, capsys, name):
     # The first reads fail and look like an empty zone: the settings are found later.
     hardware.reads = [b"", b""]
-    run_accelerometer_or_magnetometer(name, monkeypatch)
+    run_example(name)
     out = capsys.readouterr().out
     assert EMPTY_MESSAGE not in out
     assert hardware.reads == []  # three reads: two empty, then the zone
     assert stored(hardware)["rev"] == 131  # the other settings are kept
-    assert ("ca" if "accel" in name else "cm") in stored(hardware)
+    assert "ca" in stored(hardware)
 
 
 @pytest.mark.parametrize("name", EXAMPLES_WITH_BRIDGE)
@@ -452,83 +422,10 @@ def test_mock_example_refuses_a_zone_empty_after_3_reads_but_found_at_startup(
 def test_mock_example_writes_a_new_zone_when_it_stays_empty(hardware, monkeypatch, capsys, name):
     monkeypatch.setattr(BoardConfig, "empty", True)  # nothing found at startup either
     hardware.config = b""
-    run_accelerometer_or_magnetometer(name, monkeypatch)
+    run_example(name)
     out = capsys.readouterr().out
     assert EMPTY_MESSAGE in out
-    assert set(stored(hardware)) == {"ca" if "accel" in name else "cm"}
-
-
-def turned_fields():
-    """Readings of a board turned in every direction: +/-300 LSB on each axis."""
-    return [
-        (300 + 40, 10, -20),
-        (-300 + 40, -10, 20),
-        (40, 300, 0),
-        (40, -300, 0),
-        (40, 0, 300 - 60),
-        (40, 0, -300 - 60),
-    ]
-
-
-def test_mock_magnetometer_saves_the_calibration_of_a_turned_board(hardware, monkeypatch):
-    monkeypatch.setattr(LIS2MDL, "fields", turned_fields())
-    run_example("calibrate_magnetometer.py")
-    cm = stored(hardware)["cm"]
-    assert (cm["hx"], cm["hy"], cm["hz"]) == (40, 0, -60)
-    assert (cm["sx"], cm["sy"], cm["sz"]) == (300, 300, 300)
-    assert stored(hardware)["rev"] == 131
-
-
-@pytest.mark.parametrize(
-    ("fields", "axis"),
-    [
-        ([(100, -50, 400), (102, -49, 401), (99, -51, 399)], "X"),  # left on the table
-        ([(300, 0, 400), (-300, 0, 402), (0, 300, 401), (0, -300, 399)], "Z"),  # flat only
-    ],
-)
-def test_mock_magnetometer_refuses_an_unturned_board(hardware, monkeypatch, capsys, fields, axis):
-    monkeypatch.setattr(LIS2MDL, "fields", fields)
-    with pytest.raises(SystemExit):
-        run_example("calibrate_magnetometer.py")
-    out = capsys.readouterr().out
-    assert (
-        "The board was not turned enough on axis "
-        + axis
-        + ": nothing saved, turn it in every direction."
-    ) in out
-    assert "Calibration complete!" not in out
-    assert hardware.clears == 0
-    assert hardware.config == b'{"rev":131}'
-
-
-def test_mock_magnetometer_refuses_a_failed_acquisition(hardware, monkeypatch, capsys):
-    class FailingLIS2MDL(LIS2MDL):
-        def magnetic_field(self):
-            if self._i == 100:
-                raise OSError("I2C read error")
-            return super().magnetic_field()
-
-    lis = sys.modules["lis2mdl"]
-    monkeypatch.setattr(lis, "LIS2MDL", FailingLIS2MDL)
-    monkeypatch.setattr(LIS2MDL, "fields", turned_fields())
-    with pytest.raises(SystemExit):
-        run_example("calibrate_magnetometer.py")
-    out = capsys.readouterr().out
-    assert "Acquisition failed: a reading of the LIS2MDL failed during the 12 s" in out
-    assert "so no calibration was computed. The config zone was not changed: nothing saved." in out
-    assert "Calibration complete!" not in out
-    assert hardware.clears == 0
-    assert hardware.config == b'{"rev":131}'
-
-
-def test_mock_magnetometer_says_the_zone_may_be_empty(hardware, monkeypatch, capsys):
-    monkeypatch.setattr(LIS2MDL, "fields", turned_fields())
-    hardware.fail_clear = 3
-    with pytest.raises(SystemExit):
-        run_example("calibrate_magnetometer.py")
-    out = capsys.readouterr().out
-    assert out.count("Save failed: " + ERASE_TEXT + ".") == 3
-    assert "The config zone may now be empty" in out
+    assert set(stored(hardware)) == {"ca"}
 
 
 # --------------------------------------------------

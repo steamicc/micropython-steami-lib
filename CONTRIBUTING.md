@@ -269,7 +269,7 @@ make micropython-deploy-openocd   # Flash MicroPython firmware via OpenOCD (alte
 make micropython-deploy-usb       # Flash MicroPython firmware via DAPLink USB mass-storage (alternative)
 make micropython-clean            # Clean MicroPython firmware build artifacts
 make run SCRIPT=lib/steami_config/examples/show_config.py      # Run with live output
-make deploy-script SCRIPT=lib/.../calibrate_magnetometer.py    # Deploy as main.py for autonomous use
+make deploy-script SCRIPT=lib/.../compass_calibration.py       # Deploy as main.py for autonomous use
 make run-main                     # Re-execute main.py on the board
 ```
 
