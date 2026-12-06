@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.63.3](https://github.com/steamicc/micropython-steami-lib/compare/v0.63.2...v0.63.3) (2026-12-06)
+
+
+### Bug Fixes
+
+* Correct small bugs and texts in sensor examples. ([#685](https://github.com/steamicc/micropython-steami-lib/issues/685)) ([eb3860e](https://github.com/steamicc/micropython-steami-lib/commit/eb3860e5e220d7317f3cb1cd9d489822246fb91f)), closes [#683](https://github.com/steamicc/micropython-steami-lib/issues/683)
+
 ## [0.63.2](https://github.com/steamicc/micropython-steami-lib/compare/v0.63.1...v0.63.2) (2026-12-06)
 
 
