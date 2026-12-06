@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.63.8](https://github.com/steamicc/micropython-steami-lib/compare/v0.63.7...v0.63.8) (2026-12-06)
+
+
+### Bug Fixes
+
+* **ci:** Set MICROPY_GIT_TAG and MICROPY_GIT_HASH in firmware builds. ([#701](https://github.com/steamicc/micropython-steami-lib/issues/701)) ([4b1d653](https://github.com/steamicc/micropython-steami-lib/commit/4b1d653718b3708c18e09b887c18d10f72139146))
+
 ## [0.63.7](https://github.com/steamicc/micropython-steami-lib/compare/v0.63.6...v0.63.7) (2026-12-06)
 
 ## [0.63.6](https://github.com/steamicc/micropython-steami-lib/compare/v0.63.5...v0.63.6) (2026-12-06)
