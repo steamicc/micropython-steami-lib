@@ -13,9 +13,10 @@ LightBlue...) shows it.
 One beacon serves several examples of this folder:
 
 - rssi_proximity.py looks for "STeaMi-Beacon", the default name;
-- rssi_mapper.py, trilateration.py and indoor_map.py look for three beacons
-  named "Beacon_M1", "Beacon_M2" and "Beacon_M3": set BEACON_NAME to one of
-  these names on each of the three beacon boards.
+- the room examples of micropython-steami-sample (ble-room-mapper and
+  ble-trilateration) look for three beacons named "Beacon_M1", "Beacon_M2" and
+  "Beacon_M3": set BEACON_NAME to one of these names on each of the three
+  beacon boards.
 
 The temperature comes from steami.Temperature, so the same file runs on every
 release: the BME280 on a V1c, the WSEN-HIDS (then the WSEN-PADS) on a V1a or

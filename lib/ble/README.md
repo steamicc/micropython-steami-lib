@@ -47,46 +47,34 @@ RSSI: -58 dBm | [=========>          ] 53%
 |---------|-----------------|--------------|
 | `beacon.py` | `BleBeacon` | Advertise the board name and a live temperature reading (`BEACON_NAME`, `STeaMi-Beacon` by default) |
 | `rssi_proximity.py` | `BleRssiProximity` | Scan for `STeaMi-Beacon` and print a proximity gauge on the serial console |
-| `hot_cold.py` | `BleHotCold` | BLE treasure hunt game based on the received signal strength, with beeps |
-| `rssi_mapper.py` | `BleRssiMapper` | Record the RSSI of `Beacon_M1` to `Beacon_M3` at different positions in a room, as CSV |
-| `trilateration.py` | `BleTrilateration` | Estimate a 2D position from the RSSI of `Beacon_M1` to `Beacon_M3` |
-| `indoor_map.py` | `BleIndoorMap` | Real-time indoor position on an ASCII map, with a classroom [activity sheet](examples/indoor_map.md) |
+
+The treasure hunt, the room mapper and the trilateration are programs of
+[micropython-steami-sample](https://github.com/steamicc/micropython-steami-sample)
+(`activites/ble-hot-cold`, `activites/ble-room-mapper`,
+`activites/ble-trilateration`), with their Arduino twins in
+[arduino-steami-sample](https://github.com/steamicc/arduino-steami-sample).
+They look for three beacons named `Beacon_M1`, `Beacon_M2` and `Beacon_M3`,
+which they also advertise themselves; `beacon.py` can do it too, with
+`BEACON_NAME` set to one of these names at the top of the file.
 
 ### Beacon names
 
-`rssi_mapper.py`, `trilateration.py` and `indoor_map.py` look for three
-beacons named `Beacon_M1`, `Beacon_M2` and `Beacon_M3`. Run `beacon.py` on
-three boards, with `BEACON_NAME` set to one of these names at the top of the
-file. To keep a beacon running away from the computer, copy it as `main.py`:
+`beacon.py` advertises `STeaMi-Beacon` by default, the name `rssi_proximity.py`
+looks for. To keep a beacon running away from the computer, copy it as
+`main.py`:
 
 ```sh
 mpremote cp lib/ble/examples/beacon.py :main.py
 mpremote reset
 ```
 
-### Commands: buttons and serial keys
-
-The Arduino examples read one-letter commands from the serial monitor. Here
-the buttons of the board do the same, and the same keys also work when the
-console passes them to the board:
-
-| Example | Buttons | Keys |
-|---------|---------|------|
-| `hot_cold.py` | A: TREASURE, B: SEEKER | `1`, `2` |
-| `rssi_mapper.py` | A: record a point, B: stop and print the CSV, MENU: help | `r`, `s`, `h` |
-| `indoor_map.py` | A: clear the trail, MENU: help | `c`, `h` |
-
-`mpremote run` only prints what the board sends: it does not pass the keys,
-so use the buttons. The keys reach the board in Thonny, or with the program
-copied as `main.py` and `mpremote repl` (or another serial terminal).
-
 ### How to run
 
 ```sh
-mpremote run lib/ble/examples/trilateration.py
+mpremote run lib/ble/examples/rssi_proximity.py
 ```
 
-`make run SCRIPT=lib/ble/examples/trilateration.py` does the same, and
+`make run SCRIPT=lib/ble/examples/rssi_proximity.py` does the same, and
 `make deploy-script SCRIPT=lib/ble/examples/beacon.py` copies a program as
 `main.py` and resets the board.
 

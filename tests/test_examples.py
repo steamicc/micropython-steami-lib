@@ -684,46 +684,13 @@ def _ble_definitions(name):
 
 def test_ble_receivers_look_for_names_the_beacon_can_advertise():
     # beacon.py advertises STeaMi-Beacon by default, the name rssi_proximity
-    # looks for; the room examples look for Beacon_M1..M3, which beacon.py
-    # documents as values of BEACON_NAME.
+    # looks for; it also documents Beacon_M1..M3 as values of BEACON_NAME, for
+    # the room programs of micropython-steami-sample.
     beacon = _ble_definitions("beacon.py")
     assert _ble_definitions("rssi_proximity.py")["BEACON_NAME"] == beacon["BEACON_NAME"]
     doc = ast.get_docstring(ast.parse((BLE_EXAMPLES / "beacon.py").read_text(encoding="utf-8")))
-    for example in ("rssi_mapper.py", "trilateration.py", "indoor_map.py"):
-        assert _ble_definitions(example)["BEACON_NAMES"] == ROOM_BEACONS
     for name in ROOM_BEACONS:
         assert '"{}"'.format(name) in doc
-
-
-def test_ble_room_examples_share_the_arduino_model():
-    # Same beacon coordinates and path loss calibration as the Arduino
-    # BleTrilateration and BleIndoorMap examples.
-    arduino = {
-        "BEACON_X": (0.0, 420.0, 330.0),
-        "BEACON_Y": (0.0, 0.0, 278.0),
-        "RSSI_REF": (-75.0, -75.0, -80.0),
-        "PATH_LOSS_N": (3.99, 4.32, 2.66),
-        "MAX_DIST_CM": 430.0,
-        "MAX_VALID_CM": 550.0,
-        "ALPHA": 0.15,
-        "MIN_MOVE_CM": 15.0,
-        "RSSI_SAMPLES": 8,
-    }
-    for example in ("trilateration.py", "indoor_map.py"):
-        model = _ble_definitions(example)
-        assert {name: model[name] for name in arduino} == arduino
-
-
-@pytest.mark.parametrize("example", ["trilateration.py", "indoor_map.py"])
-def test_ble_trilateration_finds_the_point_of_exact_distances(example):
-    model = _ble_definitions(example)
-    x, y = 200.0, 100.0
-    r = [math.hypot(x - bx, y - by) for bx, by in zip(model["BEACON_X"], model["BEACON_Y"])]
-    found = model["trilaterate"](*r)
-    assert found == pytest.approx((x, y))
-    # RSSI_REF is the RSSI at 1 m; a weak signal gives no distance at all.
-    assert model["rssi_to_distance"](-75, 0) == pytest.approx(100.0)
-    assert model["rssi_to_distance"](-120, 0) is None
 
 
 def test_ble_rssi_mean_rounds_toward_zero_as_the_arduino_examples():
