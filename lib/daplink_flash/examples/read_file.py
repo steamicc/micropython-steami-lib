@@ -8,14 +8,23 @@ i2c = I2C("I2CINT")
 bridge = DaplinkBridge(i2c)
 flash = DaplinkFlash(bridge)
 
-name, ext = flash.get_filename()
-print("Reading file: {}.{}".format(name, ext))
+PREVIEW_BYTES = 1024
+
+# A file that was never named has an erased name zone: get_filename()
+# raises UnicodeError (a ValueError) on its 0xFF bytes.
+try:
+    name, ext = flash.get_filename()
+    print("Reading file: {}.{}".format(name, ext))
+except ValueError:
+    print("Reading file: (never named)")
 print()
 
-content = flash.read()
+# read() without a length scans up to 8 MB; one sector takes 200 ms.
+# Read a bounded preview, which ends at the first 0xFF.
+content = flash.read(PREVIEW_BYTES).split(b"\xff")[0]
 if len(content) == 0:
     print("(empty)")
 else:
     print(content.decode())
     print("---")
-    print("{} bytes".format(len(content)))
+    print("{} bytes (first {} bytes at most)".format(len(content), PREVIEW_BYTES))

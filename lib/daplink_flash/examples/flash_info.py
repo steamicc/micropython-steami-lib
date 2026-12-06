@@ -14,5 +14,10 @@ print("STATUS:   0x{:02X}".format(bridge._status()))
 print("ERROR:    0x{:02X}".format(bridge._error()))
 print("Busy:    ", bridge.busy())
 
-name, ext = flash.get_filename()
-print("Filename: {}.{}".format(name, ext))
+# A file that was never named has an erased name zone: get_filename()
+# raises UnicodeError (a ValueError) on its 0xFF bytes.
+try:
+    name, ext = flash.get_filename()
+    print("Filename: {}.{}".format(name, ext))
+except ValueError:
+    print("Filename: (never named)")

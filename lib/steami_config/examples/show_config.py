@@ -29,6 +29,12 @@ def describe_revision(rev):
 
 i2c = I2C("I2CINT")
 bridge = DaplinkBridge(i2c)
+
+# Old DAPLink firmwares lock up on the config commands: probe first.
+if not bridge.has_config_zone():
+    print("No config zone: update the DAPLink firmware of the board.")
+    raise SystemExit
+
 config = SteamiConfig(bridge)
 config.load()
 
