@@ -541,8 +541,8 @@ see the file on the USB drive.
 
 Each returns `True` once done, `False` when the bridge does not answer (E10,
 reported once) or the write failed (flash full, erase not confirmed). There is a single file,
-shared with the other logging scripts (`daplink_flash`, `sound_logger.py`
-...): `write_line()` appends after what it holds. To read it back, use
+shared with the other logging scripts (`daplink_flash`, the sound logger of
+micropython-steami-sample ...): `write_line()` appends after what it holds. To read it back, use
 `Steami.daplink_flash().read()`.
 
 ## Messages
