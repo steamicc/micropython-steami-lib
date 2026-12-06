@@ -6,7 +6,7 @@ from wsen_pads import WSEN_PADS
 SEA_LEVEL_PRESSURE = 1013.25  # depends on your location, you can adjust it for better altitude estimation
 EXPONENT = 0.1903  # standard atmosphere exponent for altitude calculation
 
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 
 sensor = WSEN_PADS(i2c)
 

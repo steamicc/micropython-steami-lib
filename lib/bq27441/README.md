@@ -38,7 +38,7 @@ STeaMi releases: V1a, V1b and V1c.
 from machine import I2C
 from bq27441 import BQ27441
 
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 bq = BQ27441(i2c)
 
 print("Voltage:", bq.voltage_mv(), "mV")

@@ -12,7 +12,7 @@ from apds9960.const import (
 )
 from machine import I2C
 
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 
 apds = APDS9960(i2c)
 

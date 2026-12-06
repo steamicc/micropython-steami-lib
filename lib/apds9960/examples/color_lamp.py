@@ -41,7 +41,7 @@ CALIB_DELAY_MS = 100
 CALIB_BUFFER_DIVISOR = 10
 
 # Hardware Initialization
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 apds = APDS9960(i2c)
 apds.enable_light_sensor()
 

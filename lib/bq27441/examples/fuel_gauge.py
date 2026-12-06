@@ -3,7 +3,7 @@ from time import sleep
 from bq27441 import BQ27441
 from machine import I2C
 
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 
 fg = BQ27441(i2c)
 

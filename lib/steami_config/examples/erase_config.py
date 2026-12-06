@@ -22,7 +22,7 @@ from steami import Buttons
 
 CONFIRM_TIMEOUT_MS = 10000
 
-bridge = DaplinkBridge(I2C(1))
+bridge = DaplinkBridge(I2C("I2CINT"))
 buttons = Buttons()
 buttons.begin()  # A, B and MENU work even when the D-pad does not answer
 

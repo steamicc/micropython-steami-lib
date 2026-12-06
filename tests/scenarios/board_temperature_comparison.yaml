@@ -37,7 +37,7 @@ tests:
       from machine import I2C
       from time import sleep_ms
 
-      i2c = I2C(1)
+      i2c = I2C("I2CINT")
 
       temps = {}
 
@@ -91,7 +91,7 @@ tests:
       from machine import I2C
       from time import sleep_ms
 
-      i2c = I2C(1)
+      i2c = I2C("I2CINT")
 
       from wsen_hids.device import WSEN_HIDS
       hids = WSEN_HIDS(i2c)
@@ -120,7 +120,7 @@ tests:
       from machine import I2C
       from time import sleep_ms
 
-      i2c = I2C(1)
+      i2c = I2C("I2CINT")
 
       # Initialize all sensors
       from wsen_hids.device import WSEN_HIDS
@@ -195,7 +195,7 @@ tests:
       from machine import I2C
       from time import sleep_ms
 
-      i2c = I2C(1)
+      i2c = I2C("I2CINT")
 
       temps = {}
 
@@ -247,7 +247,7 @@ tests:
       from machine import I2C
       from time import sleep_ms
 
-      i2c = I2C(1)
+      i2c = I2C("I2CINT")
 
       # Initialize all sensors
       from bme280.device import BME280

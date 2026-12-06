@@ -17,7 +17,7 @@ FILENAME = "SENSORS"
 EXT = "CSV"
 
 # --- Init ---
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 bridge = DaplinkBridge(i2c)
 flash = DaplinkFlash(bridge)
 print("DAPLink Flash WHO_AM_I: 0x{:02X}".format(bridge.device_id()))

@@ -21,7 +21,7 @@ screen = Screen()
 screen.begin()  # allocate the frame buffer early in the program
 
 # === IMU ===
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 imu = ISM330DL(i2c)
 
 # === Buttons ===

@@ -26,7 +26,7 @@ from mcp23009e import MCP23009E
 from mcp23009e.const import MCP23009_DIR_INPUT, MCP23009_I2C_ADDR, MCP23009_PULLUP
 
 # Initialize I2C and reset pin
-bus = I2C(1)
+bus = I2C("I2CINT")
 reset = Pin("RST_EXPANDER", Pin.OUT)
 
 # Create driver instance
@@ -54,7 +54,7 @@ from mcp23009e import MCP23009E, MCP23009Pin
 from mcp23009e.const import MCP23009_I2C_ADDR
 
 # Initialize
-bus = I2C(1)
+bus = I2C("I2CINT")
 reset = Pin("RST_EXPANDER", Pin.OUT)
 mcp = MCP23009E(bus, address=MCP23009_I2C_ADDR, reset_pin=reset)
 
@@ -77,7 +77,7 @@ from mcp23009e import MCP23009E, MCP23009Pin
 from mcp23009e.const import MCP23009_I2C_ADDR
 
 # Initialize with interrupt pin
-bus = I2C(1)
+bus = I2C("I2CINT")
 reset = Pin("RST_EXPANDER", Pin.OUT)
 interrupt = Pin("INT_EXPANDER", Pin.IN)
 mcp = MCP23009E(bus, address=MCP23009_I2C_ADDR, reset_pin=reset, interrupt_pin=interrupt)

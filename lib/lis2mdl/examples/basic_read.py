@@ -9,7 +9,7 @@ from time import sleep_ms
 from lis2mdl import LIS2MDL
 from machine import I2C
 
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 mag = LIS2MDL(i2c)
 
 print("LIS2MDL basic read example")

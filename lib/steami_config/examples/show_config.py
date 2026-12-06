@@ -27,7 +27,7 @@ def describe_revision(rev):
     return "{} ({}, index {})".format(rev, name, index)
 
 
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 bridge = DaplinkBridge(i2c)
 config = SteamiConfig(bridge)
 config.load()

@@ -40,7 +40,7 @@ def classify_comfort(temperature, humidity):
 
 
 # Update the I2C bus number and pins to match your board
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 
 try:
     sensor = BME280(i2c)

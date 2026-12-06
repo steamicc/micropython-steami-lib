@@ -34,7 +34,7 @@ STeaMi releases: V1a and V1b (the V1c has no APDS-9960).
 from machine import I2C
 from apds9960 import uAPDS9960
 
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 sensor = uAPDS9960(i2c)
 
 # Read ambient light

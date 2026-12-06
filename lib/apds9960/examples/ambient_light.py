@@ -3,7 +3,7 @@ from time import sleep
 from apds9960 import uAPDS9960 as APDS9960
 from machine import I2C
 
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 
 apds = APDS9960(i2c)
 

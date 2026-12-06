@@ -40,7 +40,7 @@ screen = Screen()
 screen.begin()  # allocate the frame buffer early in the program
 
 # === Sensor setup ===
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 sensor = VL53L1X(i2c)
 
 # === Constants ===

@@ -18,7 +18,7 @@ LOG_DURATION_S = 60
 SAMPLE_PERIOD_MS = 1000
 
 
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 sensor = LIS2MDL(i2c)
 bridge = DaplinkBridge(i2c)
 flash = DaplinkFlash(bridge)

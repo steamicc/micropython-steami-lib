@@ -13,7 +13,7 @@ from daplink_bridge import DaplinkBridge
 from daplink_flash import DaplinkFlash
 from machine import I2C
 
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 
 sensor = BME280(i2c)
 bridge = DaplinkBridge(i2c)

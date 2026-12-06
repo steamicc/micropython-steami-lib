@@ -12,7 +12,7 @@ PRESS_MIN = 960.0
 PRESS_MAX = 1060.0
 
 
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 sensor = WSEN_PADS(i2c)
 
 

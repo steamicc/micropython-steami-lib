@@ -31,7 +31,7 @@ screen = Screen()
 screen.begin()  # allocate the frame buffer early in the program
 
 # Setup MCP23009E on I2C bus
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 reset_expander = Pin("RST_EXPANDER", Pin.OUT)
 mcp = MCP23009E(i2c, address=MCP23009_I2C_ADDR, reset_pin=reset_expander)
 

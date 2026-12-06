@@ -4,9 +4,9 @@ that answer.
 
 The script first resets the expander (RST_EXPANDER held low for one second),
 then scans every 7-bit address from 0x08 to 0x77 on:
-  - the internal bus, I2C(1) (SDA PB9, SCL PB8), where the MCP23009E and the
-    other on-board chips sit;
-  - the external bus, I2C(3) (SDA PC1, SCL PC0), the I2C pins of the edge
+  - the internal bus, I2C("I2CINT") (SDA PB9, SCL PB8), where the MCP23009E
+    and the other on-board chips sit;
+  - the external bus, I2C("I2CEXT") (SDA PC1, SCL PC0), the I2C pins of the edge
     connector.
 Each address that answers is printed in hexadecimal and decimal. 0x20,
 MCP23009_I2C_ADDR, is marked as the MCP23009E default address, and the rest
@@ -31,10 +31,10 @@ print("I2C scanner - looking for devices")
 print("=" * 60)
 print()
 
-# (name, bus id, pins) of the two board buses
+# (name, bus name, pins) of the two board buses
 buses = [
-    ("internal", 1, "SDA=PB9 SCL=PB8"),
-    ("external", 3, "SDA=PC1 SCL=PC0"),
+    ("internal", "I2CINT", "SDA=PB9 SCL=PB8"),
+    ("external", "I2CEXT", "SDA=PC1 SCL=PC0"),
 ]
 
 for name, bus_id, pins in buses:

@@ -52,7 +52,7 @@ tests:
       rst.on()
       from time import sleep_ms
       sleep_ms(10)
-      i2c = I2C(1)
+      i2c = I2C("I2CINT")
       found = i2c.scan()
       # V1a lists: they hold the V1b ones, so they also check a board
       # probed as V1a/V1b. 0x3B and the BOM A parts may not answer.
@@ -71,7 +71,7 @@ tests:
       rst.on()
       from time import sleep_ms
       sleep_ms(10)
-      i2c = I2C(1)
+      i2c = I2C("I2CINT")
       found = i2c.scan()
       required = [0x1E, 0x20, 0x29, 0x6B]
       optional = [0x28, 0x39, 0x3B, 0x55, 0x5D, 0x5F, 0x76]
@@ -90,7 +90,7 @@ tests:
       rst.on()
       from time import sleep_ms
       sleep_ms(10)
-      i2c = I2C(1)
+      i2c = I2C("I2CINT")
       found = i2c.scan()
       # Full V1b check: a detected V1b, or --release V1b.
       # 0x55=BQ27441 is optional (only present when a battery is connected).
@@ -109,7 +109,7 @@ tests:
       rst.on()
       from time import sleep_ms
       sleep_ms(10)
-      i2c = I2C(1)
+      i2c = I2C("I2CINT")
       found = i2c.scan()
       required = [0x1E, 0x20, 0x29, 0x39, 0x3B, 0x5D, 0x5F, 0x6B]
       optional = [0x55]
@@ -128,7 +128,7 @@ tests:
       rst.on()
       from time import sleep_ms
       sleep_ms(10)
-      i2c = I2C(1)
+      i2c = I2C("I2CINT")
       found = i2c.scan()
       # 0x55=BQ27441 is optional (only present when a battery is connected).
       required = [0x1E, 0x20, 0x29, 0x3B, 0x6B, 0x76]
@@ -146,7 +146,7 @@ tests:
       rst.on()
       from time import sleep_ms
       sleep_ms(10)
-      i2c = I2C(1)
+      i2c = I2C("I2CINT")
       found = i2c.scan()
       required = [0x1E, 0x20, 0x29, 0x3B, 0x6B, 0x76]
       optional = [0x55]
@@ -162,7 +162,7 @@ tests:
     action: hardware_script
     script: |
       from machine import I2C
-      i2c = I2C(1)
+      i2c = I2C("I2CINT")
       result = i2c.readfrom_mem(0x1E, 0x4F, 1)[0]
     expect: 0x40
     mode: [hardware]
@@ -175,7 +175,7 @@ tests:
       rst.on()
       from time import sleep_ms
       sleep_ms(10)
-      i2c = I2C(1)
+      i2c = I2C("I2CINT")
       # IODIR register default value after reset = 0xFF (all inputs)
       result = i2c.readfrom_mem(0x20, 0x00, 1)[0]
     expect: 0xFF
@@ -185,7 +185,7 @@ tests:
     action: hardware_script
     script: |
       from machine import I2C
-      i2c = I2C(1)
+      i2c = I2C("I2CINT")
       data = i2c.readfrom_mem(0x29, 0x010F, 2, addrsize=16)
       result = (data[0] << 8) | data[1]
     expect: 0xEACC
@@ -196,7 +196,7 @@ tests:
     action: hardware_script
     script: |
       from machine import I2C
-      i2c = I2C(1)
+      i2c = I2C("I2CINT")
       result = i2c.readfrom_mem(0x39, 0x92, 1)[0]
     expect: 0xAB
     mode: [hardware]
@@ -206,7 +206,7 @@ tests:
     action: hardware_script
     script: |
       from machine import I2C
-      i2c = I2C(1)
+      i2c = I2C("I2CINT")
       result = i2c.readfrom_mem(0x5D, 0x0F, 1)[0]
     expect: 0xB3
     mode: [hardware]
@@ -216,7 +216,7 @@ tests:
     action: hardware_script
     script: |
       from machine import I2C
-      i2c = I2C(1)
+      i2c = I2C("I2CINT")
       result = i2c.readfrom_mem(0x5F, 0x0F, 1)[0]
     expect: 0xBC
     mode: [hardware]
@@ -225,7 +225,7 @@ tests:
     action: hardware_script
     script: |
       from machine import I2C
-      i2c = I2C(1)
+      i2c = I2C("I2CINT")
       result = i2c.readfrom_mem(0x6B, 0x0F, 1)[0]
     expect: 0x6A
     mode: [hardware]
@@ -235,7 +235,7 @@ tests:
     action: hardware_script
     script: |
       from machine import I2C
-      i2c = I2C(1)
+      i2c = I2C("I2CINT")
       result = i2c.readfrom_mem(0x76, 0xD0, 1)[0]
     expect: 0x60
     mode: [hardware]

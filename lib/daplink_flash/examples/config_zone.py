@@ -15,7 +15,7 @@ from time import sleep_ms
 
 from machine import I2C
 
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 addr = 0x3B
 passed = 0
 failed = 0

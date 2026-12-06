@@ -6,7 +6,7 @@ from wsen_pads import WSEN_PADS
 # Set your known altitude (in meters) for calibration
 KNOWN_ALTITUDE = 12  # Example: your location altitude
 
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 sensor = WSEN_PADS(i2c)
 
 

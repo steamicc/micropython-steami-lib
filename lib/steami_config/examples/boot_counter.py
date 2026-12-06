@@ -10,7 +10,7 @@ from machine import I2C
 from steami_config import SteamiConfig
 
 # --- Hardware init ---
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 bridge = DaplinkBridge(i2c)
 
 config = SteamiConfig(bridge)

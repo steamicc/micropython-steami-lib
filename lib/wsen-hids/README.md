@@ -44,7 +44,7 @@ from machine import I2C
 from time import sleep
 from wsen_hids import WSEN_HIDS
 
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 
 sensor = WSEN_HIDS(i2c)
 

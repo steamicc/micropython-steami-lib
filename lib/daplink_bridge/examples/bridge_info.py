@@ -22,7 +22,7 @@ from daplink_bridge.const import (
 )
 from machine import I2C
 
-bridge = DaplinkBridge(I2C(1))  # the board's internal I2C bus
+bridge = DaplinkBridge(I2C("I2CINT"))  # the board's internal I2C bus
 
 
 def printable(data):

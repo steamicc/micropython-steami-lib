@@ -50,7 +50,7 @@ def halt(message):
     raise SystemExit
 
 
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 
 try:
     fuel_gauge = BQ27441(i2c)

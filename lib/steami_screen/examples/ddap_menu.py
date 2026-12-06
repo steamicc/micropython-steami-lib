@@ -21,7 +21,7 @@ screen = Screen()
 screen.begin()  # allocate the frame buffer early in the program
 
 # --- D-pad setup ---
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 
 reset = Pin("RST_EXPANDER", Pin.OUT)
 mcp = MCP23009E(i2c, address=MCP23009_I2C_ADDR, reset_pin=reset)

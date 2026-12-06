@@ -39,7 +39,7 @@ def alert_tone(delta_ut):
     sleep_ms(duration_ms)
 
 
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 sensor = LIS2MDL(i2c)
 
 print("LIS2MDL metal detector example")

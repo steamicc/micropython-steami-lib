@@ -306,7 +306,7 @@ def show_idle_eyes(i2c=None, spi=None, dc=None, cs=None, rst=None):
         if i2c is None:
             from machine import I2C
 
-            i2c = I2C(1)
+            i2c = I2C("I2CINT")
         release = _detect_release(i2c)
         if release == Release.UNKNOWN:
             return False
