@@ -212,6 +212,17 @@ tests:
     expect_true: true
     mode: [hardware]
 
+  - name: "Gyroscope valid right after a restart from power-down (board still)"
+    action: script
+    script: |
+      from ism330dl.const import GYRO_ODR_833HZ, GYRO_FS_250DPS
+      dev.power_off()
+      dev.configure_gyro(GYRO_ODR_833HZ, GYRO_FS_250DPS)
+      gx, gy, gz = dev.gyroscope_dps()
+      result = abs(gx) < 5 and abs(gy) < 5 and abs(gz) < 5
+    expect_true: true
+    mode: [hardware]
+
   # ----- Temperature -----
 
   - name: "Temperature returns 25.0 from mock data"

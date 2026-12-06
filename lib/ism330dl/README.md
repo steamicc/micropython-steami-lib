@@ -86,8 +86,8 @@ imu = ISM330DL(i2c)
 ```
 
 The constructor verifies `WHO_AM_I`, resets the sensor, starts it at 104 Hz, ±2 g and ±250 dps,
-then waits for the first valid samples: the gyroscope turn-on time (70 ms plus the first 3
-samples, about 99 ms at 104 Hz) covers the accelerometer's 20 ms.
+then waits for the gyroscope to settle (99 ms at 104 Hz), which also covers the
+accelerometer's 20 ms.
 
 After a change of full scale (`configure_accel()`), the output registers keep the previous
 sample for one period (about 10 ms at 104 Hz), and a read in that window applies the new
@@ -267,12 +267,18 @@ Stops accelerometer and gyroscope.
 imu.power_on()
 ```
 
-Restores the previous configuration. Waits for the gyroscope turn-on time (about 99 ms at 104 Hz)
+Restores the previous configuration. Waits for the gyroscope to settle (99 ms at 104 Hz)
 before returning.
 
-The gyroscope needs 70 ms to leave power-down, then its first samples are discarded (3 samples
-from 26 Hz to 833 Hz, 2 at 12.5 Hz, 135 at 1.66 kHz): about 99 ms at 104 Hz, 230 ms at 12.5 Hz,
-152 ms at 1.66 kHz. The constructor, `power_on()` and `configure_gyro()` (when it leaves
-power-down) wait for it, so the first gyroscope read is valid; changing the range or the rate of a
-running gyroscope does not wait. Figures from ST application note AN5125 (ISM330DLC), tables 17
-and 18, to be confirmed for the ISM330DL.
+After leaving power-down the gyroscope output is not valid right away. The constructor,
+`power_on()` and `configure_gyro()` (when it leaves power-down) wait, so the first gyroscope read
+is valid; changing the range or the rate of a running gyroscope does not wait. The wait depends
+on the rate:
+
+| ODR (Hz) | 12.5 | 26 | 52 | 104 | 208 | 416 | 833 | 1660 |
+| -------- | ---- | -- | -- | --- | --- | --- | --- | ---- |
+| Wait (ms) | 260 | 186 | 128 | 99 | 140 | 145 | 155 | 300 |
+
+For each rate it is the longer of the turn-on time plus the discarded samples from ST application
+note AN5125 (ISM330DLC, tables 17 and 18: 70 ms plus the discarded samples), or the transient
+measured on a STeaMi V1c after a restart right after `power_off()` (the worst case) plus 15 %.

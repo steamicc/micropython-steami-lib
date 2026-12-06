@@ -128,7 +128,8 @@ def test_mock_init_waits_two_periods_after_turning_the_accelerometer_on(drv, mon
 
 # ----- Gyroscope turn-on time (ST AN5125, table 17: 70 ms + 3 samples) -----
 
-GYRO_TURN_ON_MS = 99  # 70 ms + 3 samples at 104 Hz
+GYRO_TURN_ON_MS = 99  # 104 Hz entry of the table below
+GYRO_SETTLE_MS = {0: 0, 1: 260, 2: 186, 3: 128, 4: 99, 5: 140, 6: 145, 7: 155, 8: 300}
 GYRO_104HZ_250DPS = 0x40
 GYRO_ODR_POWER_DOWN = 0x00
 GYRO_ODR_12_5HZ = 0x01
@@ -201,12 +202,10 @@ def test_mock_a_read_after_power_off_waits_once_for_the_gyroscope(drv, monkeypat
     assert chip.now_ms - before >= GYRO_TURN_ON_MS
 
 
-def test_mock_turn_on_wait_depends_on_the_gyroscope_odr(drv, monkeypatch):
+@pytest.mark.parametrize("odr", range(1, 9))
+def test_mock_turn_on_wait_matches_the_table_at_every_odr(drv, monkeypatch, odr):
     chip, imu = _imu(drv, monkeypatch)
-    waits = {}
-    for odr in (GYRO_ODR_12_5HZ, GYRO_ODR_104HZ, GYRO_ODR_833HZ):
-        imu.configure_gyro(GYRO_ODR_POWER_DOWN, GYRO_FS_250DPS)
-        before = chip.now_ms
-        imu.configure_gyro(odr, GYRO_FS_250DPS)
-        waits[odr] = chip.now_ms - before
-    assert waits == {GYRO_ODR_12_5HZ: 230, GYRO_ODR_104HZ: 99, GYRO_ODR_833HZ: 74}
+    imu.configure_gyro(GYRO_ODR_POWER_DOWN, GYRO_FS_250DPS)
+    before = chip.now_ms
+    imu.configure_gyro(odr, GYRO_FS_250DPS)
+    assert chip.now_ms - before == GYRO_SETTLE_MS[odr]

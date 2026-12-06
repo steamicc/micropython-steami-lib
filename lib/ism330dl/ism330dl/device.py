@@ -43,26 +43,15 @@ from ism330dl.exceptions import ISM330DLConfigError, ISM330DLIOError, ISM330DLNo
 # +-2 g gives 0.25 g). The gyroscope turn-on wait below covers the
 # accelerometer started just before (one period, about 10 ms at 104 Hz).
 
-# Gyroscope turn-on time, from power-down to the high-performance mode (the
-# mode the driver uses, with LPF1 disabled): 70 ms, then the first samples
-# must be discarded (3 samples from 26 Hz to 833 Hz, 2 samples at 12.5 Hz,
-# 135 samples at 1.66 kHz). Source: ST application note AN5125 (ISM330DLC,
-# rev 2), section 3.9, Table 17 "Gyroscope turn-on/off time in Mode 1/2 (HP
-# disabled)" and Table 18 "Gyroscope samples to be discarded in Mode 1/2
-# (LPF1 disabled)". To be confirmed for the ISM330DL: no ISM330DL-specific
-# figure was found (the ISM330DLC datasheet only lists a generic turn-on time
-# Ton of 35 ms), so the closest family figures are used. At 104 Hz the first
-# valid sample comes 70 ms + 3 periods (28.85 ms) = 99 ms after the start.
-# Without this wait the first read right after the constructor was off by
-# about 190 dps on a board lying still. The wait only applies when the
-# gyroscope leaves power-down. Arduino counterparts: kGyroTurnOnMs and
-# kGyroDiscardMs (SteamiISM330DL.cpp).
-_GYRO_TURN_ON_MS = 70
-
-# Milliseconds spent discarding the first samples, rounded up, indexed by the
-# gyroscope ODR register value (power-down, 12.5, 26, 52, 104, 208, 416, 833
-# and 1660 Hz).
-_GYRO_DISCARD_MS = (0, 160, 116, 58, 29, 15, 8, 4, 82)
+# Total wait, in ms, after the gyroscope leaves power-down, indexed by the
+# CTRL2_G ODR value (power-down, 12.5, 26, 52, 104, 208, 416, 833, 1660 Hz).
+# For each ODR it is the longer of: the datasheet turn-on time plus the
+# discarded samples (ST AN5125, ISM330DLC, Tables 17 and 18: 70 ms + discard),
+# or the transient measured on a STeaMi V1c plus 15 %. The worst case is a
+# restart right after power_off(), so it is the one measured (225 ms at
+# 12.5 Hz, 259 ms at 1660 Hz). The wait only applies when the gyroscope
+# leaves power-down. Arduino counterpart: kGyroSettleMs (SteamiISM330DL.cpp).
+_GYRO_SETTLE_MS = (0, 260, 186, 128, 99, 140, 145, 155, 300)
 
 
 class ISM330DL(object):
@@ -194,7 +183,7 @@ class ISM330DL(object):
         if self._gyro_on and not was_on:
             # Only when leaving power-down: a scale or ODR change of a
             # running gyroscope does not pay this wait.
-            sleep_ms(_GYRO_TURN_ON_MS + _GYRO_DISCARD_MS[odr])
+            sleep_ms(_GYRO_SETTLE_MS[odr])
 
     # --------------------------------------------------
     # Auto-trigger
