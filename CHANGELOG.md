@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.63.2](https://github.com/steamicc/micropython-steami-lib/compare/v0.63.1...v0.63.2) (2026-12-06)
+
+
+### Bug Fixes
+
+* Prevent data loss in config, flash and weather examples. ([#684](https://github.com/steamicc/micropython-steami-lib/issues/684)) ([194920a](https://github.com/steamicc/micropython-steami-lib/commit/194920a66fa66a2b59fea9fbf70d2e1a07c2c756)), closes [#682](https://github.com/steamicc/micropython-steami-lib/issues/682) [#682](https://github.com/steamicc/micropython-steami-lib/issues/682)
+
 ## [0.63.1](https://github.com/steamicc/micropython-steami-lib/compare/v0.63.0...v0.63.1) (2026-12-06)
 
 # [0.63.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.62.4...v0.63.0) (2026-12-03)
