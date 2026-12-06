@@ -120,7 +120,6 @@ the same value when the board is flat. It is nan when the acceleration is zero.
 
 The compass on the screen, the field logger and the metal detector live in the sample repository:
 <https://github.com/steamicc/micropython-steami-sample/tree/main/examples/lis2mdl>.
-| magnet_fieldForce.py        | Print the magnetic field strength \|B\| in µT every 100 ms, without calibration. Useful for observing magnetic disturbances and relative field changes. |
 
 ## API
 
