@@ -53,8 +53,9 @@ print("Proximity:", prox)
 | `ambient_light.py` | Read ambient light and RGB values |
 | `proximity.py`     | Detect nearby objects             |
 | `gesture.py`       | Detect directional gestures       |
-| `color_lamp.py`         | Reactive color lamp with auto-calibration, shown on the board screen. **Dependency: `steami` (`Screen`)** |
-| `light_thermein.py`| Theremin controlled by light using the buzzer |
+
+The color lamp and the light theremin live in the sample repository:
+<https://github.com/steamicc/micropython-steami-sample/tree/main/examples/apds9960>.
 
 
 ```bash

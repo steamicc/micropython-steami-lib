@@ -99,7 +99,9 @@ Examples are available in the `examples` directory.
 | `pressure_trend.py`        | Track pressure changes over time to detect trends                           |
 | `temp_pressure_display.py` | Display formatted temperature and pressure with ASCII bar graphs            |
 | `threshold_alert.py`        | Monitor pressure and trigger an alert when a threshold is crossed           |
-| `weather_station.py`       | Monitor weather condition and register them in a CSV file on the board      |
+
+The weather station, which logs to the file of the USB disk, lives in the sample repository:
+<https://github.com/steamicc/micropython-steami-sample/tree/main/examples/wsen-pads>.
 
 ## API
 

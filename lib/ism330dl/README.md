@@ -73,9 +73,6 @@ The repository provides several example scripts:
 | `basic_read.py`         | Simple sensor readout                             |
 | `static_orientation.py` | Detect device orientation using the accelerometer |
 | `motion_orientation.py` | Detect rotation using the gyroscope               |
-| `spirit_level.py`       | Interactive digital bubble level on the board screen (`steami.Screen`)|
-| `maze_game.py`          | Tilt-controlled maze game with score on the board screen (`steami.Screen`)|
-| `falling_blocks.py`     | Tilt-controlled falling-block puzzle with score on the board screen (`steami.Screen`)|
 
 ## API
 

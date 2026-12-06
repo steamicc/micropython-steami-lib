@@ -31,7 +31,6 @@ print(config.board_revision)
 | ------- | ----------- |
 | `show_config.py` | Display current board configuration |
 | `calibrate_temperature.py` | Calibrate the temperature sensors against the BME280 (V1c) or the WSEN-HIDS (V1a/V1b), with `steami` |
-| `calibrate_magnetometer.py` | Calibrate LIS2MDL with the board screen and persistent storage; refuses an axis the board was not turned enough on |
 | `calibrate_accelerometer.py` | Calibrate ISM330DL accelerometer bias and persist it; refuses a tilted or upside-down board |
 | `calibrate_microphone.py` | Calibrate the dB SPL level of the IMP34DT05 against a reference sound level meter (`REFERENCE_DB_SPL` to edit) and persist the offset, with `steami` |
 | `boot_counter.py` | Increment and display the boot counter |
@@ -41,12 +40,12 @@ print(config.board_revision)
 The `calibrate_*` examples save nothing from a bad measurement:
 `calibrate_accelerometer.py` stops when the board is not flat, screen up
 (the average must stay within 0.15 g of `(0, 0, -1 g)`; screen down would
-give `oz` close to 2 g), `calibrate_magnetometer.py` stops when a
-reading fails during the acquisition or when the board was not turned enough
-on an axis, and `calibrate_microphone.py` stops when no level was measured
-in 5 s. When `save()` fails, they print the reason; when the zone may
-have been erased, they save again, then say that the zone may be empty and
-must be saved again.
+give `oz` close to 2 g), and `calibrate_microphone.py` stops when no level
+was measured in 5 s. The compass calibration is in
+`lib/steami/examples/compass_calibration.py`, which keeps nothing when the
+board was not turned enough. When `save()` fails, they print the reason; when
+the zone may have been erased, they save again, then say that the zone may be
+empty and must be saved again.
 
 They also keep the other stored settings: an empty read of the zone is tried
 again (up to 3 reads), and a zone that does not hold valid JSON is refused

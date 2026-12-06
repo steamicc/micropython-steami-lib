@@ -93,7 +93,6 @@ Examples are available in the [`examples`](examples/) directory. They draw throu
 | ------- | ----------- |
 | `hello_world.py` | Title, subtitle and a counter, once per second |
 | `comfort_bar_demo.py` | Temperature with a bar up to 40 °C |
-| `station_env.py` | Temperature, humidity and pressure with a comfort index |
 | `gauge_demo.py` | VL53L1X distance on a gauge whose colour and width follow the distance |
 | `graph_demo.py` | VL53L1X distance on a scrolling graph |
 | `compass_demo.py` | Compass rose turned by the LIS2MDL heading |

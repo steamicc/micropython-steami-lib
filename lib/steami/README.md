@@ -69,7 +69,6 @@ function uses. A program only spends RAM on the functions it imports.
 | `proximity.py` | Proximity gauge from the time-of-flight sensor and "near" under 100 mm, on every release |
 | `light.py`, `color.py`, `gesture.py` | APDS-9960, V1a and V1b only |
 | `buttons.py` | Presses (counted with `get_presses()`) and releases of the seven buttons |
-| `weather_station.py` | Temperature, humidity, pressure graph and compass on four screen pages, changed with the buttons (and a swipe on V1a/V1b) |
 | `led.py` | Light the RGB LED in each colour and their mixes, then blink it with `toggle()` |
 | `pads.py` | Read a crocodile pad and drive another one with `Pad`, on the expander |
 | `usb_file.py` | Append the temperature to TEMP.CSV on the USB drive every 10 s (writes to the board, see below) |
@@ -541,8 +540,8 @@ see the file on the USB drive.
 
 Each returns `True` once done, `False` when the bridge does not answer (E10,
 reported once) or the write failed (flash full, erase not confirmed). There is a single file,
-shared with the other logging scripts (`daplink_flash`, `sound_logger.py`
-...): `write_line()` appends after what it holds. To read it back, use
+shared with the other logging scripts (`daplink_flash`, the sound logger of
+micropython-steami-sample ...): `write_line()` appends after what it holds. To read it back, use
 `Steami.daplink_flash().read()`.
 
 ## Messages

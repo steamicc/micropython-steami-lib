@@ -59,17 +59,11 @@ the clock, finds the microphone and waits for the first samples (about
 | [`sound_level.py`](examples/sound_level.py) | Print the estimated dB SPL level five times per second (200 ms window). |
 | [`clap_detector.py`](examples/clap_detector.py) | Toggle the blue LED on each hand clap (10 ms windows, peak above the background noise, 300 ms hold-off). |
 | [`frequency_meter.py`](examples/frequency_meter.py) | A small tuner: the dominant frequency four times per second, with the nearest note and the gap in cents. |
-| [`buzzer_selftest.py`](examples/buzzer_selftest.py) | The board listens to its own buzzer: plays 2000 to 4000 Hz and checks that each tone is heard within 2 %. |
-| [`voice_activity_detector.py`](examples/voice_activity_detector.py) | Light the green LED while someone speaks (20 ms frames read with `readinto()`, level and zero crossing rate). |
-| [`sound_logger.py`](examples/sound_logger.py) | Log the sound level (Leq, max, peak) every 10 s to SOUND.CSV on the STeaMi USB drive. **Writes to the DAPLink flash**, and erases the file when button A is held at start-up. |
 
 ```bash
 mpremote mount lib/im34dt05 run lib/im34dt05/examples/sound_level.py
 ```
 
-`buzzer_selftest.py` also uses the buzzer of the `steami` package, and
-`sound_logger.py` the `daplink_bridge` and `daplink_flash` drivers: they
-come from the STeaMi firmware, where every driver of this library is frozen.
 Each example matches the Arduino example of the same name
 (`clap_detector.py` and `ClapDetector`, for instance).
 

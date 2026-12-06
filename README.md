@@ -31,8 +31,9 @@ This repository contains all the drivers for the main components of the [STeaMi]
 
 The Bluetooth Low Energy radio of the STM32WB55 needs no driver of this
 library: the firmware holds `bluetooth` and `aioble`. Examples built on them
-(beacon, proximity, room mapping, trilateration) are in
-[`lib/ble`](lib/ble/README.md).
+(beacon, proximity) are in [`lib/ble`](lib/ble/README.md); the larger Bluetooth
+programs are in
+[micropython-steami-sample](https://github.com/steamicc/micropython-steami-sample).
 
 
 ## Quick start

@@ -3,7 +3,6 @@
 import ast
 import importlib.util
 import math
-import random
 import sys
 import time
 import types
@@ -344,95 +343,6 @@ def _load_file(name, path):
     return module
 
 
-def _weather_station_gauge_colors(monkeypatch, v1c):
-    """Run weather_station.py for one loop on page 1; the gauge colours drawn.
-
-    The steami classes are fakes: RIGHT is pressed once, so the first loop
-    draws the Humidity page, and sleep_ms() then stops the program.
-    """
-    from tests.fake_machine import micropython_stub
-
-    monkeypatch.setitem(sys.modules, "micropython", micropython_stub)
-    screen_dir = LIB_DIR / "steami_screen" / "steami_screen"
-    const = _load_file("_weather_const", screen_dir / "const.py")
-    gauges = []
-
-    class Part:
-        RIGHT = "right"
-
-        def __getattr__(self, name):
-            return lambda *args, **kwargs: None
-
-        def begin(self):
-            return True
-
-        def read(self):
-            return 50.0
-
-        def heading(self):
-            return 0.0
-
-    class Screen(Part):
-        def gauge(self, value, **kwargs):
-            gauges.append(kwargs["color"])
-
-    class Buttons(Part):
-        pressed = ["RIGHT"]
-
-        def was_pressed(self, name):
-            if name in self.pressed:
-                self.pressed.remove(name)
-                return True
-            return False
-
-    class Gesture(Part):
-        def begin(self):
-            return not v1c
-
-    class Board:
-        def is_v1c(self):
-            return v1c
-
-        def print_info(self):
-            pass
-
-    steami = types.ModuleType("steami")
-    steami.Screen, steami.Buttons, steami.Gesture = Screen, Buttons, Gesture
-    steami.Temperature = steami.Humidity = steami.Pressure = steami.Compass = Part
-    steami.Steami = Board()
-    steami_screen = types.ModuleType("steami_screen")
-    for name in ("BLACK", "DARK", "GRAY", "LIGHT", "WHITE", "GREEN", "RED", "BLUE"):
-        setattr(steami_screen, name, getattr(const, name))
-    monkeypatch.setitem(sys.modules, "steami", steami)
-    monkeypatch.setitem(sys.modules, "steami_screen", steami_screen)
-
-    def stop(ms):
-        raise KeyboardInterrupt
-
-    monkeypatch.setattr(time, "sleep_ms", stop, raising=False)
-    path = LIB_DIR / "steami" / "examples" / "weather_station.py"
-    exec(compile(path.read_text(encoding="utf-8"), str(path), "exec"), {"__name__": "__main__"})
-    return const, gauges
-
-
-def test_weather_station_gauge_stands_out_from_its_track_on_the_grey_screen(monkeypatch):
-    # gauge() draws its track in DARK (grey 6). BLUE is grey 6 too on the
-    # SSD1327, so the filled arc would not show: on V1a/V1b the example
-    # lifts it to grey 10, as the Arduino WeatherStation example (5.10).
-    const, gauges = _weather_station_gauge_colors(monkeypatch, v1c=False)
-    colors = _load_file(
-        "_weather_colors", LIB_DIR / "steami_screen" / "steami_screen" / "colors.py"
-    )
-    assert len(gauges) == 1
-    assert colors.rgb_to_gray4(gauges[0]) == 10
-    assert colors.rgb_to_gray4(gauges[0]) - colors.rgb_to_gray4(const.DARK) >= 3
-
-
-def test_weather_station_gauge_is_blue_on_the_colour_screen(monkeypatch):
-    const, gauges = _weather_station_gauge_colors(monkeypatch, v1c=True)
-    assert gauges == [const.BLUE]
-
-
 def _run_pads_example(monkeypatch, contact_levels, expander=True):
     """Run pads.py with fake modules; return what the LED pad was told.
 
@@ -681,7 +591,7 @@ def _run_mic_example(monkeypatch, name, mic, clock, inputs=None, modules=None):
 
 @pytest.mark.parametrize(
     "name",
-    ["buzzer_selftest.py", "clap_detector.py", "frequency_meter.py", "voice_activity_detector.py"],
+    ["clap_detector.py", "frequency_meter.py"],
 )
 def test_mic_examples_print_the_arduino_message_without_the_microphone(monkeypatch, capsys, name):
     clock = [0]
@@ -691,38 +601,6 @@ def test_mic_examples_print_the_arduino_message_without_the_microphone(monkeypat
     assert capsys.readouterr().out.endswith(MIC_MISSING)
     assert mic.calls == ["begin"]
     assert tones == []
-
-
-def test_buzzer_selftest_keeps_the_median_and_names_the_harmonic(monkeypatch, capsys):
-    nan = float("nan")
-    measures = [
-        (2001.0, 2002.0, 2000.0),  # PASS
-        (nan, nan, nan),  # silence
-        (3000.0, 3000.0, 3000.0),  # PASS
-        (7000.0, 7001.0, 6999.0),  # second harmonic
-        (4300.0, 4300.0, 4300.0),  # 7.5 % off
-    ]
-    clock = [0]
-    mic = _ScriptedMic(
-        clock,
-        frequencies=[hz for three in measures for hz in three],
-        dbfs=[-62.44, -20.0, -21.0, -22.0, -23.0, -24.0],
-    )
-    code, _, tones = _run_mic_example(monkeypatch, "buzzer_selftest.py", mic, clock)
-    assert code == "end"
-    assert mic.window_ms == 50
-    assert capsys.readouterr().out.splitlines() == [
-        "Background level: -62.4 dBFS",
-        "Played 2000 Hz, heard 2001.0 Hz (-20 dBFS): PASS",
-        "Played 2500 Hz, heard nan Hz (-21 dBFS): FAIL",
-        "Played 3000 Hz, heard 3000.0 Hz (-22 dBFS): PASS",
-        "Played 3500 Hz, heard 7000.0 Hz (-23 dBFS): FAIL (harmonic x2)",
-        "Played 4000 Hz, heard 4300.0 Hz (-24 dBFS): FAIL",
-        "Result: 2/5 tones recognised - SELF-TEST FAILED",
-    ]
-    # Each tone is stopped before the next, and the buzzer is silent at the end.
-    assert tones == [2000, 0, 2500, 0, 3000, 0, 3500, 0, 4000, 0, 0]
-    assert mic.calls == ["begin", "end"]
 
 
 def test_clap_detector_toggles_the_led_and_skips_the_echo(monkeypatch, capsys):
@@ -767,162 +645,6 @@ def test_frequency_meter_prints_the_note_and_skips_quiet_sounds(monkeypatch, cap
     assert mic.calls == ["begin", "end"]
 
 
-def _sine(frequency, amplitude, count=320):
-    return [round(amplitude * math.sin(2 * math.pi * frequency * n / 16000)) for n in range(count)]
-
-
-def test_voice_activity_detector_waits_for_four_frames_and_the_hangover(monkeypatch, capsys):
-    hiss = _sine(3000, 10)  # quiet, many zero crossings
-    voice = _sine(200, 3000)  # loud, 0.025 crossings per sample
-    clock = [0]
-    mic = _ScriptedMic(clock, frames=[hiss] * 5 + [voice] * 10 + [hiss] * 25)
-    code, pins, _ = _run_mic_example(monkeypatch, "voice_activity_detector.py", mic, clock)
-    assert code == "end"
-    out = capsys.readouterr().out.splitlines()
-    # The 4th voice frame ends at 180 ms, the last one at 300 ms; the LED
-    # goes off 400 ms later.
-    assert out[:2] == ["Speak near the board.", "Voice"]
-    assert out[2].startswith("  level -70.")
-    assert out[2].endswith("zero crossings 0.37")
-    assert out[3:] == ["Silence (spoke for 120 ms)"]
-    assert pins["LED_GREEN"].written == [False, True, False, False]
-    assert mic.calls == ["begin", "end"]
-
-
-def _daplink_modules(filename, stored, bridge_id=0x4C, write_error=False):
-    """Fake daplink_bridge and daplink_flash modules, and their log.
-
-    filename is the (name, ext) of the file, or None when it was never
-    named; stored is the file content (the flash pads it with 0xFF).
-    """
-    log = {"renamed": [], "written": [], "cleared": 0}
-    state = {"filename": filename, "stored": stored}
-
-    class Bridge:
-        def __init__(self, i2c):
-            pass
-
-        def device_id(self):
-            if bridge_id is None:
-                raise OSError(19)
-            return bridge_id
-
-    class Flash:
-        def __init__(self, bridge):
-            pass
-
-        def get_filename(self):
-            if state["filename"] is None:
-                raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
-            return state["filename"]
-
-        def set_filename(self, name, ext):
-            log["renamed"].append((name, ext))
-            state["filename"] = (name, ext)
-
-        def clear_flash(self):
-            log["cleared"] += 1
-            state["stored"] = b""
-
-        def read_sector(self, sector):
-            return (state["stored"] + b"\xff" * 256)[:256]
-
-        def write_line(self, text):
-            if write_error:
-                raise OSError("DAPLink Flash write error: 0x04")
-            log["written"].append(text)
-            state["stored"] += text.encode() + b"\n"
-            return len(text) + 1
-
-    daplink_bridge = types.ModuleType("daplink_bridge")
-    daplink_bridge.DaplinkBridge = Bridge
-    bridge_const = types.ModuleType("daplink_bridge.const")
-    bridge_const.DAPLINK_BRIDGE_WHO_AM_I_VAL = 0x4C
-    daplink_flash = types.ModuleType("daplink_flash")
-    daplink_flash.DaplinkFlash = Flash
-    modules = {
-        "daplink_bridge": daplink_bridge,
-        "daplink_bridge.const": bridge_const,
-        "daplink_flash": daplink_flash,
-    }
-    return modules, log
-
-
-def _run_sound_logger(monkeypatch, filename, stored, button_a=1, **flash):
-    """Run sound_logger.py over ten 1 s windows (and a first empty one)."""
-    _, rms_to_dbfs = _mic_functions(monkeypatch)
-
-    def window(rms, peak):
-        dbfs = rms_to_dbfs(rms)
-        return rms, peak, dbfs, dbfs + 100.0
-
-    nan = float("nan")
-    windows = [(nan, 0, nan, nan)] + [window(100.0, 500)] * 9 + [window(1000.0, 4000)]
-    clock = [0]
-    mic = _ScriptedMic(clock, levels=windows)
-    modules, log = _daplink_modules(filename, stored, **flash)
-    code, pins, _ = _run_mic_example(
-        monkeypatch, "sound_logger.py", mic, clock, inputs={"A_BUTTON": button_a}, modules=modules
-    )
-    leq = rms_to_dbfs(math.sqrt((9 * 100.0**2 + 1000.0**2) / 10)) + 100.0
-    loudest = rms_to_dbfs(1000.0) + 100.0
-    # Eleven windows of 1 s: the line is written at 11 s.
-    line = "11,{:.1f},{:.1f},4000".format(leq, loudest)
-    return code, pins, log, mic, line
-
-
-def test_sound_logger_names_an_unnamed_empty_file_and_writes_the_header(monkeypatch, capsys):
-    code, pins, log, mic, line = _run_sound_logger(monkeypatch, None, b"")
-    assert code == "end"
-    assert mic.window_ms == 1000
-    assert log == {
-        "renamed": [("SOUND", "CSV")],
-        "written": ["seconds,leq_db_spl,max_db_spl,peak", line],
-        "cleared": 0,
-    }
-    assert capsys.readouterr().out.splitlines() == [
-        "File: SOUND.CSV",
-        "Logging the sound level every 10 s.",
-        line,
-    ]
-    assert pins["LED_BLUE"].written == [False, True, False, False]
-    assert mic.calls == ["begin", "end"]
-
-
-def test_sound_logger_appends_to_a_named_file_without_a_second_header(monkeypatch, capsys):
-    stored = b"seconds,leq_db_spl,max_db_spl,peak\n10,45.0,50.0,800\n"
-    code, _, log, _, line = _run_sound_logger(monkeypatch, ("BRUIT", "CSV"), stored)
-    assert code == "end"
-    assert log == {"renamed": [], "written": [line], "cleared": 0}
-    assert capsys.readouterr().out.splitlines()[0] == "File: BRUIT.CSV"
-
-
-def test_sound_logger_erases_the_file_when_button_a_is_held(monkeypatch, capsys):
-    stored = b"seconds,leq_db_spl,max_db_spl,peak\n10,45.0,50.0,800\n"
-    _, _, log, _, line = _run_sound_logger(monkeypatch, ("SOUND", "CSV"), stored, button_a=0)
-    assert log["cleared"] == 1
-    assert log["written"] == ["seconds,leq_db_spl,max_db_spl,peak", line]
-    assert capsys.readouterr().out.splitlines()[:2] == [
-        "File: SOUND.CSV",
-        "Button A held: erasing the file...",
-    ]
-
-
-def test_sound_logger_stops_when_the_bridge_does_not_answer(monkeypatch, capsys):
-    code, _, log, mic, _ = _run_sound_logger(monkeypatch, None, b"", bridge_id=None)
-    assert code is None
-    assert capsys.readouterr().out == "DAPLink bridge not found.\n"
-    assert log == {"renamed": [], "written": [], "cleared": 0}
-    assert mic.calls == []
-
-
-def test_sound_logger_reports_a_full_file(monkeypatch, capsys):
-    stored = b"seconds,leq_db_spl,max_db_spl,peak\n"
-    _, pins, _, _, _ = _run_sound_logger(monkeypatch, ("SOUND", "CSV"), stored, write_error=True)
-    assert capsys.readouterr().out.splitlines()[-1] == "Write failed (flash full?)."
-    assert pins["LED_BLUE"].written == [False, True, False, False]
-
-
 def test_pads_example_wiring_puts_the_led_between_3v3_and_the_pad():
     doc = ast.get_docstring(
         ast.parse((LIB_DIR / "steami" / "examples" / "pads.py").read_text(encoding="utf-8"))
@@ -962,46 +684,13 @@ def _ble_definitions(name):
 
 def test_ble_receivers_look_for_names_the_beacon_can_advertise():
     # beacon.py advertises STeaMi-Beacon by default, the name rssi_proximity
-    # looks for; the room examples look for Beacon_M1..M3, which beacon.py
-    # documents as values of BEACON_NAME.
+    # looks for; it also documents Beacon_M1..M3 as values of BEACON_NAME, for
+    # the room programs of micropython-steami-sample.
     beacon = _ble_definitions("beacon.py")
     assert _ble_definitions("rssi_proximity.py")["BEACON_NAME"] == beacon["BEACON_NAME"]
     doc = ast.get_docstring(ast.parse((BLE_EXAMPLES / "beacon.py").read_text(encoding="utf-8")))
-    for example in ("rssi_mapper.py", "trilateration.py", "indoor_map.py"):
-        assert _ble_definitions(example)["BEACON_NAMES"] == ROOM_BEACONS
     for name in ROOM_BEACONS:
         assert '"{}"'.format(name) in doc
-
-
-def test_ble_room_examples_share_the_arduino_model():
-    # Same beacon coordinates and path loss calibration as the Arduino
-    # BleTrilateration and BleIndoorMap examples.
-    arduino = {
-        "BEACON_X": (0.0, 420.0, 330.0),
-        "BEACON_Y": (0.0, 0.0, 278.0),
-        "RSSI_REF": (-75.0, -75.0, -80.0),
-        "PATH_LOSS_N": (3.99, 4.32, 2.66),
-        "MAX_DIST_CM": 430.0,
-        "MAX_VALID_CM": 550.0,
-        "ALPHA": 0.15,
-        "MIN_MOVE_CM": 15.0,
-        "RSSI_SAMPLES": 8,
-    }
-    for example in ("trilateration.py", "indoor_map.py"):
-        model = _ble_definitions(example)
-        assert {name: model[name] for name in arduino} == arduino
-
-
-@pytest.mark.parametrize("example", ["trilateration.py", "indoor_map.py"])
-def test_ble_trilateration_finds_the_point_of_exact_distances(example):
-    model = _ble_definitions(example)
-    x, y = 200.0, 100.0
-    r = [math.hypot(x - bx, y - by) for bx, by in zip(model["BEACON_X"], model["BEACON_Y"])]
-    found = model["trilaterate"](*r)
-    assert found == pytest.approx((x, y))
-    # RSSI_REF is the RSSI at 1 m; a weak signal gives no distance at all.
-    assert model["rssi_to_distance"](-75, 0) == pytest.approx(100.0)
-    assert model["rssi_to_distance"](-120, 0) is None
 
 
 def test_ble_rssi_mean_rounds_toward_zero_as_the_arduino_examples():
@@ -1129,102 +818,6 @@ def test_data_logger_reports_a_full_file(monkeypatch, capsys):
     assert capsys.readouterr().out.splitlines()[-1] == "Write failed (flash full?)."
 
 
-MAZE_GAME = LIB_DIR / "ism330dl" / "examples" / "maze_game.py"
-# Palette indexes of the gc9a01 frame (see test_steami_screen_scaling_mock.py).
-FRAME_GRAY, FRAME_LIGHT = 3, 4
-
-
-@pytest.fixture
-def maze_game(monkeypatch):
-    """maze_game(size) -> (definitions of maze_game.py, gc9a01 driver).
-
-    The example runs down to its entry point (the game loop is left out) on
-    the real steami_screen.Screen, over a size x size gc9a01 frame. The
-    ISM330DL is a stub.
-    """
-    from tests.runner.executor import cleanup_driver, load_driver_mock
-
-    load_driver_mock("steami_screen", None)
-    driver, _ = load_driver_mock("gc9a01", None)
-    steami_screen = sys.modules["steami_screen"]
-    from tests.fake_machine import FakePin, FakeSPI
-
-    def run(size):
-        raw = driver.GC9A01(FakeSPI(1), FakePin("dc"), FakePin("cs"), width=size, height=size)
-
-        class Screen(steami_screen.Screen):
-            def __init__(self):
-                super().__init__(steami_screen.GC9A01Display(raw))
-
-            def begin(self):
-                return True
-
-        steami = types.ModuleType("steami")
-        steami.Screen = Screen
-        ism330dl = types.ModuleType("ism330dl")
-        ism330dl.ISM330DL = lambda i2c: None
-        monkeypatch.setitem(sys.modules, "steami", steami)
-        monkeypatch.setitem(sys.modules, "ism330dl", ism330dl)
-
-        tree = ast.parse(MAZE_GAME.read_text(encoding="utf-8"))
-        kept = [
-            node
-            for node in tree.body
-            if not isinstance(node, (ast.Try, ast.Expr))
-        ]
-        game = {"__name__": "maze_game"}
-        exec(compile(ast.Module(body=kept, type_ignores=[]), str(MAZE_GAME), "exec"), game)
-        return game, raw
-
-    yield run
-    cleanup_driver("gc9a01")
-    cleanup_driver("steami_screen")
-
-
-def _frame_pixels(raw):
-    """{(x, y): palette index} of every non-black pixel of the GS4_HMSB frame."""
-    out = {}
-    row = (raw.width + 1) // 2
-    for i, b in enumerate(raw.buffer):
-        if b:
-            y, x = divmod(i, row)
-            if b >> 4:
-                out[(2 * x, y)] = b >> 4
-            if b & 15:
-                out[(2 * x + 1, y)] = b & 15
-    return out
-
-
-@pytest.mark.parametrize("size", [128, 240])
-def test_maze_game_score_title_stays_off_the_maze(maze_game, size):
-    # render() draws the maze, then the score as the title (GRAY). The title
-    # must sit above the top row of walls (LIGHT), not over it, and the whole
-    # frame must stay inside the round screen.
-    game, raw = maze_game(size)
-    random.seed(1)
-    maze = game["generate_maze"](game["MAZE_W"], game["MAZE_H"])
-    game["render"](maze, game["START_ROW"], game["START_COL"], 123, 44)
-    frame = _frame_pixels(raw)
-    cell = game["CELL_SIZE"]
-
-    for row in range(game["MAZE_H"]):
-        for col in range(game["MAZE_W"]):
-            if maze[row][col] != game["WALL"]:
-                continue
-            x0, y0 = game["cell_to_pixel"](row, col)
-            for y in range(y0, y0 + cell):
-                for x in range(x0, x0 + cell):
-                    assert frame.get((x, y)) == FRAME_LIGHT, (size, row, col, x, y)
-
-    maze_top = game["cell_to_pixel"](0, 0)[1]
-    title = [p for p, c in frame.items() if c == FRAME_GRAY and p[1] < maze_top]
-    assert title, "the score title is not drawn above the maze"
-
-    r = size // 2 + 1
-    c = size // 2
-    assert not [p for p in frame if (p[0] - c) ** 2 + (p[1] - c) ** 2 > r * r]
-
-
 # ----- LIS2MDL examples that calibrate -----
 
 LIS2MDL_EXAMPLES = LIB_DIR / "lis2mdl" / "examples"
@@ -1233,7 +826,6 @@ LIS2MDL_READ_ERROR = "Read error: calibration not changed."
 # Example and its message when every axis was turned enough.
 LIS2MDL_CALIBRATING_EXAMPLES = [
     ("calibrate_2d.py", "Calibration done."),
-    ("compass_display.py", "Calibration done."),
     ("magnet_compass.py", "Calibration complete."),
     ("tilt_compensated_heading.py", "Calibration done."),
 ]

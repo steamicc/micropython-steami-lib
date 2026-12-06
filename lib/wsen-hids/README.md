@@ -65,15 +65,15 @@ The `examples/` directory provides practical scripts demonstrating how to use th
 
 | Example | Description |
 |--------|------------|
-| `one_shot_mode.py` | Basic one-shot measurements: trigger a measurement and read humidity and temperature on demand |
 | `continuous_mode.py` | Continuous measurement mode: sensor runs continuously and values are read periodically |
 | `humidity_temperature.py` | Beginner-friendly example: perform a single read and print humidity and temperature |
 | `comfort_monitor.py` | Read every 2 seconds and display a comfort indicator (`Dry`, `Comfortable`, `Humid`) based on humidity |
-| `data_logger.py` | Log data every 5 seconds in CSV format (`timestamp, humidity, temperature`) for serial capture |
 | `dew_point.py` | Compute and display dew point using temperature and humidity (Magnus formula) |
 | `heater_demo.py` | Demonstrate the built-in heater: compare readings before and after enabling it |
-| `humidity_alert.py` | Read every second in continuous mode; warn and beep twice on the buzzer above 70 %RH (mold risk) |
 | `low_power_sampling.py` | Low-power sampling: one-shot every 10 s with `power_off()` between reads. Requires MicroPython firmware >= v0.1.0 (#238) |
+
+The data logger and the humidity alert live in the sample repository:
+<https://github.com/steamicc/micropython-steami-sample/tree/main/examples/wsen-hids>.
 
 ## API
 
