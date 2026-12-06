@@ -86,16 +86,8 @@ imu = ISM330DL(i2c)
 ```
 
 The constructor verifies `WHO_AM_I`, resets the sensor, starts it at 104 Hz, ±2 g and ±250 dps,
-then waits 100 ms (`_GYRO_TURN_ON_MS`) so that the first accelerometer and gyroscope samples are
-valid.
-
-The gyroscope needs much longer than the accelerometer to start: leaving power-down, its output
-is wrong (about 190 dps off at rest) until the gyroscope mass oscillates. ST application note
-AN5125 (ISM330DLC, table 17 and 18) gives 70 ms plus 3 samples at 104 Hz, hence 100 ms (closest
-family figure, to be confirmed for the ISM330DL). The driver waits that time, before returning,
-whenever the gyroscope leaves power-down: in the constructor, in `configure_gyro()` when the
-gyroscope was off and the new ODR is not power-down, and in `power_on()`. Changing the scale or
-the ODR of a running gyroscope does not add this wait.
+then waits for the first valid samples: the gyroscope turn-on time (70 ms plus the first 3
+samples, about 99 ms at 104 Hz) covers the accelerometer's 20 ms.
 
 After a change of full scale (`configure_accel()`), the output registers keep the previous
 sample for one period (about 10 ms at 104 Hz), and a read in that window applies the new
@@ -269,6 +261,18 @@ Returns:
 imu.power_off()
 ```
 
-Stops accelerometer and gyroscope. `power_on()` restarts them and waits 100 ms for the gyroscope
-(the accelerometer is valid after about 20 ms). Reads also restart the sensor automatically
-after `power_off()`.
+Stops accelerometer and gyroscope.
+
+```python
+imu.power_on()
+```
+
+Restores the previous configuration. Waits for the gyroscope turn-on time (about 99 ms at 104 Hz)
+before returning.
+
+The gyroscope needs 70 ms to leave power-down, then its first samples are discarded (3 samples
+from 26 Hz to 833 Hz, 2 at 12.5 Hz, 135 at 1.66 kHz): about 99 ms at 104 Hz, 230 ms at 12.5 Hz,
+152 ms at 1.66 kHz. The constructor, `power_on()` and `configure_gyro()` (when it leaves
+power-down) wait for it, so the first gyroscope read is valid; changing the range or the rate of a
+running gyroscope does not wait. Figures from ST application note AN5125 (ISM330DLC), tables 17
+and 18, to be confirmed for the ISM330DL.

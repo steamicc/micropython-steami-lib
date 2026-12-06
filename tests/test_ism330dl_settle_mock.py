@@ -128,11 +128,13 @@ def test_mock_init_waits_two_periods_after_turning_the_accelerometer_on(drv, mon
 
 # ----- Gyroscope turn-on time (ST AN5125, table 17: 70 ms + 3 samples) -----
 
-GYRO_TURN_ON_MS = 100
+GYRO_TURN_ON_MS = 99  # 70 ms + 3 samples at 104 Hz
 GYRO_104HZ_250DPS = 0x40
 GYRO_ODR_POWER_DOWN = 0x00
+GYRO_ODR_12_5HZ = 0x01
 GYRO_ODR_104HZ = 0x04
 GYRO_ODR_208HZ = 0x05
+GYRO_ODR_833HZ = 0x07
 GYRO_FS_250DPS = 250
 GYRO_FS_500DPS = 500
 
@@ -197,3 +199,14 @@ def test_mock_a_read_after_power_off_waits_once_for_the_gyroscope(drv, monkeypat
     before = chip.now_ms
     imu.gyroscope_raw()
     assert chip.now_ms - before >= GYRO_TURN_ON_MS
+
+
+def test_mock_turn_on_wait_depends_on_the_gyroscope_odr(drv, monkeypatch):
+    chip, imu = _imu(drv, monkeypatch)
+    waits = {}
+    for odr in (GYRO_ODR_12_5HZ, GYRO_ODR_104HZ, GYRO_ODR_833HZ):
+        imu.configure_gyro(GYRO_ODR_POWER_DOWN, GYRO_FS_250DPS)
+        before = chip.now_ms
+        imu.configure_gyro(odr, GYRO_FS_250DPS)
+        waits[odr] = chip.now_ms - before
+    assert waits == {GYRO_ODR_12_5HZ: 230, GYRO_ODR_104HZ: 99, GYRO_ODR_833HZ: 74}

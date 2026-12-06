@@ -38,26 +38,31 @@ from ism330dl.const import (
 from ism330dl.exceptions import ISM330DLConfigError, ISM330DLIOError, ISM330DLNotFound
 
 # The output registers survive an MCU restart and SW_RESET: until the sensor
-# takes its first sample at the new configuration (one period, about 10 ms at
-# 104 Hz), they hold the last sample of the previous program, which may have
-# used another range (+-8 g read at +-2 g gives 0.25 g). The constructor waits
-# two periods at 104 Hz, as SteamiISM330DL::begin() of the Arduino library.
-_INIT_SETTLE_MS = 20
+# takes its first sample at the new configuration, they hold the last sample
+# of the previous program, which may have used another range (+-8 g read at
+# +-2 g gives 0.25 g). The gyroscope turn-on wait below covers the
+# accelerometer started just before (one period, about 10 ms at 104 Hz).
 
-# The gyroscope needs much longer than the accelerometer after leaving
-# power-down: its output is invalid (the first sample read 190 dps off on a
-# board lying still) until the oscillation of the gyroscope mass is
-# established. ST application note AN5125 (ISM330DLC, Rev 2, section 3.9,
-# Table 17 "Gyroscope turn-on/off time in Mode 1/2 (HP disabled)") gives, for
-# Power-Down -> High-Performance (the reset default, G_HM_MODE = 0): 70 ms
-# plus the samples of Table 18 to discard, 3 samples at 104 Hz (about 29 ms),
-# so 100 ms. This is the closest family figure (no ISM330DL-specific table
-# found): to be confirmed for the ISM330DL. The same value is used for every
-# ODR; it is exact at 104 Hz (the default), and long enough from 208 Hz up to
-# 833 Hz (3 samples as well); 12.5 Hz would need 2 samples, 160 ms. Same
-# value as the gyroscope turn-on constant of the Arduino library
-# (SteamiISM330DL).
-_GYRO_TURN_ON_MS = 100
+# Gyroscope turn-on time, from power-down to the high-performance mode (the
+# mode the driver uses, with LPF1 disabled): 70 ms, then the first samples
+# must be discarded (3 samples from 26 Hz to 833 Hz, 2 samples at 12.5 Hz,
+# 135 samples at 1.66 kHz). Source: ST application note AN5125 (ISM330DLC,
+# rev 2), section 3.9, Table 17 "Gyroscope turn-on/off time in Mode 1/2 (HP
+# disabled)" and Table 18 "Gyroscope samples to be discarded in Mode 1/2
+# (LPF1 disabled)". To be confirmed for the ISM330DL: no ISM330DL-specific
+# figure was found (the ISM330DLC datasheet only lists a generic turn-on time
+# Ton of 35 ms), so the closest family figures are used. At 104 Hz the first
+# valid sample comes 70 ms + 3 periods (28.85 ms) = 99 ms after the start.
+# Without this wait the first read right after the constructor was off by
+# about 190 dps on a board lying still. The wait only applies when the
+# gyroscope leaves power-down. Arduino counterparts: kGyroTurnOnMs and
+# kGyroDiscardMs (SteamiISM330DL.cpp).
+_GYRO_TURN_ON_MS = 70
+
+# Milliseconds spent discarding the first samples, rounded up, indexed by the
+# gyroscope ODR register value (power-down, 12.5, 26, 52, 104, 208, 416, 833
+# and 1660 Hz).
+_GYRO_DISCARD_MS = (0, 160, 116, 58, 29, 15, 8, 4, 82)
 
 
 class ISM330DL(object):
@@ -84,8 +89,8 @@ class ISM330DL(object):
         self.check_device()
         self.soft_reset()
         self.configure_accel(ACCEL_ODR_104HZ, ACCEL_FS_2G)
-        # Waits _GYRO_TURN_ON_MS (gyroscope leaving power-down), which also
-        # covers the _INIT_SETTLE_MS of the accelerometer started just before.
+        # Waits the gyroscope turn-on time (leaving power-down), which also
+        # covers the accelerometer started just before.
         self.configure_gyro(GYRO_ODR_104HZ, GYRO_FS_250DPS)
 
     # --------------------------------------------------
@@ -189,7 +194,7 @@ class ISM330DL(object):
         if self._gyro_on and not was_on:
             # Only when leaving power-down: a scale or ODR change of a
             # running gyroscope does not pay this wait.
-            sleep_ms(_GYRO_TURN_ON_MS)
+            sleep_ms(_GYRO_TURN_ON_MS + _GYRO_DISCARD_MS[odr])
 
     # --------------------------------------------------
     # Auto-trigger
