@@ -1,7 +1,8 @@
 """Proximity alert using VL53L1X distance sensor and buzzer.
 
 Beeps the buzzer when an object is detected within 200 mm. The pitch
-increases as the object gets closer.
+increases as the object gets closer. A reading of 0 means that nothing is
+in range: the buzzer stays silent.
 """
 
 from time import sleep_ms
@@ -21,7 +22,8 @@ try:
         distance = tof.read()
         print("Distance: {} mm".format(distance))
 
-        if distance < DISTANCE_THRESHOLD_MM:
+        # 0 mm: the sensor found no target in range, not an object at 0 mm.
+        if 0 < distance < DISTANCE_THRESHOLD_MM:
             # Frequency ranging from 1500 (really close) to 500 (at 200mm)
             freq = 1500 - (distance * 5)
             # Security limits
