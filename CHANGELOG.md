@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.63.9](https://github.com/steamicc/micropython-steami-lib/compare/v0.63.8...v0.63.9) (2026-12-06)
+
+
+### Bug Fixes
+
+* **steami_screen:** Keep the title off the graph value in graph_demo. ([#702](https://github.com/steamicc/micropython-steami-lib/issues/702)) ([397651c](https://github.com/steamicc/micropython-steami-lib/commit/397651cc68603680de4477c16b0bfc3c45a52b5e))
+
 ## [0.63.8](https://github.com/steamicc/micropython-steami-lib/compare/v0.63.7...v0.63.8) (2026-12-06)
 
 
