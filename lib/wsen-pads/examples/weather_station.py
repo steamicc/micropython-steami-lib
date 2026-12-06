@@ -1,6 +1,6 @@
-"""Loop that reads pressure + temperature every 5s, computes altitude, prints a formatted summary, and logs each measurement to a CSV file on the DAPLink flash using daplink_flash (set_filename, write_line). The file can then be read back from USB mass storage."""
+"""Loop that reads pressure + temperature every 5s, prints a formatted summary, and appends each measurement to a CSV file on the DAPLink flash using daplink_flash (set_filename, write_line). The file can then be read back from USB mass storage."""
 
-from time import sleep, sleep_ms
+from time import sleep
 
 from daplink_bridge import DaplinkBridge
 from daplink_flash import DaplinkFlash
@@ -16,13 +16,19 @@ flash = DaplinkFlash(bridge)
 
 sensor.set_continuous(odr=ODR_10_HZ)
 
-# Set filename and erase
+# Set filename
 flash.set_filename("WSTATION", "CSV")
-flash.clear_flash()
-sleep_ms(500)
-print("Flash erased.")
 
-flash.write_line("temperature;pressure")
+# The file is never erased here: a new run appends to it. To start over,
+# call flash.clear_flash() once, then read_sector(0) to wait for the end.
+# The CSV header is written only when the file is empty (its first byte is
+# 0xFF; read_sector() returns raw bytes).
+try:
+    file_empty = flash.read_sector(0)[0] == 0xFF
+except OSError:
+    file_empty = True
+if file_empty:
+    flash.write_line("temperature;pressure")
 
 while True:
     pressure = sensor.pressure_hpa()

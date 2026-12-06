@@ -5,7 +5,7 @@ computes altitude using the driver's built-in barometric formula,
 and logs each measurement to the DAPLink flash as CSV.
 """
 
-from time import sleep, sleep_ms
+from time import sleep
 
 from bme280 import BME280
 from bme280.const import FILTER_16, OSRS_X2, OSRS_X16, STANDBY_1000_MS
@@ -29,11 +29,17 @@ sensor.set_continuous(standby=STANDBY_1000_MS)
 
 # Prepare flash logging
 flash.set_filename("WEATHER", "CSV")
-flash.clear_flash()
-sleep_ms(500)
-print("Flash erased.")
 
-flash.write_line("temperature;pressure;humidity;altitude")
+# The file is never erased here: a new run appends to it. To start over,
+# call flash.clear_flash() once, then read_sector(0) to wait for the end.
+# The CSV header is written only when the file is empty (its first byte is
+# 0xFF; read_sector() returns raw bytes).
+try:
+    file_empty = flash.read_sector(0)[0] == 0xFF
+except OSError:
+    file_empty = True
+if file_empty:
+    flash.write_line("temperature;pressure;humidity;altitude")
 
 while True:
     temperature, pressure, humidity = sensor.read()
