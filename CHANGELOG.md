@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.63.4](https://github.com/steamicc/micropython-steami-lib/compare/v0.63.3...v0.63.4) (2026-12-06)
+
+
+### Bug Fixes
+
+* **ism330dl:** Wait for the gyroscope turn-on time before the first read. ([#689](https://github.com/steamicc/micropython-steami-lib/issues/689)) ([57a9035](https://github.com/steamicc/micropython-steami-lib/commit/57a9035a1bf3befe0887a287517f7b1d91baf69f))
+
 ## [0.63.3](https://github.com/steamicc/micropython-steami-lib/compare/v0.63.2...v0.63.3) (2026-12-06)
 
 
