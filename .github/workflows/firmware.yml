@@ -62,6 +62,16 @@ jobs:
           ls -l "${BUILD_DIR}/firmware.hex" "${BUILD_DIR}/firmware.bin"
           arm-none-eabi-size "${BUILD_DIR}/firmware.elf"
 
+      - name: "🏷 Check the firmware version"
+        if: steps.decide.outputs.build == 'true'
+        run: |
+          BUILD_DIR=".build/micropython-steami/ports/stm32/build-STEAM32_WB55RG"
+          cat "${BUILD_DIR}/genhdr/mpversion.h"
+          HASH="$(git rev-parse --short=10 HEAD)"
+          grep -qxF '#define MICROPY_GIT_TAG "v0.0.0"' "${BUILD_DIR}/genhdr/mpversion.h"
+          grep -qxF "#define MICROPY_GIT_HASH \"${HASH}\"" "${BUILD_DIR}/genhdr/mpversion.h"
+          grep -aFq 'MicroPython v0.0.0 on ' "${BUILD_DIR}/firmware.bin"
+
       # The microphone keeps capturing during a flash erase only if its DMA
       # interrupt path runs from RAM (lib/im34dt05/cmod). Passes with a
       # notice when the firmware does not link the module.
