@@ -70,10 +70,8 @@ The buffer is stored in 4-bit greyscale format (GS4_HMSB). The internal buffer u
 | `lookup_table.py`     | Show 16 grey bands under custom greyscale tables     |
 | `micropython_logo.py` | Display the MicroPython logo as a bitmap             |
 | `random_pixels.py`    | Fill the screen with randomly placed pixels          |
-| `rotating_3d_cube.py` | Animate a rotating wireframe 3D cube                 |
 | `rotation.py`         | Demonstrate 180° display rotation                    |
 | `shades.py`           | Display 15 shades of grey as vertical bands          |
-| `blink_animation.py`  | Blink animation using framebuf blit and pixel scaling|
 
 ```bash
 mpremote mount lib/ssd1327 run lib/ssd1327/examples/hello_world.py

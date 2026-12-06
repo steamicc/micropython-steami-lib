@@ -68,7 +68,6 @@ display.show()
 | `invert.py`           | Colour inversion switched on and off every second              |
 | `rotation.py`         | The picture turned by 180 degrees every 2 seconds              |
 | `random_pixels.py`    | Random pixels of random colours, 50 per frame                  |
-| `rotating_3d_cube.py` | A 3D cube turning on two axes, in perspective                  |
 
 All the examples but `palette.py` come from the Arduino driver `SteamiGC9A01`
 and draw the same picture, with two differences: colours are palette

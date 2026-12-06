@@ -3,7 +3,6 @@
 import ast
 import importlib.util
 import math
-import random
 import sys
 import time
 import types
@@ -342,95 +341,6 @@ def _load_file(name, path):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
-
-def _weather_station_gauge_colors(monkeypatch, v1c):
-    """Run weather_station.py for one loop on page 1; the gauge colours drawn.
-
-    The steami classes are fakes: RIGHT is pressed once, so the first loop
-    draws the Humidity page, and sleep_ms() then stops the program.
-    """
-    from tests.fake_machine import micropython_stub
-
-    monkeypatch.setitem(sys.modules, "micropython", micropython_stub)
-    screen_dir = LIB_DIR / "steami_screen" / "steami_screen"
-    const = _load_file("_weather_const", screen_dir / "const.py")
-    gauges = []
-
-    class Part:
-        RIGHT = "right"
-
-        def __getattr__(self, name):
-            return lambda *args, **kwargs: None
-
-        def begin(self):
-            return True
-
-        def read(self):
-            return 50.0
-
-        def heading(self):
-            return 0.0
-
-    class Screen(Part):
-        def gauge(self, value, **kwargs):
-            gauges.append(kwargs["color"])
-
-    class Buttons(Part):
-        pressed = ["RIGHT"]
-
-        def was_pressed(self, name):
-            if name in self.pressed:
-                self.pressed.remove(name)
-                return True
-            return False
-
-    class Gesture(Part):
-        def begin(self):
-            return not v1c
-
-    class Board:
-        def is_v1c(self):
-            return v1c
-
-        def print_info(self):
-            pass
-
-    steami = types.ModuleType("steami")
-    steami.Screen, steami.Buttons, steami.Gesture = Screen, Buttons, Gesture
-    steami.Temperature = steami.Humidity = steami.Pressure = steami.Compass = Part
-    steami.Steami = Board()
-    steami_screen = types.ModuleType("steami_screen")
-    for name in ("BLACK", "DARK", "GRAY", "LIGHT", "WHITE", "GREEN", "RED", "BLUE"):
-        setattr(steami_screen, name, getattr(const, name))
-    monkeypatch.setitem(sys.modules, "steami", steami)
-    monkeypatch.setitem(sys.modules, "steami_screen", steami_screen)
-
-    def stop(ms):
-        raise KeyboardInterrupt
-
-    monkeypatch.setattr(time, "sleep_ms", stop, raising=False)
-    path = LIB_DIR / "steami" / "examples" / "weather_station.py"
-    exec(compile(path.read_text(encoding="utf-8"), str(path), "exec"), {"__name__": "__main__"})
-    return const, gauges
-
-
-def test_weather_station_gauge_stands_out_from_its_track_on_the_grey_screen(monkeypatch):
-    # gauge() draws its track in DARK (grey 6). BLUE is grey 6 too on the
-    # SSD1327, so the filled arc would not show: on V1a/V1b the example
-    # lifts it to grey 10, as the Arduino WeatherStation example (5.10).
-    const, gauges = _weather_station_gauge_colors(monkeypatch, v1c=False)
-    colors = _load_file(
-        "_weather_colors", LIB_DIR / "steami_screen" / "steami_screen" / "colors.py"
-    )
-    assert len(gauges) == 1
-    assert colors.rgb_to_gray4(gauges[0]) == 10
-    assert colors.rgb_to_gray4(gauges[0]) - colors.rgb_to_gray4(const.DARK) >= 3
-
-
-def test_weather_station_gauge_is_blue_on_the_colour_screen(monkeypatch):
-    const, gauges = _weather_station_gauge_colors(monkeypatch, v1c=True)
-    assert gauges == [const.BLUE]
 
 
 def _run_pads_example(monkeypatch, contact_levels, expander=True):
@@ -939,102 +849,6 @@ def test_data_logger_stops_when_the_bridge_does_not_answer(monkeypatch, capsys):
 def test_data_logger_reports_a_full_file(monkeypatch, capsys):
     _run_data_logger(monkeypatch, ("LOG", "CSV"), b"seconds,light\n", write_error=True)
     assert capsys.readouterr().out.splitlines()[-1] == "Write failed (flash full?)."
-
-
-MAZE_GAME = LIB_DIR / "ism330dl" / "examples" / "maze_game.py"
-# Palette indexes of the gc9a01 frame (see test_steami_screen_scaling_mock.py).
-FRAME_GRAY, FRAME_LIGHT = 3, 4
-
-
-@pytest.fixture
-def maze_game(monkeypatch):
-    """maze_game(size) -> (definitions of maze_game.py, gc9a01 driver).
-
-    The example runs down to its entry point (the game loop is left out) on
-    the real steami_screen.Screen, over a size x size gc9a01 frame. The
-    ISM330DL is a stub.
-    """
-    from tests.runner.executor import cleanup_driver, load_driver_mock
-
-    load_driver_mock("steami_screen", None)
-    driver, _ = load_driver_mock("gc9a01", None)
-    steami_screen = sys.modules["steami_screen"]
-    from tests.fake_machine import FakePin, FakeSPI
-
-    def run(size):
-        raw = driver.GC9A01(FakeSPI(1), FakePin("dc"), FakePin("cs"), width=size, height=size)
-
-        class Screen(steami_screen.Screen):
-            def __init__(self):
-                super().__init__(steami_screen.GC9A01Display(raw))
-
-            def begin(self):
-                return True
-
-        steami = types.ModuleType("steami")
-        steami.Screen = Screen
-        ism330dl = types.ModuleType("ism330dl")
-        ism330dl.ISM330DL = lambda i2c: None
-        monkeypatch.setitem(sys.modules, "steami", steami)
-        monkeypatch.setitem(sys.modules, "ism330dl", ism330dl)
-
-        tree = ast.parse(MAZE_GAME.read_text(encoding="utf-8"))
-        kept = [
-            node
-            for node in tree.body
-            if not isinstance(node, (ast.Try, ast.Expr))
-        ]
-        game = {"__name__": "maze_game"}
-        exec(compile(ast.Module(body=kept, type_ignores=[]), str(MAZE_GAME), "exec"), game)
-        return game, raw
-
-    yield run
-    cleanup_driver("gc9a01")
-    cleanup_driver("steami_screen")
-
-
-def _frame_pixels(raw):
-    """{(x, y): palette index} of every non-black pixel of the GS4_HMSB frame."""
-    out = {}
-    row = (raw.width + 1) // 2
-    for i, b in enumerate(raw.buffer):
-        if b:
-            y, x = divmod(i, row)
-            if b >> 4:
-                out[(2 * x, y)] = b >> 4
-            if b & 15:
-                out[(2 * x + 1, y)] = b & 15
-    return out
-
-
-@pytest.mark.parametrize("size", [128, 240])
-def test_maze_game_score_title_stays_off_the_maze(maze_game, size):
-    # render() draws the maze, then the score as the title (GRAY). The title
-    # must sit above the top row of walls (LIGHT), not over it, and the whole
-    # frame must stay inside the round screen.
-    game, raw = maze_game(size)
-    random.seed(1)
-    maze = game["generate_maze"](game["MAZE_W"], game["MAZE_H"])
-    game["render"](maze, game["START_ROW"], game["START_COL"], 123, 44)
-    frame = _frame_pixels(raw)
-    cell = game["CELL_SIZE"]
-
-    for row in range(game["MAZE_H"]):
-        for col in range(game["MAZE_W"]):
-            if maze[row][col] != game["WALL"]:
-                continue
-            x0, y0 = game["cell_to_pixel"](row, col)
-            for y in range(y0, y0 + cell):
-                for x in range(x0, x0 + cell):
-                    assert frame.get((x, y)) == FRAME_LIGHT, (size, row, col, x, y)
-
-    maze_top = game["cell_to_pixel"](0, 0)[1]
-    title = [p for p, c in frame.items() if c == FRAME_GRAY and p[1] < maze_top]
-    assert title, "the score title is not drawn above the maze"
-
-    r = size // 2 + 1
-    c = size // 2
-    assert not [p for p in frame if (p[0] - c) ** 2 + (p[1] - c) ** 2 > r * r]
 
 
 # ----- LIS2MDL examples that calibrate -----

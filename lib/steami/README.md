@@ -69,7 +69,6 @@ function uses. A program only spends RAM on the functions it imports.
 | `proximity.py` | Proximity gauge from the time-of-flight sensor and "near" under 100 mm, on every release |
 | `light.py`, `color.py`, `gesture.py` | APDS-9960, V1a and V1b only |
 | `buttons.py` | Presses (counted with `get_presses()`) and releases of the seven buttons |
-| `weather_station.py` | Temperature, humidity, pressure graph and compass on four screen pages, changed with the buttons (and a swipe on V1a/V1b) |
 | `led.py` | Light the RGB LED in each colour and their mixes, then blink it with `toggle()` |
 | `pads.py` | Read a crocodile pad and drive another one with `Pad`, on the expander |
 | `usb_file.py` | Append the temperature to TEMP.CSV on the USB drive every 10 s (writes to the board, see below) |
