@@ -1233,7 +1233,6 @@ LIS2MDL_READ_ERROR = "Read error: calibration not changed."
 # Example and its message when every axis was turned enough.
 LIS2MDL_CALIBRATING_EXAMPLES = [
     ("calibrate_2d.py", "Calibration done."),
-    ("compass_display.py", "Calibration done."),
     ("magnet_compass.py", "Calibration complete."),
     ("tilt_compensated_heading.py", "Calibration done."),
 ]
