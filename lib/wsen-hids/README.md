@@ -65,7 +65,6 @@ The `examples/` directory provides practical scripts demonstrating how to use th
 
 | Example | Description |
 |--------|------------|
-| `one_shot_mode.py` | Basic one-shot measurements: trigger a measurement and read humidity and temperature on demand |
 | `continuous_mode.py` | Continuous measurement mode: sensor runs continuously and values are read periodically |
 | `humidity_temperature.py` | Beginner-friendly example: perform a single read and print humidity and temperature |
 | `comfort_monitor.py` | Read every 2 seconds and display a comfort indicator (`Dry`, `Comfortable`, `Humid`) based on humidity |
