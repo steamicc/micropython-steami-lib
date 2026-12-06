@@ -124,7 +124,6 @@ max-statements = 65
 # manifest.py files are evaluated with some global names pre-defined
 "**/manifest.py" = ["F821"]
 "**/examples/*.py" = ["T20", "N806"]
-"lib/mcp23009e/examples/i2c_scan.py" = ["PERF203"]
 "tests/**/*.py" = ["T20", "PLR0911", "PLR0912", "PLR0915"]
 "lib/lis2mdl/**/*.py" = ["RUF001", "RUF002", "RUF003"]  # µ (microtesla) is intentional
 "scripts/**/*.py" = ["T20", "PERF203"]

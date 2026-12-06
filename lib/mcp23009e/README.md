@@ -220,17 +220,13 @@ The library includes several practical examples:
 | Example                | Description |
 |-----------------------|------------|
 | `buttons.py`          | Simple D-PAD button reading using polling (no interrupts) |
-| `i2c_scan.py`         | Scan the internal and external I2C buses to detect connected devices |
-| `reaction_timer.py`   | Reaction time game using D-PAD buttons and interrupts (best of 5 rounds) |
-| `simon.py`            | Simon Says memory game using the D-PAD |
-| `combination_lock.py` | Digital lock using a secret D-PAD sequence |
-| `dpad_counter.py`     | Simple state machine: increment/decrement/reset/print using D-PAD |
-| `morse_code.py`       | Morse code input using button press duration (dot/dash detection) |
-| `binary_counter.py`   | 4-bit binary counter displayed on GPIO outputs (GPIO1–GPIO4 / pins 0–3) |  
-| `dpad_piano.py`       | Play musical notes with the D-PAD and buzzer (multi-press = higher octave) |
-| `music_player.py`     | Play an 8-bit melody on the buzzer for each D-PAD button (Tetris, Mario, Zelda, Pokemon) |
-| `menu_navigation.py`  | Minimal centered UI for navigating a menu on the board screen (`steami.Screen`) |
+| `binary_counter.py`   | 4-bit binary counter displayed on GPIO outputs (GPIO1–GPIO4 / pins 0–3), driven by the D-PAD |
+| `pads_pins.py`        | Light the LED of pad P28 while pad P24 is grounded, with `MCP23009Pin` on `Steami.mcp23009e()` |
 | `sleep_on_button.py`  | Low-power example: wake the board from sleep using MCP23009E interrupts |
+
+The D-PAD examples (games, piano, music player, menu, Morse code, combination lock
+and others) live in the sample repository:
+<https://github.com/steamicc/micropython-steami-sample/tree/main/examples/mcp23009e>.
 
 ### How to run
 

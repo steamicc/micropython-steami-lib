@@ -623,7 +623,7 @@ silences them, and `Steami.last_error()` returns the last one.
   levels of all the buttons.
 * `Buttons` cannot share EXTI line 0 with
   `MCP23009E(interrupt_pin=Pin("INT_EXPANDER"))`, as in the mcp23009e
-  examples `reaction_timer.py` and `sleep_on_button.py`: when the line is
+  example `sleep_on_button.py`: when the line is
   already taken, MENU is only sampled at each call; when `Buttons` took it
   first, the later `Pin.irq()` raises `OSError`. Pad callbacks set with
   `Steami.mcp23009e().interrupt_on_*()` are still called, by every
