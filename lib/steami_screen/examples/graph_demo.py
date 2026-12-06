@@ -1,6 +1,8 @@
 """
 Displays the VL53L1X distance with a scrolling line graph.
 
+graph() draws the latest value above its frame; the legend is in subtitle().
+
 Runs on every release: steami.Distance reads the VL53L1X time-of-flight
 sensor, fitted on V1a, V1b and V1c.
 """
@@ -30,9 +32,10 @@ while True:
             data.pop(0)
 
     screen.clear()
-    screen.title("Distance (mm)")
+    # No title(): graph() writes the latest value above its frame, where a title
+    # would overlap it on the 128 px screen. The legend goes at the bottom.
     screen.graph(data, min_val=0, max_val=1000)
-    screen.subtitle("VL53L1X", "20s window")
+    screen.subtitle("Distance mm", "20s window")
     screen.show()
 
     sleep_ms(1000)
