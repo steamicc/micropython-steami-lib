@@ -37,9 +37,11 @@ print(content.decode())
 | `write_csv.py`   | Create a CSV file in flash, write a few lines, then read it back             |
 | `read_file.py`   | Read and display the currently stored file                                   |
 | `erase_flash.py` | Erase the external flash memory                                              |
-| `sensor_log.py`  | Log simulated sensor data to CSV, read it back, and compute statistics       |
 | `data_logger.py` | Append the analog value of pin P3 to the file every 10 s, without erasing it |
-| `config_zone.py` | Test and demonstrate persistent config zone operations                       |
+
+The sensor log program (`daplink-flash/sensor-log`: 200 simulated rows written to
+`SENSORS.CSV`, then read back for statistics) is in
+[micropython-steami-sample](https://github.com/steamicc/micropython-steami-sample).
 
 ### Example mount command
 
