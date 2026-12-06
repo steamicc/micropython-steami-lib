@@ -82,10 +82,12 @@ while True:
 | Example                | Description                                                  |
 | ---------------------- | ------------------------------------------------------------ |
 | `basic_reader.py`      | Read temperature, pressure, and humidity                     |
-| `weather_station.py`   | Continuous logging with altitude computation                 |
 | `altitude.py`          | Altitude above sea level and since start, from the pressure  |
 | `comfort_zone.py`      | Classify the room comfort from temperature and humidity      |
 | `dew_point_monitor.py` | Dew point with a warning when condensation risk is high      |
+
+The weather station, which logs to the file of the USB disk, lives in the sample repository:
+<https://github.com/steamicc/micropython-steami-sample/tree/main/examples/bme280>.
 
 ## API
 
