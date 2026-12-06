@@ -13,7 +13,7 @@ screen = Screen()
 screen.begin()  # allocate the frame buffer early in the program
 
 # --- Sensor setup ---
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 sensor = LIS2MDL(i2c)
 
 print("Calibrate the magnetometer by moving it flat.")

@@ -22,7 +22,7 @@ def pitch_roll_from_accel(ax, ay, az):
     return degrees(pitch_rad), degrees(roll_rad)
 
 
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 mag = LIS2MDL(i2c)
 imu = ISM330DL(i2c)
 

@@ -30,7 +30,7 @@ from steami import no_tone, tone
 MENU_BUTTON = Pin("MENU_BUTTON", Pin.IN, Pin.PULL_UP)
 
 # I2C and expander setup
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 reset_expander = Pin("RST_EXPANDER", Pin.OUT)
 mcp = MCP23009E(i2c, address=MCP23009_I2C_ADDR, reset_pin=reset_expander)
 

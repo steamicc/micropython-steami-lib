@@ -22,7 +22,7 @@ led = Pin("LED_BLUE", Pin.OUT)
 led.off()
 
 # The board's internal I2C bus
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 
 try:
     sensor = VL53L1X(i2c)

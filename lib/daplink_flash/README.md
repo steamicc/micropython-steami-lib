@@ -15,7 +15,7 @@ from machine import I2C
 from daplink_bridge import DaplinkBridge
 from daplink_flash import DaplinkFlash
 
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 bridge = DaplinkBridge(i2c)
 flash = DaplinkFlash(bridge)
 

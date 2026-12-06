@@ -104,7 +104,7 @@ def is_flat_screen_up(ax, ay, az):
 
 # --- Init ---
 
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 bridge = DaplinkBridge(i2c)
 config = SteamiConfig(bridge)
 board_config = Steami.config()  # what the board read from the zone at startup

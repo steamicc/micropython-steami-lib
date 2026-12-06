@@ -65,7 +65,7 @@ led = Pin("LED_BLUE", Pin.OUT)
 led.off()
 button_a = Pin("A_BUTTON", Pin.IN, Pin.PULL_UP)
 
-bridge = DaplinkBridge(I2C(1))  # the board's internal I2C bus
+bridge = DaplinkBridge(I2C("I2CINT"))  # the board's internal I2C bus
 flash = DaplinkFlash(bridge)
 
 try:

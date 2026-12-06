@@ -15,7 +15,7 @@ MAG_LSB_TO_UT = 0.15
 SAMPLE_INTERVAL_MS = 10000
 
 
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 mag = LIS2MDL(i2c)
 
 print("Low-power one-shot example")

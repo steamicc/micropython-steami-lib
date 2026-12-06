@@ -32,7 +32,7 @@ STeaMi releases: V1a and V1b (the V1c has a GC9A01 instead).
 from machine import I2C
 from ssd1327 import WS_OLED_128X128_I2C
 
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 display = WS_OLED_128X128_I2C(i2c)
 
 display.fill(0)

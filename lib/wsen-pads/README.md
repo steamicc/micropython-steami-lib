@@ -70,7 +70,7 @@ from machine import I2C
 from time import sleep
 from wsen_pads import WSEN_PADS
 
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 
 sensor = WSEN_PADS(i2c)
 

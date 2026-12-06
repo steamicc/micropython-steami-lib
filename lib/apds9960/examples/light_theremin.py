@@ -25,7 +25,7 @@ PENTATONIC_NOTES = [
 TOTAL_NOTES = len(PENTATONIC_NOTES)
 
 # Hardware Initialization
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 apds = APDS9960(i2c)
 apds.enable_light_sensor()
 

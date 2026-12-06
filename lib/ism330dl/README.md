@@ -51,7 +51,7 @@ The STeaMi board uses **0x6B** (default).
 from machine import I2C
 from ism330dl import ISM330DL
 
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 
 imu = ISM330DL(i2c)
 

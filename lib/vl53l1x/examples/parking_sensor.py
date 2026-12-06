@@ -32,7 +32,7 @@ def beep_delay_ms(distance):
 no_tone()
 
 # The board's internal I2C bus
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 
 try:
     sensor = VL53L1X(i2c)

@@ -18,7 +18,7 @@ from steami import Screen
 screen = Screen()
 screen.begin()  # allocate the frame buffer early in the program
 
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 mag = LIS2MDL(i2c)
 mag.set_continuous(50)
 mag.set_heading_filter(0.2)

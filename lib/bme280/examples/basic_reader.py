@@ -4,7 +4,7 @@ from bme280 import BME280
 from machine import I2C
 
 # Update the I2C bus number and pins to match your board
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 
 # Create the sensor object
 sensor = BME280(i2c)

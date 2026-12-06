@@ -9,7 +9,7 @@ from wsen_pads.const import ODR_10_HZ
 PRESSURE_ALERT_HPA = 1000  # Alert threshold
 READ_INTERVAL_S = 1  # Time between printed readings
 
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 sensor = WSEN_PADS(i2c)
 
 sensor.set_continuous(odr=ODR_10_HZ)

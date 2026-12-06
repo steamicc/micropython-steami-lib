@@ -26,7 +26,7 @@ import sys
 sys.path.insert(0, '/remote/daplink_bridge')
 from machine import I2C
 from daplink_bridge import DaplinkBridge
-result = DaplinkBridge(I2C(1)).firmware_version()
+result = DaplinkBridge(I2C("I2CINT")).firmware_version()
 """
 
 

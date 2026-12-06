@@ -8,7 +8,7 @@ from time import sleep_ms
 from lis2mdl.device import LIS2MDL
 from machine import I2C
 
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 mag = LIS2MDL(i2c)
 
 while True:

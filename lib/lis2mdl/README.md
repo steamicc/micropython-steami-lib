@@ -50,7 +50,7 @@ Example setup:
 from machine import I2C, Pin
 from lis2mdl import LIS2MDL
 
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 mag = LIS2MDL(i2c)
 ```
 

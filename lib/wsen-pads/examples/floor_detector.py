@@ -6,7 +6,7 @@ from machine import I2C
 from wsen_pads import WSEN_PADS
 from wsen_pads.const import ODR_10_HZ
 
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 sensor = WSEN_PADS(i2c)
 sensor.set_continuous(odr=ODR_10_HZ)
 

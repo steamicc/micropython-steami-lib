@@ -18,7 +18,7 @@ def update_minmax(value, current_min, current_max):
     return current_min, current_max
 
 
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 mag = LIS2MDL(i2c)
 
 x_min = y_min = z_min = 1e9

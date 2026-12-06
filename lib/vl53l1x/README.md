@@ -33,7 +33,7 @@ STeaMi releases: V1a, V1b and V1c.
 from machine import I2C
 from vl53l1x import VL53L1X
 
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 tof = VL53L1X(i2c)
 
 distance = tof.read()

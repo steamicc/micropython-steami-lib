@@ -4,7 +4,7 @@ from machine import I2C
 from wsen_pads import WSEN_PADS
 
 # Update the I2C bus number and pins to match your board
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 
 # Create the sensor object
 pads = WSEN_PADS(i2c)

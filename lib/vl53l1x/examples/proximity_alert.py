@@ -13,7 +13,7 @@ from vl53l1x import VL53L1X
 DISTANCE_THRESHOLD_MM = 200
 
 # Sensor configuration
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 tof = VL53L1X(i2c)
 
 try:

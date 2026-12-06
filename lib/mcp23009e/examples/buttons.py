@@ -19,7 +19,7 @@ from mcp23009e.const import (
 )
 
 # Configuration I2C
-bus = I2C(1)
+bus = I2C("I2CINT")
 
 # Configuration du pin de reset
 reset = Pin("RST_EXPANDER", Pin.OUT)

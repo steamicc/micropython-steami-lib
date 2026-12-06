@@ -18,7 +18,7 @@ from wsen_hids import WSEN_HIDS
 # Set to True to erase the DAPLink flash on startup (DESTRUCTIVE).
 ERASE_FLASH_ON_START = False
 
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 sensor = WSEN_HIDS(i2c)
 bridge = DaplinkBridge(i2c)
 flash = DaplinkFlash(bridge)

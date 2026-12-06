@@ -14,7 +14,7 @@ from time import sleep, ticks_diff, ticks_ms
 from machine import I2C
 from wsen_hids import WSEN_HIDS
 
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 sensor = WSEN_HIDS(i2c)
 
 while True:

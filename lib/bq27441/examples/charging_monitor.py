@@ -93,7 +93,7 @@ def read_state():
     return title, percent, bar_color, "{:+d} mA".format(current_ma), eta
 
 
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 
 try:
     fuel_gauge = BQ27441(i2c)

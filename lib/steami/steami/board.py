@@ -114,7 +114,7 @@ class _Board(object):
         if self._i2c is None:
             from machine import I2C
 
-            self._i2c = I2C(1)
+            self._i2c = I2C("I2CINT")
         return self._i2c
 
     def config(self):

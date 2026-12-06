@@ -66,7 +66,7 @@ def open_config(bridge, config, found_at_startup):
 screen = Screen()
 screen.begin()  # allocate the frame buffer early in the program
 
-i2c = I2C(1)
+i2c = I2C("I2CINT")
 
 btn_menu = Pin("MENU_BUTTON", Pin.IN, Pin.PULL_UP)
 

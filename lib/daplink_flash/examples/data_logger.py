@@ -24,7 +24,7 @@ PREVIEW_BYTES = 1024
 
 start_ms = ticks_ms()
 
-i2c = I2C(1)  # the board's internal I2C bus
+i2c = I2C("I2CINT")  # the board's internal I2C bus
 bridge = DaplinkBridge(i2c)
 flash = DaplinkFlash(bridge)
 adc = ADC(Pin("P3"))

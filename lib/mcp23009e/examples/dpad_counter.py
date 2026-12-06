@@ -23,7 +23,7 @@ from mcp23009e.const import (
     MCP23009_PULLUP,
 )
 
-bus = I2C(1)
+bus = I2C("I2CINT")
 reset = Pin("RST_EXPANDER", Pin.OUT)
 
 mcp = MCP23009E(bus, address=MCP23009_I2C_ADDR, reset_pin=reset)
