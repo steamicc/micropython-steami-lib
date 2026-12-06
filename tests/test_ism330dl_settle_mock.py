@@ -123,4 +123,77 @@ def test_mock_init_waits_two_periods_after_turning_the_accelerometer_on(drv, mon
     chip = FakeISM330DL()
     make(drv, monkeypatch, chip)
     assert chip.regs[CTRL1_XL] == 0x40  # 104 Hz, +-2 g
-    assert chip.now_ms - chip._started_ms == 20
+    assert chip.now_ms - chip._started_ms >= 20
+
+
+# ----- Gyroscope turn-on time (ST AN5125, table 17: 70 ms + 3 samples) -----
+
+GYRO_TURN_ON_MS = 100
+GYRO_104HZ_250DPS = 0x40
+GYRO_ODR_POWER_DOWN = 0x00
+GYRO_ODR_104HZ = 0x04
+GYRO_ODR_208HZ = 0x05
+GYRO_FS_250DPS = 250
+GYRO_FS_500DPS = 500
+
+
+def test_mock_init_waits_the_gyroscope_turn_on_time(drv, monkeypatch):
+    chip = FakeISM330DL()
+    chip.gyro_started_ms = None
+    original = chip.writeto_mem
+
+    def spy(addr, reg, buf, *, addrsize=8):
+        if reg == CTRL2_G and buf[0] >> 4 and chip.gyro_started_ms is None:
+            chip.gyro_started_ms = chip.now_ms
+        original(addr, reg, buf, addrsize=addrsize)
+
+    chip.writeto_mem = spy
+    make(drv, monkeypatch, chip)
+    assert chip.regs[CTRL2_G] == GYRO_104HZ_250DPS
+    assert chip.now_ms - chip.gyro_started_ms >= GYRO_TURN_ON_MS
+
+
+def _imu(drv, monkeypatch):
+    chip = FakeISM330DL()
+    imu = make(drv, monkeypatch, chip)
+    return chip, imu
+
+
+def test_mock_power_on_after_power_off_waits_the_gyroscope_turn_on_time(drv, monkeypatch):
+    chip, imu = _imu(drv, monkeypatch)
+    imu.power_off()
+    before = chip.now_ms
+    imu.power_on()
+    assert chip.now_ms - before >= GYRO_TURN_ON_MS
+
+
+def test_mock_configure_gyro_from_power_down_waits_the_turn_on_time(drv, monkeypatch):
+    chip, imu = _imu(drv, monkeypatch)
+    imu.configure_gyro(GYRO_ODR_POWER_DOWN, GYRO_FS_250DPS)
+    before = chip.now_ms
+    imu.configure_gyro(GYRO_ODR_104HZ, GYRO_FS_250DPS)
+    assert chip.now_ms - before >= GYRO_TURN_ON_MS
+
+
+def test_mock_configure_gyro_to_power_down_does_not_wait(drv, monkeypatch):
+    chip, imu = _imu(drv, monkeypatch)
+    before = chip.now_ms
+    imu.configure_gyro(GYRO_ODR_POWER_DOWN, GYRO_FS_250DPS)
+    assert chip.now_ms == before
+
+
+def test_mock_changing_the_gyro_scale_while_running_does_not_wait(drv, monkeypatch):
+    chip, imu = _imu(drv, monkeypatch)
+    before = chip.now_ms
+    imu.configure_gyro(GYRO_ODR_104HZ, GYRO_FS_500DPS)
+    imu.configure_gyro(GYRO_ODR_208HZ, GYRO_FS_500DPS)
+    assert chip.now_ms == before
+
+
+def test_mock_a_read_after_power_off_waits_once_for_the_gyroscope(drv, monkeypatch):
+    chip, imu = _imu(drv, monkeypatch)
+    chip.regs[STATUS_REG] = 0x07  # accel, gyro and temperature data ready
+    imu.power_off()
+    before = chip.now_ms
+    imu.gyroscope_raw()
+    assert chip.now_ms - before >= GYRO_TURN_ON_MS

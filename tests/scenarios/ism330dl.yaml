@@ -203,6 +203,15 @@ tests:
     expect_true: true
     mode: [hardware]
 
+  - name: "Gyroscope valid right after the constructor (board still)"
+    action: script
+    script: |
+      fresh = type(dev)(dev.i2c)
+      gx, gy, gz = fresh.gyroscope_dps()
+      result = abs(gx) < 5 and abs(gy) < 5 and abs(gz) < 5
+    expect_true: true
+    mode: [hardware]
+
   # ----- Temperature -----
 
   - name: "Temperature returns 25.0 from mock data"

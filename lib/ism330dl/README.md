@@ -86,7 +86,16 @@ imu = ISM330DL(i2c)
 ```
 
 The constructor verifies `WHO_AM_I`, resets the sensor, starts it at 104 Hz, ±2 g and ±250 dps,
-then waits 20 ms for the first sample.
+then waits 100 ms (`_GYRO_TURN_ON_MS`) so that the first accelerometer and gyroscope samples are
+valid.
+
+The gyroscope needs much longer than the accelerometer to start: leaving power-down, its output
+is wrong (about 190 dps off at rest) until the gyroscope mass oscillates. ST application note
+AN5125 (ISM330DLC, table 17 and 18) gives 70 ms plus 3 samples at 104 Hz, hence 100 ms (closest
+family figure, to be confirmed for the ISM330DL). The driver waits that time, before returning,
+whenever the gyroscope leaves power-down: in the constructor, in `configure_gyro()` when the
+gyroscope was off and the new ODR is not power-down, and in `power_on()`. Changing the scale or
+the ODR of a running gyroscope does not add this wait.
 
 After a change of full scale (`configure_accel()`), the output registers keep the previous
 sample for one period (about 10 ms at 104 Hz), and a read in that window applies the new
@@ -260,4 +269,6 @@ Returns:
 imu.power_off()
 ```
 
-Stops accelerometer and gyroscope.
+Stops accelerometer and gyroscope. `power_on()` restarts them and waits 100 ms for the gyroscope
+(the accelerometer is valid after about 20 ms). Reads also restart the sensor automatically
+after `power_off()`.

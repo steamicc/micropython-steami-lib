@@ -44,6 +44,21 @@ from ism330dl.exceptions import ISM330DLConfigError, ISM330DLIOError, ISM330DLNo
 # two periods at 104 Hz, as SteamiISM330DL::begin() of the Arduino library.
 _INIT_SETTLE_MS = 20
 
+# The gyroscope needs much longer than the accelerometer after leaving
+# power-down: its output is invalid (the first sample read 190 dps off on a
+# board lying still) until the oscillation of the gyroscope mass is
+# established. ST application note AN5125 (ISM330DLC, Rev 2, section 3.9,
+# Table 17 "Gyroscope turn-on/off time in Mode 1/2 (HP disabled)") gives, for
+# Power-Down -> High-Performance (the reset default, G_HM_MODE = 0): 70 ms
+# plus the samples of Table 18 to discard, 3 samples at 104 Hz (about 29 ms),
+# so 100 ms. This is the closest family figure (no ISM330DL-specific table
+# found): to be confirmed for the ISM330DL. The same value is used for every
+# ODR; it is exact at 104 Hz (the default), and long enough from 208 Hz up to
+# 833 Hz (3 samples as well); 12.5 Hz would need 2 samples, 160 ms. Same
+# value as the gyroscope turn-on constant of the Arduino library
+# (SteamiISM330DL).
+_GYRO_TURN_ON_MS = 100
+
 
 class ISM330DL(object):
     """MicroPython driver for the ISM330DL 6-axis IMU."""
@@ -57,6 +72,7 @@ class ISM330DL(object):
         self._accel_odr = ACCEL_ODR_104HZ
         self._gyro_scale = GYRO_FS_250DPS
         self._gyro_odr = GYRO_ODR_104HZ
+        self._gyro_on = False
 
         self._accel_offset_x = 0.0
         self._accel_offset_y = 0.0
@@ -68,8 +84,9 @@ class ISM330DL(object):
         self.check_device()
         self.soft_reset()
         self.configure_accel(ACCEL_ODR_104HZ, ACCEL_FS_2G)
+        # Waits _GYRO_TURN_ON_MS (gyroscope leaving power-down), which also
+        # covers the _INIT_SETTLE_MS of the accelerometer started just before.
         self.configure_gyro(GYRO_ODR_104HZ, GYRO_FS_250DPS)
-        sleep_ms(_INIT_SETTLE_MS)
 
     # --------------------------------------------------
     # Low level I2C
@@ -135,6 +152,7 @@ class ISM330DL(object):
 
     def soft_reset(self):
         self._write_u8(REG_CTRL3_C, CTRL3_C_SW_RESET)
+        self._gyro_on = False  # the reset puts the gyroscope in power-down
         sleep_ms(50)
         self._write_u8(REG_CTRL3_C, CTRL3_C_BDU | CTRL3_C_IF_INC)
 
@@ -166,6 +184,12 @@ class ISM330DL(object):
         if odr != GYRO_ODR_POWER_DOWN:
             self._gyro_odr = odr
         self._write_u8(REG_CTRL2_G, value)
+        was_on = self._gyro_on
+        self._gyro_on = odr != GYRO_ODR_POWER_DOWN
+        if self._gyro_on and not was_on:
+            # Only when leaving power-down: a scale or ODR change of a
+            # running gyroscope does not pay this wait.
+            sleep_ms(_GYRO_TURN_ON_MS)
 
     # --------------------------------------------------
     # Auto-trigger
@@ -339,6 +363,7 @@ class ISM330DL(object):
     def power_off(self):
         self._write_u8(REG_CTRL1_XL, 0)
         self._write_u8(REG_CTRL2_G, 0)
+        self._gyro_on = False
 
     def power_on(self):
         self.configure_accel(self._accel_odr, self._accel_scale)
