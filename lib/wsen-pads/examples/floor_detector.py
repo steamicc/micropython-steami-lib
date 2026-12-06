@@ -1,4 +1,4 @@
-"""Measure altitude at startup as baseline, then loop and detect floor changes (each ~3m altitude difference = 1 floor). Print "Floor +1", "Floor -1", etc."""
+"""Measure altitude at startup as baseline, then loop and detect floor changes (each ~3m altitude difference = 1 floor). Print the average pressure, the altitude difference and the floor change (+1, -1, etc.)."""
 
 from time import sleep
 
