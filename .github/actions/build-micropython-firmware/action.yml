@@ -36,6 +36,14 @@ runs:
         VERSION: ${{ inputs.version }}
       run: python3 scripts/write_firmware_version.py "$VERSION"
 
+    # Pass the release tag and this library's commit to MicroPython's
+    # py/makeversionhdr.py so the banner and os.uname().version report the
+    # release version cleanly instead of the fork's "<hash>-dirty".
     - name: "🔧 Build MicroPython firmware"
       shell: bash
-      run: make -j"$(nproc)" micropython-firmware
+      env:
+        MICROPY_GIT_TAG: ${{ inputs.version }}
+      run: |
+        MICROPY_GIT_HASH="$(git rev-parse --short=10 HEAD)"
+        export MICROPY_GIT_HASH
+        make -j"$(nproc)" micropython-firmware
