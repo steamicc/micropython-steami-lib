@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.63.10](https://github.com/steamicc/micropython-steami-lib/compare/v0.63.9...v0.63.10) (2026-12-07)
+
+
+### Bug Fixes
+
+* **vl53l1x:** Return 0 and expose range_status() on an invalid measure. ([#703](https://github.com/steamicc/micropython-steami-lib/issues/703)) ([cfe7c9e](https://github.com/steamicc/micropython-steami-lib/commit/cfe7c9e8ab8cec2ea947bcc1c0ea2ade51acdc07))
+
 ## [0.63.9](https://github.com/steamicc/micropython-steami-lib/compare/v0.63.8...v0.63.9) (2026-12-06)
 
 
