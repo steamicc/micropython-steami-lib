@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.63.11](https://github.com/steamicc/micropython-steami-lib/compare/v0.63.10...v0.63.11) (2026-12-07)
+
+
+### Bug Fixes
+
+* **vl53l1x:** Shrink the range status code to fit the firmware flash. ([#705](https://github.com/steamicc/micropython-steami-lib/issues/705)) ([758cd00](https://github.com/steamicc/micropython-steami-lib/commit/758cd0048598bba376d844c7f884c18cd6e6cd76))
+
 ## [0.63.10](https://github.com/steamicc/micropython-steami-lib/compare/v0.63.9...v0.63.10) (2026-12-07)
 
 
