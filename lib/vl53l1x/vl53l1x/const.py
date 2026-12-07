@@ -37,15 +37,3 @@ REG_RESULT_RANGE_STATUS = const(0x0089)
 RESULT_BLOCK_SIZE = const(17)
 RESULT_DISTANCE_MSB_OFFSET = const(13)
 RESULT_DISTANCE_LSB_OFFSET = const(14)
-
-# Range status: bits 4:0 of RESULT__RANGE_STATUS (byte 0 of the result block),
-# mapped to the status codes of ST's VL53L1X ULD driver (VL53L1X_GetRangeStatus):
-# 0 = valid, 1 = sigma failed, 2 = signal failed, 7 = wrap-around,
-# 255 = unknown. Only the raw value 9 is a valid measure.
-RANGE_STATUS_MASK = const(0x1F)
-RANGE_STATUS_VALID = const(0)
-RANGE_STATUS_UNKNOWN = const(255)
-RANGE_STATUS_FROM_RAW = bytes(
-    (255, 255, 255, 5, 2, 4, 1, 7, 3, 0, 255, 255,
-     9, 13, 255, 255, 255, 255, 10, 6, 255, 255, 11, 12)
-)

@@ -4,10 +4,6 @@ from vl53l1x.const import (
     GPIO_HV_MUX_CTRL_POLARITY,
     GPIO_TIO_HV_STATUS_DATA_READY,
     INTERRUPT_CLEAR,
-    RANGE_STATUS_FROM_RAW,
-    RANGE_STATUS_MASK,
-    RANGE_STATUS_UNKNOWN,
-    RANGE_STATUS_VALID,
     RANGING_START,
     RANGING_STOP,
     REG_DEFAULT_CONFIG_START,
@@ -130,7 +126,7 @@ class VL53L1X(object):
     def __init__(self, i2c, address=VL53L1X_I2C_DEFAULT_ADDR):
         self.i2c = i2c
         self.address = address
-        self._range_status = RANGE_STATUS_UNKNOWN
+        self._range_status = 255
         self.reset()
         machine.lightsleep(1)
         if self.device_id() != VL53L1X_DEVICE_ID:
@@ -202,19 +198,21 @@ class VL53L1X(object):
 
     def distance_mm(self):
         """Distance in millimetres, or 0 when the measure is not valid (see range_status())."""
-        self._range_status = RANGE_STATUS_UNKNOWN
+        self._range_status = 255
         self._ensure_data()
         data = self.i2c.readfrom_mem(
             self.address, REG_RESULT_RANGE_STATUS, RESULT_BLOCK_SIZE, addrsize=16,
         )
-        raw = data[0] & RANGE_STATUS_MASK
-        if raw < len(RANGE_STATUS_FROM_RAW):
-            self._range_status = RANGE_STATUS_FROM_RAW[raw]
+        raw = data[0] & 0x1F  # range status: bits 4:0 of the first byte
+        if raw < 24:
+            # ST code of each raw value, as VL53L1X_GetRangeStatus() of ST's ULD driver: raw 9 -> 0
+            self._range_status = (
+                b"\xff\xff\xff\x05\x02\x04\x01\x07\x03\x00\xff\xff"
+                b"\x09\x0d\xff\xff\xff\xff\x0a\x06\xff\xff\x0b\x0c"
+            )[raw]
         distance_mm = (data[RESULT_DISTANCE_MSB_OFFSET] << 8) + data[RESULT_DISTANCE_LSB_OFFSET]
         self._clear_interrupt()
-        if self._range_status != RANGE_STATUS_VALID:
-            return 0
-        return distance_mm
+        return distance_mm if self._range_status == 0 else 0
 
     def range_status(self):
         """Status of the last distance_mm(), as ST's driver numbers it.
