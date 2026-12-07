@@ -97,7 +97,48 @@ tests:
     expect_true: true
     mode: [mock]
 
+  - name: "Valid measure gives range status 0"
+    action: script
+    script: |
+      d = dev.read()
+      result = d == 250 and dev.range_status() == 0
+    expect_true: true
+    mode: [mock]
+
+  - name: "Failed measure returns 0 and its range status"
+    action: script
+    script: |
+      block = i2c._registers[0x0089]
+      # Raw status 4 (signal failed) with a stale distance of 250 mm
+      i2c._registers[0x0089] = bytes([0x04]) + block[1:]
+      d = dev.read()
+      status = dev.range_status()
+      i2c._registers[0x0089] = block
+      result = d == 0 and status == 2
+    expect_true: true
+    mode: [mock]
+
+  - name: "Unknown raw range status gives 255"
+    action: script
+    script: |
+      block = i2c._registers[0x0089]
+      i2c._registers[0x0089] = bytes([0x1F]) + block[1:]
+      d = dev.read()
+      status = dev.range_status()
+      i2c._registers[0x0089] = block
+      result = d == 0 and status == 255
+    expect_true: true
+    mode: [mock]
+
   # ----- Hardware -----
+
+  - name: "Range status is a known code"
+    action: script
+    script: |
+      dev.read()
+      result = dev.range_status() in (0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13)
+    expect_true: true
+    mode: [hardware]
 
   - name: "Distance in plausible range"
     action: call

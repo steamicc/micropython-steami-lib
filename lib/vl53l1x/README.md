@@ -64,8 +64,12 @@ The constructor checks the device ID (`0xEACC`) and raises `OSError` if the sens
 
 ### Measurement
 
-* `distance_mm()` — read distance in millimeters (triggers ranging if needed)
+* `distance_mm()` — read distance in millimeters (triggers ranging if needed); `0` when the
+  measure is not valid (no target, weak signal…)
 * `read()` — alias for `distance_mm()`
+* `range_status()` — status of the last `distance_mm()`, numbered as in ST's driver:
+  `0` valid, `1` sigma failed, `2` signal failed (no target or weak signal), `7` wrap-around,
+  `255` unknown (no measure yet, or a timeout)
 
 ### Ranging Control
 
@@ -88,3 +92,5 @@ The constructor checks the device ID (`0xEACC`) and raises `OSError` if the sens
 * The sensor requires initialization time after power-on (~200 ms).
 * The driver automatically waits for data readiness before returning a measurement.
 * Distance measurements are returned in millimeters.
+* Only the raw status 9 of `RESULT__RANGE_STATUS` (`0x0089`, bits 4:0) is a valid measure; the
+  other codes are mapped like `VL53L1X_GetRangeStatus()` in ST's ULD driver.
