@@ -7,8 +7,8 @@ sensors differ: WSEN-HIDS, WSEN-PADS and APDS-9960 on V1a and V1b, BME280 on
 V1c. Their screens differ too: a 128×128 grey SSD1327 on V1a and V1b, a
 240×240 colour round GC9A01 on V1c. This package recognises the release and
 gives seventeen function classes (`Temperature`, `Compass`, `Microphone`,
-`Pad`, `UsbFile`, ...), the `Led` and a `Screen`, each of which picks the right
-chip. A program written with it runs unchanged on every release.
+`Pad`, `UsbFile`, ...), the `Led`, a `Screen` and a BLE `Radio`, each of which
+picks the right chip. A program written with it runs unchanged on every release.
 
 It is the MicroPython counterpart of the Arduino library `steami_board`
 (`SteamiTemperature`, `SteamiCompass`, ...), with the same names in snake_case
@@ -73,6 +73,7 @@ function uses. A program only spends RAM on the functions it imports.
 | `pads.py` | Read a crocodile pad and drive another one with `Pad`, on the expander |
 | `usb_file.py` | Append the temperature to TEMP.CSV on the USB drive every 10 s (writes to the board, see below) |
 | `microphone.py` | Sound meter: the level in dB SPL of each 200 ms window |
+| `radio.py` | Advertise a counter over BLE and print the STeaMi boards heard, with their counter and signal strength (run it on two boards) |
 
 ## API
 
@@ -82,8 +83,8 @@ loading is lazy, so `from steami import *` imports nothing.
 Public names: `Steami`, `Release`, `Chip`, `Function`, `Status`, `Origin`,
 `Vector` and the classes `Temperature`, `Humidity`, `Pressure`, `Distance`,
 `Battery`, `Accelerometer`, `Gyroscope`, `Magnetometer`, `Compass`, `Light`,
-`Proximity`, `Color`, `Gesture`, `Buttons`, `Pad`, `UsbFile`, `Led` and
-`Screen`, and the
+`Proximity`, `Color`, `Gesture`, `Buttons`, `Pad`, `UsbFile`, `Led`,
+`Screen` and `Radio`, and the
 pad numbers `PAD_P24`, `PAD_P25`, `PAD_P28` and `PAD_P29`.
 
 ### Steami
@@ -198,6 +199,7 @@ create the function objects again.
 | `Pad` | `Pad(pad)`, then `set_input(pullup=True)`, `set_output()`, `read()` (0 or 1), `write(value)`; see [Pads on the expander](#pads-on-the-expander) | `0`; the other calls do nothing |
 | `UsbFile` | `set_name(name, ext="CSV")`, `write_line(text)`, `clear()`, each `True` once done; see [File of the USB drive](#file-of-the-usb-drive) | `False` |
 | `Microphone` | `read()` in dB SPL, `dbfs()`, `peak()`, `is_loud(threshold_db=70)`, `frequency(min_db=50)` in Hz, `readinto(buf)`; see below | `nan`, `nan`, `0`, `False`, `nan`, `0` |
+| `Radio` | `advertise(name=None, value=None, size=2)`, `listen(on=True)`, `scan(duration_ms)`, `devices(prefix="")`, `value(name)`, `rssi(name)`, `received(name)`; see [Radio](#radio) | the calls do nothing; `0`, `[]`, `None`, `None`, `False` |
 
 `Compass.heading()` is for the board held flat: 0 when the top edge of the screen (the
 edge with the USB connector, which is on the back of the board) points north, then
@@ -234,8 +236,8 @@ the gauge measures, in °C. `Battery.minutes_left()` is `capacity()` × 60 /
 minutes, and -1 otherwise (idle, charging or no gauge).
 
 Statuses are `Status.OK`, `Status.NOT_STARTED`, `Status.NOT_RESPONDING`,
-`Status.NOT_ON_THIS_BOARD`, `Status.UNKNOWN_BOARD` and, for the screen and the
-microphone only, `Status.NO_MEMORY`. `error()` gives `""` when OK, then
+`Status.NOT_ON_THIS_BOARD`, `Status.UNKNOWN_BOARD` and, for the screen, the
+microphone and the radio only, `Status.NO_MEMORY`. `error()` gives `""` when OK, then
 `"not started"`, `"no answer"`, `"not on this board"`, `"unknown board"` or
 `"no memory"`.
 
@@ -544,6 +546,104 @@ shared with the other logging scripts (`daplink_flash`, the sound logger of
 micropython-steami-sample ...): `write_line()` appends after what it holds. To read it back, use
 `Steami.daplink_flash().read()`.
 
+### Radio
+
+```python
+from time import sleep_ms
+
+from steami import Radio
+
+radio = Radio()                  # touches no hardware
+radio.listen()                   # keep the last frame of each board heard
+while True:
+    radio.advertise("STeaMi-S", 287)       # name and an int16, until changed
+    if radio.received("STeaMi-R"):          # a new frame since the last call
+        print(radio.value("STeaMi-R"), radio.rssi("STeaMi-R"), "dBm")
+    print(radio.devices("STeaMi"))          # strongest signal first
+    sleep_ms(200)
+```
+
+`Radio` sends a name and a value from board to board over BLE, without a
+connection and without `asyncio`, like the radio of the micro:bit. It uses
+the `bluetooth` module of MicroPython (`gap_advertise()`, `gap_scan()`,
+`irq()`) on the STM32WB55 of every release, and needs the BLE HCI Layer
+wireless stack ([how to install it](https://steamicc.github.io/steami-tools/webusb-wireless-stack/index.html)).
+It has the common form (`begin()`, `is_available()`, `status()`, `error()`,
+`chip()`, which gives `"STM32WB55"`); the first call that needs the radio
+activates it.
+
+| Method | Does |
+|---|---|
+| `advertise(name=None, value=None, size=2)` | advertises `name` (default `name()`) and `value` until changed or `stop_advertising()`, in a non-connectable advertisement; the same frame again changes nothing |
+| `set_interval(ms=100)` | time between two advertisements, 20 ms at least (`ValueError` below) |
+| `stop_advertising()` | stops advertising; listening goes on |
+| `listen(on=True)` | listens in the background; `listen(False)` stops at the end of the running scan (300 to 427 ms) |
+| `scan(duration_ms)` | blocking: empties the table, listens for `duration_ms`, then resumes advertising and listening; returns the number of devices heard |
+| `devices(prefix="")` | the names heard within the maximum age, strongest signal first, that start with `prefix`; a device without a name is listed by its address (`"c0:01:02:03:04:05"`) |
+| `value(name)` | the value of the last frame of `name`: an `int`, a text, or `None` (no value, a format it does not know, or silent for longer than the maximum age) |
+| `rssi(name)` | the signal strength of the last frame of `name`, in dBm, or `None` when silent for longer than the maximum age |
+| `received(name)` | `True` when a frame of `name` came since the previous call, as `Buttons.was_pressed()` |
+| `set_max_age(ms=3000)` | age after which a silent device is left out of `devices()`, `value()` and `rssi()` |
+| `name()` | the default name, `STeaMi-` and the last two bytes of the address in hexadecimal (`STeaMi-37DE`), as the BLE activities; `""` without radio |
+| `end()` | stops advertising and listening and gives `ble.irq` back; the radio stays active |
+
+`value(name)`, `rssi(name)` and `received(name)` also take an address as
+`devices()` lists it. With two boards of the same name, they read the one
+heard last. The board never hears itself. The table keeps 16 devices: a
+new one replaces the one heard first, a device without a name before a named
+one. Reading never starts the radio: call `listen()` or `scan()` first.
+
+#### Frame
+
+The frame is the one of the BLE scenarios of micropython-steami-sample and of
+their Arduino sketches, byte for byte for integers: the complete name (AD type
+0x09), then the manufacturer data (AD type 0xFF) without a company ID and
+without Flags. A board running `Radio` and a scenario or Arduino sketch hear
+each other.
+
+| Value | Manufacturer data | Example |
+|---|---|---|
+| `None` | no manufacturer data field | `0A 09 "Beacon_M1"` |
+| int, `size=2` (default) | 2 bytes, int16 little-endian, -32768 to 32767 | `287`: `03 FF 1F 01` |
+| int, `size=1` | 1 byte, int8, -128 to 127 | `1`: `02 FF 01` |
+| text | `02` (STX), then the text in UTF-8, padded with `00` to 3 bytes | `"hi"`: `04 FF 02 68 69` |
+
+A float is rounded to an int. A value that does not fit raises `ValueError`.
+A received manufacturer data of 1 byte reads as an int8, of 2 bytes as an
+int16, of 3 bytes or more starting with `02` as a text (trailing `00` bytes
+removed); anything else reads as `None` (the 0xFFFF company ID of
+ble-beacon, the data of a phone).
+
+The whole frame holds 31 bytes: 2 + the name, plus 2 + the data. A text
+therefore holds 26 bytes of UTF-8 minus the length of the name: 15 bytes with
+the default name `STeaMi-XXXX` (11 characters), 18 with `STeaMi-S`. An accented
+letter takes 2 bytes. A longer frame raises `ValueError`.
+
+#### Advertising and listening together
+
+The BLE HCI Layer stack of the STM32WB55 cannot advertise and scan at once
+(`gap_scan()` during an advertisement raises `OSError` -642,
+`gap_advertise()` during a scan raises -524). When the program both
+advertises and listens, `Radio` alternates in the background: it advertises
+for 300 ms (or one interval, when `set_interval()` is longer), stops, scans
+for 300 ms plus a random 0 to 127 ms, and advertises again when the stack
+reports the end of the scan (`_IRQ_SCAN_DONE`). A cycle lasts about 0.6 to
+0.75 s: a new value can take that long to reach another board, and a board
+hears about half of the advertisements of the others. The random part keeps
+two boards started together from advertising at the same moments forever.
+Advertising alone is continuous; listening alone chains scans of 300 to
+427 ms. A new value given during a scan goes out at the next advertising
+phase; during an advertising phase, at once.
+
+The switches run in the `ble.irq` handler and in one-shot soft
+`machine.Timer` callbacks, which MicroPython schedules: never in a hard
+interrupt. Only `scan()` blocks.
+
+`Radio` takes `ble.irq`: a program uses `Radio` or `aioble`, not both, and
+one `Radio` object. Activating the radio takes RAM from the heap: create the
+`Screen` first, then the `Radio`. Without the wireless stack, E10 is reported
+once; without RAM, E31; the calls then do nothing.
+
 ## Messages
 
 Problems are reported with the same short coded lines as Arduino, each
@@ -558,11 +658,11 @@ Problems are reported with the same short coded lines as Arduino, each
 |---|---|
 | E01 | Unknown board: no sensor answered, so the release is unknown |
 | E02 | Unknown board revision code in the board config |
-| E10 | A chip did not answer (the microphone: it sent no sound) |
+| E10 | A chip did not answer (the microphone: it sent no sound; the radio: it did not start) |
 | E11 | The release (forced or from the config) is contradicted by a chip that does not answer |
 | E20 | The function is not on this release |
 | E30 | Unknown board: the screen cannot be chosen |
-| E31 | Not enough RAM for the screen frame or the microphone buffers |
+| E31 | Not enough RAM for the screen frame, the microphone buffers or the radio |
 
 Board-level messages are signed `SteamiBoard`; function messages are signed
 with the Python class name (`Light`, `Temperature`...).
@@ -670,6 +770,8 @@ silences them, and `Steami.last_error()` returns the last one.
 * A screen that did not fit in RAM is tried again by the next `begin()` of a
   new `Screen` or by `Steami.display()`; Arduino keeps the failure until
   `Steami.end()`.
+* `Radio` has no Arduino class yet (`SteamiRadio`): the Arduino sketches of
+  the BLE scenarios build the same frame with STM32duinoBLE.
 
 ## Testing
 
