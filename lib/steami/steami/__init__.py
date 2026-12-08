@@ -36,6 +36,7 @@ _SUBMODULES = {
     "UsbFile": "usb_file",
     "Screen": "screen",
     "Microphone": "microphone",
+    "Radio": "radio",
     "tone": "buzzer",
     "no_tone": "buzzer",
 }

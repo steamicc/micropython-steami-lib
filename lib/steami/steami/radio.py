@@ -1,0 +1,509 @@
+"""Radio: BLE advertising between boards, without asyncio or connection.
+
+A board advertises a name and a value in a non-connectable advertisement, and
+listens to those of the others, as in the BLE scenarios of
+micropython-steami-sample and the Arduino sketches of the same names.
+
+The BLE HCI Layer stack of the STM32WB55 cannot advertise and scan at once:
+gap_scan() during an advertisement raises OSError -642, gap_advertise()
+during a scan raises OSError -524 until _IRQ_SCAN_DONE. So when the program
+both advertises and listens, Radio alternates in the background: it
+advertises for max(300 ms, interval), stops, scans for 300 ms plus a random
+0 to 127 ms (so that two boards started together drift apart), and
+advertises again on _IRQ_SCAN_DONE. The switches run in the ble.irq handler
+and in one-shot soft machine.Timer callbacks, both scheduled, never in a
+hard interrupt: no call of the program blocks, except scan().
+
+A soft timer callback already queued cannot be taken back by deinit(): as in
+steami.buzzer, a callback checks that its timer is still the pending one.
+"""
+
+from random import getrandbits
+from time import sleep_ms, ticks_diff, ticks_ms
+
+import bluetooth
+from machine import Timer
+from micropython import const
+
+from steami.const import E_NO_MEMORY, E_NOT_ANSWERING, Status
+from steami.handle import Handle
+
+_IRQ_SCAN_RESULT = const(5)
+_IRQ_SCAN_DONE = const(6)
+_SCAN_RSP = const(4)  # advertising type of a scan response
+
+# Advertising data types.
+_AD_SHORT_NAME = const(0x08)
+_AD_NAME = const(0x09)
+_AD_MANUFACTURER = const(0xFF)
+
+# A text in the manufacturer data: STX, then the text in UTF-8, padded with
+# NUL to 3 bytes at least (1 and 2 bytes are the int8 and int16 frames).
+_TEXT_MARKER = const(0x02)
+_TEXT_MIN = const(3)
+_FRAME_MAX = const(31)  # legacy advertising payload
+
+_ADVERTISE_MS = const(300)
+_LISTEN_MS = const(300)
+_JITTER_BITS = const(7)  # 0 to 127 ms more per listening phase
+_RETRY_MS = const(50)  # a start the stack refused is tried again after this
+_STOP_MS = const(500)  # longest wait of _IRQ_SCAN_DONE after a stop or a scan
+_SCAN_INTERVAL_US = const(30000)
+_SCAN_WINDOW_US = const(30000)
+_INTERVAL_MS = const(100)
+_INTERVAL_MIN_MS = const(20)
+_MAX_AGE_MS = const(3000)
+_MAX_DEVICES = const(16)
+
+# What the radio does.
+_IDLE = const(0)
+_ADVERTISING = const(1)
+_LISTENING = const(2)
+_STOPPING = const(3)  # gap_scan(None) sent, _IRQ_SCAN_DONE awaited
+
+# Fields of a device of the table.
+_NAME = const(0)
+_RSSI = const(1)
+_DATA = const(2)
+_TICKS = const(3)
+_NEW = const(4)
+
+_CHIP = "STM32WB55"
+_NOT_STARTED = (
+    "the BLE radio of the STM32WB55 did not start. Install the BLE HCI Layer "
+    "wireless stack: https://steamicc.github.io/steami-tools/webusb-wireless-stack/index.html"
+)
+_NO_MEMORY = "not enough RAM for the BLE radio. Create the Screen before the radio in the program."
+
+
+def _hex(addr):
+    return ":".join("{:02x}".format(b) for b in addr)
+
+
+def _payload(value, size):
+    # The manufacturer data of value: int8, int16 little-endian, or a text.
+    if isinstance(value, str):
+        data = bytes((_TEXT_MARKER,)) + value.encode()
+        return data + bytes(_TEXT_MIN - len(data)) if len(data) < _TEXT_MIN else data
+    v = round(value) if isinstance(value, float) else int(value)
+    if size == 1:
+        if not -128 <= v <= 127:
+            raise ValueError("value {} does not fit in 1 byte (-128 to 127)".format(v))
+        return bytes((v & 0xFF,))
+    if size == 2:
+        if not -32768 <= v <= 32767:
+            raise ValueError("value {} does not fit in 2 bytes (-32768 to 32767)".format(v))
+        return bytes((v & 0xFF, (v >> 8) & 0xFF))
+    raise ValueError("size must be 1 or 2")
+
+
+def _frame(name, value, size):
+    # Complete name (0x09), then the manufacturer data (0xFF) without a
+    # company ID: the frame of the scenarios.
+    n = name.encode()
+    out = bytes((len(n) + 1, _AD_NAME)) + n
+    if value is not None:
+        data = _payload(value, size)
+        out += bytes((len(data) + 1, _AD_MANUFACTURER)) + data
+    if len(out) > _FRAME_MAX:
+        raise ValueError(
+            "frame of {} bytes, {} at most: shorten the name or the text".format(
+                len(out), _FRAME_MAX
+            )
+        )
+    return out
+
+
+def _fields(adv):
+    # (name, manufacturer data) of a frame, each None when absent.
+    name = data = None
+    i = 0
+    end = len(adv)
+    while i + 1 < end:
+        n = adv[i]
+        if n == 0:
+            break
+        kind = adv[i + 1]
+        if kind in (_AD_NAME, _AD_SHORT_NAME):
+            try:
+                name = bytes(adv[i + 2 : i + 1 + n]).decode()
+            except ValueError:
+                name = None
+        elif kind == _AD_MANUFACTURER and data is None:
+            data = bytes(adv[i + 2 : i + 1 + n])
+        i += 1 + n
+    return name, data
+
+
+def _decode(data):
+    # The value of a manufacturer data: int8, int16, text, or None.
+    if data is None:
+        return None
+    n = len(data)
+    if n == 1:
+        return data[0] - 256 if data[0] > 127 else data[0]
+    if n == 2:
+        v = data[0] | data[1] << 8
+        return v - 65536 if v > 32767 else v
+    if n >= _TEXT_MIN and data[0] == _TEXT_MARKER:
+        try:
+            return data[1:].rstrip(b"\x00").decode()
+        except ValueError:
+            return None
+    return None
+
+
+class Radio(Handle):
+    """BLE advertising between boards, on every release: send a name and a value, read others'.
+
+    advertise() puts the name and a value (int8, int16 or text) in a
+    non-connectable advertisement, the frame of the BLE scenarios and of
+    their Arduino sketches. listen() keeps the latest frame of each board
+    heard, which rssi(), value(), received() and devices() read. Calls never
+    block, except scan(). Advertising and listening together alternate
+    inside (about 0.6 s per cycle): a value takes up to a cycle to reach
+    another board.
+
+    Creating it touches no hardware; begin(), or the first call that
+    needs the radio, activates it. Without the BLE HCI Layer wireless stack
+    (E10) or without RAM (E31), the calls do nothing. Radio takes ble.irq:
+    a program uses Radio or aioble, not both, and one Radio object.
+    """
+
+    def __init__(self):
+        Handle.__init__(self, None)  # no chip route: the radio is in the MCU
+        self._ble = None
+        self._mac = b""
+        self._frame = None  # what the program advertises, or None
+        self._listening = False
+        self._interval_ms = _INTERVAL_MS
+        self._max_age = _MAX_AGE_MS
+        self._phase = _IDLE
+        self._timer = None
+        self._hold = False  # scan() or end() runs: the background waits
+        self._done = False  # _IRQ_SCAN_DONE came
+        self._table = {}  # {address: [name, rssi, data, ticks, new]}
+
+    def begin(self):
+        """Activate the radio. True when it runs. Idempotent."""
+        if self._status != Status.NOT_STARTED:
+            return self._status == Status.OK
+        try:
+            ble = bluetooth.BLE()
+            if not ble.active(True):
+                raise OSError("BLE not active")
+            self._mac = bytes(ble.config("mac")[1])
+            ble.irq(self._irq)
+        except MemoryError:
+            self._status = Status.NO_MEMORY
+            self._report(E_NO_MEMORY, _NO_MEMORY)
+            return False
+        except OSError:
+            self._status = Status.NOT_RESPONDING
+            self._report(E_NOT_ANSWERING, _NOT_STARTED)
+            return False
+        self._ble = ble
+        self._chip = _CHIP
+        self._status = Status.OK
+        return True
+
+    def name(self):
+        """Default name: "STeaMi-" and the last two bytes of the address, "" without radio."""
+        if not self.begin():
+            return ""
+        return "STeaMi-{:02X}{:02X}".format(self._mac[-2], self._mac[-1])
+
+    # --------------------------------------------------
+    # Sending
+    # --------------------------------------------------
+
+    def advertise(self, name=None, value=None, size=2):
+        """Advertise name (default name()) and value, until stop_advertising().
+
+        value: an int (size=2: int16, -32768 to 32767; size=1: int8, -128
+        to 127; a float is rounded), a text (26 bytes of UTF-8 minus the
+        length of the name: 15 with the default name), or None for the name
+        alone. Raises ValueError when it does not fit. Does not block. The
+        same frame again changes nothing.
+        """
+        if not self.begin():
+            return
+        frame = _frame(self.name() if name is None else name, value, size)
+        if frame == self._frame:
+            return
+        self._frame = frame
+        if self._phase == _ADVERTISING:
+            # Change the frame in place; the phase keeps its end.
+            if not self._send():
+                self._phase = _IDLE
+                self._arm(_RETRY_MS)
+        elif self._phase == _IDLE:
+            self._start()
+        # Listening: the next advertising phase sends it.
+
+    def set_interval(self, ms=_INTERVAL_MS):
+        """Time between two advertisements, 20 ms at least (default 100 ms)."""
+        if ms < _INTERVAL_MIN_MS:
+            raise ValueError("interval of {} ms, 20 ms at least".format(ms))
+        self._interval_ms = ms
+        if self._phase == _ADVERTISING:
+            self._send()
+
+    def stop_advertising(self):
+        """Stop advertising; listening goes on."""
+        self._frame = None
+        if self._phase == _ADVERTISING:
+            self._timer_cancel()
+            self._quiet()
+            self._start()
+
+    # --------------------------------------------------
+    # Receiving
+    # --------------------------------------------------
+
+    def listen(self, on=True):
+        """Listen in the background (on=True), or stop at the end of the running scan."""
+        if not self.begin():
+            return
+        self._listening = bool(on)
+        if not on:
+            if self._phase == _ADVERTISING:
+                self._timer_cancel()  # advertise without a break
+            return
+        if self._phase == _IDLE:
+            self._start()
+        elif self._phase == _ADVERTISING and self._timer is None:
+            self._arm(self._advertise_ms())
+
+    def scan(self, duration_ms):
+        """Listen for duration_ms, blocking; return the number of devices heard.
+
+        Empties the table first, pauses advertising and listening, then
+        resumes them. The devices heard count as heard at the end of the
+        scan for set_max_age().
+        """
+        if not self.begin():
+            return 0
+        self._hold = True
+        try:
+            self._halt()
+            self._table.clear()
+            self._done = False
+            self._phase = _LISTENING
+            try:
+                self._ble.gap_scan(duration_ms, _SCAN_INTERVAL_US, _SCAN_WINDOW_US, True)
+            except OSError:
+                self._phase = _IDLE
+                return 0
+            self._wait_done(duration_ms + _STOP_MS)
+            now = ticks_ms()
+            for device in self._table.values():
+                device[_TICKS] = now
+            return len(self._table)
+        finally:
+            self._hold = False
+            self._start()
+
+    def devices(self, prefix=""):
+        """Names heard within set_max_age(), strongest signal first, starting with prefix.
+
+        A device without a name is listed by its address ("c0:01:02:03:04:05").
+        The board itself is never listed.
+        """
+        now = ticks_ms()
+        found = [
+            (d[_RSSI], d[_NAME] or _hex(a))
+            for a, d in self._table.items()
+            if ticks_diff(now, d[_TICKS]) <= self._max_age
+        ]
+        found.sort(key=lambda f: -f[0])
+        return [n for _, n in found if n.startswith(prefix)]
+
+    def rssi(self, name):
+        """Signal strength (dBm) of the last frame of name, None when silent for max_age."""
+        device = self._find(name)
+        return None if device is None else device[_RSSI]
+
+    def value(self, name):
+        """Value of the last frame of name: int, text, or None (none, unknown, or silent)."""
+        device = self._find(name)
+        return None if device is None else _decode(device[_DATA])
+
+    def received(self, name):
+        """True when a frame of name came since the previous call, as Buttons.was_pressed()."""
+        new = False
+        for address, device in self._table.items():
+            if device[_NEW] and name in (device[_NAME], _hex(address)):
+                device[_NEW] = False
+                new = True
+        return new
+
+    def set_max_age(self, ms=_MAX_AGE_MS):
+        """Age after which a silent board is forgotten by rssi(), value() and devices()."""
+        self._max_age = ms
+
+    def end(self):
+        """Stop advertising and listening, give ble.irq back. The radio stays active."""
+        if self._ble is None:
+            return
+        self._hold = True
+        self._halt()
+        self._ble.irq(None)
+        self._ble = None
+        self._frame = None
+        self._listening = False
+        self._table.clear()
+        self._hold = False
+        self._chip = None
+        self._status = Status.NOT_STARTED
+
+    # --------------------------------------------------
+    # Background
+    # --------------------------------------------------
+
+    def _find(self, name):
+        # The device called name (or with that address) heard last, within max_age.
+        now = ticks_ms()
+        best = None
+        for address, device in self._table.items():
+            if name in (device[_NAME], _hex(address)) and (
+                best is None or ticks_diff(device[_TICKS], best[_TICKS]) > 0
+            ):
+                best = device
+        if best is None or ticks_diff(now, best[_TICKS]) > self._max_age:
+            return None
+        return best
+
+    def _advertise_ms(self):
+        return max(_ADVERTISE_MS, self._interval_ms)
+
+    def _send(self):
+        # gap_advertise() of the frame; False when the stack refused it.
+        try:
+            self._ble.gap_advertise(self._interval_ms * 1000, self._frame, connectable=False)
+        except OSError:
+            return False
+        return True
+
+    def _quiet(self):
+        try:
+            self._ble.gap_advertise(None)
+        except OSError:
+            pass  # already stopped
+        self._phase = _IDLE
+
+    def _start(self):
+        # From idle, start what the program asks for: advertise (with a
+        # switch to listening when it listens too), or listen.
+        if self._phase != _IDLE or self._hold or self._ble is None:
+            return
+        if self._frame is not None:
+            if not self._send():
+                self._arm(_RETRY_MS)
+                return
+            self._phase = _ADVERTISING
+            if self._listening:
+                self._arm(self._advertise_ms())
+        elif self._listening:
+            self._listen()
+
+    def _listen(self):
+        self._phase = _LISTENING
+        try:
+            self._ble.gap_scan(
+                _LISTEN_MS + getrandbits(_JITTER_BITS), _SCAN_INTERVAL_US, _SCAN_WINDOW_US, True
+            )
+        except OSError:
+            self._phase = _IDLE
+            self._arm(_RETRY_MS)
+
+    def _arm(self, ms):
+        self._timer_cancel()
+        self._timer = Timer(-1, mode=Timer.ONE_SHOT, period=ms, callback=self._expire)
+
+    def _timer_cancel(self):
+        t = self._timer
+        self._timer = None
+        if t is not None:
+            t.deinit()
+
+    def _expire(self, t):
+        if t is not self._timer:
+            return  # a cancelled timer whose callback was already queued
+        self._timer = None
+        if self._hold:
+            return
+        if self._phase == _ADVERTISING:
+            if self._listening:
+                self._quiet()
+                self._listen()
+        elif self._phase == _IDLE:
+            self._start()  # a start the stack refused
+
+    def _halt(self):
+        # Stop advertising or scanning now; wait for _IRQ_SCAN_DONE of a
+        # scan (bounded). _hold keeps the background from starting again.
+        self._timer_cancel()
+        if self._phase == _ADVERTISING:
+            self._quiet()
+        elif self._phase == _LISTENING:
+            self._done = False
+            self._phase = _STOPPING
+            try:
+                self._ble.gap_scan(None)
+            except OSError:
+                pass
+            self._wait_done(_STOP_MS)
+        self._phase = _IDLE
+
+    def _wait_done(self, timeout_ms):
+        start = ticks_ms()
+        while not self._done and ticks_diff(ticks_ms(), start) < timeout_ms:
+            sleep_ms(5)
+        if not self._done:
+            try:
+                self._ble.gap_scan(None)  # the stack said nothing: make sure it stopped
+            except OSError:
+                pass
+        self._phase = _IDLE
+
+    def _irq(self, event, data):
+        if event == _IRQ_SCAN_RESULT:
+            self._heard(data)
+        elif event == _IRQ_SCAN_DONE:
+            self._done = True
+            if self._phase in (_LISTENING, _STOPPING):
+                self._phase = _IDLE
+                self._start()
+
+    def _heard(self, data):
+        # The stack reuses addr and adv after the handler: copy what is kept.
+        _, addr, adv_type, rssi, adv = data
+        key = bytes(addr)
+        if key == self._mac:
+            return
+        name, payload = _fields(adv)
+        now = ticks_ms()
+        table = self._table
+        device = table.get(key)
+        if device is None:
+            if len(table) >= _MAX_DEVICES:
+                self._forget_one(now)
+            device = table[key] = [None, rssi, None, now, True]
+        if name is not None:
+            device[_NAME] = name
+        if adv_type != _SCAN_RSP or payload is not None:
+            device[_DATA] = payload
+        device[_RSSI] = rssi
+        device[_TICKS] = now
+        device[_NEW] = True
+
+    def _forget_one(self, now):
+        # Drop the device heard first, an unnamed one when there is one.
+        oldest = None
+        rank = None
+        for address, device in self._table.items():
+            r = (device[_NAME] is not None, -ticks_diff(now, device[_TICKS]))
+            if rank is None or r < rank:
+                oldest, rank = address, r
+        del self._table[oldest]
