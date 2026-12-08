@@ -43,6 +43,7 @@ class Rig(object):
         self.ble = FakeBLE()
         self.ble.clock = lambda: self.now
         self.on_ms = None  # called after each millisecond
+        self.drop = 0  # timer callbacks the scheduler drops (queue full)
 
     def ticks_ms(self):
         return self.now
@@ -57,6 +58,9 @@ class Rig(object):
             for t in list(self.timers):
                 if t.active and self.now >= t.due:
                     t.active = False
+                    if self.drop:
+                        self.drop -= 1
+                        continue
                     t.callback(t)
             ble.pump()
             if self.on_ms is not None:
@@ -98,6 +102,7 @@ def rig(monkeypatch):
     monkeypatch.setitem(sys.modules, "bluetooth", fake_bt.module(r.ble))
     monkeypatch.setitem(sys.modules, "micropython", micropython_stub)
     monkeypatch.setattr(time, "ticks_ms", r.ticks_ms, raising=False)
+    monkeypatch.setattr(time, "ticks_add", lambda a, b: a + b, raising=False)
     monkeypatch.setattr(time, "ticks_diff", lambda a, b: a - b, raising=False)
     monkeypatch.setattr(time, "sleep_ms", r.advance, raising=False)
     monkeypatch.syspath_prepend(str(ROOT / "lib" / "steami"))
@@ -821,3 +826,95 @@ def test_mock_end_before_begin_does_nothing(rig):
     rig.Radio().end()
     assert rig.ble.calls == []
     assert rig.ble.active() is False
+
+
+# --------------------------------------------------
+# Interleaving, dropped callbacks, bad arguments (review of issue #708)
+# --------------------------------------------------
+
+
+def expire_before(rig, obj, name):
+    """Run the pending timer callback just before the first call of obj.name()."""
+    original = getattr(obj, name)
+
+    def wrapper(*args, **kwargs):
+        setattr(obj, name, original)
+        t = rig.armed()[0]
+        t.active = False
+        t.callback(t)
+        return original(*args, **kwargs)
+
+    setattr(obj, name, wrapper)
+
+
+def test_mock_expire_between_check_and_send_of_advertise_keeps_the_scan_phase(rig):
+    radio = rig.Radio()
+    radio.advertise("A", 1)
+    radio.listen()
+    expire_before(rig, rig.ble, "gap_advertise")
+    radio.advertise("A", 2)  # the stack refuses: _expire started a scan meanwhile
+    assert rig.ble.scanning is not None
+    assert radio._phase == 2
+    rig.advance(300)  # its _IRQ_SCAN_DONE is handled: advertising at once
+    assert advertised(rig.ble) == scenario_frame("A", b"\x02\x00")
+
+
+def test_mock_expire_between_check_and_cancel_of_stop_advertising_keeps_the_scan_phase(rig):
+    radio = rig.Radio()
+    radio.advertise("A", 1)
+    radio.listen()
+    expire_before(rig, radio, "_timer_cancel")
+    radio.stop_advertising()
+    assert rig.ble.scanning is not None
+    assert radio._phase == 2
+    rig.advance(300)
+    assert rig.ble.scanning is not None  # listening goes on
+
+
+@pytest.mark.parametrize("call", ["advertise", "received", "devices", "value"])
+def test_mock_dropped_timer_callback_is_kicked_by_the_program(rig, call):
+    radio = rig.Radio()
+    radio.advertise("A", 1)
+    radio.listen()
+    rig.drop = 1
+    rig.advance(450)  # due at 300: the callback was dropped
+    assert rig.ble.advertising is not None
+    assert rig.ble.scanning is None
+    if call == "advertise":
+        radio.advertise("A", 1)
+    else:
+        getattr(radio, call)(*(() if call == "devices" else ("A",)))
+    assert rig.ble.advertising is None
+    assert rig.ble.scanning is not None
+
+
+def test_mock_late_timer_that_is_not_lost_is_left_alone(rig):
+    radio = rig.Radio()
+    radio.advertise("A", 1)
+    radio.listen()
+    rig.advance(250)
+    radio.devices()
+    assert rig.ble.advertising is not None
+
+
+@pytest.mark.parametrize("ms", [0, -5])
+def test_mock_scan_of_no_duration_raises_value_error(rig, ms):
+    radio = rig.Radio()
+    with pytest.raises(ValueError):
+        radio.scan(ms)
+    assert rig.ble.calls == []
+
+
+@pytest.mark.parametrize("call", ["devices", "received", "value"])
+def test_mock_reads_walk_a_snapshot_of_the_table(rig, monkeypatch, call):
+    radio = listening(rig)
+    for addr in (OTHER, THIRD):
+        rig.ble.hear(addr, -50, frame("B", b"\x01"))
+
+    def change(*args):
+        radio._table[b"\x00" * 6] = [None, -1, None, rig.now, True]
+        return 0
+
+    # The table changes while a read walks it, as a scheduled callback would.
+    monkeypatch.setattr(rig.steami.radio, "ticks_diff" if call == "devices" else "_hex", change)
+    getattr(radio, call)(*(() if call == "devices" else ("Z",)))

@@ -19,7 +19,7 @@ steami.buzzer, a callback checks that its timer is still the pending one.
 """
 
 from random import getrandbits
-from time import sleep_ms, ticks_diff, ticks_ms
+from time import sleep_ms, ticks_add, ticks_diff, ticks_ms
 
 import bluetooth
 from machine import Timer
@@ -47,6 +47,7 @@ _ADVERTISE_MS = const(300)
 _LISTEN_MS = const(300)
 _JITTER_BITS = const(7)  # 0 to 127 ms more per listening phase
 _RETRY_MS = const(50)  # a start the stack refused is tried again after this
+_LATE_MS = const(100)  # a timer this late lost its callback: the program kicks the phase
 _STOP_MS = const(500)  # longest wait of _IRQ_SCAN_DONE after a stop or a scan
 _SCAN_INTERVAL_US = const(30000)
 _SCAN_WINDOW_US = const(30000)
@@ -180,6 +181,7 @@ class Radio(Handle):
         self._max_age = _MAX_AGE_MS
         self._phase = _IDLE
         self._timer = None
+        self._due = 0  # ticks_ms when the timer is due
         self._hold = False  # scan() or end() runs: the background waits
         self._done = False  # _IRQ_SCAN_DONE came
         self._table = {}  # {address: [name, rssi, data, ticks, new]}
@@ -228,13 +230,15 @@ class Radio(Handle):
         """
         if not self.begin():
             return
+        self._kick()
         frame = _frame(self.name() if name is None else name, value, size)
         if frame == self._frame:
             return
         self._frame = frame
         if self._phase == _ADVERTISING:
             # Change the frame in place; the phase keeps its end.
-            if not self._send():
+            # A late _expire may have started a scan: then the refusal is right.
+            if not self._send() and self._phase == _ADVERTISING:
                 self._phase = _IDLE
                 self._arm(_RETRY_MS)
         elif self._phase == _IDLE:
@@ -254,8 +258,9 @@ class Radio(Handle):
         self._frame = None
         if self._phase == _ADVERTISING:
             self._timer_cancel()
-            self._quiet()
-            self._start()
+            if self._phase == _ADVERTISING:  # _expire may have run before the cancel
+                self._quiet()
+                self._start()
 
     # --------------------------------------------------
     # Receiving
@@ -282,6 +287,8 @@ class Radio(Handle):
         resumes them. The devices heard count as heard at the end of the
         scan for set_max_age().
         """
+        if duration_ms <= 0:
+            raise ValueError("duration_ms must be > 0")
         if not self.begin():
             return 0
         self._hold = True
@@ -297,7 +304,7 @@ class Radio(Handle):
                 return 0
             self._wait_done(duration_ms + _STOP_MS)
             now = ticks_ms()
-            for device in self._table.values():
+            for device in list(self._table.values()):
                 device[_TICKS] = now
             return len(self._table)
         finally:
@@ -310,10 +317,11 @@ class Radio(Handle):
         A device without a name is listed by its address ("c0:01:02:03:04:05").
         The board itself is never listed.
         """
+        self._kick()
         now = ticks_ms()
         found = [
             (d[_RSSI], d[_NAME] or _hex(a))
-            for a, d in self._table.items()
+            for a, d in list(self._table.items())
             if ticks_diff(now, d[_TICKS]) <= self._max_age
         ]
         found.sort(key=lambda f: -f[0])
@@ -331,8 +339,9 @@ class Radio(Handle):
 
     def received(self, name):
         """True when a frame of name came since the previous call, as Buttons.was_pressed()."""
+        self._kick()
         new = False
-        for address, device in self._table.items():
+        for address, device in list(self._table.items()):
             if device[_NEW] and name in (device[_NAME], _hex(address)):
                 device[_NEW] = False
                 new = True
@@ -363,9 +372,10 @@ class Radio(Handle):
 
     def _find(self, name):
         # The device called name (or with that address) heard last, within max_age.
+        self._kick()
         now = ticks_ms()
         best = None
-        for address, device in self._table.items():
+        for address, device in list(self._table.items()):
             if name in (device[_NAME], _hex(address)) and (
                 best is None or ticks_diff(device[_TICKS], best[_TICKS]) > 0
             ):
@@ -419,7 +429,14 @@ class Radio(Handle):
 
     def _arm(self, ms):
         self._timer_cancel()
+        self._due = ticks_add(ticks_ms(), ms)
         self._timer = Timer(-1, mode=Timer.ONE_SHOT, period=ms, callback=self._expire)
+
+    def _kick(self):
+        # A soft callback the scheduler dropped leaves the phase stuck: run it late.
+        t = self._timer
+        if t is not None and ticks_diff(ticks_ms(), self._due) > _LATE_MS:
+            self._expire(t)
 
     def _timer_cancel(self):
         t = self._timer
