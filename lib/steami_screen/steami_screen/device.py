@@ -629,9 +629,19 @@ class Screen:
         for val, yp in ((max_val, gy), (mid_val, mid_y), (min_val, gy + gh)):
             label = _fmt(val)
             if k == 1:
-                # Left of the axis, centred on its line.
-                cw = int(self.CHAR_W * 0.85)
-                self._txt(label, gx - len(label) * cw - 1, yp - 4, DARK, 1, "draw_small_text")
+                # As below and as Arduino's drawGraphLabel(), in the 8x8 font
+                # (ink rows 0..6): inside the box, the max label's first ink
+                # row pad below the top, the others' last ink row k + pad
+                # above their line; left edge max(chord left, gx + k) + pad,
+                # the longest prefix that fits the chord less k at its ink
+                # rows. It was left of the axis, cut by the panel edge (#715).
+                y = gy + pad if yp == gy else yp - k - pad - 6
+                c = self._chord(y, y + 6)
+                if not c:
+                    continue
+                lx = max(c[0], gx + k) + pad
+                n = max(0, (c[1] - k - lx + 1) // 8)
+                self._txt(label[:n], lx, y, DARK, 1, "draw_small_text")
                 continue
             # Inside the box, where the circle leaves room (Arduino 5.9), in
             # the 6x12 LABEL face: the max label's first ink row pad below

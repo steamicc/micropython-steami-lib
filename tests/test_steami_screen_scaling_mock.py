@@ -1011,6 +1011,21 @@ def test_mock_menu_cuts_long_items(panel):
     assert not outside(raw, slack=0)
 
 
+def test_mock_graph_labels_inside_the_box_at_128(panel):
+    # As at 240 and as Arduino (drawGraphLabel): the labels sit inside the box,
+    # right of its left axis (gx = u(15 + 6) = 21), and are never cut by the
+    # panel edge. "1050" used to start at x -4, left of the axis (#715).
+    s, raw = panel(128)
+    s.graph([1003] * 10, min_val=950, max_val=1050)
+    gx, gy = s.u(15 + 6), s.u(38)
+    dark = [p for p, c in lit(raw).items() if c == DARK]
+    assert not [p for p in dark if p[0] < gx], "a label left of the axis"
+    # "1050", the max label below the box top: its ink spans 4 cells of 8 px.
+    top = [x for x, y in dark if gy < y <= gy + 10 and x > gx]
+    assert max(top) - min(top) + 1 >= 4 * 8 - 2
+    assert not outside(raw, slack=0)
+
+
 def test_mock_graph_box_at_240(panel):
     # Arduino section 5.9 graph box: x u(21) = 39, y u(38) = 71, w W - u(15) - u(21)
     # = 173, h u(52) = 97; axes DARK with a k = 2 stroke (a 2 x 2 brush, so the
