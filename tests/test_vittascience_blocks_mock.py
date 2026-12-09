@@ -27,6 +27,27 @@ MICROPYTHON_TIME = {
 }
 
 
+class ConfigFlashBridge(FakeFlashBridge):
+    """FakeFlashBridge with a config zone, for the blocks that read and write it."""
+
+    def __init__(self):
+        super().__init__()
+        self.config = b"{}"
+
+    def has_config_zone(self):
+        return True
+
+    def read_config(self):
+        return self.config
+
+    def clear_config(self):
+        self.config = b""
+
+    def write_config(self, data, offset=0):
+        assert offset == 0
+        self.config = bytes(data)
+
+
 @pytest.mark.parametrize("release", ["V1a", "V1b", "V1c"])
 def test_mock_vittascience_steami_blocks(steami, screen_env, mic, monkeypatch, release):  # noqa: F811 (imported fixtures)
     """Run each program against the same chip mocks as the function API tests."""
@@ -38,7 +59,9 @@ def test_mock_vittascience_steami_blocks(steami, screen_env, mic, monkeypatch, r
 
     assert extracts["visible"] == len(extracts["extractions"]) > 0
     monkeypatch.syspath_prepend(str(EXTRACTS.parents[2] / "lib" / "daplink_flash"))
-    rig.board.steami._bridge = FakeFlashBridge()
+    bridge = rig.board.steami._bridge = ConfigFlashBridge()
+    rig.board.steami._config = None
+    rig.board.steami._config_tried = False
 
     pyb = types.ModuleType("pyb")
     pyb.Pin = FakePin
@@ -87,6 +110,9 @@ def test_mock_vittascience_steami_blocks(steami, screen_env, mic, monkeypatch, r
                 function = variant["fields"]["FUNCTION"]
                 unsupported = release == "V1c" and function in {"LIGHT", "COLOR", "GESTURE"}
                 assert namespace["result"] is not unsupported, case
+
+    if "io_steami_setBoardName" in extracts["extractions"]:
+        assert json.loads(bridge.config)["name"] == "", release
 
     combined = extracts["combined"]
     assert combined.index("steami_screen.begin()") < combined.index("steami_microphone =")
