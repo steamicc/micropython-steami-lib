@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.64.1](https://github.com/steamicc/micropython-steami-lib/compare/v0.64.0...v0.64.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **steami_screen:** Raise subtitle lines until they fit the 128 px circle. ([#714](https://github.com/steamicc/micropython-steami-lib/issues/714)) ([bb1478a](https://github.com/steamicc/micropython-steami-lib/commit/bb1478a4517b30fd70c54f1a61a153335ec34740))
+
 # [0.64.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.63.11...v0.64.0) (2026-12-08)
 
 
