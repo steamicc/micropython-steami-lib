@@ -29,6 +29,27 @@ E_SCANNING = -524  # gap_advertise() refused while scanning
 
 MAC = bytes((0x02, 0x03, 0x62, 0x22, 0x37, 0xDE))
 
+# Characteristic flags, with the values of MicroPython's bluetooth module.
+FLAG_READ = 0x0002
+FLAG_WRITE = 0x0008
+FLAG_NOTIFY = 0x0010
+
+
+class UUID(object):
+    """bluetooth.UUID: a 16-bit UUID, compared by value."""
+
+    def __init__(self, value):
+        self.value = value
+
+    def __eq__(self, other):
+        return isinstance(other, UUID) and other.value == self.value
+
+    def __hash__(self):
+        return hash(self.value)
+
+    def __repr__(self):
+        return "UUID(0x{:04X})".format(self.value)
+
 
 class FakeBLE(object):
     """bluetooth.BLE: the calls Radio makes, and what the test sends over the air."""
@@ -48,6 +69,8 @@ class FakeBLE(object):
         self.fail_next = None  # an OSError the next gap_advertise() or gap_scan() start raises
         self.clock = lambda: 0  # when a scan starts, for a timed scan the test runs
         self.scan_started = None
+        self.services = None  # what gatts_register_services() received
+        self.values = {}  # the value of each characteristic, by handle
 
     # --- bluetooth.BLE ---
 
@@ -67,6 +90,27 @@ class FakeBLE(object):
 
     def irq(self, handler):
         self.handler = handler
+
+    def gatts_register_services(self, services):
+        """One handle per characteristic, in order, as the stack returns them."""
+        assert self._active
+        self.services = services
+        handles = []
+        for _uuid, characteristics in services:
+            service = []
+            for _characteristic in characteristics:
+                handle = 16 + len(self.values)
+                self.values[handle] = b""
+                service.append(handle)
+            handles.append(tuple(service))
+        return tuple(handles)
+
+    def gatts_write(self, handle, data, send_update=False):
+        assert handle in self.values, "gatts_write() on an unknown handle"
+        self.values[handle] = bytes(data)
+
+    def gatts_read(self, handle):
+        return self.values[handle]
 
     def gap_advertise(self, interval_us, adv_data=None, *, resp_data=None, connectable=True):
         assert self._active
@@ -158,4 +202,8 @@ def module(ble):
 
     m = types.ModuleType("bluetooth")
     m.BLE = lambda: ble
+    m.UUID = UUID
+    m.FLAG_READ = FLAG_READ
+    m.FLAG_WRITE = FLAG_WRITE
+    m.FLAG_NOTIFY = FLAG_NOTIFY
     return m
