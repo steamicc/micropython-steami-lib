@@ -1,7 +1,83 @@
 {
-  "interfaces_commit": "699d2632ad154cdd14dd6d3e3e5bd53a41c24d57",
-  "visible": 68,
+  "interfaces_commit": "ba5b59b6f32def1c54187d69a7e4fb214cd48a9d",
+  "visible": 101,
   "extractions": {
+    "communication_steami_radio_advertise": [
+      {
+        "fields": {
+          "SIZE": "2"
+        },
+        "python": "from steami import Radio\n\nsteami_radio = Radio()\n\nsteami_radio.advertise()\n"
+      },
+      {
+        "fields": {
+          "SIZE": "1"
+        },
+        "python": "from steami import Radio\n\nsteami_radio = Radio()\n\nsteami_radio.advertise()\n"
+      }
+    ],
+    "communication_steami_radio_devices": [
+      {
+        "fields": {},
+        "python": "from steami import Radio\n\nsteami_radio = Radio()\n\nresult = steami_radio.devices()\n"
+      }
+    ],
+    "communication_steami_radio_interval": [
+      {
+        "fields": {},
+        "python": "from steami import Radio\n\nsteami_radio = Radio()\n\nsteami_radio.set_interval(100)\n"
+      }
+    ],
+    "communication_steami_radio_listen": [
+      {
+        "fields": {
+          "STATE": "START"
+        },
+        "python": "from steami import Radio\n\nsteami_radio = Radio()\n\nsteami_radio.listen()\n"
+      },
+      {
+        "fields": {
+          "STATE": "STOP"
+        },
+        "python": "from steami import Radio\n\nsteami_radio = Radio()\n\nsteami_radio.listen(False)\n"
+      }
+    ],
+    "communication_steami_radio_name": [
+      {
+        "fields": {},
+        "python": "from steami import Radio\n\nsteami_radio = Radio()\n\nresult = steami_radio.name()\n"
+      }
+    ],
+    "communication_steami_radio_received": [
+      {
+        "fields": {},
+        "python": "from steami import Radio\n\nsteami_radio = Radio()\n\nresult = steami_radio.received('')\n"
+      }
+    ],
+    "communication_steami_radio_rssi": [
+      {
+        "fields": {},
+        "python": "from steami import Radio\n\nsteami_radio = Radio()\n\nresult = steami_radio.rssi('')\n"
+      }
+    ],
+    "communication_steami_radio_scan": [
+      {
+        "fields": {},
+        "python": "from steami import Radio\n\nsteami_radio = Radio()\n\nsteami_radio.scan(200)\n"
+      }
+    ],
+    "communication_steami_radio_stopAdvertising": [
+      {
+        "fields": {},
+        "python": "from steami import Radio\n\nsteami_radio = Radio()\n\nsteami_radio.stop_advertising()\n"
+      }
+    ],
+    "communication_steami_radio_value": [
+      {
+        "fields": {},
+        "python": "from steami import Radio\n\nsteami_radio = Radio()\n\nresult = steami_radio.value('')\n"
+      }
+    ],
     "communication_steami_usb_clear": [
       {
         "fields": {},
@@ -35,13 +111,19 @@
     "display_steami_arc": [
       {
         "fields": {},
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.arc(steami_screen.u(0), steami_screen.u(0), steami_screen.u(0), 0, 90, width=steami_screen.u(2))\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.arc(steami_screen.u(0), steami_screen.u(0), steami_screen.u(0), 0, 90, width=steami_screen.u(1))\n"
       }
     ],
     "display_steami_bar": [
       {
         "fields": {},
         "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.bar(0, 100)\n"
+      }
+    ],
+    "display_steami_center": [
+      {
+        "fields": {},
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nresult = steami_screen.center\n"
       }
     ],
     "display_steami_circle": [
@@ -62,6 +144,32 @@
         "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.compass(45)\n"
       }
     ],
+    "display_steami_dimension": [
+      {
+        "fields": {
+          "PROP": "width"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nresult = steami_screen.width\n"
+      },
+      {
+        "fields": {
+          "PROP": "height"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nresult = steami_screen.height\n"
+      },
+      {
+        "fields": {
+          "PROP": "radius"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nresult = steami_screen.radius\n"
+      },
+      {
+        "fields": {
+          "PROP": "max_chars"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nresult = steami_screen.max_chars\n"
+      }
+    ],
     "display_steami_drawOledLine": [
       {
         "fields": {},
@@ -74,84 +182,84 @@
           "EXPRESSION": "happy",
           "SIZE": "False"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face(\"happy\", compact=False)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('happy', compact=False)\n"
       },
       {
         "fields": {
           "EXPRESSION": "happy",
           "SIZE": "True"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face(\"happy\", compact=True)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('happy', compact=True)\n"
       },
       {
         "fields": {
           "EXPRESSION": "sad",
           "SIZE": "False"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face(\"sad\", compact=False)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('sad', compact=False)\n"
       },
       {
         "fields": {
           "EXPRESSION": "sad",
           "SIZE": "True"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face(\"sad\", compact=True)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('sad', compact=True)\n"
       },
       {
         "fields": {
           "EXPRESSION": "surprised",
           "SIZE": "False"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face(\"surprised\", compact=False)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('surprised', compact=False)\n"
       },
       {
         "fields": {
           "EXPRESSION": "surprised",
           "SIZE": "True"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face(\"surprised\", compact=True)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('surprised', compact=True)\n"
       },
       {
         "fields": {
           "EXPRESSION": "sleeping",
           "SIZE": "False"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face(\"sleeping\", compact=False)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('sleeping', compact=False)\n"
       },
       {
         "fields": {
           "EXPRESSION": "sleeping",
           "SIZE": "True"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face(\"sleeping\", compact=True)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('sleeping', compact=True)\n"
       },
       {
         "fields": {
           "EXPRESSION": "angry",
           "SIZE": "False"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face(\"angry\", compact=False)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('angry', compact=False)\n"
       },
       {
         "fields": {
           "EXPRESSION": "angry",
           "SIZE": "True"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face(\"angry\", compact=True)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('angry', compact=True)\n"
       },
       {
         "fields": {
           "EXPRESSION": "love",
           "SIZE": "False"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face(\"love\", compact=False)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('love', compact=False)\n"
       },
       {
         "fields": {
           "EXPRESSION": "love",
           "SIZE": "True"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face(\"love\", compact=True)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('love', compact=True)\n"
       }
     ],
     "display_steami_gauge": [
@@ -164,6 +272,26 @@
       {
         "fields": {},
         "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.graph([10, 20, 15, 30], 0, 100)\n"
+      }
+    ],
+    "display_steami_ledColor": [
+      {
+        "fields": {
+          "COLOR": "RED"
+        },
+        "python": "from steami import Led\n\nresult = Led.RED\n"
+      },
+      {
+        "fields": {
+          "COLOR": "GREEN"
+        },
+        "python": "from steami import Led\n\nresult = Led.GREEN\n"
+      },
+      {
+        "fields": {
+          "COLOR": "BLUE"
+        },
+        "python": "from steami import Led\n\nresult = Led.BLUE\n"
       }
     ],
     "display_steami_ledOff": [
@@ -192,6 +320,12 @@
         "python": "from steami import Led\n\nsteami_led = Led()\n\nsteami_led.off()\n"
       }
     ],
+    "display_steami_ledOffDynamic": [
+      {
+        "fields": {},
+        "python": "from steami import Led\n\nsteami_led = Led()\n\nsteami_led.off(Led.RED)\n"
+      }
+    ],
     "display_steami_ledOn": [
       {
         "fields": {
@@ -210,6 +344,12 @@
           "COLOR": "BLUE"
         },
         "python": "from steami import Led\n\nsteami_led = Led()\n\nsteami_led.on(Led.BLUE)\n"
+      }
+    ],
+    "display_steami_ledOnDynamic": [
+      {
+        "fields": {},
+        "python": "from steami import Led\n\nsteami_led = Led()\n\nsteami_led.on(Led.RED)\n"
       }
     ],
     "display_steami_ledToggle": [
@@ -232,16 +372,84 @@
         "python": "from steami import Led\n\nsteami_led = Led()\n\nsteami_led.toggle(Led.BLUE)\n"
       }
     ],
+    "display_steami_ledToggleDynamic": [
+      {
+        "fields": {},
+        "python": "from steami import Led\n\nsteami_led = Led()\n\nsteami_led.toggle(Led.RED)\n"
+      }
+    ],
     "display_steami_menu": [
       {
         "fields": {},
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.menu(['A', 'B', 'C'], int(1) - 1)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.menu(['A', 'B', 'C'], selected=int(1) - 1)\n"
       }
     ],
     "display_steami_rectangle": [
       {
         "fields": {},
         "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.rect(steami_screen.u(0), steami_screen.u(0), steami_screen.u(0), steami_screen.u(0))\n"
+      }
+    ],
+    "display_steami_screenColor": [
+      {
+        "fields": {
+          "COLOR": "WHITE"
+        },
+        "python": "from steami_screen import WHITE\n\nresult = WHITE\n"
+      },
+      {
+        "fields": {
+          "COLOR": "LIGHT"
+        },
+        "python": "from steami_screen import LIGHT\n\nresult = LIGHT\n"
+      },
+      {
+        "fields": {
+          "COLOR": "GRAY"
+        },
+        "python": "from steami_screen import GRAY\n\nresult = GRAY\n"
+      },
+      {
+        "fields": {
+          "COLOR": "DARK"
+        },
+        "python": "from steami_screen import DARK\n\nresult = DARK\n"
+      },
+      {
+        "fields": {
+          "COLOR": "BLACK"
+        },
+        "python": "from steami_screen import BLACK\n\nresult = BLACK\n"
+      },
+      {
+        "fields": {
+          "COLOR": "RED"
+        },
+        "python": "from steami_screen import RED\n\nresult = RED\n"
+      },
+      {
+        "fields": {
+          "COLOR": "GREEN"
+        },
+        "python": "from steami_screen import GREEN\n\nresult = GREEN\n"
+      },
+      {
+        "fields": {
+          "COLOR": "BLUE"
+        },
+        "python": "from steami_screen import BLUE\n\nresult = BLUE\n"
+      },
+      {
+        "fields": {
+          "COLOR": "YELLOW"
+        },
+        "python": "from steami_screen import YELLOW\n\nresult = YELLOW\n"
+      }
+    ],
+    "display_steami_screenColorRgb": [
+      {
+        "fields": {},
+        "python": "result = (0, 0, 0)\n"
       }
     ],
     "display_steami_setOledBackground": [
@@ -273,13 +481,93 @@
     "display_steami_subtitle": [
       {
         "fields": {},
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.subtitle(*str('').split(\"\\n\"))\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.subtitle(*str('').split('\\n'))\n"
+      }
+    ],
+    "display_steami_textAt": [
+      {
+        "fields": {
+          "AT": "CENTER"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='CENTER')\n"
+      },
+      {
+        "fields": {
+          "AT": "N"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='N')\n"
+      },
+      {
+        "fields": {
+          "AT": "NE"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='NE')\n"
+      },
+      {
+        "fields": {
+          "AT": "E"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='E')\n"
+      },
+      {
+        "fields": {
+          "AT": "SE"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='SE')\n"
+      },
+      {
+        "fields": {
+          "AT": "S"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='S')\n"
+      },
+      {
+        "fields": {
+          "AT": "SW"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='SW')\n"
+      },
+      {
+        "fields": {
+          "AT": "W"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='W')\n"
+      },
+      {
+        "fields": {
+          "AT": "NW"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='NW')\n"
+      }
+    ],
+    "display_steami_textHeight": [
+      {
+        "fields": {},
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nresult = steami_screen.text_height()\n"
+      }
+    ],
+    "display_steami_textPixels": [
+      {
+        "fields": {},
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at=(0, 0))\n"
+      }
+    ],
+    "display_steami_textWidth": [
+      {
+        "fields": {},
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nresult = steami_screen.text_width('')\n"
       }
     ],
     "display_steami_title": [
       {
         "fields": {},
         "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.title(str(''))\n"
+      }
+    ],
+    "display_steami_toPixels": [
+      {
+        "fields": {},
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nresult = steami_screen.u(0)\n"
       }
     ],
     "display_steami_triangle": [
@@ -299,7 +587,7 @@
     "display_steami_value": [
       {
         "fields": {},
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.value(0, unit='')\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.value(0, unit=str(''))\n"
       }
     ],
     "display_steami_watch": [
@@ -308,48 +596,60 @@
         "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.watch(10, 30, 15)\n"
       }
     ],
+    "io_steami_boardOrigin": [
+      {
+        "fields": {},
+        "python": "from steami import Steami\n\nresult = Steami.origin()\n"
+      }
+    ],
+    "io_steami_boardRevision": [
+      {
+        "fields": {},
+        "python": "from steami import Steami\n\nresult = Steami.revision()\n"
+      }
+    ],
     "io_steami_buttonPressCount": [
       {
         "fields": {
           "BUTTON": "A"
         },
-        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.get_presses(\"A\")\n"
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.get_presses('A')\n"
       },
       {
         "fields": {
           "BUTTON": "B"
         },
-        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.get_presses(\"B\")\n"
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.get_presses('B')\n"
       },
       {
         "fields": {
           "BUTTON": "MENU"
         },
-        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.get_presses(\"MENU\")\n"
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.get_presses('MENU')\n"
       },
       {
         "fields": {
           "BUTTON": "UP"
         },
-        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.get_presses(\"UP\")\n"
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.get_presses('UP')\n"
       },
       {
         "fields": {
           "BUTTON": "DOWN"
         },
-        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.get_presses(\"DOWN\")\n"
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.get_presses('DOWN')\n"
       },
       {
         "fields": {
           "BUTTON": "LEFT"
         },
-        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.get_presses(\"LEFT\")\n"
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.get_presses('LEFT')\n"
       },
       {
         "fields": {
           "BUTTON": "RIGHT"
         },
-        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.get_presses(\"RIGHT\")\n"
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.get_presses('RIGHT')\n"
       }
     ],
     "io_steami_buttonPressed": [
@@ -357,43 +657,43 @@
         "fields": {
           "BUTTON": "A"
         },
-        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.is_pressed(\"A\")\n"
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.is_pressed('A')\n"
       },
       {
         "fields": {
           "BUTTON": "B"
         },
-        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.is_pressed(\"B\")\n"
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.is_pressed('B')\n"
       },
       {
         "fields": {
           "BUTTON": "MENU"
         },
-        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.is_pressed(\"MENU\")\n"
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.is_pressed('MENU')\n"
       },
       {
         "fields": {
           "BUTTON": "UP"
         },
-        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.is_pressed(\"UP\")\n"
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.is_pressed('UP')\n"
       },
       {
         "fields": {
           "BUTTON": "DOWN"
         },
-        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.is_pressed(\"DOWN\")\n"
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.is_pressed('DOWN')\n"
       },
       {
         "fields": {
           "BUTTON": "LEFT"
         },
-        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.is_pressed(\"LEFT\")\n"
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.is_pressed('LEFT')\n"
       },
       {
         "fields": {
           "BUTTON": "RIGHT"
         },
-        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.is_pressed(\"RIGHT\")\n"
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.is_pressed('RIGHT')\n"
       }
     ],
     "io_steami_buttonWasPressed": [
@@ -401,43 +701,43 @@
         "fields": {
           "BUTTON": "A"
         },
-        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.was_pressed(\"A\")\n"
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.was_pressed('A')\n"
       },
       {
         "fields": {
           "BUTTON": "B"
         },
-        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.was_pressed(\"B\")\n"
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.was_pressed('B')\n"
       },
       {
         "fields": {
           "BUTTON": "MENU"
         },
-        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.was_pressed(\"MENU\")\n"
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.was_pressed('MENU')\n"
       },
       {
         "fields": {
           "BUTTON": "UP"
         },
-        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.was_pressed(\"UP\")\n"
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.was_pressed('UP')\n"
       },
       {
         "fields": {
           "BUTTON": "DOWN"
         },
-        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.was_pressed(\"DOWN\")\n"
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.was_pressed('DOWN')\n"
       },
       {
         "fields": {
           "BUTTON": "LEFT"
         },
-        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.was_pressed(\"LEFT\")\n"
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.was_pressed('LEFT')\n"
       },
       {
         "fields": {
           "BUTTON": "RIGHT"
         },
-        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.was_pressed(\"RIGHT\")\n"
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.was_pressed('RIGHT')\n"
       }
     ],
     "io_steami_buttonWasReleased": [
@@ -445,43 +745,245 @@
         "fields": {
           "BUTTON": "A"
         },
-        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.was_released(\"A\")\n"
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.was_released('A')\n"
       },
       {
         "fields": {
           "BUTTON": "B"
         },
-        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.was_released(\"B\")\n"
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.was_released('B')\n"
       },
       {
         "fields": {
           "BUTTON": "MENU"
         },
-        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.was_released(\"MENU\")\n"
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.was_released('MENU')\n"
       },
       {
         "fields": {
           "BUTTON": "UP"
         },
-        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.was_released(\"UP\")\n"
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.was_released('UP')\n"
       },
       {
         "fields": {
           "BUTTON": "DOWN"
         },
-        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.was_released(\"DOWN\")\n"
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.was_released('DOWN')\n"
       },
       {
         "fields": {
           "BUTTON": "LEFT"
         },
-        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.was_released(\"LEFT\")\n"
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.was_released('LEFT')\n"
       },
       {
         "fields": {
           "BUTTON": "RIGHT"
         },
-        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.was_released(\"RIGHT\")\n"
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.was_released('RIGHT')\n"
+      }
+    ],
+    "io_steami_handleBegin": [
+      {
+        "fields": {
+          "HANDLE": "Temperature"
+        },
+        "python": "from steami import Temperature\n\nsteami_temperature = Temperature()\n\nsteami_temperature.begin()\n"
+      },
+      {
+        "fields": {
+          "HANDLE": "Humidity"
+        },
+        "python": "from steami import Humidity\n\nsteami_humidity = Humidity()\n\nsteami_humidity.begin()\n"
+      },
+      {
+        "fields": {
+          "HANDLE": "Pressure"
+        },
+        "python": "from steami import Pressure\n\nsteami_pressure = Pressure()\n\nsteami_pressure.begin()\n"
+      },
+      {
+        "fields": {
+          "HANDLE": "Distance"
+        },
+        "python": "from steami import Distance\n\nsteami_distance = Distance()\n\nsteami_distance.begin()\n"
+      },
+      {
+        "fields": {
+          "HANDLE": "Proximity"
+        },
+        "python": "from steami import Proximity\n\nsteami_proximity = Proximity()\n\nsteami_proximity.begin()\n"
+      },
+      {
+        "fields": {
+          "HANDLE": "Battery"
+        },
+        "python": "from steami import Battery\n\nsteami_battery = Battery()\n\nsteami_battery.begin()\n"
+      },
+      {
+        "fields": {
+          "HANDLE": "Accelerometer"
+        },
+        "python": "from steami import Accelerometer\n\nsteami_accelerometer = Accelerometer()\n\nsteami_accelerometer.begin()\n"
+      },
+      {
+        "fields": {
+          "HANDLE": "Gyroscope"
+        },
+        "python": "from steami import Gyroscope\n\nsteami_gyroscope = Gyroscope()\n\nsteami_gyroscope.begin()\n"
+      },
+      {
+        "fields": {
+          "HANDLE": "Magnetometer"
+        },
+        "python": "from steami import Magnetometer\n\nsteami_magnetometer = Magnetometer()\n\nsteami_magnetometer.begin()\n"
+      },
+      {
+        "fields": {
+          "HANDLE": "Compass"
+        },
+        "python": "from steami import Compass\n\nsteami_compass = Compass()\n\nsteami_compass.begin()\n"
+      },
+      {
+        "fields": {
+          "HANDLE": "Light"
+        },
+        "python": "from steami import Light\n\nsteami_light = Light()\n\nsteami_light.begin()\n"
+      },
+      {
+        "fields": {
+          "HANDLE": "Color"
+        },
+        "python": "from steami import Color\n\nsteami_color = Color()\n\nsteami_color.begin()\n"
+      },
+      {
+        "fields": {
+          "HANDLE": "Gesture"
+        },
+        "python": "from steami import Gesture\n\nsteami_gesture = Gesture()\n\nsteami_gesture.begin()\n"
+      },
+      {
+        "fields": {
+          "HANDLE": "Buttons"
+        },
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nsteami_buttons.begin()\n"
+      },
+      {
+        "fields": {
+          "HANDLE": "Microphone"
+        },
+        "python": "from steami import Microphone\n\nsteami_microphone = Microphone()\n\nsteami_microphone.begin()\n"
+      },
+      {
+        "fields": {
+          "HANDLE": "UsbFile"
+        },
+        "python": "from steami import UsbFile\n\nsteami_usbfile = UsbFile()\n\nsteami_usbfile.begin()\n"
+      }
+    ],
+    "io_steami_handleBeginStatus": [
+      {
+        "fields": {
+          "HANDLE": "Temperature"
+        },
+        "python": "from steami import Temperature\n\nsteami_temperature = Temperature()\n\nresult = steami_temperature.begin()\n"
+      },
+      {
+        "fields": {
+          "HANDLE": "Humidity"
+        },
+        "python": "from steami import Humidity\n\nsteami_humidity = Humidity()\n\nresult = steami_humidity.begin()\n"
+      },
+      {
+        "fields": {
+          "HANDLE": "Pressure"
+        },
+        "python": "from steami import Pressure\n\nsteami_pressure = Pressure()\n\nresult = steami_pressure.begin()\n"
+      },
+      {
+        "fields": {
+          "HANDLE": "Distance"
+        },
+        "python": "from steami import Distance\n\nsteami_distance = Distance()\n\nresult = steami_distance.begin()\n"
+      },
+      {
+        "fields": {
+          "HANDLE": "Proximity"
+        },
+        "python": "from steami import Proximity\n\nsteami_proximity = Proximity()\n\nresult = steami_proximity.begin()\n"
+      },
+      {
+        "fields": {
+          "HANDLE": "Battery"
+        },
+        "python": "from steami import Battery\n\nsteami_battery = Battery()\n\nresult = steami_battery.begin()\n"
+      },
+      {
+        "fields": {
+          "HANDLE": "Accelerometer"
+        },
+        "python": "from steami import Accelerometer\n\nsteami_accelerometer = Accelerometer()\n\nresult = steami_accelerometer.begin()\n"
+      },
+      {
+        "fields": {
+          "HANDLE": "Gyroscope"
+        },
+        "python": "from steami import Gyroscope\n\nsteami_gyroscope = Gyroscope()\n\nresult = steami_gyroscope.begin()\n"
+      },
+      {
+        "fields": {
+          "HANDLE": "Magnetometer"
+        },
+        "python": "from steami import Magnetometer\n\nsteami_magnetometer = Magnetometer()\n\nresult = steami_magnetometer.begin()\n"
+      },
+      {
+        "fields": {
+          "HANDLE": "Compass"
+        },
+        "python": "from steami import Compass\n\nsteami_compass = Compass()\n\nresult = steami_compass.begin()\n"
+      },
+      {
+        "fields": {
+          "HANDLE": "Light"
+        },
+        "python": "from steami import Light\n\nsteami_light = Light()\n\nresult = steami_light.begin()\n"
+      },
+      {
+        "fields": {
+          "HANDLE": "Color"
+        },
+        "python": "from steami import Color\n\nsteami_color = Color()\n\nresult = steami_color.begin()\n"
+      },
+      {
+        "fields": {
+          "HANDLE": "Gesture"
+        },
+        "python": "from steami import Gesture\n\nsteami_gesture = Gesture()\n\nresult = steami_gesture.begin()\n"
+      },
+      {
+        "fields": {
+          "HANDLE": "Buttons"
+        },
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nresult = steami_buttons.begin()\n"
+      },
+      {
+        "fields": {
+          "HANDLE": "Microphone"
+        },
+        "python": "from steami import Microphone\n\nsteami_microphone = Microphone()\n\nresult = steami_microphone.begin()\n"
+      },
+      {
+        "fields": {
+          "HANDLE": "Screen"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nresult = steami_screen.begin()\n"
+      },
+      {
+        "fields": {
+          "HANDLE": "UsbFile"
+        },
+        "python": "from steami import UsbFile\n\nsteami_usbfile = UsbFile()\n\nresult = steami_usbfile.begin()\n"
       }
     ],
     "io_steami_hasFunction": [
@@ -594,6 +1096,20 @@
         "python": "from steami import Steami\nfrom steami import Function\n\nresult = Steami.has(Function.MICROPHONE)\n"
       }
     ],
+    "io_steami_i2cScan": [
+      {
+        "fields": {
+          "BUS": "INT"
+        },
+        "python": "from steami import Steami\n\nresult = Steami.i2c().scan()\n"
+      },
+      {
+        "fields": {
+          "BUS": "EXT"
+        },
+        "python": "import machine\n\nsteami_external_i2c = machine.I2C(\"I2CEXT\", freq=100000)\n\nresult = steami_external_i2c.scan()\n"
+      }
+    ],
     "io_steami_noTone": [
       {
         "fields": {},
@@ -606,98 +1122,98 @@
           "SWITCH": "A_BUTTON",
           "STATE": "PRESSED"
         },
-        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nif steami_buttons.is_pressed(\"A\"):\n  pass\n"
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nif steami_buttons.is_pressed('A'):\n    pass\n"
       },
       {
         "fields": {
           "SWITCH": "A_BUTTON",
           "STATE": "RELEASED"
         },
-        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nif not steami_buttons.is_pressed(\"A\"):\n  pass\n"
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nif not steami_buttons.is_pressed('A'):\n    pass\n"
       },
       {
         "fields": {
           "SWITCH": "B_BUTTON",
           "STATE": "PRESSED"
         },
-        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nif steami_buttons.is_pressed(\"B\"):\n  pass\n"
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nif steami_buttons.is_pressed('B'):\n    pass\n"
       },
       {
         "fields": {
           "SWITCH": "B_BUTTON",
           "STATE": "RELEASED"
         },
-        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nif not steami_buttons.is_pressed(\"B\"):\n  pass\n"
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nif not steami_buttons.is_pressed('B'):\n    pass\n"
       },
       {
         "fields": {
           "SWITCH": "MENU_BUTTON",
           "STATE": "PRESSED"
         },
-        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nif steami_buttons.is_pressed(\"MENU\"):\n  pass\n"
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nif steami_buttons.is_pressed('MENU'):\n    pass\n"
       },
       {
         "fields": {
           "SWITCH": "MENU_BUTTON",
           "STATE": "RELEASED"
         },
-        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nif not steami_buttons.is_pressed(\"MENU\"):\n  pass\n"
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nif not steami_buttons.is_pressed('MENU'):\n    pass\n"
       },
       {
         "fields": {
           "SWITCH": "UP_BUTTON",
           "STATE": "PRESSED"
         },
-        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nif steami_buttons.is_pressed(\"UP\"):\n  pass\n"
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nif steami_buttons.is_pressed('UP'):\n    pass\n"
       },
       {
         "fields": {
           "SWITCH": "UP_BUTTON",
           "STATE": "RELEASED"
         },
-        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nif not steami_buttons.is_pressed(\"UP\"):\n  pass\n"
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nif not steami_buttons.is_pressed('UP'):\n    pass\n"
       },
       {
         "fields": {
           "SWITCH": "DOWN_BUTTON",
           "STATE": "PRESSED"
         },
-        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nif steami_buttons.is_pressed(\"DOWN\"):\n  pass\n"
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nif steami_buttons.is_pressed('DOWN'):\n    pass\n"
       },
       {
         "fields": {
           "SWITCH": "DOWN_BUTTON",
           "STATE": "RELEASED"
         },
-        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nif not steami_buttons.is_pressed(\"DOWN\"):\n  pass\n"
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nif not steami_buttons.is_pressed('DOWN'):\n    pass\n"
       },
       {
         "fields": {
           "SWITCH": "LEFT_BUTTON",
           "STATE": "PRESSED"
         },
-        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nif steami_buttons.is_pressed(\"LEFT\"):\n  pass\n"
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nif steami_buttons.is_pressed('LEFT'):\n    pass\n"
       },
       {
         "fields": {
           "SWITCH": "LEFT_BUTTON",
           "STATE": "RELEASED"
         },
-        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nif not steami_buttons.is_pressed(\"LEFT\"):\n  pass\n"
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nif not steami_buttons.is_pressed('LEFT'):\n    pass\n"
       },
       {
         "fields": {
           "SWITCH": "RIGHT_BUTTON",
           "STATE": "PRESSED"
         },
-        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nif steami_buttons.is_pressed(\"RIGHT\"):\n  pass\n"
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nif steami_buttons.is_pressed('RIGHT'):\n    pass\n"
       },
       {
         "fields": {
           "SWITCH": "RIGHT_BUTTON",
           "STATE": "RELEASED"
         },
-        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nif not steami_buttons.is_pressed(\"RIGHT\"):\n  pass\n"
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nif not steami_buttons.is_pressed('RIGHT'):\n    pass\n"
       }
     ],
     "io_steami_padInput": [
@@ -836,6 +1352,116 @@
         "python": "from steami import Pad\nfrom steami import PAD_P29\n\nsteami_pad_p29 = Pad(PAD_P29)\n\nsteami_pad_p29.write(0)\n"
       }
     ],
+    "io_steami_printInfo": [
+      {
+        "fields": {},
+        "python": "from steami import Steami\n\nSteami.print_info()\n"
+      }
+    ],
+    "io_steami_readDigitalPinPullUp": [
+      {
+        "fields": {
+          "PIN": "'P0'"
+        },
+        "python": "import machine\n\np0 = machine.Pin('P0', machine.Pin.IN, machine.Pin.PULL_UP)\n\nresult = p0.value()\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P1'"
+        },
+        "python": "import machine\n\np1 = machine.Pin('P1', machine.Pin.IN, machine.Pin.PULL_UP)\n\nresult = p1.value()\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P2'"
+        },
+        "python": "import machine\n\np2 = machine.Pin('P2', machine.Pin.IN, machine.Pin.PULL_UP)\n\nresult = p2.value()\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P3'"
+        },
+        "python": "import machine\n\np3 = machine.Pin('P3', machine.Pin.IN, machine.Pin.PULL_UP)\n\nresult = p3.value()\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P4'"
+        },
+        "python": "import machine\n\np4 = machine.Pin('P4', machine.Pin.IN, machine.Pin.PULL_UP)\n\nresult = p4.value()\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P5'"
+        },
+        "python": "import machine\n\np5 = machine.Pin('P5', machine.Pin.IN, machine.Pin.PULL_UP)\n\nresult = p5.value()\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P6'"
+        },
+        "python": "import machine\n\np6 = machine.Pin('P6', machine.Pin.IN, machine.Pin.PULL_UP)\n\nresult = p6.value()\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P7'"
+        },
+        "python": "import machine\n\np7 = machine.Pin('P7', machine.Pin.IN, machine.Pin.PULL_UP)\n\nresult = p7.value()\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P8'"
+        },
+        "python": "import machine\n\np8 = machine.Pin('P8', machine.Pin.IN, machine.Pin.PULL_UP)\n\nresult = p8.value()\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P9'"
+        },
+        "python": "import machine\n\np9 = machine.Pin('P9', machine.Pin.IN, machine.Pin.PULL_UP)\n\nresult = p9.value()\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P10'"
+        },
+        "python": "import machine\n\np10 = machine.Pin('P10', machine.Pin.IN, machine.Pin.PULL_UP)\n\nresult = p10.value()\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P11'"
+        },
+        "python": "import machine\n\np11 = machine.Pin('P11', machine.Pin.IN, machine.Pin.PULL_UP)\n\nresult = p11.value()\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P12'"
+        },
+        "python": "import machine\n\np12 = machine.Pin('P12', machine.Pin.IN, machine.Pin.PULL_UP)\n\nresult = p12.value()\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P13'"
+        },
+        "python": "import machine\n\np13 = machine.Pin('P13', machine.Pin.IN, machine.Pin.PULL_UP)\n\nresult = p13.value()\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P14'"
+        },
+        "python": "import machine\n\np14 = machine.Pin('P14', machine.Pin.IN, machine.Pin.PULL_UP)\n\nresult = p14.value()\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P15'"
+        },
+        "python": "import machine\n\np15 = machine.Pin('P15', machine.Pin.IN, machine.Pin.PULL_UP)\n\nresult = p15.value()\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P16'"
+        },
+        "python": "import machine\n\np16 = machine.Pin('P16', machine.Pin.IN, machine.Pin.PULL_UP)\n\nresult = p16.value()\n"
+      }
+    ],
     "io_steami_release": [
       {
         "fields": {},
@@ -845,7 +1471,7 @@
     "io_steami_tone": [
       {
         "fields": {},
-        "python": "from steami import tone\n\ntone(int(440), int(250))\n"
+        "python": "from steami import tone\n\ntone(int(440), int(0))\n"
       }
     ],
     "io_steami_waitForButton": [
@@ -996,6 +1622,12 @@
         "python": "from steami import Compass\n\nsteami_compass = Compass()\n\nresult = steami_compass.heading()\n"
       }
     ],
+    "sensors_steami_compassHeadingTilt": [
+      {
+        "fields": {},
+        "python": "from steami import Compass\n\nsteami_compass = Compass()\n\nresult = steami_compass.heading_tilt_compensated()\n"
+      }
+    ],
     "sensors_steami_dewPoint": [
       {
         "fields": {},
@@ -1106,6 +1738,12 @@
         "python": "from steami import Magnetometer\n\nsteami_magnetometer = Magnetometer()\n\nresult = steami_magnetometer.calibrate(12, save=True)\n"
       }
     ],
+    "sensors_steami_microphoneBuffer": [
+      {
+        "fields": {},
+        "python": "from array import array\n\nresult = array('h', bytes(2 * 1600))\n"
+      }
+    ],
     "sensors_steami_microphoneFrequency": [
       {
         "fields": {},
@@ -1122,6 +1760,12 @@
       {
         "fields": {},
         "python": "from steami import Microphone\n\nsteami_microphone = Microphone()\n\nresult = steami_microphone.is_loud()\n"
+      }
+    ],
+    "sensors_steami_microphoneReadInto": [
+      {
+        "fields": {},
+        "python": "from array import array\nfrom steami import Microphone\n\nsteami_microphone = Microphone()\n\nresult = steami_microphone.readinto(array('h', bytes(2 * 1600)))\n"
       }
     ],
     "sensors_steami_orientation": [
