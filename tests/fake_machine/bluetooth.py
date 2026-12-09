@@ -97,12 +97,11 @@ class FakeBLE(object):
         self.services = services
         handles = []
         for _uuid, characteristics in services:
-            service = []
-            for _characteristic in characteristics:
-                handle = 16 + len(self.values)
+            first = 16 + len(self.values)
+            service = tuple(range(first, first + len(characteristics)))
+            for handle in service:
                 self.values[handle] = b""
-                service.append(handle)
-            handles.append(tuple(service))
+            handles.append(service)
         return tuple(handles)
 
     def gatts_write(self, handle, data, send_update=False):
