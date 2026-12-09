@@ -392,6 +392,36 @@ def test_mock_subtitle_rises_until_its_lines_fit_at_240(panel, lines, boxes):
     assert not outside(raw, slack=0)
 
 
+@pytest.mark.parametrize(
+    "lines",
+    (
+        ("Jouer une note",),
+        ("Démarrage...",),
+        ("MENU : jouer",),
+        ("MENU : jouer", "A/B : sauter"),
+        ("Nombre : 0", "Taper des mains"),
+        ("Recherche...", "GAUCHE : menu"),
+        ("3 balises", "DROITE : suite", "GAUCHE : arrêt"),
+    ),
+)
+def test_mock_subtitle_rises_until_its_lines_fit_at_128(panel, lines):
+    # As at 240 and as Arduino (B7): the block rises a row at a time until
+    # every line fits the circle, here at its whole 8x8 cell.
+    s, raw = panel(128)
+    s.subtitle(*lines)
+    assert box(raw, DARK) is not None
+    assert not outside(raw, slack=0), lines
+
+
+def test_mock_subtitle_never_rises_above_its_s_row_at_128(panel):
+    # A line as wide as the panel cannot fit: the block stops with its last
+    # line's top on the S row, where _at() puts a 128 px wide text.
+    s, raw = panel(128)
+    s.subtitle("HAUT/BAS : choix", "DROITE : OK")
+    _, base_y = s._at("S", 128, 1)
+    assert box(raw, DARK)[1] == base_y - s.u(s.CHAR_H + 3)
+
+
 def test_mock_subtitle_cuts_a_line_that_cannot_fit(panel):
     s, raw = panel()
     s.subtitle("ABCDEFGHIJKLMNOPQRST", "x", "ABCDEFGHIJKLMNOPQRST")

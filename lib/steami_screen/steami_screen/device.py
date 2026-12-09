@@ -438,10 +438,10 @@ class Screen:
             block_h = (n - 1) * line_h
             start_y = base_y - block_h // 2
 
+        # The block rises a row at a time until every line fits the circle,
+        # never above its last line's top on the S row (as Arduino, B7): at
+        # its ink rows (8x16 cells) when k > 1, at its whole 8x8 cell on 128.
         if k > 1:
-            # The block rises a row at a time until every line fits the
-            # circle at its ink rows (8x16 cells), never above its last
-            # line's top on the S row.
             masks = [
                 fonts.masks(fonts.face(line, TEXT, k)[0], line)[-1] if line else 0
                 for line in lines
@@ -454,8 +454,18 @@ class Screen:
                         return False
                 return True
 
-            while start_y > base_y - (n - 1) * line_h and not fits(start_y):
-                start_y -= 1
+        else:
+
+            def fits(y):
+                for i in range(n):
+                    top = y + i * line_h
+                    c = self._chord(top, top + self.CHAR_H - 1)
+                    if lines[i] and not (c and tws[i] <= c[1] - c[0] + 1):
+                        return False
+                return True
+
+        while start_y > base_y - (n - 1) * line_h and not fits(start_y):
+            start_y -= 1
 
         cx = self.width // 2
         for i, line in enumerate(lines):
