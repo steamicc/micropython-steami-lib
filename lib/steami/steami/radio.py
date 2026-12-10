@@ -25,6 +25,7 @@ import bluetooth
 from machine import Timer
 from micropython import const
 
+from steami import radio_msg
 from steami.const import E_NO_MEMORY, E_NOT_ANSWERING, Status
 from steami.handle import Handle
 
@@ -55,6 +56,15 @@ _INTERVAL_MS = const(100)
 _INTERVAL_MIN_MS = const(20)
 _MAX_AGE_MS = const(3000)
 _MAX_DEVICES = const(16)
+
+# The kit's messages (radio_msg): a message goes out as numbered frames, each
+# held _MSG_HOLD_MS (less and nothing gets through), _MSG_ROUNDS times over.
+_MSG_HOLD_MS = const(200)
+_MSG_ROUNDS = const(3)
+_MSG_INTERVAL_MS = const(30)
+_MSG_MAX = const(128)  # bytes of body
+_MSG_QUEUE = const(8)  # messages kept for receive()
+_MSG_HEADER = const(7)  # a frame of a message has this many bytes of header at least
 
 # What the radio does.
 _IDLE = const(0)
@@ -185,6 +195,11 @@ class Radio(Handle):
         self._hold = False  # scan() or end() runs: the background waits
         self._done = False  # _IRQ_SCAN_DONE came
         self._table = {}  # {address: [name, rssi, data, ticks, new]}
+        self._group = 0
+        self._msgid = getrandbits(8)  # a rebooted board rarely repeats its last number
+        self._sending = False
+        self._queue = []  # (kind, name, value, sender) heard, oldest first
+        self._reasm = radio_msg.Reassembler()
 
     def begin(self):
         """Activate the radio. True when it runs. Idempotent."""
@@ -262,9 +277,54 @@ class Radio(Handle):
                 self._quiet()
                 self._start()
 
+    def set_group(self, group):
+        """Group of the messages sent and received, 0 to 255 (default 0)."""
+        if not isinstance(group, int) or not 0 <= group <= 255:
+            raise ValueError("group is {}, 0 to 255 expected".format(group))
+        self._group = group
+
+    def send(self, text):
+        """Send a text of 128 bytes of UTF-8 at most, blocking until it is out.
+
+        The kit's message: the radio does not listen while it goes out (about
+        0.6 s per 22 bytes), then advertising and listening resume as before.
+        Raises ValueError when it is too long, before anything is sent.
+        """
+        self._post(radio_msg.KIND_STRING, None, text)
+
+    def send_value(self, name, value):
+        """Send a name and a value (int, float or text), blocking, as send().
+
+        The name, a NUL byte and the value as text must fit in 128 bytes.
+        """
+        if isinstance(value, str):
+            kind = radio_msg.KIND_TEXT
+        elif isinstance(value, float):
+            kind = radio_msg.KIND_FLOAT
+        elif isinstance(value, int):
+            kind = radio_msg.KIND_INT
+        else:
+            raise ValueError("value must be an int, a float or a text")
+        self._post(kind, name, value)
+
+    def sending(self):
+        """True while send() or send_value() runs (seen from a callback)."""
+        return self._sending
+
     # --------------------------------------------------
     # Receiving
     # --------------------------------------------------
+
+    def receive(self):
+        """The oldest message heard, as (kind, name, value, sender), or None.
+
+        kind is 0 for a text (name None), 1 for an int, 2 for a float, 3 for
+        a text with a name. sender is "XXXX", the end of name() of the
+        sender. Only the messages of the group (set_group) are kept: 8 at
+        most, the oldest is lost beyond. Needs listen().
+        """
+        self._kick()
+        return self._queue.pop(0) if self._queue else None
 
     def listen(self, on=True):
         """Listen in the background (on=True), or stop at the end of the running scan."""
@@ -362,6 +422,7 @@ class Radio(Handle):
         self._frame = None
         self._listening = False
         self._table.clear()
+        del self._queue[:]
         self._hold = False
         self._chip = None
         self._status = Status.NOT_STARTED
@@ -383,6 +444,58 @@ class Radio(Handle):
         if best is None or ticks_diff(now, best[_TICKS]) > self._max_age:
             return None
         return best
+
+    def _post(self, kind, name, value):
+        body = radio_msg.body_of(kind, name, value)
+        if len(body) > _MSG_MAX:
+            raise ValueError(
+                "message of {} bytes, {} at most: shorten it".format(len(body), _MSG_MAX)
+            )
+        if not self.begin():
+            return
+        sender = self._mac[-2] << 8 | self._mac[-1]
+        msgid = self._msgid
+        self._msgid = (msgid + 1) & 0xFF
+        data = radio_msg.encode(self._group, sender, msgid, kind, body)
+        self._transmit([bytes((len(d) + 1, _AD_MANUFACTURER)) + d for d in data])
+
+    def _transmit(self, frames):
+        # Pause the background like scan() does, advertise each frame for
+        # _MSG_HOLD_MS, _MSG_ROUNDS times over, then give the hand back.
+        self._hold = True
+        self._sending = True
+        try:
+            self._halt()
+            for _ in range(_MSG_ROUNDS):
+                for f in frames:
+                    try:
+                        self._ble.gap_advertise(_MSG_INTERVAL_MS * 1000, f, connectable=False)
+                    except OSError:
+                        pass  # the stack refused this one: the next rounds repeat it
+                    sleep_ms(_MSG_HOLD_MS)
+            try:
+                self._ble.gap_advertise(None)
+            except OSError:
+                pass
+        finally:
+            self._sending = False
+            self._hold = False
+            self._start()
+
+    def _message(self, data):
+        # A frame of a message: queue the message once it is complete.
+        done = self._reasm.feed(data, ticks_ms())
+        if done is None:
+            return
+        group, sender, _, kind, body = done
+        if group != self._group:
+            return
+        parsed = radio_msg.parse_body(kind, body)
+        if parsed is None:
+            return
+        if len(self._queue) >= _MSG_QUEUE:
+            del self._queue[0]
+        self._queue.append((kind, parsed[0], parsed[1], "{:04X}".format(sender)))
 
     def _advertise_ms(self):
         return max(_ADVERTISE_MS, self._interval_ms)
@@ -500,6 +613,11 @@ class Radio(Handle):
         if key == self._mac:
             return
         name, payload = _fields(adv)
+        # A message frame (marker, then 6 bytes of header) is no state frame:
+        # the 1 and 2 bytes of a value, or 0x02 of a text, never look like it.
+        if payload is not None and len(payload) >= _MSG_HEADER and payload[0] == radio_msg.MARKER:
+            self._message(payload)
+            return
         now = ticks_ms()
         table = self._table
         device = table.get(key)

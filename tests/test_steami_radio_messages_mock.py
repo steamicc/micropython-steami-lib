@@ -1,0 +1,376 @@
+"""Mock tests of the kit's messages in steami.Radio: send, receive, groups.
+
+The frame codec is tested apart (test_steami_radio_msg_mock.py). Here Radio
+runs over the fake clock and FakeBLE of tests/radio_rig.py: a message sent
+mutes the scan and advertises each frame for 200 ms, 3 rounds; the messages
+heard go to a queue of 8, read by receive().
+"""
+
+import pytest
+
+from tests import radio_rig
+from tests.fake_machine.bluetooth import frame
+
+rig = radio_rig.rig  # the fixture
+
+OTHER = bytes((0xC0, 0x01, 0x02, 0x03, 0x04, 0x05))
+THIRD = bytes((0xC0, 0x01, 0x02, 0x03, 0x04, 0x06))
+SENDER = 0x1234  # "1234"
+SENDER2 = 0xABCD  # "ABCD"
+OWN = 0x37DE  # the last two bytes of the address of FakeBLE
+
+
+def ad(data):
+    """The AD structure of manufacturer data: the whole frame of a message."""
+    return bytes((len(data) + 1, 0xFF)) + data
+
+
+def frames_of(group, sender, msgid, kind, body):
+    from steami import radio_msg
+
+    return [ad(d) for d in radio_msg.encode(group, sender, msgid, kind, body)]
+
+
+def hear_message(rig, sender, msgid, kind, body, group=0, addr=OTHER):
+    """Put every frame of a message on the air, in order."""
+    for f in frames_of(group, sender, msgid, kind, body):
+        assert rig.ble.hear(addr, -50, f)
+
+
+def listening(rig):
+    radio = rig.Radio()
+    radio.listen()
+    assert rig.ble.scanning is not None
+    return radio
+
+
+def advertise_log(rig):
+    """Wrap gap_advertise: a list of (ms, interval_us, data) of each call."""
+    log = []
+    real = rig.ble.gap_advertise
+
+    def spy(interval_us, adv_data=None, **kw):
+        log.append((rig.now, interval_us, None if adv_data is None else bytes(adv_data)))
+        return real(interval_us, adv_data, **kw)
+
+    rig.ble.gap_advertise = spy
+    return log
+
+
+# --------------------------------------------------
+# Send
+# --------------------------------------------------
+
+
+def test_mock_send_mutes_listening(rig):
+    radio = listening(rig)
+    log = advertise_log(rig)
+    scanned = []
+    rig.on_ms = lambda: scanned.append(rig.ble.scanning is not None)
+    start = rig.now
+    radio.send("hello")
+    rig.on_ms = None
+    assert not any(scanned)  # never listening during the send
+    expected = frames_of(0, OWN, 0, 0, b"hello")
+    assert len(expected) == 1
+    rounds = [e for e in log if e[2] is not None]
+    assert [e[2] for e in rounds] == expected * 3
+    assert all(e[1] == 30000 for e in rounds)
+    # Each frame is held 200 ms: 3 rounds, then the advertisement stops.
+    first = rounds[0][0]
+    assert first - start <= 10  # the scan is stopped first
+    assert [e[0] - first for e in rounds] == [0, 200, 400]
+    assert log[-1] == (first + 600, None, None)
+    assert rig.ble.advertising is None
+    assert rig.ble.scanning is not None  # listening is back
+    assert radio.sending() is False
+    assert rig.ble.refused == []
+
+
+def test_mock_send_several_frames_in_order_and_rounds(rig):
+    radio = rig.Radio()
+    log = advertise_log(rig)
+    body = ("a" * 30).encode()
+    start = rig.now
+    radio.send("a" * 30)
+    expected = frames_of(0, OWN, 0, 0, body)
+    assert len(expected) == 2
+    sent = [e[2] for e in log if e[2] is not None]
+    assert sent == expected * 3
+    assert rig.now - start == 6 * 200
+    assert rig.ble.advertising is None
+    assert rig.ble.scanning is None  # was not listening, stays so
+
+
+def test_mock_send_resumes_state_advertising_and_listening(rig):
+    radio = rig.Radio()
+    radio.advertise("STeaMi-S", 7)
+    radio.listen()
+    radio.send("hi")
+    # The state frame is back (or listening, per the alternation): no stuck phase.
+    rig.advance(1000)
+    assert rig.ble.refused == []
+    assert rig.ble.advertising is not None or rig.ble.scanning is not None
+    seen = set()
+    for _ in range(40):
+        rig.advance(50)
+        seen.add(rig.ble.advertising is not None)
+        seen.add(rig.ble.scanning is not None)
+    assert True in seen
+
+
+def test_mock_send_value_kinds(rig):
+    radio = rig.Radio()
+    log = advertise_log(rig)
+    radio.send_value("n", 42)
+    radio.send_value("f", 1.5)
+    radio.send_value("t", "ok")
+    sent = [e[2] for e in log if e[2] is not None]
+    expected = (
+        frames_of(0, OWN, 0, 1, b"n\x0042")
+        + frames_of(0, OWN, 1, 2, b"f\x001.5")
+        + frames_of(0, OWN, 2, 3, b"t\x00ok")
+    )
+    assert sent == [f for f in expected for _ in range(3)]
+
+
+def test_mock_msgid_increments_and_wraps(rig, monkeypatch):
+    monkeypatch.setattr(rig.steami.radio, "getrandbits", lambda bits: 255)
+    radio = rig.Radio()
+    log = advertise_log(rig)
+    radio.send("a")
+    radio.send("b")
+    ids = [e[2][6] for e in log if e[2] is not None]  # [0] length, [1] 0xFF, then data
+    assert ids[0] == 255 and ids[3] == 0
+
+
+def test_mock_msgid_random_start(rig, monkeypatch):
+    values = iter((3, 200))
+    monkeypatch.setattr(rig.steami.radio, "getrandbits", lambda bits: next(values))
+    first = rig.Radio()
+    second = rig.Radio()
+    log = advertise_log(rig)
+    first.send("a")
+    second.send("b")
+    ids = [e[2][6] for e in log if e[2] is not None]
+    assert ids[0] == 3
+    assert ids[3] == 200
+
+
+def test_mock_send_too_long(rig):
+    radio = rig.Radio()
+    log = advertise_log(rig)
+    with pytest.raises(ValueError, match="message of 129 bytes, 128 at most: shorten it"):
+        radio.send("a" * 129)
+    with pytest.raises(ValueError, match="message of 130 bytes, 128 at most"):
+        radio.send("é" * 65)  # 2 bytes each
+    with pytest.raises(ValueError, match="128 at most"):
+        radio.send_value("n", "x" * 128)  # the name, a NUL and the value
+    assert log == []
+    assert rig.ble.calls == []
+    radio.send("a" * 128)  # the limit is fine
+    assert any(e[2] is not None for e in log)
+
+
+def test_mock_send_value_rejects_bad_name(rig):
+    radio = rig.Radio()
+    with pytest.raises(ValueError):
+        radio.send_value("a\x00b", 1)
+    assert rig.ble.calls == []
+
+
+def test_mock_send_without_the_radio_does_nothing(rig):
+    rig.ble.fail_active = OSError("BLE timeout")
+    radio = rig.Radio()
+    radio.send("hello")
+    radio.send_value("a", 1)
+    assert radio.receive() is None
+    assert radio.sending() is False
+    assert rig.ble.calls == []
+
+
+def test_mock_send_does_not_start_a_listening_that_was_not_asked(rig):
+    radio = rig.Radio()
+    radio.send("x")
+    rig.advance(1000)
+    assert rig.ble.scanning is None
+    assert rig.ble.advertising is None
+
+
+# --------------------------------------------------
+# Group
+# --------------------------------------------------
+
+
+def test_mock_set_group_range_and_frames(rig):
+    radio = rig.Radio()
+    with pytest.raises(ValueError):
+        radio.set_group(-1)
+    with pytest.raises(ValueError):
+        radio.set_group(256)
+    log = advertise_log(rig)
+    radio.set_group(255)
+    radio.send("g")
+    assert next(e[2] for e in log if e[2] is not None) == frames_of(255, OWN, 0, 0, b"g")[0]
+
+
+def test_mock_group_filter(rig):
+    radio = listening(rig)
+    radio.set_group(4)
+    hear_message(rig, SENDER, 1, 0, b"zero", group=0)
+    assert radio.receive() is None
+    hear_message(rig, SENDER, 2, 0, b"four", group=4)
+    assert radio.receive() == (0, None, "four", "1234")
+    assert radio.receive() is None
+
+
+# --------------------------------------------------
+# Receive
+# --------------------------------------------------
+
+
+def test_mock_receive_before_anything_is_none(rig):
+    radio = rig.Radio()
+    assert radio.receive() is None
+
+
+def test_mock_receive_fifo_order(rig):
+    radio = listening(rig)
+    hear_message(rig, SENDER, 1, 0, b"first")
+    hear_message(rig, SENDER2, 1, 1, b"n\x0042", addr=THIRD)
+    hear_message(rig, SENDER, 2, 3, b"t\x00" + "ç".encode())
+    assert radio.receive() == (0, None, "first", "1234")
+    assert radio.receive() == (1, "n", 42, "ABCD")
+    assert radio.receive() == (3, "t", "ç", "1234")
+    assert radio.receive() is None
+
+
+def test_mock_receive_value_kinds(rig):
+    radio = listening(rig)
+    hear_message(rig, SENDER, 1, 2, b"pi\x003.5")
+    hear_message(rig, SENDER, 2, 1, b"n\x00-7")
+    assert radio.receive() == (2, "pi", 3.5, "1234")
+    assert radio.receive() == (1, "n", -7, "1234")
+
+
+def test_mock_sender_is_hex_with_leading_zeros(rig):
+    radio = listening(rig)
+    hear_message(rig, 0x00AB, 1, 0, b"x")
+    assert radio.receive()[3] == "00AB"
+
+
+def test_mock_queue_overflow(rig):
+    radio = listening(rig)
+    for i in range(9):
+        hear_message(rig, SENDER, i, 0, bytes((0x41 + i,)))
+    got = [radio.receive()[2] for _ in range(8)]
+    assert got == ["B", "C", "D", "E", "F", "G", "H", "I"]  # "A" was lost
+    assert radio.receive() is None
+
+
+def test_mock_interleaved_senders_are_both_reassembled(rig):
+    radio = listening(rig)
+    one = frames_of(0, SENDER, 5, 0, ("é" * 30).encode())  # 60 bytes: 3 frames
+    two = frames_of(0, SENDER2, 5, 0, ("z" * 50).encode())  # 3 frames
+    assert len(one) == len(two) == 3
+    for a, b in zip(one, two):
+        assert rig.ble.hear(OTHER, -50, a)
+        assert rig.ble.hear(THIRD, -50, b)
+    got = {radio.receive(), radio.receive()}
+    assert got == {(0, None, "é" * 30, "1234"), (0, None, "z" * 50, "ABCD")}
+    assert radio.receive() is None
+
+
+def test_mock_frames_out_of_order(rig):
+    radio = listening(rig)
+    fs = frames_of(0, SENDER, 9, 0, b"x" * 50)
+    for f in reversed(fs):
+        rig.ble.hear(OTHER, -50, f)
+    assert radio.receive() == (0, None, "x" * 50, "1234")
+
+
+def test_mock_repeated_rounds_give_one_message(rig):
+    radio = listening(rig)
+    for _ in range(3):
+        hear_message(rig, SENDER, 1, 0, b"once")
+    assert radio.receive() == (0, None, "once", "1234")
+    assert radio.receive() is None
+
+
+def test_mock_reboot_same_msgid(rig):
+    radio = listening(rig)
+    hear_message(rig, SENDER, 7, 0, b"before")
+    assert radio.receive() == (0, None, "before", "1234")
+    rig.advance(2000)
+    hear_message(rig, SENDER, 7, 0, b"after")
+    assert radio.receive() is None  # 2 s later: a repeat
+    rig.advance(9000)
+    hear_message(rig, SENDER, 7, 0, b"after")
+    assert radio.receive() == (0, None, "after", "1234")  # 11 s later
+
+
+def test_mock_malformed_body_is_dropped(rig):
+    radio = listening(rig)
+    hear_message(rig, SENDER, 1, 0, b"\xff\xfe")  # not UTF-8
+    hear_message(rig, SENDER, 2, 1, b"no separator")
+    hear_message(rig, SENDER, 3, 1, b"n\x00abc")  # not an integer
+    hear_message(rig, SENDER, 4, 0, b"fine")
+    assert radio.receive() == (0, None, "fine", "1234")
+    assert radio.receive() is None
+
+
+def test_mock_garbage_frames_do_not_raise(rig):
+    radio = listening(rig)
+    for data in (b"\x03\x00\x34\x12\x01\x00\x00", b"\x03\x00\x34\x12\x01\x21\x09ab"):
+        rig.ble.hear(OTHER, -50, ad(data))
+    assert radio.receive() is None
+
+
+def test_mock_own_frames_are_ignored(rig):
+    radio = listening(rig)
+    for f in frames_of(0, SENDER, 1, 0, b"echo"):
+        rig.ble.hear(rig.ble.mac, -20, f)
+    assert radio.receive() is None
+
+
+# --------------------------------------------------
+# Messages and state frames side by side
+# --------------------------------------------------
+
+
+def test_mock_state_and_messages_coexist(rig):
+    radio = listening(rig)
+    rig.ble.hear(OTHER, -60, frame("KA", b"\x02hey"))
+    hear_message(rig, SENDER, 1, 0, b"msg")
+    assert radio.value("KA") == "hey"
+    assert radio.receive() == (0, None, "msg", "1234")
+    assert radio.receive() is None
+    # A message frame is not a device: neither listed nor "received".
+    assert radio.devices() == ["KA"]
+    assert radio.received("KA") is True
+    assert radio.received("KA") is False
+
+
+def test_mock_state_values_that_start_with_the_marker_stay_values(rig):
+    radio = listening(rig)
+    rig.ble.hear(OTHER, -60, frame("A", b"\x03"))  # int8 3
+    rig.ble.hear(THIRD, -60, frame("B", b"\x03\x01"))  # int16 259
+    assert radio.value("A") == 3
+    assert radio.value("B") == 259
+    assert radio.receive() is None
+
+
+def test_mock_message_frame_alone_adds_no_device(rig):
+    radio = listening(rig)
+    hear_message(rig, SENDER, 1, 0, b"msg")
+    assert radio.devices() == []
+    assert radio._table == {}
+
+
+def test_mock_scan_still_works_and_ignores_messages(rig):
+    radio = rig.Radio()
+    rig.on_ms = lambda: (
+        rig.ble.hear(OTHER, -60, frame("STeaMi-S", b"\x01\x02")) if rig.now == 10 else None
+    )
+    assert radio.scan(100) == 1
+    rig.on_ms = None
