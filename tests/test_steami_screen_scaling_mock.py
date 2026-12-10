@@ -874,6 +874,23 @@ def test_mock_face_grid_at_240(panel, mods, compact, cell, ox, oy):
     assert set(lit(raw)) == expected
 
 
+def test_mock_face_skull(panel, mods):
+    steami_screen, _ = mods
+    bitmap = steami_screen.FACES["skull"]
+    assert bitmap == (0x3C, 0x7E, 0xDB, 0xDB, 0xFF, 0x7E, 0x3C, 0x5A)
+    s, raw = panel()
+    s.face("skull")
+    expected = {
+        (40 + c * 20 + dx, 40 + r * 20 + dy)
+        for r in range(8)
+        for c in range(8)
+        if bitmap[r] & (0x80 >> c)
+        for dx in range(20)
+        for dy in range(20)
+    }
+    assert set(lit(raw)) == expected
+
+
 def test_mock_watch_numbers_at_240(panel):
     # Arduino test_watch_numbers_golden: "12", "3", "6", "9" at R - u(15) = 77,
     # 8x16 cells centred on their points (x - tw // 2, y - text_height() // 2).

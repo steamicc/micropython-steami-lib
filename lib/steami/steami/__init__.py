@@ -37,6 +37,7 @@ _SUBMODULES = {
     "Screen": "screen",
     "Microphone": "microphone",
     "Radio": "radio",
+    "key_from_text": "keys",
     "tone": "buzzer",
     "no_tone": "buzzer",
 }
