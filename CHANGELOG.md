@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.66.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.65.0...v0.66.0) (2026-12-10)
+
+
+### Features
+
+* **steami:** Radio sends and receives the kit's messages, with groups. ([#724](https://github.com/steamicc/micropython-steami-lib/issues/724)) ([08d28d0](https://github.com/steamicc/micropython-steami-lib/commit/08d28d0f5df5deeb331b92e1fa89a6abd91b6164)), closes [#723](https://github.com/steamicc/micropython-steami-lib/issues/723)
+
 # [0.65.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.64.2...v0.65.0) (2026-12-10)
 
 
