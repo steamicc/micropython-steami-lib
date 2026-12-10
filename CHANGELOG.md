@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.65.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.64.2...v0.65.0) (2026-12-10)
+
+
+### Features
+
+* **steami:** Encode the kit's radio messages into numbered frames. ([#722](https://github.com/steamicc/micropython-steami-lib/issues/722)) ([090c134](https://github.com/steamicc/micropython-steami-lib/commit/090c134546fe395f86f8d2ba5327ff1befd064c4)), closes [#721](https://github.com/steamicc/micropython-steami-lib/issues/721)
+
 ## [0.64.2](https://github.com/steamicc/micropython-steami-lib/compare/v0.64.1...v0.64.2) (2026-12-09)
 
 
