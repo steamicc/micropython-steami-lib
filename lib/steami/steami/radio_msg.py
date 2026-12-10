@@ -1,0 +1,148 @@
+"""Radio messages: the frame codec of the kit's messages (no bluetooth here).
+
+A message (a text, or a name with an integer, a float or a text) goes over
+BLE legacy advertising, whose 31 bytes hold one AD structure of manufacturer
+data and nothing else. A message of up to 128 bytes is therefore split into
+numbered frames. The data of a frame, without the AD length and type bytes:
+
+    [0]     MARKER (0x03)
+    [1]     group
+    [2..3]  sender, little-endian
+    [4]     message id
+    [5]     (index << 4) | total, total 1 to 15, index 0 to total - 1
+    [6]     kind: KIND_STRING, KIND_INT, KIND_FLOAT or KIND_TEXT
+    [7..28] a chunk of the body, 22 bytes at most
+
+The body is UTF-8, cut on bytes (a character can straddle two frames) and
+decoded once the message is complete. For the kinds 1 to 3 it is the name,
+a NUL byte, then the value as text. An empty body is still one frame.
+
+The Arduino library ports this codec and reuses tests/vectors/radio_msg.json.
+"""
+
+from micropython import const
+
+MARKER = const(0x03)
+CHUNK = const(22)
+MAX_BODY = const(128)
+KIND_STRING = const(0)
+KIND_INT = const(1)
+KIND_FLOAT = const(2)
+KIND_TEXT = const(3)
+
+_HEADER = const(7)
+_TICKS_MASK = const(0x3FFFFFFF)  # time.ticks_ms() wraps at 2**30
+
+
+def encode(group, sender, msgid, kind, body):
+    """Return the manufacturer data of each frame of a message (list of bytes)."""
+    if not 0 <= group <= 255:
+        raise ValueError("group is %d, 0 to 255 expected" % group)
+    if not 0 <= sender <= 0xFFFF:
+        raise ValueError("sender is %d, 0 to 65535 expected" % sender)
+    if not 0 <= msgid <= 255:
+        raise ValueError("msgid is %d, 0 to 255 expected" % msgid)
+    if not KIND_STRING <= kind <= KIND_TEXT:
+        raise ValueError("kind is %d, 0 to 3 expected" % kind)
+    n = len(body)
+    if n > MAX_BODY:
+        raise ValueError("body is %d bytes, %d at most" % (n, MAX_BODY))
+    total = (n + CHUNK - 1) // CHUNK or 1
+    lo, hi = sender & 0xFF, sender >> 8
+    return [
+        bytes((MARKER, group, lo, hi, msgid, (i << 4) | total, kind))
+        + body[i * CHUNK : (i + 1) * CHUNK]
+        for i in range(total)
+    ]
+
+
+def body_of(kind, name, value):
+    """Return the body of a message: the text, or name, NUL and value as text."""
+    if kind == KIND_STRING:
+        return value.encode()
+    if kind == KIND_INT:
+        text = str(value)
+    elif kind == KIND_FLOAT:
+        text = "%g" % value
+    elif kind == KIND_TEXT:
+        text = value
+    else:
+        raise ValueError("kind is %d, 0 to 3 expected" % kind)
+    if name is None or "\x00" in name:
+        raise ValueError("name must be a text without NUL")
+    return name.encode() + b"\x00" + text.encode()
+
+
+def parse_body(kind, body):
+    """Return (None, text) for a string, (name, value) for the other kinds.
+
+    The body comes from the air, so a malformed one (no NUL, invalid UTF-8,
+    a value that is not a number, an unknown kind) gives None, never an error.
+    """
+    try:
+        if kind == KIND_STRING:
+            return None, str(body, "utf-8")
+        sep = body.index(b"\x00")
+        name = str(body[:sep], "utf-8")
+        text = str(body[sep + 1 :], "utf-8")
+        if kind == KIND_INT:
+            return name, int(text)
+        if kind == KIND_FLOAT:
+            return name, float(text)
+        if kind == KIND_TEXT:
+            return name, text
+    except ValueError:  # includes UnicodeError
+        pass
+    return None
+
+
+class Reassembler(object):
+    """Put the frames back together, whatever their order, sender by sender.
+
+    A message is told by (sender, msgid). Once complete it is not given again
+    for max_age_ms (a sender repeats its frames), and one left incomplete is
+    forgotten after max_age_ms.
+    """
+
+    def __init__(self, max_age_ms=10000):
+        self._max_age = max_age_ms
+        self._open = {}  # (sender, msgid) -> [start, group, kind, total, parts, count]
+        self._done = {}  # (sender, msgid) -> time of completion
+
+    def _forget(self, table, now, index):
+        old = [
+            k
+            for k, v in table.items()
+            if (now - (v[0] if index else v)) & _TICKS_MASK > self._max_age
+        ]
+        for k in old:
+            del table[k]
+
+    def feed(self, data, now_ms):
+        """Take a frame; return (group, sender, msgid, kind, body) when a message completes."""
+        self._forget(self._open, now_ms, True)
+        self._forget(self._done, now_ms, False)
+        if len(data) < _HEADER or data[0] != MARKER:
+            return None
+        total = data[5] & 0x0F
+        index = data[5] >> 4
+        kind = data[6]
+        if total == 0 or index >= total or kind > KIND_TEXT:
+            return None
+        key = (data[2] | data[3] << 8, data[4])
+        if key in self._done:
+            return None
+        msg = self._open.get(key)
+        if msg is None:
+            msg = self._open[key] = [now_ms, data[1], kind, total, [None] * total, 0]
+        elif msg[2] != kind or msg[3] != total or msg[1] != data[1]:
+            return None
+        if msg[4][index] is not None:
+            return None
+        msg[4][index] = bytes(data[_HEADER:])
+        msg[5] += 1
+        if msg[5] < total:
+            return None
+        del self._open[key]
+        self._done[key] = now_ms
+        return msg[1], key[0], key[1], kind, b"".join(msg[4])

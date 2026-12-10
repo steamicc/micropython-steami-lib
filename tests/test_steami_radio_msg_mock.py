@@ -1,0 +1,213 @@
+"""Mock tests of steami.radio_msg, the frame codec of the radio messages.
+
+The module is pure (no bluetooth, no machine): only micropython.const is faked.
+tests/vectors/radio_msg.json is shared with the Arduino library, which ports
+the same codec.
+"""
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+from tests.fake_machine import micropython_stub
+
+ROOT = Path(__file__).parent.parent
+VECTORS = json.loads((ROOT / "tests" / "vectors" / "radio_msg.json").read_text())
+
+
+@pytest.fixture
+def msg(monkeypatch):
+    """The steami.radio_msg module, freshly imported."""
+    monkeypatch.setitem(sys.modules, "micropython", micropython_stub)
+    monkeypatch.syspath_prepend(str(ROOT / "lib" / "steami"))
+    for name in list(sys.modules):
+        if name == "steami" or name.startswith("steami."):
+            monkeypatch.delitem(sys.modules, name)
+    import steami.radio_msg
+
+    yield steami.radio_msg
+    for name in list(sys.modules):
+        if name == "steami" or name.startswith("steami."):
+            del sys.modules[name]
+
+
+def test_encode_short(msg):
+    assert msg.encode(5, 0x4CAE, 7, 0, b"hi") == [bytes([3, 5, 0xAE, 0x4C, 7, 0x01, 0]) + b"hi"]
+
+
+def test_encode_splits_22(msg):
+    frames = msg.encode(1, 2, 3, 0, bytes(range(60)))
+    assert [f[5] for f in frames] == [0x03, 0x13, 0x23]
+    assert all(len(f) <= 29 for f in frames)
+    assert b"".join(f[7:] for f in frames) == bytes(range(60))
+
+
+def test_empty_body_is_one_frame(msg):
+    assert msg.encode(1, 2, 3, 0, b"") == [bytes([3, 1, 2, 0, 3, 0x01, 0])]
+
+
+def test_too_long(msg):
+    assert len(msg.encode(1, 2, 3, 0, b"x" * 128)) == 6
+    with pytest.raises(ValueError, match="128 at most"):
+        msg.encode(1, 2, 3, 0, b"x" * 129)
+
+
+def test_roundtrip_utf8_split(msg):
+    body = ("a" * 21 + "é" + "b").encode()
+    frames = msg.encode(9, 0x1234, 200, 0, body)
+    assert len(frames) == 2
+    assert frames[0][-1] == body[21]  # the first byte of é ends the first frame
+    r = msg.Reassembler()
+    assert r.feed(frames[1], 0) is None
+    assert r.feed(frames[0], 1) == (9, 0x1234, 200, 0, body)
+    assert msg.parse_body(0, body) == (None, "a" * 21 + "éb")
+
+
+def test_duplicate_ignored_then_expires(msg):
+    frame = msg.encode(1, 2, 3, 0, b"hello")[0]
+    r = msg.Reassembler()
+    assert r.feed(frame, 0) == (1, 2, 3, 0, b"hello")
+    assert r.feed(frame, 5000) is None
+    assert r.feed(frame, 10000) is None
+    assert r.feed(frame, 10001) == (1, 2, 3, 0, b"hello")
+
+
+def test_duplicate_of_multiframe_ignored(msg):
+    frames = msg.encode(1, 2, 3, 0, b"x" * 50)
+    r = msg.Reassembler()
+    assert [r.feed(f, 0) is not None for f in frames] == [False, False, True]
+    assert [r.feed(f, 100) for f in frames] == [None, None, None]
+
+
+def test_incomplete_dropped_after_max_age(msg):
+    frames = msg.encode(1, 2, 3, 0, b"x" * 50)
+    r = msg.Reassembler()
+    assert r.feed(frames[0], 0) is None
+    assert r.feed(frames[1], 9000) is None
+    # The first two are forgotten: the last one alone does not complete anything.
+    assert r.feed(frames[2], 10001) is None
+    assert r.feed(frames[1], 10002) is None
+    assert r.feed(frames[0], 10003) == (1, 2, 3, 0, b"x" * 50)
+
+
+def test_interleaved_senders(msg):
+    a = msg.encode(1, 0x0A, 1, 0, b"A" * 30)
+    b = msg.encode(1, 0x0B, 1, 0, b"B" * 30)
+    r = msg.Reassembler()
+    out = [r.feed(f, i) for i, f in enumerate([a[0], b[0], b[1], a[1]])]
+    assert out == [None, None, (1, 0x0B, 1, 0, b"B" * 30), (1, 0x0A, 1, 0, b"A" * 30)]
+
+
+def test_fifteen_frames_reassemble(msg):
+    chunks = [bytes([65 + i]) * 22 for i in range(15)]
+    frames = [bytes([3, 1, 2, 0, 9, (i << 4) | 15, 0]) + c for i, c in enumerate(chunks)]
+    r = msg.Reassembler()
+    out = [r.feed(f, 0) for f in reversed(frames)]
+    assert out[:-1] == [None] * 14
+    assert out[-1] == (1, 2, 9, 0, b"".join(chunks))
+
+
+def test_invalid_frames_ignored(msg):
+    r = msg.Reassembler()
+    good = msg.encode(1, 2, 3, 0, b"ok")[0]
+    for bad in (
+        b"",
+        good[:6],
+        b"\x04" + good[1:],  # wrong marker
+        good[:5] + b"\x00" + good[6:],  # total 0
+        good[:5] + b"\x21" + good[6:],  # index 2 of 1
+        good[:6] + b"\x04" + good[7:],  # unknown kind
+    ):
+        assert r.feed(bad, 0) is None
+    assert r.feed(good, 0) == (1, 2, 3, 0, b"ok")
+
+
+def test_body_value_kinds(msg):
+    assert msg.body_of(1, "pi", 3) == b"pi\x003"
+    assert msg.body_of(2, "x", 1.5) == b"x\x001.5"
+    assert msg.body_of(3, "é", "ok") == "é".encode() + b"\x00ok"
+    assert msg.body_of(0, None, "hé") == "hé".encode()
+    assert msg.parse_body(2, b"x\x001.5") == ("x", 1.5)
+    assert msg.parse_body(1, b"n\x00-12") == ("n", -12)
+    assert msg.parse_body(3, b"t\x00a b") == ("t", "a b")
+    assert msg.parse_body(3, b"t\x00") == ("t", "")
+
+
+def test_parse_body_malformed_gives_none(msg):
+    assert msg.parse_body(1, b"no separator") is None
+    assert msg.parse_body(2, b"x") is None
+    assert msg.parse_body(3, b"") is None
+    assert msg.parse_body(1, b"n\x00abc") is None
+    assert msg.parse_body(1, b"n\x001.5") is None
+    assert msg.parse_body(2, b"n\x00abc") is None
+    assert msg.parse_body(2, b"n\x00") is None
+    assert msg.parse_body(0, b"\xff\xfe") is None
+    assert msg.parse_body(3, b"n\x00\xc3") is None
+    assert msg.parse_body(1, b"\xc3\x00" + b"1") is None
+    assert msg.parse_body(4, b"n\x001") is None
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        (256, 1, 1, 0),
+        (-1, 1, 1, 0),
+        (1, 65536, 1, 0),
+        (1, -1, 1, 0),
+        (1, 1, 256, 0),
+        (1, 1, -1, 0),
+        (1, 1, 1, 4),
+        (1, 1, 1, -1),
+    ],
+)
+def test_encode_rejects_out_of_range(msg, args):
+    with pytest.raises(ValueError, match="expected"):
+        msg.encode(*args, b"x")
+
+
+def test_encode_accepts_range_limits(msg):
+    assert msg.encode(255, 65535, 255, 3, b"")[0][:5] == bytes([3, 255, 255, 255, 255])
+    assert msg.encode(0, 0, 0, 0, b"")[0][:5] == bytes([3, 0, 0, 0, 0])
+
+
+def test_body_of_rejects_bad_input(msg):
+    with pytest.raises(ValueError, match="kind"):
+        msg.body_of(4, "n", "v")
+    with pytest.raises(ValueError, match="kind"):
+        msg.body_of(-1, "n", "v")
+    with pytest.raises(ValueError, match="NUL"):
+        msg.body_of(3, "a\x00b", "v")
+    with pytest.raises(ValueError, match="NUL"):
+        msg.body_of(1, None, 1)
+
+
+@pytest.mark.parametrize(
+    "case", VECTORS["bodies"], ids=lambda c: "%d-%s-%s" % (c["kind"], c["name"], c["value"])
+)
+def test_body_vectors(msg, case):
+    body = bytes.fromhex(case["body_hex"])
+    assert msg.body_of(case["kind"], case["name"], case["value"]) == body
+    parsed = msg.parse_body(case["kind"], body)
+    if case["kind"] == msg.KIND_FLOAT:
+        assert parsed == (case["name"], float("%g" % case["value"]))
+    else:
+        assert parsed == (case["name"], case["value"])
+
+
+@pytest.mark.parametrize("case", VECTORS["cases"], ids=lambda c: c["name"])
+def test_vectors(msg, case):
+    body = bytes.fromhex(case["body_hex"])
+    frames = msg.encode(case["group"], case["sender"], case["msgid"], case["kind"], body)
+    assert [f.hex() for f in frames] == case["frames_hex"]
+    r = msg.Reassembler()
+    out = [r.feed(f, 0) for f in reversed(frames)]
+    assert out[-1] == (case["group"], case["sender"], case["msgid"], case["kind"], body)
+
+
+def test_vectors_cover_extremes():
+    counts = {len(c["frames_hex"]) for c in VECTORS["cases"]}
+    assert len(VECTORS["cases"]) >= 6
+    assert 1 in counts and 6 in counts
+    assert any(c["body_hex"] == "" for c in VECTORS["cases"])
