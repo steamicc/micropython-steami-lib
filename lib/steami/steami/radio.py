@@ -64,6 +64,8 @@ _MAX_DEVICES = const(16)
 _MSG_HOLD_MS = const(200)
 _MSG_ROUNDS = const(3)
 _MSG_INTERVAL_MS = const(30)
+_MSG_QUIET_MS = const(300)  # silence of the other boards required before a send
+_MSG_WAIT_MAX_MS = const(3000)  # the wait for it ends there: the send goes out anyway
 _MSG_MAX = const(128)  # bytes of body
 _MSG_QUEUE = const(8)  # messages kept for receive()
 _MSG_HEADER = const(7)  # a frame of a message has this many bytes of header at least
@@ -207,6 +209,7 @@ class Radio(Handle):
         self._group = 0
         self._msgid = getrandbits(8)  # a rebooted board rarely repeats its last number
         self._sending = False
+        self._last_msg = None  # ticks_ms of the last message frame of another board
         self._queue = []  # (kind, name, value, sender) heard, oldest first
         self._reasm = radio_msg.Reassembler()
         self._screen = None  # show_activity(): where the icons go
@@ -485,8 +488,23 @@ class Radio(Handle):
         sender = self._mac[-2] << 8 | self._mac[-1]
         msgid = self._msgid
         self._msgid = (msgid + 1) & 0xFF
+        self._wait_quiet()
         data = radio_msg.encode(self._group, sender, msgid, kind, body)
         self._transmit([bytes((len(d) + 1, _AD_MANUFACTURER)) + d for d in data])
+
+    def _wait_quiet(self):
+        # Listen before talking: a board hears nothing while it sends, so wait
+        # until no other board has sent a message frame for _MSG_QUIET_MS
+        # (at most _MSG_WAIT_MAX_MS). The background keeps listening meanwhile.
+        start = ticks_ms()
+        while ticks_diff(ticks_ms(), start) < _MSG_WAIT_MAX_MS:
+            last = self._last_msg
+            if last is None:
+                return
+            left = _MSG_QUIET_MS - ticks_diff(ticks_ms(), last)
+            if left <= 0:
+                return
+            sleep_ms(min(left, 10))
 
     def _transmit(self, frames):
         # Pause the background like scan() does, advertise each frame for
@@ -711,6 +729,7 @@ class Radio(Handle):
         # A message frame (marker, then 6 bytes of header) is no state frame:
         # the 1 and 2 bytes of a value, or 0x02 of a text, never look like it.
         if payload is not None and len(payload) >= _MSG_HEADER and payload[0] == radio_msg.MARKER:
+            self._last_msg = ticks_ms()
             self._message(payload)
             return
         now = ticks_ms()

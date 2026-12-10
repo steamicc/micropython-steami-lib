@@ -681,9 +681,11 @@ each held 200 ms and sent in 3 rounds: about 0.6 s per frame, so 0.6 s for a
 short message and about 3.6 s for 128 bytes (6 frames). Below 200 ms per
 frame nothing gets through (measured). **A board hears nothing while it
 sends**: listening stops during `send()` and resumes after. Two boards that
-send at the same time do not hear each other, so a board that answers a
-message waits for the sender to finish (1.8 s for 3 frames) or the answer is
-lost.
+send at the same time do not hear each other, so `send()` first listens
+before talking: it waits until no other board (any group) has sent a message
+frame for 300 ms, for 3 s at most, then sends anyway. A board can therefore
+answer a message at once: the answer waits for the sender to finish. Frames
+of `advertise()` never delay a send.
 
 **Frame.** A message is one manufacturer data field (AD type 0xFF), with no
 name, of 7 to 28 bytes:

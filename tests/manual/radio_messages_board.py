@@ -37,7 +37,6 @@ SIZE = 60  # bytes of text per message
 TIMEOUT = 20000
 # B waits for A to finish its message (3 frames x 3 rounds x 200 ms = 1.8 s):
 # A hears nothing while it sends, so an earlier reply would be lost.
-ANSWER_DELAY = 1500
 IDLE_END = 40000  # B and C stop after this long without a message
 SEND_ONLY = False  # C only: send in GROUP and print what it hears
 
@@ -113,7 +112,6 @@ elif ROLE == "B":
         kind, name, value, sender = message
         print("heard", sender, value[:8], "len", len(value))
         if value.startswith("REQ"):
-            sleep_ms(ANSWER_DELAY)
             radio.send(text("RSP", int(value[3:5])))
     print("RESULTAT B", "heard", count)
 elif SEND_ONLY:
