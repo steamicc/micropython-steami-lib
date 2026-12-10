@@ -66,6 +66,13 @@ _MSG_MAX = const(128)  # bytes of body
 _MSG_QUEUE = const(8)  # messages kept for receive()
 _MSG_HEADER = const(7)  # a frame of a message has this many bytes of header at least
 
+# The activity icons (show_activity): a band at the top of the screen.
+_BAND_DIV = const(10)  # the band is the tenth of the screen height
+_RX_DRAW_MS = const(1)  # the icon of a received message is drawn by a timer, not by the irq
+_RX_SHOW_MS = const(500)  # then cleared this much later
+_BLACK = (0, 0, 0)
+_WHITE = (255, 255, 255)
+
 # What the radio does.
 _IDLE = const(0)
 _ADVERTISING = const(1)
@@ -200,6 +207,9 @@ class Radio(Handle):
         self._sending = False
         self._queue = []  # (kind, name, value, sender) heard, oldest first
         self._reasm = radio_msg.Reassembler()
+        self._screen = None  # show_activity(): where the icons go
+        self._act_timer = None  # the pending draw or clear of the received icon
+        self._rx_shown = False  # the received icon is on the screen
 
     def begin(self):
         """Activate the radio. True when it runs. Idempotent."""
@@ -306,6 +316,21 @@ class Radio(Handle):
         else:
             raise ValueError("value must be an int, a float or a text")
         self._post(kind, name, value)
+
+    def show_activity(self, screen, on=True):
+        """Show the radio activity in a band at the top of screen (off by default).
+
+        screen is a steami_screen Screen (or any object with its line(),
+        circle(), rect(), arc() and show()). While a message goes out, an
+        icon of three waves to the right is drawn, and the band is cleared at
+        the end. When a message is queued, an icon of three waves to the left
+        and a dot is drawn, and cleared 500 ms later. The band is the full
+        width and the tenth of the height of the screen: nothing else is
+        touched. on=False forgets the screen.
+        """
+        self._act_cancel()
+        self._rx_clear_now()  # an icon still shown goes from the old screen
+        self._screen = screen if on else None
 
     def sending(self):
         """True while send() or send_value() runs (seen from a callback)."""
@@ -417,6 +442,8 @@ class Radio(Handle):
             return
         self._hold = True
         self._halt()
+        self._act_cancel()
+        self._rx_clear_now()
         self._ble.irq(None)
         self._ble = None
         self._frame = None
@@ -464,7 +491,10 @@ class Radio(Handle):
         # _MSG_HOLD_MS, _MSG_ROUNDS times over, then give the hand back.
         self._hold = True
         self._sending = True
+        self._act_cancel()
+        self._rx_shown = False
         try:
+            self._icon(True)
             self._halt()
             for _ in range(_MSG_ROUNDS):
                 for f in frames:
@@ -481,6 +511,7 @@ class Radio(Handle):
             self._sending = False
             self._hold = False
             self._start()
+            self._icon_clear()
 
     def _message(self, data):
         # A frame of a message: queue the message once it is complete.
@@ -496,6 +527,68 @@ class Radio(Handle):
         if len(self._queue) >= _MSG_QUEUE:
             del self._queue[0]
         self._queue.append((kind, parsed[0], parsed[1], "{:04X}".format(sender)))
+        if self._screen is not None:
+            self._act_arm(_RX_DRAW_MS, self._rx_draw)  # not drawn from the irq
+
+    def _act_cancel(self):
+        t = self._act_timer
+        self._act_timer = None
+        if t is not None:
+            t.deinit()
+
+    def _act_arm(self, ms, callback):
+        self._act_cancel()
+        self._act_timer = Timer(-1, mode=Timer.ONE_SHOT, period=ms, callback=callback)
+
+    def _rx_draw(self, t):
+        if t is not self._act_timer or self._screen is None:
+            return  # a cancelled timer whose callback was already queued
+        self._icon(False)
+        self._rx_shown = True
+        self._act_arm(_RX_SHOW_MS, self._rx_clear)
+
+    def _rx_clear(self, t):
+        if t is not self._act_timer:
+            return
+        self._act_timer = None
+        self._rx_clear_now()
+
+    def _rx_clear_now(self):
+        # Clear the band when the received icon is on it.
+        if self._rx_shown:
+            self._rx_shown = False
+            self._icon_clear()
+
+    def _icon(self, out):
+        # Three waves to the right (out), or to the left with a dot, in the
+        # band. Best effort: a screen that fails never breaks the radio.
+        screen = self._screen
+        if screen is None:
+            return
+        try:
+            w = screen.width
+            h = screen.height // _BAND_DIV
+            unit = max(1, (h - 2) // 6)
+            reach = 3 * unit
+            cy = h // 2
+            cx = w // 2 + (-1 if out else 1) * (reach // 3)
+            if not out:
+                screen.circle(cx, cy, max(1, unit // 2), color=_WHITE, fill=True)
+            for k in (1, 2, 3):
+                screen.arc(cx, cy, k * unit, 45 if out else 225, 90, _WHITE, 1)
+            screen.show()
+        except Exception:  # noqa: S110 (best effort: the radio must not depend on the screen)
+            pass
+
+    def _icon_clear(self):
+        screen = self._screen
+        if screen is None:
+            return
+        try:
+            screen.rect(0, 0, screen.width, screen.height // _BAND_DIV, color=_BLACK, fill=True)
+            screen.show()
+        except Exception:  # noqa: S110 (best effort: the radio must not depend on the screen)
+            pass
 
     def _advertise_ms(self):
         return max(_ADVERTISE_MS, self._interval_ms)

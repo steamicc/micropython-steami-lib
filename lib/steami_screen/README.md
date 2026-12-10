@@ -271,7 +271,7 @@ Draws an analog clock face. A hand whose angle is NaN or infinite is not drawn; 
 screen.face("happy")
 ```
 
-Draws a pixel-art expression. Available: `"happy"`, `"sad"`, `"surprised"`, `"sleeping"`, `"angry"`, `"love"`.
+Draws a pixel-art expression. Available: `"happy"`, `"sad"`, `"surprised"`, `"sleeping"`, `"angry"`, `"love"`, `"skull"`.
 
 ### Control
 

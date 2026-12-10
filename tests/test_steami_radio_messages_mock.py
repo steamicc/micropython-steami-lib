@@ -374,3 +374,236 @@ def test_mock_scan_still_works_and_ignores_messages(rig):
     )
     assert radio.scan(100) == 1
     rig.on_ms = None
+
+
+# --------------------------------------------------
+# Activity icons
+# --------------------------------------------------
+
+
+class FakeScreen(object):
+    """A screen that records its drawing calls, as (method, args, kwargs)."""
+
+    width = 240
+    height = 240
+
+    def __init__(self):
+        self.calls = []
+
+    def _rec(name):
+        def call(self, *args, **kw):
+            self.calls.append((name, args, kw))
+
+        return call
+
+    line = _rec("line")
+    circle = _rec("circle")
+    rect = _rec("rect")
+    arc = _rec("arc")
+    show = _rec("show")
+    clear = _rec("clear")
+    text = _rec("text")
+    pixel = _rec("pixel")
+    triangle = _rec("triangle")
+    del _rec
+
+    def drawn(self):
+        return [c for c in self.calls if c[0] != "show"]
+
+
+BAND = 24  # height // 10
+
+
+def in_band(call):
+    """True when a drawing call stays inside the band, at the top of the screen."""
+    name, a, _kw = call
+    if name == "line":
+        return all(0 <= y < BAND for y in (a[1], a[3])) and all(0 <= x < 240 for x in (a[0], a[2]))
+    if name in ("circle", "arc"):
+        x, y, r = a[0], a[1], a[2]
+        return y - r >= 0 and y + r < BAND and x - r >= 0 and x + r < 240
+    if name == "rect":
+        return a[1] >= 0 and a[1] + a[3] <= BAND and a[0] >= 0 and a[0] + a[2] <= 240
+    return False
+
+
+def is_clear(call):
+    name, a, kw = call
+    return name == "rect" and a == (0, 0, 240, BAND) and kw == {"color": (0, 0, 0), "fill": True}
+
+
+def test_mock_activity_off_by_default(rig):
+    radio = listening(rig)
+    screen = FakeScreen()
+    radio.send("hi")
+    hear_message(rig, SENDER, 1, 0, b"hello")
+    rig.advance(1000)
+    assert radio.receive() is not None
+    assert screen.calls == []
+
+
+def test_mock_activity_send_and_receive(rig):
+    radio = listening(rig)
+    screen = FakeScreen()
+    radio.show_activity(screen)
+    assert screen.calls == []  # nothing drawn yet
+
+    # Sending: the icon at the start, the band cleared at the end, show() after each.
+    seen = []
+    rig.on_ms = lambda: seen.append(len(screen.calls))
+    radio.send("hi")
+    rig.on_ms = None
+    drawn = screen.drawn()
+    assert drawn and all(in_band(c) or is_clear(c) for c in drawn)
+    assert is_clear(drawn[-1])
+    assert screen.calls[-1][0] == "show"
+    assert not any(is_clear(c) for c in drawn[:-1])
+    first_show = next(i for i, c in enumerate(screen.calls) if c[0] == "show")
+    assert first_show > 0
+    assert seen[0] > 0  # drawn before the first millisecond ran
+    assert sum(1 for c in screen.calls if c[0] == "show") == 2
+    assert any(not is_clear(c) for c in drawn)
+
+    # Receiving: drawn when the message enters the queue, cleared 500 ms later.
+    screen.calls.clear()
+    hear_message(rig, SENDER, 5, 0, b"hello")
+    rig.advance(1)
+    drawn = screen.drawn()
+    assert drawn and all(in_band(c) for c in drawn)
+    assert screen.calls[-1][0] == "show"
+    assert len(radio._queue) == 1
+    screen.calls.clear()
+    rig.advance(498)
+    assert screen.calls == []
+    rig.advance(5)
+    drawn = screen.drawn()
+    assert len(drawn) == 1 and is_clear(drawn[0])
+    assert screen.calls[-1][0] == "show"
+    rig.advance(2000)
+    assert len(screen.drawn()) == 1  # nothing more
+
+    # The icons differ in a stated way: waves to the right (sweep from 45 deg)
+    # for sending, to the left (from 225 deg) with a filled dot for receiving.
+    sent = FakeScreen()
+    radio.show_activity(sent)
+    radio.send("x")
+    got = FakeScreen()
+    radio.show_activity(got)
+    hear_message(rig, SENDER, 6, 0, b"yo")
+    rig.advance(1)
+    out_arcs = [c for c in sent.calls if c[0] == "arc"]
+    in_arcs = [c for c in got.calls if c[0] == "arc"]
+    assert len(out_arcs) == len(in_arcs) == 3
+    assert {c[1][3] for c in out_arcs} == {45}
+    assert {c[1][3] for c in in_arcs} == {225}
+    assert not [c for c in sent.calls if c[0] == "circle"]
+    dots = [c for c in got.calls if c[0] == "circle"]
+    assert len(dots) == 1 and dots[0][2]["fill"] is True
+
+
+def test_mock_activity_off_forgets_the_screen(rig):
+    radio = listening(rig)
+    screen = FakeScreen()
+    radio.show_activity(screen)
+    radio.show_activity(screen, False)
+    radio.send("hi")
+    hear_message(rig, SENDER, 5, 0, b"hello")
+    rig.advance(1000)
+    assert screen.calls == []
+
+
+def test_mock_activity_not_drawn_from_the_irq(rig):
+    radio = listening(rig)
+    screen = FakeScreen()
+    radio.show_activity(screen)
+    hear_message(rig, SENDER, 5, 0, b"hello")
+    assert screen.calls == []  # the irq only schedules the drawing
+    rig.advance(1)
+    assert screen.calls
+
+
+class BrokenScreen(FakeScreen):
+    """A screen whose bus fails: show() raises."""
+
+    def show(self):
+        raise OSError("bus error")
+
+
+def test_mock_activity_broken_screen_never_breaks_the_radio(rig):
+    radio = rig.Radio()
+    radio.advertise("STeaMi-S", 7)
+    radio.listen()
+    radio.show_activity(BrokenScreen())
+    radio.send("hi")
+    assert radio._hold is False and radio._sending is False
+    assert radio.sending() is False
+    rig.advance(1000)
+    assert rig.ble.refused == []
+    assert rig.ble.advertising is not None or rig.ble.scanning is not None
+    # A message still enters the queue, and the timers survive the failing draw.
+    for _ in range(40):
+        rig.advance(50)
+        if rig.ble.scanning is not None:
+            break
+    assert rig.ble.scanning is not None
+    hear_message(rig, SENDER, 9, 0, b"hello")
+    rig.advance(600)
+    assert radio.receive() == (0, None, "hello", "1234")
+
+
+def test_mock_activity_screen_without_methods(rig):
+    radio = listening(rig)
+    radio.show_activity(object())  # no width, no show(): drawing is best effort
+    radio.send("hi")
+    assert radio._hold is False and radio._sending is False
+    hear_message(rig, SENDER, 5, 0, b"hello")
+    rig.advance(600)
+    assert radio.receive() is not None
+
+
+def _shown_icon(rig, radio, screen):
+    radio.show_activity(screen)
+    hear_message(rig, SENDER, 5, 0, b"hello")
+    rig.advance(10)  # drawn, not yet cleared
+    assert screen.drawn() and not is_clear(screen.drawn()[-1])
+    screen.calls.clear()
+
+
+def test_mock_activity_off_clears_a_shown_icon(rig):
+    radio = listening(rig)
+    screen = FakeScreen()
+    _shown_icon(rig, radio, screen)
+    radio.show_activity(screen, False)
+    assert [is_clear(c) for c in screen.drawn()] == [True]
+    rig.advance(1000)
+    assert len(screen.drawn()) == 1  # the pending clear was cancelled
+
+
+def test_mock_activity_other_screen_clears_the_old_one(rig):
+    radio = listening(rig)
+    old, new = FakeScreen(), FakeScreen()
+    _shown_icon(rig, radio, old)
+    radio.show_activity(new)
+    assert [is_clear(c) for c in old.drawn()] == [True]
+    assert new.calls == []
+    rig.advance(1000)
+    assert new.calls == [] and len(old.drawn()) == 1
+
+
+def test_mock_activity_end_clears_a_shown_icon(rig):
+    radio = listening(rig)
+    screen = FakeScreen()
+    _shown_icon(rig, radio, screen)
+    radio.end()
+    assert [is_clear(c) for c in screen.drawn()] == [True]
+    rig.advance(1000)
+    assert len(screen.drawn()) == 1
+
+
+def test_mock_activity_no_clear_when_no_icon_shown(rig):
+    radio = listening(rig)
+    screen = FakeScreen()
+    radio.show_activity(screen)
+    radio.show_activity(screen, False)
+    radio.end()
+    assert screen.calls == []
