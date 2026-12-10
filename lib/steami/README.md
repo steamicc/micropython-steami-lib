@@ -38,7 +38,7 @@ from time import sleep
 
 from steami import Steami, Temperature
 
-Steami.begin()               # optional: every function calls it when needed
+Steami.begin()  # optional: every function calls it when needed
 
 temperature = Temperature()  # touches no hardware
 if temperature.begin():
@@ -74,6 +74,7 @@ function uses. A program only spends RAM on the functions it imports.
 | `usb_file.py` | Append the temperature to TEMP.CSV on the USB drive every 10 s (writes to the board, see below) |
 | `microphone.py` | Sound meter: the level in dB SPL of each 200 ms window |
 | `radio.py` | Advertise a counter over BLE and print the STeaMi boards heard, with their counter and signal strength (run it on two boards) |
+| `radio_messages.py` | Send messages between boards on A and print the ones received, with the radio icon on the screen (run it on two boards) |
 
 ## API
 
@@ -94,17 +95,17 @@ pad numbers `PAD_P24`, `PAD_P25`, `PAD_P28` and `PAD_P29`.
 #### Release
 
 ```python
-Steami.begin()          # detect the release once, return it
-Steami.begin("V1c")     # force it ("V1a", "V1b", "V1c"): no I2C traffic
-Steami.release()        # Release.V1A, V1B, V1C, V1AB ("V1a/V1b") or UNKNOWN ("")
-Steami.release_name()   # the release as text, "unknown" when it is not known
+Steami.begin()  # detect the release once, return it
+Steami.begin("V1c")  # force it ("V1a", "V1b", "V1c"): no I2C traffic
+Steami.release()  # Release.V1A, V1B, V1C, V1AB ("V1a/V1b") or UNKNOWN ("")
+Steami.release_name()  # the release as text, "unknown" when it is not known
 Steami.is_v1c()
 Steami.is_v1ab()
-Steami.origin()         # Origin.FORCED, CONFIG, PROBE or NONE
-Steami.revision()       # the code read from the board config, or None if none
+Steami.origin()  # Origin.FORCED, CONFIG, PROBE or NONE
+Steami.revision()  # the code read from the board config, or None if none
 Steami.is_prototype()
 Steami.schematic_index()  # units digit of a valid revision (0 = prototype), or None
-Steami.has(Function.LIGHT)   # True when this release has the function
+Steami.has(Function.LIGHT)  # True when this release has the function
 ```
 
 Each of these methods but `Steami.begin("V1c")` detects the release first
@@ -129,17 +130,17 @@ Detection runs once, in this order, as in Arduino:
 #### Shared resources and chips
 
 ```python
-Steami.i2c()            # the internal I2C bus, created on first call
-Steami.config()         # a SteamiConfig, or None
-Steami.claim(Chip.BME280)   # Status.OK, NOT_RESPONDING...
-Steami.bme280()         # the shared driver, or None when it does not answer
+Steami.i2c()  # the internal I2C bus, created on first call
+Steami.config()  # a SteamiConfig, or None
+Steami.claim(Chip.BME280)  # Status.OK, NOT_RESPONDING...
+Steami.bme280()  # the shared driver, or None when it does not answer
 # also wsen_hids(), wsen_pads(), apds9960(), vl53l1x(), ism330dl(),
 # lis2mdl(), bq27441(), mcp23009e() and daplink_bridge()
 Steami.daplink_flash()  # the shared DaplinkFlash on that bridge, or None
-Steami.imp34dt05()      # the started microphone driver, or None when no sound comes in
+Steami.imp34dt05()  # the started microphone driver, or None when no sound comes in
 Steami.calibrate(Chip.LIS2MDL)
 Steami.calibrated(Chip.LIS2MDL)
-Steami.display()        # the shared screen adapter of steami_screen, or None
+Steami.display()  # the shared screen adapter of steami_screen, or None
 ```
 
 Each driver is created once and shared by the classes that need it
@@ -160,10 +161,10 @@ even if another release is forced.
 #### Diagnostics
 
 ```python
-Steami.print_info()     # the board line, one line per chip, then the screen line
-Steami.set_logger(fn)   # messages go to fn(line); None silences them
-Steami.last_error()     # the last message, even when it was not printed
-Steami.end()            # stop the microphone, forget everything (release, drivers, messages, logger)
+Steami.print_info()  # the board line, one line per chip, then the screen line
+Steami.set_logger(fn)  # messages go to fn(line); None silences them
+Steami.last_error()  # the last message, even when it was not printed
+Steami.end()  # stop the microphone, forget everything (release, drivers, messages, logger)
 ```
 
 The screen line is `<chip> screen <state>`, as in Arduino: for example
@@ -246,7 +247,7 @@ microphone and the radio only, `Status.NO_MEMORY`. `error()` gives `""` when OK,
 ```python
 from steami import Screen
 
-screen = Screen()       # touches no hardware
+screen = Screen()  # touches no hardware
 screen.clear()
 screen.title("STeaMi")
 screen.value(21.5, unit="C")
@@ -278,11 +279,11 @@ the drawing calls do nothing and `show()` returns quietly:
 ```python
 from steami import Microphone
 
-mic = Microphone()      # touches no hardware
-mic.set_window(200)     # level window, 1 to 4000 ms (default 100); does not start it
+mic = Microphone()  # touches no hardware
+mic.set_window(200)  # level window, 1 to 4000 ms (default 100); does not start it
 while True:
-    if mic.level_ready():   # the first call starts the microphone
-        print(mic.read())   # dB SPL of the last completed window
+    if mic.level_ready():  # the first call starts the microphone
+        print(mic.read())  # dB SPL of the last completed window
 ```
 
 `Microphone` reads the IMP34DT05 PDM microphone (`MIC_CLK` PA3, `MIC_IN`
@@ -441,8 +442,8 @@ after the erase of the zone is tried again, twice.
 ```python
 from steami import tone, no_tone
 
-tone(440)        # A4 until no_tone() or the next tone()
-tone(880, 200)   # stops by itself after 200 ms, without blocking
+tone(440)  # A4 until no_tone() or the next tone()
+tone(880, 200)  # stops by itself after 200 ms, without blocking
 no_tone()
 ```
 
@@ -456,11 +457,11 @@ uses a one-shot soft `machine.Timer`.
 ```python
 from steami import Led
 
-led = Led()             # touches no hardware
+led = Led()  # touches no hardware
 led.on(Led.RED)
-led.on(Led.GREEN)       # red and green: yellow
-led.toggle(Led.RED)     # green only
-led.off()               # the three colours off
+led.on(Led.GREEN)  # red and green: yellow
+led.toggle(Led.RED)  # green only
+led.off()  # the three colours off
 ```
 
 `Led` drives the RGB LED of the board, on every release: the MCU pins
@@ -488,9 +489,9 @@ expander (`Steami.mcp23009e()`, the one `Buttons` uses), on every release:
 from steami import PAD_P24, PAD_P28, Pad
 
 contact = Pad(PAD_P24)  # touches no hardware
-contact.set_input()     # with the pull-up: 1 while open, 0 when grounded
+contact.set_input()  # with the pull-up: 1 while open, 0 when grounded
 led = Pad(PAD_P28)
-led.set_output()        # released (1) until write(0)
+led.set_output()  # released (1) until write(0)
 led.write(0 if contact.read() == 0 else 1)
 ```
 
@@ -520,7 +521,7 @@ also work with `MCP23009Pin(Steami.mcp23009e(), PAD_P24, ...)` of the
 ```python
 from steami import UsbFile
 
-usb_file = UsbFile()    # touches no hardware
+usb_file = UsbFile()  # touches no hardware
 usb_file.set_name("LOG", "CSV")
 usb_file.write_line("seconds,temperature_c")
 usb_file.write_line("10,21.5")
@@ -553,13 +554,13 @@ from time import sleep_ms
 
 from steami import Radio
 
-radio = Radio()                  # touches no hardware
-radio.listen()                   # keep the last frame of each board heard
+radio = Radio()  # touches no hardware
+radio.listen()  # keep the last frame of each board heard
 while True:
-    radio.advertise("STeaMi-S", 287)       # name and an int16, until changed
-    if radio.received("STeaMi-R"):          # a new frame since the last call
+    radio.advertise("STeaMi-S", 287)  # name and an int16, until changed
+    if radio.received("STeaMi-R"):  # a new frame since the last call
         print(radio.value("STeaMi-R"), radio.rssi("STeaMi-R"), "dBm")
-    print(radio.devices("STeaMi"))          # strongest signal first
+    print(radio.devices("STeaMi"))  # strongest signal first
     sleep_ms(200)
 ```
 
@@ -643,6 +644,67 @@ interrupt. Only `scan()` blocks.
 one `Radio` object. Activating the radio takes RAM from the heap: create the
 `Screen` first, then the `Radio`. Without the wireless stack, E10 is reported
 once; without RAM, E31; the calls then do nothing.
+
+#### Messages and groups
+
+`Radio` also sends texts and named values, up to 128 bytes of UTF-8, as the
+radio of the micro:bit does, with groups.
+
+```python
+from steami import Radio
+
+radio = Radio()
+radio.set_group(1)  # 0 to 255, 0 by default
+radio.listen()
+radio.send("hello")  # a text
+radio.send_value("temp", 21.5)  # an int, a float or a text, with a name
+message = radio.receive()  # (kind, name, value, sender) or None
+```
+
+| Method | Does |
+|---|---|
+| `set_group(group)` | group of the messages sent and received, 0 to 255 (`ValueError` outside); only the messages of the same group are kept |
+| `send(text)` | sends a text of 128 bytes at most, and blocks until it is out |
+| `send_value(name, value)` | sends a name and an int, a float or a text; the name, a NUL byte and the value as text take 128 bytes at most |
+| `receive()` | the oldest message heard as `(kind, name, value, sender)`, or `None`; `kind` is 0 for a text (`name` is `None`), 1 for an int, 2 for a float, 3 for a text with a name; `sender` is `"XXXX"`, the end of the sender's `name()` |
+| `sending()` | `True` while `send()` or `send_value()` runs |
+| `show_activity(screen, on=True)` | draws a radio icon in a band at the top of `screen` while a message goes out or comes in (off by default) |
+
+A message too long raises `ValueError` before anything is sent. The queue
+keeps 8 messages in arrival order: beyond, the oldest is lost. A message heard
+twice (same sender and number) is kept once for 10 s. `value()` ignores the
+frames of messages, and `receive()` ignores the frames of `advertise()`: a
+program can use both.
+
+**Durations.** A message goes out in frames of 22 bytes of body at most,
+each held 200 ms and sent in 3 rounds: about 0.6 s per frame, so 0.6 s for a
+short message and about 3.6 s for 128 bytes (6 frames). Below 200 ms per
+frame nothing gets through (measured). **A board hears nothing while it
+sends**: listening stops during `send()` and resumes after. Two boards that
+send at the same time do not hear each other, so a board that answers a
+message waits for the sender to finish (1.8 s for 3 frames) or the answer is
+lost.
+
+**Frame.** A message is one manufacturer data field (AD type 0xFF), with no
+name, of 7 to 28 bytes:
+
+| Byte | Field |
+|---|---|
+| 0 | marker `0x03` (a frame of `advertise()` never starts with it) |
+| 1 | group |
+| 2-3 | sender, the last two bytes of the address, little-endian |
+| 4 | message number, 8 bits, random at start |
+| 5 | `index << 4 | total`, total 1 to 15, index 0 to total-1 |
+| 6 | type: 0 text, 1 int, 2 float, 3 text with a name |
+| 7-28 | part of the body, 22 bytes at most |
+
+The body is the text for type 0. For types 1 to 3 it is the name, a `0x00`
+byte, then the value as text. The body is cut into bytes before the UTF-8
+decoding: an accented letter can fall across two frames.
+
+The example `radio_messages.py` sends `("ping", n)` on A and prints what it
+receives; `tests/manual/radio_messages_board.py` measures the round trips of
+60-byte messages on three boards.
 
 ## Messages
 

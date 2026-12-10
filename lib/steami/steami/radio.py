@@ -25,7 +25,9 @@ import bluetooth
 from machine import Timer
 from micropython import const
 
-from steami import radio_msg
+# Not `from steami import radio_msg`: the lazy __getattr__ of the package
+# raises before MicroPython tries the submodule.
+import steami.radio_msg as radio_msg  # noqa: PLR0402
 from steami.const import E_NO_MEMORY, E_NOT_ANSWERING, Status
 from steami.handle import Handle
 
