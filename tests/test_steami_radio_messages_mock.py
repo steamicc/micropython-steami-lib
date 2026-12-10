@@ -607,3 +607,89 @@ def test_mock_activity_no_clear_when_no_icon_shown(rig):
     radio.show_activity(screen, False)
     radio.end()
     assert screen.calls == []
+
+
+# --------------------------------------------------
+# Listen before talking
+# --------------------------------------------------
+
+
+def first_frame_time(rig, radio, text="hi"):
+    log = advertise_log(rig)
+    radio.send(text)
+    return next(e for e in log if e[2] is not None)[0]
+
+
+def hear_at(rig, times, frame_bytes, addr=OTHER):
+    """Hear one frame at each given instant (ms) of the fake clock."""
+    pending = list(times)
+
+    def tick():
+        if pending and rig.now >= pending[0]:
+            pending.pop(0)
+            rig.ble.hear(addr, -50, frame_bytes)
+
+    rig.on_ms = tick
+
+
+def test_mock_send_waits_while_other_board_sends(rig):
+    radio = listening(rig)
+    rig.advance(1000)
+    t = rig.now
+    # Another board (and a group that is not ours) is heard at t, t+200, t+400.
+    hear_at(rig, [t, t + 200, t + 400], frames_of(7, SENDER, 1, 0, b"x")[0])
+    rig.advance(100)
+    first = first_frame_time(rig, radio)
+    rig.on_ms = None
+    assert first >= t + 400 + 300
+    assert first <= t + 400 + 300 + 20
+
+
+def test_mock_send_immediate_when_quiet(rig):
+    radio = listening(rig)
+    rig.advance(1000)
+    hear_message(rig, SENDER, 1, 0, b"old")
+    rig.advance(300)
+    start = rig.now
+    assert first_frame_time(rig, radio) - start <= 10
+
+
+def test_mock_send_wait_capped(rig):
+    radio = listening(rig)
+    rig.advance(1000)
+    t = rig.now
+    hear_at(rig, list(range(t, t + 6000, 100)), frames_of(0, SENDER, 1, 0, b"other")[0])
+    rig.advance(50)
+    start = rig.now
+    first = first_frame_time(rig, radio)
+    rig.on_ms = None
+    assert start + 3000 <= first <= start + 3020
+
+
+def test_mock_state_frames_do_not_block(rig):
+    radio = listening(rig)
+    rig.advance(1000)
+    t = rig.now
+    hear_at(rig, list(range(t, t + 2000, 50)), frame("KA", b"\x02hey"))
+    first = first_frame_time(rig, radio)
+    rig.on_ms = None
+    assert first - t <= 10
+
+
+def test_mock_reply_right_after_receive(rig):
+    # The client sends 3 rounds; the server answers as soon as it has the
+    # message. The answer waits for the client to finish, then arrives.
+    radio = listening(rig)  # this is the server
+    client = frames_of(0, SENDER, 5, 0, b"REQ")
+    times = [rig.now + 10 + 200 * i for i in range(3)]  # the 3 rounds of the client
+    hear_at(rig, times, client[0])
+    message = None
+    while message is None and rig.now < times[0] + 2000:
+        message = radio.receive()
+        rig.advance(10)
+    assert message is not None and message[2] == "REQ"
+    log = advertise_log(rig)
+    radio.send("RSP")  # at once, no delay chosen by the program
+    rig.on_ms = None
+    first = next(e for e in log if e[2] is not None)[0]
+    assert first >= times[-1] + 300  # the client had finished sending
