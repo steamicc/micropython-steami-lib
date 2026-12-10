@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.68.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.67.0...v0.68.0) (2026-12-10)
+
+
+### Features
+
+* **steami:** Radio waits for a quiet air before sending a message. ([#740](https://github.com/steamicc/micropython-steami-lib/issues/740)) ([4376017](https://github.com/steamicc/micropython-steami-lib/commit/4376017de91e2e52df7b1f0cdc75cf48d5316b0e)), closes [#738](https://github.com/steamicc/micropython-steami-lib/issues/738)
+
 # [0.67.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.66.0...v0.67.0) (2026-12-10)
 
 
