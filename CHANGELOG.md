@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.67.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.66.0...v0.67.0) (2026-12-10)
+
+
+### Features
+
+* **steami:** Radio activity icons, a skull face and key_from_text. ([#734](https://github.com/steamicc/micropython-steami-lib/issues/734)) ([39daf0b](https://github.com/steamicc/micropython-steami-lib/commit/39daf0b2faab931ee9669c5e5168727288c08a93)), closes [#732](https://github.com/steamicc/micropython-steami-lib/issues/732)
+
 # [0.66.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.65.0...v0.66.0) (2026-12-10)
 
 
