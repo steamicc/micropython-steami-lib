@@ -273,6 +273,8 @@ screen.face("happy")
 
 Draws a pixel-art expression. Available: `"happy"`, `"sad"`, `"surprised"`, `"sleeping"`, `"angry"`, `"love"`, `"skull"`.
 
+The default color is `(255, 255, 0)`, the yellow of the idle eyes shown at boot (grey level 14 on the 128 px screen). Pass `color=` to change it, for example `screen.face("sad", color=BLUE)`.
+
 ### Control
 
 ```python
