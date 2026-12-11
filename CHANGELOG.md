@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.69.1](https://github.com/steamicc/micropython-steami-lib/compare/v0.69.0...v0.69.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **tooling:** Pad the firmware .bin and .hex to a 4 KB flash sector. ([#747](https://github.com/steamicc/micropython-steami-lib/issues/747)) ([d6fae24](https://github.com/steamicc/micropython-steami-lib/commit/d6fae2468462d347e866d60e01cd1a3c5623cbd8))
+
 # [0.69.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.68.1...v0.69.0) (2026-12-11)
 
 
