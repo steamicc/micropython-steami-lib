@@ -30,8 +30,17 @@ class FakeDisplay:
     def show(self):
         self.events.append(("show",))
 
+    def show_rows(self, y, h):
+        self.events.append(("rows", y, h))
+
     def fill(self, c):
         self.events.append(("fill", c))
+
+
+class FullFlushDisplay(FakeDisplay):
+    """A backend without show_rows(): scroll falls back to show()."""
+
+    show_rows = None
 
 
 class FakeDisplay240(FakeDisplay):
@@ -56,7 +65,8 @@ def make(mod, size):
 
 
 def shows(display):
-    return sum(1 for e in display.events if e[0] == "show")
+    """Frames flushed: partial flushes, plus full ones."""
+    return sum(1 for e in display.events if e[0] in ("show", "rows"))
 
 
 def test_frames_and_step_128(mod):
@@ -79,9 +89,9 @@ def test_frames_and_step_128(mod):
 def test_frames_and_step_240(mod):
     screen, display, pauses = make(mod, 240)
     screen.scroll("abc")
-    # 24 px at 4 px per frame: (240 + 24) / 4
-    assert shows(display) == 66
-    assert len(pauses) == 66
+    # 24 px at 2 px per frame: (240 + 24) / 2, the same step as on 128 px
+    assert shows(display) == 132
+    assert len(pauses) == 131  # no pause after the last frame
     ys = {y for e in display.events if e[0] == "glyphs" for _, y in e[1]}
     assert ys == {112}
 
@@ -96,7 +106,7 @@ def test_empty_text_draws_nothing(mod):
 def test_returns_with_the_band_clear(mod):
     screen, display, _ = make(mod, 128)
     screen.scroll("Hi")
-    assert display.events[-2:] == [("fill_rect", 0, 60, 128, 8, (0, 0, 0)), ("show",)]
+    assert display.events[-2:] == [("fill_rect", 0, 60, 128, 8, (0, 0, 0)), ("rows", 60, 8)]
     # no full-screen clear: the rest of the frame is kept
     assert not [e for e in display.events if e[0] == "fill"]
 
@@ -122,14 +132,14 @@ def test_accented_text_128(mod):
 def test_accented_text_240(mod):
     screen, display, _ = make(mod, 240)
     screen.scroll("été")
-    assert shows(display) == 66
+    assert shows(display) == 132
     assert [e for e in display.events if e[0] == "glyphs"]
 
 
 def test_delay_is_honoured(mod):
     screen, display, pauses = make(mod, 128)
     screen.scroll("a", delay_ms=25)
-    assert pauses == [25] * shows(display)
+    assert pauses == [25] * (shows(display) - 1)
     pauses.clear()
     screen2, _display2, pauses2 = make(mod, 128)
     screen2.scroll("a")
@@ -154,5 +164,69 @@ def test_one_draw_call_per_frame(mod):
     screen, display, _ = make(mod, 128)
     screen.scroll("hello")
     kinds = [e[0] for e in display.events]
-    assert kinds.count("fill_rect") == kinds.count("show")
-    assert kinds.count("text") <= kinds.count("show")
+    assert kinds.count("fill_rect") == kinds.count("rows")
+    assert kinds.count("text") <= kinds.count("rows")
+
+
+def test_flush_is_the_band_rows_only(mod):
+    for size, y, h in ((128, 60, 8), (240, 112, 16)):
+        screen, display, _ = make(mod, size)
+        screen.scroll("ab")
+        assert not [e for e in display.events if e[0] == "show"]
+        flushes = [e for e in display.events if e[0] == "rows"]
+        assert flushes and set(flushes) == {("rows", y, h)}
+
+
+def test_full_flush_when_the_backend_has_no_partial_one(mod):
+    steami_screen, _pauses = mod
+    display = FullFlushDisplay(128)
+    steami_screen.Screen(display).scroll("ab")
+    assert not [e for e in display.events if e[0] == "rows"]
+    assert shows(display) == 72
+
+
+def test_no_pause_after_the_last_frame(mod):
+    screen, display, pauses = make(mod, 128)
+    screen.scroll("ab")
+    assert len(pauses) == shows(display) - 1
+    assert display.events[-1][0] == "rows"  # flushed, then returned at once
+
+
+def test_only_visible_glyphs_are_drawn_240(mod):
+    screen, display, _ = make(mod, 240)
+    screen.scroll("x" * 60)
+    drawn = [e for e in display.events if e[0] == "glyphs"]
+    assert drawn
+    for _, xy, _c in drawn:
+        assert len(xy) <= 31
+        assert xy[0][0] + 8 * len(xy) > 0 and xy[-1][0] < 240
+
+
+def test_ssd1327_show_rows_sends_the_rows_of_the_buffer():
+    load_driver_mock("ssd1327", None)
+    try:
+        module = sys.modules["ssd1327.device"]
+        cmds, data = [], []
+
+        class Raw(module.SSD1327):
+            def __init__(self):
+                self.width = self.height = 128
+                self.buffer = bytearray(range(256)) * 32
+                self.col_addr, self.row_addr = (0, 63), (0, 127)
+
+            def write_cmd(self, cmd):
+                cmds.append(cmd)
+
+            def write_data(self, buf):
+                data.append(bytes(buf))
+
+        raw = Raw()
+        raw.show_rows(60, 8)
+        assert cmds[-1] == 67  # row end 67, row start 60 before it
+        assert cmds[-2] == 60
+        assert data == [bytes(raw.buffer[60 * 64 : 68 * 64])]
+        data.clear()
+        raw.show_rows(124, 10)  # clipped to the panel
+        assert cmds[-1] == 127 and len(data[0]) == 4 * 64
+    finally:
+        cleanup_driver("ssd1327")

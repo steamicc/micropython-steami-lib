@@ -110,6 +110,7 @@ display = WS_OLED_128X128_SPI(spi, dc, res, cs)
 ### Display Control
 
 * `show()` — push the framebuffer to the display (required after any drawing)
+* `show_rows(y, h)` — push only the rows `y` .. `y + h - 1` (used by `steami_screen` `scroll()`)
 * `contrast(value)` — set brightness (0–255)
 * `invert(enable)` — enable/disable display inversion
 * `rotate(enable)` — rotate display 180°

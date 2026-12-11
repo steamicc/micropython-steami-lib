@@ -187,12 +187,15 @@ screen.scroll("Hello STeaMi, this text scrolls")
 screen.scroll("Faster", delay_ms=30, color=(0, 255, 0))
 ```
 
-`scroll(text, delay_ms=80, color=None)` scrolls one line of text from right to left across the middle of the screen, like the micro:bit's `display.scroll()`. It blocks until the last character has left the screen, calling `show()` itself at each frame, then pauses `delay_ms` ms. The text moves 2 px per frame on 128 px and 4 px on 240 px.
+`scroll(text, delay_ms=80, color=None)` scrolls one line of text from right to left across the middle of the screen, like the micro:bit's `display.scroll()`. It blocks until the last character has left the screen. The text moves 2 px per frame on both panels, and each frame is followed by a pause of `delay_ms` ms, except after the last one: `scroll()` returns as soon as the last frame is shown.
 
 * The line is drawn like `text(s, (x, y))` at scale 1 (8x8 font on 128 px, Spleen 8x16 on 240 px), on the rows of the vertical middle, where the round screen is widest.
 * `color` defaults to white, the colour of `text()`.
-* Only the rows of the line are cleared: what is drawn elsewhere on the screen stays.
+* The band of the line (8 rows on 128 px, 16 on 240 px) is cleared to black at each frame and left black when `scroll()` returns: what was drawn in the middle band is erased, so `scroll()` is meant for a black background. The rest of the screen stays as it was.
+* Each frame sends only the rows of the band to the panel (`show_rows(y, h)` of the display backend, `show()` when a backend has none), so the speed follows `delay_ms`, not the time of a full `show()`.
 * An empty text draws nothing and returns at once.
+
+The Arduino `SteamiScreen` will copy these rules (band cleared to black and left black, 2 px per frame, no pause after the last frame).
 
 ### Widgets
 
