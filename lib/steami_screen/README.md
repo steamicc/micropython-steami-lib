@@ -97,7 +97,7 @@ Examples are available in the [`examples`](examples/) directory. They draw throu
 | `graph_demo.py` | VL53L1X distance on a scrolling graph |
 | `compass_demo.py` | Compass rose turned by the LIS2MDL heading |
 | `ddap_menu.py` | Menu moved with the D-pad |
-| `face_gallery.py` | The six faces, one after the other |
+| `face_gallery.py` | The seven faces, one after the other, full size then compact |
 | `watch.py` | Analog watch read from the RTC |
 | `battery_demo.py` | Battery charge, bar and voltage (Arduino `ScreenBattery`) |
 | `sound_level_demo.py` | Sound level meter: gauge from 30 to 100 dB SPL, red above 85 (Arduino `ScreenSoundLevel`) |
