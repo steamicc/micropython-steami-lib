@@ -223,8 +223,15 @@ class GC9A01Display:
         self._raw.show()
 
     def show_rows(self, y, h):
-        """Send only the rows y .. y + h - 1 of the frame to the panel."""
-        self._raw.show_rows(y, h)
+        """Send only the rows y .. y + h - 1 of the frame to the panel.
+
+        The whole frame when the driver has no show_rows().
+        """
+        show_rows = getattr(self._raw, "show_rows", None)
+        if show_rows:
+            show_rows(y, h)
+        else:
+            self._raw.show()
 
     def draw_scaled_text(self, text, x, y, color, scale):
         """Draw text with true pixel-scale zoom.
