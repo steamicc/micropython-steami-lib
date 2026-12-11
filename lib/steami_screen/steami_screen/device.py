@@ -26,6 +26,7 @@ pixels.
 """
 
 import math
+from time import sleep_ms
 
 from steami_screen import fonts
 from steami_screen.colors import rgb_to_gray4
@@ -900,6 +901,41 @@ class Screen:
                 self._draw(text, x, y, color, TEXT, scale * self.k)
                 return
         self._txt(text, x, y, color, scale)
+
+    def scroll(self, text, delay_ms=80, color=None):
+        """Scroll one line of text from right to left across the middle of the screen.
+
+        Like the micro:bit's display.scroll(): blocking, it returns once the
+        last character has left the screen. Only the rows of the line are
+        cleared, the rest of the frame is kept. The line is drawn like
+        text(s, (x, y)) at scale 1, 8 px per character (8x8 font on 128 px,
+        Spleen 8x16 on 240 px), on the rows of the vertical middle, where the
+        round screen is widest. It moves 2 k px per frame, then show() and a
+        pause of delay_ms. color defaults to WHITE, the colour of text(). An
+        empty text draws nothing and returns at once. Each frame draws only
+        the characters that are on screen.
+        """
+        if not text:
+            return
+        if color is None:
+            color = WHITE
+        k = self.k
+        w = self.width
+        adv = self.text_width("M")
+        th = self.text_height()
+        y = self.height // 2 - th // 2
+        step = 2 * k
+        count = len(text)
+        frames = (w + count * adv + step - 1) // step
+        for i in range(1, frames + 1):
+            x = w - i * step
+            self._fill_rect(0, y, w, th, BLACK)
+            first = max(0, -x // adv)
+            last = min(count, (w - x + adv - 1) // adv)
+            if first < last:
+                self._txt(text[first:last], x + first * adv, y, color, k)
+            self.show()
+            sleep_ms(delay_ms)
 
     def line(self, x1, y1, x2, y2, color=WHITE):
         self._line(x1, y1, x2, y2, color)
