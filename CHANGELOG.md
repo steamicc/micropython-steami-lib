@@ -3,6 +3,18 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.70.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.69.1...v0.70.0) (2026-12-11)
+
+
+### Features
+
+* **steami_screen:** Scroll a text across the screen. ([#758](https://github.com/steamicc/micropython-steami-lib/issues/758)) ([18db55a](https://github.com/steamicc/micropython-steami-lib/commit/18db55a28bb72f1f700f1a145b5ca8e9981a09d9)), closes [#755](https://github.com/steamicc/micropython-steami-lib/issues/755) [#755](https://github.com/steamicc/micropython-steami-lib/issues/755)
+
+
+### Reverts
+
+* **tooling:** Remove the 4 KB padding of the firmware files. ([#754](https://github.com/steamicc/micropython-steami-lib/issues/754)) ([ced30b2](https://github.com/steamicc/micropython-steami-lib/commit/ced30b28c245a9333187428b185d99cd746c3db8)), closes [#747](https://github.com/steamicc/micropython-steami-lib/issues/747) [#746](https://github.com/steamicc/micropython-steami-lib/issues/746)
+
 ## [0.69.1](https://github.com/steamicc/micropython-steami-lib/compare/v0.69.0...v0.69.1) (2026-12-11)
 
 
