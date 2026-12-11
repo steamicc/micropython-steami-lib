@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.69.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.68.1...v0.69.0) (2026-12-11)
+
+
+### Features
+
+* **steami_screen:** Draw faces in the yellow of the idle eyes by default. ([#744](https://github.com/steamicc/micropython-steami-lib/issues/744)) ([00d1c48](https://github.com/steamicc/micropython-steami-lib/commit/00d1c489fc6689e99876c286e19f3184ac46dcba))
+
 ## [0.68.1](https://github.com/steamicc/micropython-steami-lib/compare/v0.68.0...v0.68.1) (2026-12-11)
 
 
