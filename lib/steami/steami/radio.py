@@ -198,6 +198,8 @@ class Radio(Handle):
         self._mac = b""
         self._frame = None  # what the program advertises, or None
         self._listening = False
+        self._listen_off = False  # the program called listen(False): no automatic listening
+        self._listen_since = None  # ticks_ms when a message call started listening, until used
         self._interval_ms = _INTERVAL_MS
         self._max_age = _MAX_AGE_MS
         self._phase = _IDLE
@@ -297,13 +299,17 @@ class Radio(Handle):
         if not isinstance(group, int) or not 0 <= group <= 255:
             raise ValueError("group is {}, 0 to 255 expected".format(group))
         self._group = group
+        self._auto_listen()
 
     def send(self, text):
         """Send a text of 128 bytes of UTF-8 at most, blocking until it is out.
 
-        The kit's message: the radio does not listen while it goes out (about
-        0.6 s per 22 bytes), then advertising and listening resume as before.
-        Raises ValueError when it is too long, before anything is sent.
+        The kit's message: the radio listens first (it starts by itself, unless
+        listen(False) was called), waits for a quiet air (up to 3 s more when
+        it stays busy), then does not listen while it goes out (about 0.6 s per
+        22 bytes); advertising and listening resume as before.
+        Raises ValueError when it is not a text or too long, before anything
+        is sent.
         """
         self._post(radio_msg.KIND_STRING, None, text)
 
@@ -316,6 +322,8 @@ class Radio(Handle):
             kind = radio_msg.KIND_TEXT
         elif isinstance(value, float):
             kind = radio_msg.KIND_FLOAT
+        elif isinstance(value, bool):  # before int: True is sent as 1
+            kind, value = radio_msg.KIND_INT, int(value)
         elif isinstance(value, int):
             kind = radio_msg.KIND_INT
         else:
@@ -351,8 +359,10 @@ class Radio(Handle):
         kind is 0 for a text (name None), 1 for an int, 2 for a float, 3 for
         a text with a name. sender is "XXXX", the end of name() of the
         sender. Only the messages of the group (set_group) are kept: 8 at
-        most, the oldest is lost beyond. Needs listen().
+        most, the oldest is lost beyond. The first call starts listening,
+        unless listen(False) was called.
         """
+        self._auto_listen()
         self._kick()
         return self._queue.pop(0) if self._queue else None
 
@@ -361,6 +371,7 @@ class Radio(Handle):
         if not self.begin():
             return
         self._listening = bool(on)
+        self._listen_off = not on
         if not on:
             if self._phase == _ADVERTISING:
                 self._timer_cancel()  # advertise without a break
@@ -453,6 +464,8 @@ class Radio(Handle):
         self._ble = None
         self._frame = None
         self._listening = False
+        self._listen_off = False
+        self._listen_since = None
         self._table.clear()
         del self._queue[:]
         self._hold = False
@@ -477,6 +490,16 @@ class Radio(Handle):
             return None
         return best
 
+    def _auto_listen(self):
+        # The message calls listen by themselves, like radio.on() of the
+        # micro:bit, unless the program turned listening off on purpose.
+        if not self._listening and not self._listen_off:
+            self.listen()
+            if self._listening:
+                # nothing heard yet means nothing, not a quiet air: _wait_quiet
+                # makes the first message listen for the quiet time at least
+                self._listen_since = ticks_ms()
+
     def _post(self, kind, name, value):
         body = radio_msg.body_of(kind, name, value)
         if len(body) > _MSG_MAX:
@@ -485,6 +508,7 @@ class Radio(Handle):
             )
         if not self.begin():
             return
+        self._auto_listen()
         sender = self._mac[-2] << 8 | self._mac[-1]
         msgid = self._msgid
         self._msgid = (msgid + 1) & 0xFF
@@ -498,11 +522,19 @@ class Radio(Handle):
         # (at most _MSG_WAIT_MAX_MS). The background keeps listening meanwhile.
         start = ticks_ms()
         while ticks_diff(ticks_ms(), start) < _MSG_WAIT_MAX_MS:
+            since = self._listen_since
+            if since is not None:
+                # listening has just started: listen for the quiet time at least
+                if ticks_diff(ticks_ms(), since) < _MSG_QUIET_MS:
+                    sleep_ms(10)
+                    continue
+                self._listen_since = None
             last = self._last_msg
             if last is None:
                 return
             left = _MSG_QUIET_MS - ticks_diff(ticks_ms(), last)
             if left <= 0:
+                self._last_msg = None  # quiet: forget it, ticks_ms() wraps
                 return
             sleep_ms(min(left, 10))
 
