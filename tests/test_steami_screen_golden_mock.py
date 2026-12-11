@@ -39,6 +39,10 @@ they were left of the axis, so a 4-digit label started at x -4 and lost its
 first digit. Only the label text calls changed (7 in graph, 3 in
 graph_empty_nan), now at x 24, below the top or above their line; no other
 call and no other entry changed.
+The face_normal and face_bitmap entries were re-recorded when face() took the
+yellow of the idle eyes, (255, 255, 0), as its default colour instead of LIGHT:
+only the colour of their calls changed, grey 11 to 14 (84 and 26 calls); no
+coordinate and no other entry changed.
 
 Regenerate (only on purpose): STEAMI_GOLDEN_WRITE=1 python3 -m pytest <this file>
 The writer rewrites every entry the same way, so `git diff` must show only the
@@ -402,3 +406,11 @@ def test_mock_value_is_centred_at_128(val):
 def test_mock_compass_rose_turns_by_minus_heading_at_128(heading, letters):
     calls = record(lambda s: s.compass(heading))
     assert {c[1]: (c[2], c[3]) for c in calls if c[0] == "text"} == letters
+
+
+def test_mock_face_default_is_the_idle_eyes_yellow():
+    # face() draws by default in the yellow of the idle eyes (0xFFE0 on the
+    # GC9A01, steami/_boot.py), (255, 255, 0): grey level 14 on the SSD1327.
+    calls = record(lambda s: s.face("happy"))
+    assert {c[-1] for c in calls} == {14}
+    assert calls == record(lambda s: s.face("happy", color=(255, 255, 0)))

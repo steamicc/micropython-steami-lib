@@ -834,8 +834,11 @@ class Screen:
             self._sline(cx, cy, sx, sy, GRAY)
         self._fill_circle(cx, cy, u(3), GRAY)
 
-    def face(self, expression, compact=False, color=LIGHT):
-        """Draw a pixel-art face expression (8x8 bitmap scaled up)."""
+    def face(self, expression, compact=False, color=(255, 255, 0)):
+        """Draw a pixel-art face expression (8x8 bitmap scaled up).
+
+        The default color is the yellow of the idle eyes (steami/_boot.py).
+        """
         if isinstance(expression, str):
             bitmap = FACES.get(expression)
             if bitmap is None:
