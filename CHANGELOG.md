@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.68.1](https://github.com/steamicc/micropython-steami-lib/compare/v0.68.0...v0.68.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **steami:** Radio messages listen by themselves, booleans as integers. ([#745](https://github.com/steamicc/micropython-steami-lib/issues/745)) ([e6cff8f](https://github.com/steamicc/micropython-steami-lib/commit/e6cff8fd1ce716c8b7bff0f0f6280a4802296116)), closes [#742](https://github.com/steamicc/micropython-steami-lib/issues/742) [#726](https://github.com/steamicc/micropython-steami-lib/issues/726) [#739](https://github.com/steamicc/micropython-steami-lib/issues/739)
+
 # [0.68.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.67.0...v0.68.0) (2026-12-10)
 
 
