@@ -1,6 +1,6 @@
 {
-  "interfaces_commit": "5d1c20e8b1d9b0fe098411058072b1b99b143561",
-  "visible": 115,
+  "interfaces_commit": "f3da6f97bd085f5838ff2b5b6a275f1dc75a39c7",
+  "visible": 116,
   "extractions": {
     "communication_steami_keyFromText": [
       {
@@ -63,7 +63,7 @@
     "communication_steami_radio_onNumberReceived": [
       {
         "fields": {
-          "VAR": "Rj^-YY:K~(MPR=Lxr--q"
+          "VAR": "U)eMF@C{=px3{{S=X;IC"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(1)\n\nnumberData = steami_radio_take(1)\nif numberData != None:\n    pass\n"
       },
@@ -83,13 +83,13 @@
     "communication_steami_radio_onStringReceived": [
       {
         "fields": {
-          "VAR": "Rj^-YY:K~(MPR=Lxr--q"
+          "VAR": "U)eMF@C{=px3{{S=X;IC"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(0)\n\nnumberData = steami_radio_take(0)\nif numberData != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR": "%IoDP93Kg+t}QIRi7g8y"
+          "VAR": "=9hzH500p:Fu=pp|,FT;"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(0)\n\nstringData = steami_radio_take(0)\nif stringData != None:\n    pass\n"
       },
@@ -109,168 +109,168 @@
     "communication_steami_radio_onValueReceived": [
       {
         "fields": {
-          "VAR_NAME": "@2``%_3|wg5m[Db/Fe8k",
-          "VAR_VALUE": "@2``%_3|wg5m[Db/Fe8k"
+          "VAR_NAME": "z!d{X({6X?b9X|UOvZKw",
+          "VAR_VALUE": "z!d{X({6X?b9X|UOvZKw"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nname, name = steami_radio_take(2)\nif name != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "@2``%_3|wg5m[Db/Fe8k",
-          "VAR_VALUE": "Rj^-YY:K~(MPR=Lxr--q"
+          "VAR_NAME": "z!d{X({6X?b9X|UOvZKw",
+          "VAR_VALUE": "U)eMF@C{=px3{{S=X;IC"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nname, numberData = steami_radio_take(2)\nif name != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "@2``%_3|wg5m[Db/Fe8k",
-          "VAR_VALUE": "%IoDP93Kg+t}QIRi7g8y"
+          "VAR_NAME": "z!d{X({6X?b9X|UOvZKw",
+          "VAR_VALUE": "=9hzH500p:Fu=pp|,FT;"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nname, stringData = steami_radio_take(2)\nif name != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "@2``%_3|wg5m[Db/Fe8k",
-          "VAR_VALUE": "TP^T,64QH4YpPdx}CNir"
+          "VAR_NAME": "z!d{X({6X?b9X|UOvZKw",
+          "VAR_VALUE": "bnBW)5FfB$K=.aeE}^s:"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nname, value = steami_radio_take(2)\nif name != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "@2``%_3|wg5m[Db/Fe8k",
+          "VAR_NAME": "z!d{X({6X?b9X|UOvZKw",
           "VAR_VALUE": "RENAME_VARIABLE_ID"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nname, value = steami_radio_take(2)\nif name != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "@2``%_3|wg5m[Db/Fe8k",
+          "VAR_NAME": "z!d{X({6X?b9X|UOvZKw",
           "VAR_VALUE": "DELETE_VARIABLE_ID"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nname, value = steami_radio_take(2)\nif name != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "Rj^-YY:K~(MPR=Lxr--q",
-          "VAR_VALUE": "@2``%_3|wg5m[Db/Fe8k"
+          "VAR_NAME": "U)eMF@C{=px3{{S=X;IC",
+          "VAR_VALUE": "z!d{X({6X?b9X|UOvZKw"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nnumberData, name = steami_radio_take(2)\nif numberData != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "Rj^-YY:K~(MPR=Lxr--q",
-          "VAR_VALUE": "Rj^-YY:K~(MPR=Lxr--q"
+          "VAR_NAME": "U)eMF@C{=px3{{S=X;IC",
+          "VAR_VALUE": "U)eMF@C{=px3{{S=X;IC"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nnumberData, numberData = steami_radio_take(2)\nif numberData != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "Rj^-YY:K~(MPR=Lxr--q",
-          "VAR_VALUE": "%IoDP93Kg+t}QIRi7g8y"
+          "VAR_NAME": "U)eMF@C{=px3{{S=X;IC",
+          "VAR_VALUE": "=9hzH500p:Fu=pp|,FT;"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nnumberData, stringData = steami_radio_take(2)\nif numberData != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "Rj^-YY:K~(MPR=Lxr--q",
-          "VAR_VALUE": "TP^T,64QH4YpPdx}CNir"
+          "VAR_NAME": "U)eMF@C{=px3{{S=X;IC",
+          "VAR_VALUE": "bnBW)5FfB$K=.aeE}^s:"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nnumberData, value = steami_radio_take(2)\nif numberData != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "Rj^-YY:K~(MPR=Lxr--q",
+          "VAR_NAME": "U)eMF@C{=px3{{S=X;IC",
           "VAR_VALUE": "RENAME_VARIABLE_ID"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nnumberData, value = steami_radio_take(2)\nif numberData != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "Rj^-YY:K~(MPR=Lxr--q",
+          "VAR_NAME": "U)eMF@C{=px3{{S=X;IC",
           "VAR_VALUE": "DELETE_VARIABLE_ID"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nnumberData, value = steami_radio_take(2)\nif numberData != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "%IoDP93Kg+t}QIRi7g8y",
-          "VAR_VALUE": "@2``%_3|wg5m[Db/Fe8k"
+          "VAR_NAME": "=9hzH500p:Fu=pp|,FT;",
+          "VAR_VALUE": "z!d{X({6X?b9X|UOvZKw"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nstringData, name = steami_radio_take(2)\nif stringData != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "%IoDP93Kg+t}QIRi7g8y",
-          "VAR_VALUE": "Rj^-YY:K~(MPR=Lxr--q"
+          "VAR_NAME": "=9hzH500p:Fu=pp|,FT;",
+          "VAR_VALUE": "U)eMF@C{=px3{{S=X;IC"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nstringData, numberData = steami_radio_take(2)\nif stringData != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "%IoDP93Kg+t}QIRi7g8y",
-          "VAR_VALUE": "%IoDP93Kg+t}QIRi7g8y"
+          "VAR_NAME": "=9hzH500p:Fu=pp|,FT;",
+          "VAR_VALUE": "=9hzH500p:Fu=pp|,FT;"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nstringData, stringData = steami_radio_take(2)\nif stringData != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "%IoDP93Kg+t}QIRi7g8y",
-          "VAR_VALUE": "TP^T,64QH4YpPdx}CNir"
+          "VAR_NAME": "=9hzH500p:Fu=pp|,FT;",
+          "VAR_VALUE": "bnBW)5FfB$K=.aeE}^s:"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nstringData, value = steami_radio_take(2)\nif stringData != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "%IoDP93Kg+t}QIRi7g8y",
+          "VAR_NAME": "=9hzH500p:Fu=pp|,FT;",
           "VAR_VALUE": "RENAME_VARIABLE_ID"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nstringData, value = steami_radio_take(2)\nif stringData != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "%IoDP93Kg+t}QIRi7g8y",
+          "VAR_NAME": "=9hzH500p:Fu=pp|,FT;",
           "VAR_VALUE": "DELETE_VARIABLE_ID"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nstringData, value = steami_radio_take(2)\nif stringData != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "TP^T,64QH4YpPdx}CNir",
-          "VAR_VALUE": "@2``%_3|wg5m[Db/Fe8k"
+          "VAR_NAME": "bnBW)5FfB$K=.aeE}^s:",
+          "VAR_VALUE": "z!d{X({6X?b9X|UOvZKw"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nvalue, name = steami_radio_take(2)\nif value != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "TP^T,64QH4YpPdx}CNir",
-          "VAR_VALUE": "Rj^-YY:K~(MPR=Lxr--q"
+          "VAR_NAME": "bnBW)5FfB$K=.aeE}^s:",
+          "VAR_VALUE": "U)eMF@C{=px3{{S=X;IC"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nvalue, numberData = steami_radio_take(2)\nif value != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "TP^T,64QH4YpPdx}CNir",
-          "VAR_VALUE": "%IoDP93Kg+t}QIRi7g8y"
+          "VAR_NAME": "bnBW)5FfB$K=.aeE}^s:",
+          "VAR_VALUE": "=9hzH500p:Fu=pp|,FT;"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nvalue, stringData = steami_radio_take(2)\nif value != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "TP^T,64QH4YpPdx}CNir",
-          "VAR_VALUE": "TP^T,64QH4YpPdx}CNir"
+          "VAR_NAME": "bnBW)5FfB$K=.aeE}^s:",
+          "VAR_VALUE": "bnBW)5FfB$K=.aeE}^s:"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nvalue, value = steami_radio_take(2)\nif value != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "TP^T,64QH4YpPdx}CNir",
+          "VAR_NAME": "bnBW)5FfB$K=.aeE}^s:",
           "VAR_VALUE": "RENAME_VARIABLE_ID"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nvalue, value = steami_radio_take(2)\nif value != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "TP^T,64QH4YpPdx}CNir",
+          "VAR_NAME": "bnBW)5FfB$K=.aeE}^s:",
           "VAR_VALUE": "DELETE_VARIABLE_ID"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nvalue, value = steami_radio_take(2)\nif value != None:\n    pass\n"
@@ -278,28 +278,28 @@
       {
         "fields": {
           "VAR_NAME": "RENAME_VARIABLE_ID",
-          "VAR_VALUE": "@2``%_3|wg5m[Db/Fe8k"
+          "VAR_VALUE": "z!d{X({6X?b9X|UOvZKw"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nvalue, name = steami_radio_take(2)\nif value != None:\n    pass\n"
       },
       {
         "fields": {
           "VAR_NAME": "RENAME_VARIABLE_ID",
-          "VAR_VALUE": "Rj^-YY:K~(MPR=Lxr--q"
+          "VAR_VALUE": "U)eMF@C{=px3{{S=X;IC"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nvalue, numberData = steami_radio_take(2)\nif value != None:\n    pass\n"
       },
       {
         "fields": {
           "VAR_NAME": "RENAME_VARIABLE_ID",
-          "VAR_VALUE": "%IoDP93Kg+t}QIRi7g8y"
+          "VAR_VALUE": "=9hzH500p:Fu=pp|,FT;"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nvalue, stringData = steami_radio_take(2)\nif value != None:\n    pass\n"
       },
       {
         "fields": {
           "VAR_NAME": "RENAME_VARIABLE_ID",
-          "VAR_VALUE": "TP^T,64QH4YpPdx}CNir"
+          "VAR_VALUE": "bnBW)5FfB$K=.aeE}^s:"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nvalue, value = steami_radio_take(2)\nif value != None:\n    pass\n"
       },
@@ -320,28 +320,28 @@
       {
         "fields": {
           "VAR_NAME": "DELETE_VARIABLE_ID",
-          "VAR_VALUE": "@2``%_3|wg5m[Db/Fe8k"
+          "VAR_VALUE": "z!d{X({6X?b9X|UOvZKw"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nvalue, name = steami_radio_take(2)\nif value != None:\n    pass\n"
       },
       {
         "fields": {
           "VAR_NAME": "DELETE_VARIABLE_ID",
-          "VAR_VALUE": "Rj^-YY:K~(MPR=Lxr--q"
+          "VAR_VALUE": "U)eMF@C{=px3{{S=X;IC"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nvalue, numberData = steami_radio_take(2)\nif value != None:\n    pass\n"
       },
       {
         "fields": {
           "VAR_NAME": "DELETE_VARIABLE_ID",
-          "VAR_VALUE": "%IoDP93Kg+t}QIRi7g8y"
+          "VAR_VALUE": "=9hzH500p:Fu=pp|,FT;"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nvalue, stringData = steami_radio_take(2)\nif value != None:\n    pass\n"
       },
       {
         "fields": {
           "VAR_NAME": "DELETE_VARIABLE_ID",
-          "VAR_VALUE": "TP^T,64QH4YpPdx}CNir"
+          "VAR_VALUE": "bnBW)5FfB$K=.aeE}^s:"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nvalue, value = steami_radio_take(2)\nif value != None:\n    pass\n"
       },
@@ -806,6 +806,12 @@
       {
         "fields": {},
         "python": "result = (0, 0, 0)\n"
+      }
+    ],
+    "display_steami_scroll": [
+      {
+        "fields": {},
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.scroll(str(''))\n"
       }
     ],
     "display_steami_setOledBackground": [
