@@ -333,6 +333,27 @@ def test_show_sends_window_then_the_frame(rig):
     assert len(cmds[2][1]) == FRAME_BYTES
 
 
+def test_show_rows_sends_only_those_rows(rig):
+    rig.dev.fill(5)
+    rig.dev.show_rows(100, 20)
+    cmds = rig.spi.commands()
+    assert [c for c, _ in cmds] == [CASET, RASET, RAMWR]
+    assert cmds[0][1] == FULL_WINDOW
+    assert cmds[1][1] == bytes([0, 100, 0, 119])
+    assert len(cmds[2][1]) == 20 * WIDTH * 2
+    assert rig.frame() == wire(PALETTE[5]) * (20 * WIDTH)
+
+
+def test_show_rows_is_clipped_to_the_panel(rig):
+    rig.dev.show_rows(230, 40)
+    cmds = rig.spi.commands()
+    assert cmds[1][1] == bytes([0, 230, 0, 239])
+    assert len(cmds[2][1]) == 10 * WIDTH * 2
+    rig.spi.clear()
+    rig.dev.show_rows(300, 5)
+    assert rig.spi.commands() == []
+
+
 def test_show_white_and_red_high_byte_first(rig):
     rig.dev.pixel(0, 0, 5)  # WHITE
     rig.dev.pixel(1, 0, 7)  # RED (255, 85, 85)

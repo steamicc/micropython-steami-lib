@@ -205,33 +205,43 @@ class GC9A01(object):
 
     def show(self):
         """Send the whole frame, converted to RGB565 strip by strip."""
+        self.show_rows(0, self.height)
+
+    def show_rows(self, y, h):
+        """Send only the rows y .. y + h - 1 (clipped to the panel), strip by strip."""
+        y0 = max(0, y)
+        y1 = min(self.height, y + h)
+        if y1 <= y0:
+            return
         spi = self.spi
         rows = self._rows
         strip = self._strip
         frame = self.buffer
         palette = self._palette
         width = self.width
-        height = self.height
         stride = (width + 1) // 2
         window = bytearray(4)
         self._begin()
         self.cs.value(0)
-        # Window 0..width-1 x 0..height-1: start 0, end high byte first.
+        # Window 0..width-1 x y0..y1-1: start, end high byte first.
+        window[0] = window[1] = 0
         window[2] = (self.width - 1) >> 8
         window[3] = (self.width - 1) & 0xFF
         self._write(CASET, window)
-        window[2] = (self.height - 1) >> 8
-        window[3] = (self.height - 1) & 0xFF
+        window[0] = y0 >> 8
+        window[1] = y0 & 0xFF
+        window[2] = (y1 - 1) >> 8
+        window[3] = (y1 - 1) & 0xFF
         self._write(RASET, window)
         self._write(RAMWR)
         self.dc.value(1)
         row_bytes = width * 2
-        for y in range(0, height, rows):
-            # Rows y..y+n-1 of the frame, through the palette, into the
+        for r in range(y0, y1, rows):
+            # Rows r..r+n-1 of the frame, through the palette, into the
             # strip: its bytes are already in panel order. The last strip
             # may be short (n < rows): only its n rows are converted and sent.
-            n = min(rows, height - y)
-            _to_rgb565(frame, y * stride, n, width, palette, strip)
+            n = min(rows, y1 - r)
+            _to_rgb565(frame, r * stride, n, width, palette, strip)
             if n < rows:
                 spi.write(memoryview(strip)[: n * row_bytes])
             else:

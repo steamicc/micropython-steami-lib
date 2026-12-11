@@ -118,6 +118,7 @@ The GS4_HMSB FrameBuffer itself is `display.framebuf`, for the other FrameBuffer
 ### Display Control
 
 * `show()` — send the frame to the screen (required after drawing)
+* `show_rows(y, h)` — send only the rows `y` .. `y + h - 1` (about `h / 240` of a `show()`; used by `steami_screen` `scroll()`)
 * `invert(invert)` — show the colours inverted (`True`) or as drawn (`False`); the frame is not changed and no `show()` is needed
 * `rotate(rotate)` — turn the picture by 180° (`True`) or back (`False`), then send the frame again (no `show()` needed)
 

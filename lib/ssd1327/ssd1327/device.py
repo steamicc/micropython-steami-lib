@@ -141,6 +141,21 @@ class SSD1327(object):
         self.write_cmd(self.row_addr[1])
         self.write_data(self.buffer)
 
+    def show_rows(self, y, h):
+        """Send only the rows y .. y + h - 1 of the frame (clipped to the panel)."""
+        y0 = max(0, y)
+        y1 = min(self.height, y + h)
+        if y1 <= y0:
+            return
+        stride = self.width // 2
+        self.write_cmd(SET_COL_ADDR)
+        self.write_cmd(self.col_addr[0])
+        self.write_cmd(self.col_addr[1])
+        self.write_cmd(SET_ROW_ADDR)
+        self.write_cmd(self.row_addr[0] + y0)
+        self.write_cmd(self.row_addr[0] + y1 - 1)
+        self.write_data(memoryview(self.buffer)[y0 * stride : y1 * stride])
+
     def lookup(self, data):
         # Load a custom greyscale table: 15 pulse widths for levels 1 to 15
         # (level 0 has none), in increasing order.

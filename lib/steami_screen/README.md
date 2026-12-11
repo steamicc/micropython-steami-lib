@@ -92,6 +92,7 @@ Examples are available in the [`examples`](examples/) directory. They draw throu
 | Example | Description |
 | ------- | ----------- |
 | `hello_world.py` | Title, subtitle and a counter, once per second |
+| `scroll_text.py` | Long text scrolling across the middle of the screen (`scroll()`) |
 | `comfort_bar_demo.py` | Temperature with a bar up to 40 °C |
 | `gauge_demo.py` | VL53L1X distance on a gauge whose colour and width follow the distance |
 | `graph_demo.py` | VL53L1X distance on a scrolling graph |
@@ -178,6 +179,23 @@ Kept MicroPython differences (on 240 px, compared with Arduino's `SteamiScreen`)
 * The value label is lowered when none of its characters fits.
 * The margins of the cardinal positions come from the real glyph heights.
 * The face cell is `width * 11 / 128`.
+
+#### Scrolling text
+
+```python
+screen.scroll("Hello STeaMi, this text scrolls")
+screen.scroll("Faster", delay_ms=30, color=(0, 255, 0))
+```
+
+`scroll(text, delay_ms=80, color=None)` scrolls one line of text from right to left across the middle of the screen, like the micro:bit's `display.scroll()`. It blocks until the last character has left the screen. The text moves 2 px per frame on both panels, and each frame is followed by a pause of `delay_ms` ms, except after the last one: `scroll()` returns as soon as the last frame is shown.
+
+* The line is drawn like `text(s, (x, y))` at scale 1 (8x8 font on 128 px, Spleen 8x16 on 240 px), on the rows of the vertical middle, where the round screen is widest.
+* `color` defaults to white, the colour of `text()`.
+* The band of the line (8 rows on 128 px, 16 on 240 px) is cleared to black at each frame and left black when `scroll()` returns: what was drawn in the middle band is erased, so `scroll()` is meant for a black background. The rest of the screen stays as it was.
+* Each frame sends only the rows of the band to the panel (`show_rows(y, h)` of the display backend, `show()` when a backend has none), so the speed follows `delay_ms`, not the time of a full `show()`.
+* An empty text draws nothing and returns at once.
+
+The Arduino `SteamiScreen` will copy these rules (band cleared to black and left black, 2 px per frame, no pause after the last frame).
 
 ### Widgets
 
