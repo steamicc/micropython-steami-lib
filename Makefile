@@ -117,10 +117,6 @@ micropython-firmware: $(MPY_DIR) ## Build MicroPython firmware with current driv
 	@echo "Building firmware for $(BOARD)..."
 	rm -f $(STM32_DIR)/build-$(BOARD)/frozen_content.c
 	$(MAKE) -C $(STM32_DIR) BOARD=$(BOARD)
-	@# DAPLink drops the last sector of a file that ends mid-sector (#746).
-	$(PYTHON) scripts/pad_firmware.py \
-		$(STM32_DIR)/build-$(BOARD)/firmware.bin \
-		$(STM32_DIR)/build-$(BOARD)/firmware.hex
 	@echo "Firmware ready: $(STM32_DIR)/build-$(BOARD)/firmware.hex"
 
 .PHONY: micropython-update
