@@ -1,5 +1,6 @@
 """Run MicroPython extracted from the Vittascience STeaMi Blockly generators."""
 
+import importlib
 import json
 import sys
 import time
@@ -10,21 +11,14 @@ import pytest
 
 from tests.fake_machine import FakePin
 from tests.fake_machine import bluetooth as fake_bt
+from tests.radio_rig import Rig, make_timer
 from tests.test_steami_board_mock import board_module  # noqa: F401
-from tests.test_steami_buzzer_mock import FakeSoftTimer, FakeTimer
+from tests.test_steami_buzzer_mock import FakeTimer
 from tests.test_steami_functions_mock import ButtonsRig, FakeFlashBridge, steami  # noqa: F401
 from tests.test_steami_microphone_mock import mic  # noqa: F401
 from tests.test_steami_screen_class_mock import screen_env  # noqa: F401
 
 EXTRACTS = Path(__file__).parent / "golden" / "vittascience-steami-blocks.json"
-
-# MicroPython time functions that steami.Radio imports and CPython lacks.
-MICROPYTHON_TIME = {
-    "ticks_ms": lambda: int(time.monotonic() * 1000),
-    "ticks_add": lambda a, b: a + b,
-    "ticks_diff": lambda a, b: a - b,
-    "sleep_ms": lambda ms: time.sleep(ms / 1000),
-}
 
 
 class ConfigFlashBridge(FakeFlashBridge):
@@ -67,13 +61,35 @@ def test_mock_vittascience_steami_blocks(steami, screen_env, mic, monkeypatch, r
     pyb.Pin = FakePin
     pyb.Timer = FakeTimer
     monkeypatch.setitem(sys.modules, "pyb", pyb)
-    monkeypatch.setattr(sys.modules["machine"], "Timer", FakeSoftTimer, raising=False)
 
-    # The Radio blocks need a BLE radio: the library's FakeBLE, and the time functions.
-    monkeypatch.setitem(sys.modules, "bluetooth", fake_bt.module(fake_bt.FakeBLE()))
-    for name, function in MICROPYTHON_TIME.items():
-        if not hasattr(time, name):
-            monkeypatch.setattr(time, name, function, raising=False)
+    def fresh_air():
+        """A new fake clock, BLE and soft timers: each program starts on silent air.
+
+        The Radio blocks need a BLE radio, the MicroPython time functions and soft
+        timers, all on the fake clock of the radio tests, which sleep_ms() advances.
+        A new air per program keeps the scan of an earlier program's Radio away.
+        """
+        clock = Rig()
+        timer = make_timer(clock)
+        monkeypatch.setattr(sys.modules["machine"], "Timer", timer, raising=False)
+        monkeypatch.setitem(sys.modules, "bluetooth", fake_bt.module(clock.ble))
+        monkeypatch.setattr(time, "ticks_ms", clock.ticks_ms, raising=False)
+        monkeypatch.setattr(time, "ticks_add", lambda a, b: a + b, raising=False)
+        monkeypatch.setattr(time, "ticks_diff", lambda a, b: a - b, raising=False)
+        monkeypatch.setattr(time, "sleep_ms", clock.advance, raising=False)
+        # steami.radio bound these names when it was first imported.
+        radio = importlib.import_module("steami.radio")
+        for name, value in {
+            "bluetooth": sys.modules["bluetooth"],
+            "Timer": timer,
+            "ticks_ms": time.ticks_ms,
+            "ticks_add": time.ticks_add,
+            "ticks_diff": time.ticks_diff,
+            "sleep_ms": time.sleep_ms,
+        }.items():
+            monkeypatch.setattr(radio, name, value)
+
+    fresh_air()
 
     assert rig.buttons.begin()
     checked_results = {"io_steami_waitForButton": "A", "io_steami_release": release}
@@ -96,6 +112,7 @@ def test_mock_vittascience_steami_blocks(steami, screen_env, mic, monkeypatch, r
             if block == "io_steami_waitForButton":
                 rig.at(100, lambda: rig.press("A"))
                 rig.at(1000, fail_wait)
+            fresh_air()
             namespace = {}
             case = f"{release}: {block} {variant['fields']}"
             try:
