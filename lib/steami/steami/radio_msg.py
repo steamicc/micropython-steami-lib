@@ -36,6 +36,11 @@ _TICKS_MASK = const(0x3FFFFFFF)  # time.ticks_ms() wraps at 2**30
 
 def encode(group, sender, msgid, kind, body):
     """Return the manufacturer data of each frame of a message (list of bytes)."""
+    for label, v in (("group", group), ("sender", sender), ("msgid", msgid), ("kind", kind)):
+        if not isinstance(v, int):
+            raise ValueError("%s must be an int" % label)
+    if not isinstance(body, (bytes, bytearray)):
+        raise ValueError("body must be bytes")
     if not 0 <= group <= 255:
         raise ValueError("group is %d, 0 to 255 expected" % group)
     if not 0 <= sender <= 0xFFFF:
@@ -57,19 +62,34 @@ def encode(group, sender, msgid, kind, body):
 
 
 def body_of(kind, name, value):
-    """Return the body of a message: the text, or name, NUL and value as text."""
-    if kind == KIND_STRING:
-        return value.encode()
-    if kind == KIND_INT:
-        text = str(value)
-    elif kind == KIND_FLOAT:
-        text = "%g" % value
-    elif kind == KIND_TEXT:
-        text = value
-    else:
+    """Return the body of a message: the text, or name, NUL and value as text.
+
+    Raises ValueError for a name that is not a text without NUL, a value of
+    the wrong type for the kind (a bool counts as the int 0 or 1) and a nan
+    or an infinity (they would not be read back).
+    """
+    if not KIND_STRING <= kind <= KIND_TEXT:
         raise ValueError("kind is %d, 0 to 3 expected" % kind)
-    if name is None or "\x00" in name:
+    if kind == KIND_STRING:
+        if not isinstance(value, str):
+            raise ValueError("value must be a text")
+        return value.encode()
+    if not isinstance(name, str) or "\x00" in name:
         raise ValueError("name must be a text without NUL")
+    if kind == KIND_INT:
+        if not isinstance(value, int):
+            raise ValueError("value must be an int")
+        text = str(int(value))  # True is sent as 1
+    elif kind == KIND_FLOAT:
+        if not isinstance(value, (int, float)):
+            raise ValueError("value must be a number")
+        if value - value != 0:  # nan and inf give nan
+            raise ValueError("value must be a finite number")
+        text = "%g" % value
+    else:
+        if not isinstance(value, str):
+            raise ValueError("value must be a text")
+        text = value
     return name.encode() + b"\x00" + text.encode()
 
 
@@ -88,7 +108,10 @@ def parse_body(kind, body):
         if kind == KIND_INT:
             return name, int(text)
         if kind == KIND_FLOAT:
-            return name, float(text)
+            number = float(text)
+            if number - number != 0:  # nan and inf give nan: not a value
+                return None
+            return name, number
         if kind == KIND_TEXT:
             return name, text
     except ValueError:  # includes UnicodeError

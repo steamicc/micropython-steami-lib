@@ -654,8 +654,7 @@ radio of the micro:bit does, with groups.
 from steami import Radio
 
 radio = Radio()
-radio.set_group(1)  # 0 to 255, 0 by default
-radio.listen()
+radio.set_group(1)  # 0 to 255, 0 by default; the radio starts listening
 radio.send("hello")  # a text
 radio.send_value("temp", 21.5)  # an int, a float or a text, with a name
 message = radio.receive()  # (kind, name, value, sender) or None
@@ -663,12 +662,25 @@ message = radio.receive()  # (kind, name, value, sender) or None
 
 | Method | Does |
 |---|---|
-| `set_group(group)` | group of the messages sent and received, 0 to 255 (`ValueError` outside); only the messages of the same group are kept |
-| `send(text)` | sends a text of 128 bytes at most, and blocks until it is out |
-| `send_value(name, value)` | sends a name and an int, a float or a text; the name, a NUL byte and the value as text take 128 bytes at most |
-| `receive()` | the oldest message heard as `(kind, name, value, sender)`, or `None`; `kind` is 0 for a text (`name` is `None`), 1 for an int, 2 for a float, 3 for a text with a name; `sender` is `"XXXX"`, the end of the sender's `name()` |
+| `set_group(group)` | group of the messages sent and received, 0 to 255 (`ValueError` outside); only the messages of the same group are kept; starts listening |
+| `send(text)` | sends a text of 128 bytes at most, and blocks until it is out (up to 3 s more when the air is busy); starts listening |
+| `send_value(name, value)` | sends a name and an int, a float or a text; the name, a NUL byte and the value as text take 128 bytes at most; a `bool` goes as the int 0 or 1; `ValueError` for a name that is not a text, another type of value, `nan` or an infinity |
+| `receive()` | the oldest message heard as `(kind, name, value, sender)`, or `None`; `kind` is 0 for a text (`name` is `None`), 1 for an int, 2 for a float, 3 for a text with a name; `sender` is `"XXXX"`, the end of the sender's `name()`; the first call starts listening |
 | `sending()` | `True` while `send()` or `send_value()` runs |
 | `show_activity(screen, on=True)` | draws a radio icon in a band at the top of `screen` while a message goes out or comes in (off by default) |
+
+**Listening is automatic.** `set_group()`, `send()`, `send_value()` and
+`receive()` start listening when the radio is not listening, so a program
+needs no `listen()` to receive or to wait for a quiet air. The exception is a
+program that called `listen(False)`: listening then stays off until
+`listen()` is called again (`end()` forgets it). A board that only sends
+messages therefore also listens between two messages.
+The first message after listening started by itself waits 300 ms to listen; a program that called `listen()` itself gets no extra wait.
+
+**Values.** A float travels as text in `%g` (6 significant digits): `3.14159265`
+arrives as `3.14159`. A boolean travels as the int 0 or 1 (`True` arrives as
+`1`). `nan` and the infinities are refused when sending and dropped when
+received.
 
 A message too long raises `ValueError` before anything is sent. The queue
 keeps 8 messages in arrival order: beyond, the oldest is lost. A message heard
@@ -682,7 +694,7 @@ short message and about 3.6 s for 128 bytes (6 frames). Below 200 ms per
 frame nothing gets through (measured). **A board hears nothing while it
 sends**: listening stops during `send()` and resumes after. Two boards that
 send at the same time do not hear each other, so `send()` first listens
-before talking: it waits until no other board (any group) has sent a message
+before talking (listening starts by itself): it waits until no other board (any group) has sent a message
 frame for 300 ms, for 3 s at most, then sends anyway. A board can therefore
 answer a message at once: the answer waits for the sender to finish. Frames
 of `advertise()` never delay a send.

@@ -211,3 +211,46 @@ def test_vectors_cover_extremes():
     assert len(VECTORS["cases"]) >= 6
     assert 1 in counts and 6 in counts
     assert any(c["body_hex"] == "" for c in VECTORS["cases"])
+
+
+def test_body_of_bool_is_an_int(msg):
+    assert msg.body_of(1, "ok", True) == b"ok\x001"
+    assert msg.body_of(1, "ok", False) == b"ok\x000"
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        (1, 5, 1),
+        (1, None, 1),
+        (1, b"n", 1),
+        (2, "n", None),
+        (2, "n", "x"),
+        (1, "n", 1.5),
+        (1, "n", "1"),
+        (3, "n", 5),
+        (0, None, 5),
+        (0, None, None),
+        (2, "n", float("nan")),
+        (2, "n", float("inf")),
+        (2, "n", -float("inf")),
+    ],
+)
+def test_body_of_rejects_wrong_types_and_non_finite(msg, args):
+    with pytest.raises(ValueError):
+        msg.body_of(*args)
+
+
+@pytest.mark.parametrize(
+    "args", [("1", 1, 1, 0, b""), (1, None, 1, 0, b""), (1, 1, 1, 0, "x"), (1, 1, 1, 0, None)]
+)
+def test_encode_rejects_wrong_types(msg, args):
+    with pytest.raises(ValueError):
+        msg.encode(*args)
+
+
+@pytest.mark.parametrize(
+    "text", [b"nan", b"inf", b"-inf", b"NaN", b"Infinity", b"1e999", b"-1e999"]
+)
+def test_parse_body_non_finite_float_gives_none(msg, text):
+    assert msg.parse_body(2, b"x\x00" + text) is None

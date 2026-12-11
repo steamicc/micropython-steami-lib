@@ -35,8 +35,6 @@ GROUP = 1
 TRIALS = 10
 SIZE = 60  # bytes of text per message
 TIMEOUT = 20000
-# B waits for A to finish its message (3 frames x 3 rounds x 200 ms = 1.8 s):
-# A hears nothing while it sends, so an earlier reply would be lost.
 IDLE_END = 40000  # B and C stop after this long without a message
 SEND_ONLY = False  # C only: send in GROUP and print what it hears
 

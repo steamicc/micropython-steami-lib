@@ -146,6 +146,12 @@
       "body_hex": "6c6f77002d32313437343833363438"
     },
     {
+      "kind": 1,
+      "name": "ok",
+      "value": true,
+      "body_hex": "6f6b0031"
+    },
+    {
       "kind": 2,
       "name": "x",
       "value": 1.5,

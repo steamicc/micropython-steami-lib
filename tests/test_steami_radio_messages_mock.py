@@ -97,9 +97,9 @@ def test_mock_send_several_frames_in_order_and_rounds(rig):
     assert len(expected) == 2
     sent = [e[2] for e in log if e[2] is not None]
     assert sent == expected * 3
-    assert rig.now - start == 6 * 200
+    assert 300 + 6 * 200 <= rig.now - start <= 300 + 6 * 200 + 20  # first listening, then send
     assert rig.ble.advertising is None
-    assert rig.ble.scanning is None  # was not listening, stays so
+    assert rig.ble.scanning is not None  # listening started by itself, still on
 
 
 def test_mock_send_resumes_state_advertising_and_listening(rig):
@@ -146,11 +146,15 @@ def test_mock_msgid_increments_and_wraps(rig, monkeypatch):
 
 def test_mock_msgid_random_start(rig, monkeypatch):
     values = iter((3, 200))
-    monkeypatch.setattr(rig.steami.radio, "getrandbits", lambda bits: next(values))
+    # 8 bits: the first message id; other widths: the jitter of the scan
+    monkeypatch.setattr(
+        rig.steami.radio, "getrandbits", lambda bits: next(values) if bits == 8 else 0
+    )
     first = rig.Radio()
     second = rig.Radio()
     log = advertise_log(rig)
     first.send("a")
+    first.end()  # one Radio at a time owns the scan
     second.send("b")
     ids = [e[2][6] for e in log if e[2] is not None]
     assert ids[0] == 3
@@ -189,12 +193,149 @@ def test_mock_send_without_the_radio_does_nothing(rig):
     assert rig.ble.calls == []
 
 
-def test_mock_send_does_not_start_a_listening_that_was_not_asked(rig):
+def test_mock_send_starts_listening_by_itself(rig):
     radio = rig.Radio()
     radio.send("x")
     rig.advance(1000)
+    assert rig.ble.scanning is not None
+
+
+def test_mock_listen_false_is_honoured_by_send(rig):
+    radio = rig.Radio()
+    radio.listen()
+    radio.listen(False)
+    rig.advance(1000)
+    radio.send("x")
+    radio.send_value("n", 1)
+    radio.set_group(3)
+    assert radio.receive() is None
+    rig.advance(1000)
     assert rig.ble.scanning is None
-    assert rig.ble.advertising is None
+    radio.listen()  # asked again: it listens
+    rig.advance(100)
+    assert rig.ble.scanning is not None
+
+
+def test_mock_set_group_starts_listening(rig):
+    radio = rig.Radio()
+    radio.set_group(2)
+    rig.advance(100)
+    assert rig.ble.scanning is not None
+
+
+def test_mock_receive_without_listen_hears_messages(rig):
+    radio = rig.Radio()
+    assert radio.receive() is None  # starts listening
+    rig.advance(100)
+    hear_message(rig, SENDER, 1, 0, b"hi")
+    assert radio.receive() == (0, None, "hi", "1234")
+
+
+def test_mock_send_without_listen_waits_for_quiet_air(rig):
+    radio = rig.Radio()
+    radio.set_group(0)  # listening starts here
+    rig.advance(1000)
+    t = rig.now
+    hear_at(rig, [t, t + 200, t + 400], frames_of(0, SENDER, 1, 0, b"x")[0])
+    rig.advance(100)
+    first = first_frame_time(rig, radio)
+    rig.on_ms = None
+    assert first >= t + 400 + 300
+
+
+def test_mock_first_message_listens_for_the_quiet_time(rig):
+    radio = rig.Radio()  # never listened before
+    start = rig.now
+    first = first_frame_time(rig, radio)
+    assert 300 <= first - start <= 330
+
+
+def test_mock_set_group_then_send_listens_for_the_quiet_time(rig):
+    radio = rig.Radio()
+    start = rig.now
+    radio.set_group(1)
+    first = first_frame_time(rig, radio)
+    assert 300 <= first - start <= 330
+
+
+def test_mock_receive_then_send_listens_for_the_quiet_time(rig):
+    radio = rig.Radio()
+    start = rig.now
+    assert radio.receive() is None
+    first = first_frame_time(rig, radio)
+    assert 300 <= first - start <= 330
+
+
+def test_mock_explicit_listen_then_send_does_not_wait(rig):
+    radio = rig.Radio()
+    radio.listen()
+    start = rig.now
+    assert first_frame_time(rig, radio) - start <= 10
+
+
+def test_mock_first_message_hears_a_board_during_that_time(rig):
+    radio = rig.Radio()
+    start = rig.now
+    hear_at(rig, [start + 250], frames_of(0, SENDER, 1, 0, b"x")[0])
+    first = first_frame_time(rig, radio)
+    rig.on_ms = None
+    assert first >= start + 250 + 300
+
+
+def test_mock_message_while_already_listening_and_quiet_is_immediate(rig):
+    radio = listening(rig)
+    rig.advance(1000)
+    start = rig.now
+    assert first_frame_time(rig, radio) - start <= 10
+
+
+def test_mock_send_value_bool_is_an_int(rig):
+    radio = rig.Radio()
+    log = advertise_log(rig)
+    radio.send_value("ok", True)
+    radio.send_value("ko", False)
+    sent = [e[2] for e in log if e[2] is not None]
+    expected = frames_of(0, OWN, 0, 1, b"ok\x001") + frames_of(0, OWN, 1, 1, b"ko\x000")
+    assert sent == [f for f in expected for _ in range(3)]
+
+
+@pytest.mark.parametrize(
+    "name, value",
+    [
+        (5, 1),
+        (None, 1),
+        (b"n", 1),
+        ("n", None),
+        ("n", [1]),
+        ("n", b"x"),
+        ("n", float("nan")),
+        ("n", float("inf")),
+        ("n", -float("inf")),
+    ],
+)
+def test_mock_send_value_rejects_bad_input(rig, name, value):
+    radio = rig.Radio()
+    with pytest.raises(ValueError):
+        radio.send_value(name, value)
+    assert [c for c in rig.ble.calls if "advertise" in str(c)] == []
+
+
+def test_mock_send_rejects_a_non_text(rig):
+    radio = rig.Radio()
+    with pytest.raises(ValueError):
+        radio.send(5)
+    with pytest.raises(ValueError):
+        radio.send(None)
+
+
+def test_mock_last_msg_is_reset_when_the_air_is_quiet(rig):
+    radio = listening(rig)
+    rig.advance(1000)
+    hear_message(rig, SENDER, 1, 0, b"old")
+    assert radio._last_msg is not None
+    rig.advance(300)
+    radio.send("hi")
+    assert radio._last_msg is None
 
 
 # --------------------------------------------------
