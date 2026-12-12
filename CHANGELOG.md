@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.71.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.70.0...v0.71.0) (2026-12-12)
+
+### Features
+
+* **steami:** UsbFile.is_empty() tells whether the file holds something. ([#765](https://github.com/steamicc/micropython-steami-lib/issues/765)) ([161efef](https://github.com/steamicc/micropython-steami-lib/commit/161efef79d689fc3a10d09bc4f33f909e783016c))
+
 # [0.70.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.69.1...v0.70.0) (2026-12-11)
 
 
