@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.72.1](https://github.com/steamicc/micropython-steami-lib/compare/v0.72.0...v0.72.1) (2026-12-12)
+
+### Bug Fixes
+
+* **steami:** Reset radio message assembly on stop. ([#768](https://github.com/steamicc/micropython-steami-lib/issues/768)) ([548d0d8](https://github.com/steamicc/micropython-steami-lib/commit/548d0d87c0c036e2ba84f0c6afbd194b460798f7)), closes [#729](https://github.com/steamicc/micropython-steami-lib/issues/729)
+
 # [0.72.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.71.0...v0.72.0) (2026-12-12)
 
 ### Features
