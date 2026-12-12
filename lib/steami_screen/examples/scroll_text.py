@@ -11,10 +11,11 @@ from steami import Screen
 # --- Display setup ---
 screen = Screen()
 screen.begin()  # allocate the frame buffer early in the program
+screen.clear()
+screen.show()  # scroll() only updates the text band
 
 # --- Demo loop ---
 while True:
-    screen.clear()
     screen.scroll("Hello STeaMi, this text scrolls across the screen")
     sleep_ms(500)
 
