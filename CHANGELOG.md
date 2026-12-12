@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.72.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.71.0...v0.72.0) (2026-12-12)
+
+### Features
+
+* **steami:** Add Radio.sniff() and Radio.receive_frame() raw mode. ([#766](https://github.com/steamicc/micropython-steami-lib/issues/766)) ([a43cf00](https://github.com/steamicc/micropython-steami-lib/commit/a43cf00a185304b7906134a922ee29f9c923483a)), closes [#763](https://github.com/steamicc/micropython-steami-lib/issues/763)
+
 # [0.71.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.70.0...v0.71.0) (2026-12-12)
 
 ### Features
