@@ -68,6 +68,7 @@ _MSG_QUIET_MS = const(300)  # silence of the other boards required before a send
 _MSG_WAIT_MAX_MS = const(3000)  # the wait for it ends there: the send goes out anyway
 _MSG_MAX = const(128)  # bytes of body
 _MSG_QUEUE = const(8)  # messages kept for receive()
+_FRAME_QUEUE = const(16)  # raw kit frames kept for receive_frame()
 _MSG_HEADER = const(7)  # a frame of a message has this many bytes of header at least
 
 # The activity icons (show_activity): a band at the top of the screen.
@@ -213,6 +214,8 @@ class Radio(Handle):
         self._sending = False
         self._last_msg = None  # ticks_ms of the last message frame of another board
         self._queue = []  # (kind, name, value, sender) heard, oldest first
+        self._sniffing = False
+        self._frames = []  # (data, rssi) heard in sniff mode, oldest first
         self._reasm = radio_msg.Reassembler()
         self._screen = None  # show_activity(): where the icons go
         self._act_timer = None  # the pending draw or clear of the received icon
@@ -260,7 +263,7 @@ class Radio(Handle):
         alone. Raises ValueError when it does not fit. Does not block. The
         same frame again changes nothing.
         """
-        if not self.begin():
+        if not self.begin() or self._sniffing:
             return
         self._kick()
         frame = _frame(self.name() if name is None else name, value, size)
@@ -366,6 +369,47 @@ class Radio(Handle):
         self._kick()
         return self._queue.pop(0) if self._queue else None
 
+    def sniff(self, on=True):
+        """Raw listening for kit message frames of every group (on=True), or normal mode.
+
+        While sniffing, the radio only listens (no advertising; advertise(),
+        send() and send_value() do nothing) and queues every frame whose
+        manufacturer data starts with the 0x03 marker of radio_msg, without
+        deduplication; read them with receive_frame(). on=False returns to
+        normal mode.
+        """
+        if not self.begin():
+            return
+        self._kick()
+        on = bool(on)
+        if on == self._sniffing:
+            return
+        self._sniffing = on
+        if on:
+            del self._frames[:]
+            if self._phase == _ADVERTISING:
+                self._timer_cancel()
+                if self._phase == _ADVERTISING:
+                    self._quiet()
+                    self._start()
+            elif self._phase == _IDLE:
+                self._timer_cancel()
+                self._start()
+        elif self._phase == _IDLE:
+            self._timer_cancel()
+            self._start()
+
+    def receive_frame(self):
+        """The oldest raw kit frame heard in sniff mode, as (data, rssi), or None.
+
+        data is the raw manufacturer data bytes (starting with the 0x03 marker
+        of radio_msg), rssi is the signal strength in dBm. Frames from every
+        group are kept, without deduplication: 16 at most, the oldest is lost
+        beyond.
+        """
+        self._kick()
+        return self._frames.pop(0) if self._frames else None
+
     def listen(self, on=True):
         """Listen in the background (on=True), or stop at the end of the running scan."""
         if not self.begin():
@@ -468,6 +512,8 @@ class Radio(Handle):
         self._listen_since = None
         self._table.clear()
         del self._queue[:]
+        self._sniffing = False
+        del self._frames[:]
         self._hold = False
         self._chip = None
         self._status = Status.NOT_STARTED
@@ -506,7 +552,7 @@ class Radio(Handle):
             raise ValueError(
                 "message of {} bytes, {} at most: shorten it".format(len(body), _MSG_MAX)
             )
-        if not self.begin():
+        if not self.begin() or self._sniffing:
             return
         self._auto_listen()
         sender = self._mac[-2] << 8 | self._mac[-1]
@@ -661,11 +707,13 @@ class Radio(Handle):
         self._phase = _IDLE
 
     def _start(self):
-        # From idle, start what the program asks for: advertise (with a
-        # switch to listening when it listens too), or listen.
+        # From idle, start what the program asks for: sniff (listen only),
+        # advertise (with a switch to listening when it listens too), or listen.
         if self._phase != _IDLE or self._hold or self._ble is None:
             return
-        if self._frame is not None:
+        if self._sniffing:
+            self._listen()
+        elif self._frame is not None:
             if not self._send():
                 self._arm(_RETRY_MS)
                 return
@@ -758,6 +806,16 @@ class Radio(Handle):
         if key == self._mac:
             return
         name, payload = _fields(adv)
+        if self._sniffing:
+            if (
+                payload is not None
+                and len(payload) >= _MSG_HEADER
+                and payload[0] == radio_msg.MARKER
+            ):
+                if len(self._frames) >= _FRAME_QUEUE:
+                    del self._frames[0]
+                self._frames.append((payload, rssi))
+            return
         # A message frame (marker, then 6 bytes of header) is no state frame:
         # the 1 and 2 bytes of a value, or 0x02 of a text, never look like it.
         if payload is not None and len(payload) >= _MSG_HEADER and payload[0] == radio_msg.MARKER:
