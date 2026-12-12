@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.72.2](https://github.com/steamicc/micropython-steami-lib/compare/v0.72.1...v0.72.2) (2026-12-12)
+
+### Bug Fixes
+
+* **steami_screen:** Clear the full screen before scrolling. ([#767](https://github.com/steamicc/micropython-steami-lib/issues/767)) ([5a2aa54](https://github.com/steamicc/micropython-steami-lib/commit/5a2aa5437034439b8bc74985b38445e65b60eb11)), closes [#761](https://github.com/steamicc/micropython-steami-lib/issues/761)
+
 ## [0.72.1](https://github.com/steamicc/micropython-steami-lib/compare/v0.72.0...v0.72.1) (2026-12-12)
 
 ### Bug Fixes
