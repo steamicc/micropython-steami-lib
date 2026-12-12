@@ -834,3 +834,150 @@ def test_mock_reply_right_after_receive(rig):
     rig.on_ms = None
     first = next(e for e in log if e[2] is not None)[0]
     assert first >= times[-1] + 300  # the client had finished sending
+
+
+# --------------------------------------------------
+# Sniff mode (raw kit frames)
+# --------------------------------------------------
+
+
+def test_mock_sniff_hears_all_groups_without_dedup(rig):
+    from steami import radio_msg
+
+    radio = rig.Radio()
+    radio.set_group(5)
+    assert radio.receive_frame() is None
+    radio.sniff(True)
+    assert rig.ble.scanning is not None
+
+    raw0 = radio_msg.encode(0, SENDER, 1, 0, b"hi")[0]
+    raw7 = radio_msg.encode(7, SENDER2, 2, 0, b"yo")[0]
+    raw255 = radio_msg.encode(255, SENDER, 3, 0, b"")[0]
+
+    assert rig.ble.hear(OTHER, -55, ad(raw0))
+    assert rig.ble.hear(OTHER, -58, ad(raw0))  # duplicate: kept as-is
+    assert rig.ble.hear(THIRD, -62, ad(raw7))
+    assert rig.ble.hear(OTHER, -70, ad(raw255))
+
+    assert radio.receive_frame() == (raw0, -55)
+    assert radio.receive_frame() == (raw0, -58)
+    assert radio.receive_frame() == (raw7, -62)
+    assert radio.receive_frame() == (raw255, -70)
+    assert radio.receive_frame() is None
+    assert radio.receive() is None
+
+
+def test_mock_sniff_ignores_non_kit_and_own_frames(rig):
+    from steami import radio_msg
+
+    radio = rig.Radio()
+    radio.sniff(True)
+
+    # State frames (even starting with 0x03), other manufacturers, no data, own address.
+    assert rig.ble.hear(OTHER, -50, frame("STeaMi-A", b"\x03"))
+    assert rig.ble.hear(OTHER, -50, frame("STeaMi-A", b"\x03\x00"))
+    assert rig.ble.hear(OTHER, -50, frame("STeaMi-A", b"\x02hello"))
+    assert rig.ble.hear(OTHER, -50, ad(b"\x04\x00\x01\x02\x03\x04\x05\x06"))
+    assert rig.ble.hear(OTHER, -50, frame("Phone"))
+    raw = radio_msg.encode(0, SENDER, 1, 0, b"ok")[0]
+    assert rig.ble.hear(rig.ble.mac, -40, ad(raw))  # own MAC ignored
+    assert radio.receive_frame() is None
+    assert radio.devices() == []
+
+    # Valid kit frame passes through.
+    assert rig.ble.hear(OTHER, -48, ad(raw))
+    assert radio.receive_frame() == (raw, -48)
+
+
+def test_mock_sniff_stops_advertising_and_blocks_emission(rig):
+    radio = rig.Radio()
+    radio.advertise("STeaMi-S", 42)
+    assert rig.ble.advertising is not None
+
+    radio.sniff(True)
+    assert rig.ble.advertising is None
+    assert rig.ble.scanning is not None
+
+    log = advertise_log(rig)
+    radio.advertise("STeaMi-S", 99)
+    radio.send("secret")
+    radio.send_value("x", 1)
+    rig.advance(2000)
+    assert log == []
+    assert rig.ble.advertising is None
+    assert rig.ble.scanning is not None
+
+
+def test_mock_sniff_false_returns_to_normal_mode(rig):
+    from steami import radio_msg
+
+    radio = rig.Radio()
+    radio.advertise("STeaMi-S", 7)
+    radio.listen()
+    radio.sniff(True)
+    assert rig.ble.advertising is None
+    assert rig.ble.scanning is not None
+
+    radio.sniff(False)
+    rig.advance(1000)
+    # Normal alternation and message reception resume.
+    assert rig.ble.advertising is not None or rig.ble.scanning is not None
+    # Wait for a listening phase and verify normal receive() works again.
+    for _ in range(40):
+        if rig.ble.scanning is not None:
+            break
+        rig.advance(25)
+    assert rig.ble.scanning is not None
+    raw = radio_msg.encode(0, SENDER, 9, 0, b"back")[0]
+    assert rig.ble.hear(OTHER, -50, ad(raw))
+    assert radio.receive_frame() is None
+    assert radio.receive() == (0, None, "back", "1234")
+
+
+def test_mock_sniff_false_stops_when_idle_before(rig):
+    radio = rig.Radio()
+    radio.sniff(True)
+    assert rig.ble.scanning is not None
+    radio.sniff(False)
+    rig.advance(600)
+    assert rig.ble.scanning is None
+    assert rig.ble.advertising is None
+
+
+def test_mock_sniff_queue_overflow_drops_oldest(rig):
+    from steami import radio_msg
+
+    radio = rig.Radio()
+    radio.sniff(True)
+    frames = [radio_msg.encode(0, SENDER, i, 0, b"x")[0] for i in range(20)]
+    for i, raw in enumerate(frames):
+        assert rig.ble.hear(OTHER, -50 - i, ad(raw))
+    got = []
+    while True:
+        item = radio.receive_frame()
+        if item is None:
+            break
+        got.append(item)
+    assert got == [(frames[i], -50 - i) for i in range(4, 20)]
+
+
+def test_mock_sniff_idempotent_and_end_clears(rig):
+    from steami import radio_msg
+
+    radio = rig.Radio()
+    radio.sniff(True)
+    raw = radio_msg.encode(0, SENDER, 1, 0, b"a")[0]
+    assert rig.ble.hear(OTHER, -50, ad(raw))
+    radio.sniff(True)  # idempotent: keeps queued frame
+    assert radio.receive_frame() == (raw, -50)
+
+    assert rig.ble.hear(OTHER, -50, ad(raw))
+    radio.end()
+    assert radio.receive_frame() is None
+
+
+def test_mock_sniff_without_radio(rig):
+    rig.ble.fail_active = OSError("no BLE")
+    radio = rig.Radio()
+    radio.sniff(True)
+    assert radio.receive_frame() is None
