@@ -198,7 +198,7 @@ create the function objects again.
 | `Gesture` | `read(timeout_ms=0)` returns `Gesture.NONE`, `LEFT`, `RIGHT`, `UP`, `DOWN`, `NEAR` or `FAR`; `name(g)` | `Gesture.NONE` |
 | `Buttons` | `is_pressed(b)`, `was_pressed(b)`, `was_released(b)`, `get_presses(b)`, `wait_for_press(timeout_ms=None)` | the D-pad stays released; A, B and MENU always work |
 | `Pad` | `Pad(pad)`, then `set_input(pullup=True)`, `set_output()`, `read()` (0 or 1), `write(value)`; see [Pads on the expander](#pads-on-the-expander) | `0`; the other calls do nothing |
-| `UsbFile` | `set_name(name, ext="CSV")`, `write_line(text)`, `clear()`, each `True` once done; see [File of the USB drive](#file-of-the-usb-drive) | `False` |
+| `UsbFile` | `set_name(name, ext="CSV")`, `write_line(text)`, `clear()`, each `True` once done, `is_empty()`; see [File of the USB drive](#file-of-the-usb-drive) | `False` |
 | `Microphone` | `read()` in dB SPL, `dbfs()`, `peak()`, `is_loud(threshold_db=70)`, `frequency(min_db=50)` in Hz, `readinto(buf)`; see below | `nan`, `nan`, `0`, `False`, `nan`, `0` |
 | `Radio` | `advertise(name=None, value=None, size=2)`, `listen(on=True)`, `scan(duration_ms)`, `devices(prefix="")`, `value(name)`, `rssi(name)`, `received(name)`; see [Radio](#radio) | the calls do nothing; `0`, `[]`, `None`, `None`, `False` |
 
@@ -539,9 +539,10 @@ see the file on the USB drive.
 |---|---|
 | `set_name(name, ext="CSV")` | names the file in 8.3 form: up to 8 then 3 characters, upper-cased |
 | `write_line(text)` | appends `text` and a newline, about 6 ms per byte |
+| `is_empty()` | `True` when the file holds nothing, for example to write a header only once; `False` when it holds something or when the bridge does not answer |
 | `clear()` | erases the content of the file (the whole external flash), waits for the end of the erase (about 0.4 s for a small file, about 20 s for a full flash, 5 min at most), then reads the start of the file back, as Arduino `clear()`. The config zone is kept |
 
-Each returns `True` once done, `False` when the bridge does not answer (E10,
+`set_name()`, `write_line()` and `clear()` return `True` once done, `False` when the bridge does not answer (E10,
 reported once) or the write failed (flash full, erase not confirmed). There is a single file,
 shared with the other logging scripts (`daplink_flash`, the sound logger of
 micropython-steami-sample ...): `write_line()` appends after what it holds. To read it back, use

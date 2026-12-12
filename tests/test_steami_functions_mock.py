@@ -3538,6 +3538,17 @@ def test_mock_usb_file_clear_fails_when_the_erase_does_not_end(steami, usb, usb_
     assert bridge.ops == [("cmd", 0x10)]  # nothing read back
 
 
+def test_mock_usb_file_is_empty_reads_the_start_of_the_file(steami, usb, usb_clock):
+    _, bridge = usb()
+    assert steami["UsbFile"]().is_empty() is True
+    assert bridge.ops == [("reg", 0x20, b"\x00\x00"), ("read", 256)]  # nothing written
+
+
+def test_mock_usb_file_is_empty_is_false_for_a_file_with_content(steami, usb, usb_clock):
+    usb(sector=ord("s"))
+    assert steami["UsbFile"]().is_empty() is False
+
+
 def test_mock_usb_file_write_error_gives_false(steami, usb):
     usb(error=0x02)
     assert steami["UsbFile"]().write_line("full") is False
