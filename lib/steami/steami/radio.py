@@ -512,6 +512,7 @@ class Radio(Handle):
         self._listen_since = None
         self._table.clear()
         del self._queue[:]
+        self._reasm.reset()
         self._sniffing = False
         del self._frames[:]
         self._hold = False
