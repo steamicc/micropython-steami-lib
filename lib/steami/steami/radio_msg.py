@@ -159,6 +159,7 @@ class Reassembler(object):
             return None
         key = (data[2] | data[3] << 8, data[4])
         if key in self._done:
+            # Repeats do not extend the window measured from completion.
             return None
         msg = self._open.get(key)
         if msg is None:
