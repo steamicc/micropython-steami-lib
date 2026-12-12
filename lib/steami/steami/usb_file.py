@@ -37,6 +37,10 @@ def _clear(flash):
     flash.clear_flash()
     if not _wait_ready(Steami.daplink_bridge(), _CLEAR_TIMEOUT_MS):
         return False
+    return _is_empty(flash)
+
+
+def _is_empty(flash):
     return flash.read_sector(0)[0] == _ERASED
 
 
@@ -79,6 +83,13 @@ class UsbFile(Handle):
     def write_line(self, text):
         """Append text and a newline to the file (about 6 ms per byte)."""
         return self._read(False, _call, "write_line", text)
+
+    def is_empty(self):
+        """True when the file holds nothing, False otherwise or without bridge.
+
+        Reads the start of the file: useful to write a header only once.
+        """
+        return self._read(False, _is_empty)
 
     def clear(self):
         """Erase the content of the file (the whole flash); the config zone is kept.
