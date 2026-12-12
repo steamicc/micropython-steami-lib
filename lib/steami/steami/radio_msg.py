@@ -132,6 +132,11 @@ class Reassembler(object):
         self._open = {}  # (sender, msgid) -> [start, group, kind, total, parts, count]
         self._done = {}  # (sender, msgid) -> time of completion
 
+    def reset(self):
+        """Forget incomplete messages and recent completions."""
+        self._open.clear()
+        self._done.clear()
+
     def _forget(self, table, now, index):
         old = [
             k

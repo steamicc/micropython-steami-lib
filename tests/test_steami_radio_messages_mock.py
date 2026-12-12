@@ -430,6 +430,33 @@ def test_mock_frames_out_of_order(rig):
     assert radio.receive() == (0, None, "x" * 50, "1234")
 
 
+def test_mock_restart_drops_partial_message(rig):
+    radio = listening(rig)
+    first, last = frames_of(0, SENDER, 1, 0, b"x" * 30)
+    assert rig.ble.hear(OTHER, -50, first)
+    assert radio.receive() is None
+
+    radio.end()
+    assert radio.begin()
+    radio.listen()
+    assert rig.ble.hear(OTHER, -50, last)
+    assert radio.receive() is None
+
+    assert rig.ble.hear(OTHER, -50, first)
+    assert radio.receive() == (0, None, "x" * 30, "1234")
+
+
+def test_mock_restart_forgets_completed_message_ids(rig):
+    radio = listening(rig)
+    hear_message(rig, SENDER, 1, 0, b"before")
+    assert radio.receive() == (0, None, "before", "1234")
+
+    radio.end()
+    radio.listen()
+    hear_message(rig, SENDER, 1, 0, b"after")
+    assert radio.receive() == (0, None, "after", "1234")
+
+
 def test_mock_repeated_rounds_give_one_message(rig):
     radio = listening(rig)
     for _ in range(3):
