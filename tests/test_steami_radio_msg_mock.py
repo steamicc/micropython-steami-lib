@@ -5,6 +5,7 @@ tests/vectors/radio_msg.json is shared with the Arduino library, which ports
 the same codec.
 """
 
+import importlib.util
 import json
 import sys
 from pathlib import Path
@@ -15,22 +16,19 @@ from tests.fake_machine import micropython_stub
 
 ROOT = Path(__file__).parent.parent
 VECTORS = json.loads((ROOT / "tests" / "vectors" / "radio_msg.json").read_text())
+TICKS_PERIOD = 1 << 30
 
 
 @pytest.fixture
 def msg(monkeypatch):
-    """The steami.radio_msg module, freshly imported."""
+    """Load the pure codec without importing the steami package."""
     monkeypatch.setitem(sys.modules, "micropython", micropython_stub)
-    monkeypatch.syspath_prepend(str(ROOT / "lib" / "steami"))
-    for name in list(sys.modules):
-        if name == "steami" or name.startswith("steami."):
-            monkeypatch.delitem(sys.modules, name)
-    import steami.radio_msg
-
-    yield steami.radio_msg
-    for name in list(sys.modules):
-        if name == "steami" or name.startswith("steami."):
-            del sys.modules[name]
+    source = ROOT / "lib" / "steami" / "steami" / "radio_msg.py"
+    spec = importlib.util.spec_from_file_location("radio_msg", source)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def test_encode_short(msg):
@@ -65,13 +63,14 @@ def test_roundtrip_utf8_split(msg):
     assert msg.parse_body(0, body) == (None, "a" * 21 + "éb")
 
 
-def test_duplicate_ignored_then_expires(msg):
+@pytest.mark.parametrize("start", [0, TICKS_PERIOD - 5_000], ids=["normal", "wrap"])
+def test_duplicate_ignored_then_expires(msg, start):
     frame = msg.encode(1, 2, 3, 0, b"hello")[0]
     r = msg.Reassembler()
-    assert r.feed(frame, 0) == (1, 2, 3, 0, b"hello")
-    assert r.feed(frame, 5000) is None
-    assert r.feed(frame, 10000) is None
-    assert r.feed(frame, 10001) == (1, 2, 3, 0, b"hello")
+    assert r.feed(frame, start) == (1, 2, 3, 0, b"hello")
+    assert r.feed(frame, (start + 5_000) % TICKS_PERIOD) is None
+    assert r.feed(frame, (start + 10_000) % TICKS_PERIOD) is None
+    assert r.feed(frame, (start + 10_001) % TICKS_PERIOD) == (1, 2, 3, 0, b"hello")
 
 
 def test_duplicate_of_multiframe_ignored(msg):
@@ -81,15 +80,16 @@ def test_duplicate_of_multiframe_ignored(msg):
     assert [r.feed(f, 100) for f in frames] == [None, None, None]
 
 
-def test_incomplete_dropped_after_max_age(msg):
+@pytest.mark.parametrize("start", [0, TICKS_PERIOD - 5_000], ids=["normal", "wrap"])
+def test_incomplete_dropped_after_max_age(msg, start):
     frames = msg.encode(1, 2, 3, 0, b"x" * 50)
     r = msg.Reassembler()
-    assert r.feed(frames[0], 0) is None
-    assert r.feed(frames[1], 9000) is None
+    assert r.feed(frames[0], start) is None
+    assert r.feed(frames[1], (start + 9_000) % TICKS_PERIOD) is None
     # The first two are forgotten: the last one alone does not complete anything.
-    assert r.feed(frames[2], 10001) is None
-    assert r.feed(frames[1], 10002) is None
-    assert r.feed(frames[0], 10003) == (1, 2, 3, 0, b"x" * 50)
+    assert r.feed(frames[2], (start + 10_001) % TICKS_PERIOD) is None
+    assert r.feed(frames[1], (start + 10_002) % TICKS_PERIOD) is None
+    assert r.feed(frames[0], (start + 10_003) % TICKS_PERIOD) == (1, 2, 3, 0, b"x" * 50)
 
 
 def test_interleaved_senders(msg):
