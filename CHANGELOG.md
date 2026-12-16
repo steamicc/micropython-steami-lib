@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.73.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.72.2...v0.73.0) (2026-12-16)
+
+### Features
+
+* **jacdac:** Add the Jacdac bus, Light Sensor and RGB Ring. ([#774](https://github.com/steamicc/micropython-steami-lib/issues/774)) ([3c27de0](https://github.com/steamicc/micropython-steami-lib/commit/3c27de04ede86090ee2829c87a4455f7ec621c35)), closes [#770](https://github.com/steamicc/micropython-steami-lib/issues/770)
+
 ## [0.72.2](https://github.com/steamicc/micropython-steami-lib/compare/v0.72.1...v0.72.2) (2026-12-12)
 
 ### Bug Fixes
