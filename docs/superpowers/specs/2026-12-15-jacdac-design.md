@@ -523,7 +523,7 @@ Maintainer's decisions, 2026-12-16.
   still works, only slower. The plain-Python versions are also what the CPython mock tests run,
   since CPython cannot run viper; a bench test checks that both give the same results.
 - **Size budget, checked in CI.** `jacdac.mpy` plus `jacdac_native.mpy` at most 7 KB (first set
-  at 4 KB; raised during step 1, to be confirmed by the maintainer, see Bench results), each module
+  at 4 KB; raised during step 1 and confirmed by the maintainer, see Bench results), each module
   file at most 1.5 KB; the CI fails beyond. A bench task measures the free heap after
   `import jacdac` and one module, against the same program without Jacdac; the figure goes into
   this document, with no blocking threshold at first.
@@ -637,7 +637,7 @@ request, with a student-size program running alongside (screen and buttons).
 - **Size.** `jacdac.mpy` 5,613 bytes and `jacdac_native.mpy` 839 bytes (6,452 together), Light
   Sensor 372, RGB Ring 1,465, `jacdac_devices.mpy` 722 (the `devices()` table, moved out of the
   base to save room). The 4 KB budget could not hold the bus, the module binding and the messages;
-  the CI budget is 7 KB until the maintainer confirms it.
+  the maintainer set the CI budget to 7 KB (2026-12-16).
 - **Heap.** `import jacdac` plus `LightSensor` takes 9,936 bytes; the first call takes 5,488 more,
   4,096 of which are the UART ring buffer.
 - **Background listening.** Timer every 50 ms, a gone-module check every 200 ms, and only the
