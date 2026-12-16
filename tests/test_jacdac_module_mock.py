@@ -214,6 +214,13 @@ def test_has_nan_mock(jd):
     assert jd.has_nan(1, 2.5, (0, 0, 255)) is False
 
 
+def test_devices_is_loaded_on_first_use_mock(jd, line):
+    assert "jacdac_devices" not in sys.modules
+    line.plug(FakeJacdacDevice("e031165675cb77ef", [LIGHT_LEVEL], product=973683863))
+    assert jd.devices() == [("e031165675cb77ef", "Light Sensor")]
+    assert "jacdac_devices" in sys.modules
+
+
 def test_unknown_attribute_raises_mock(jd):
     with pytest.raises(AttributeError):
         jd.NoSuchModule  # noqa: B018
