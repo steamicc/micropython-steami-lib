@@ -23,6 +23,10 @@
     [
       "jacdac_rgbring.mpy",
       "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_rgbring.mpy"
+    ],
+    [
+      "jacdac_rotarybutton.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_rotarybutton.mpy"
     ]
   ]
 }

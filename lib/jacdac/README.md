@@ -33,6 +33,7 @@ folder also run as they are (`mpremote mount lib/jacdac run main.py`), compiled 
 | --- | --- | --- |
 | `KeycapButton(number=0)` | Keycap Button | `is_pressed()`, `was_pressed()`, `was_released()`, `get_presses()` |
 | `LightSensor(number=0)` | Light Sensor | `light_level()`: percent, 0 to 100 |
+| `RotaryButton(number=0)` | Rotary Button | `position()`: clicks, 20 per turn, counting up clockwise; and the Keycap Button methods |
 | `RgbRing(number=0)` | RGB Ring | `fill(color)`, `clear()`, `set_pixel(i, color)`, `show()`, `set_brightness(percent)`, `num_pixels()` |
 
 Every module class also has `is_connected()`, `identify()` (the module blinks its status LED, if
@@ -71,6 +72,6 @@ several rings need kit B's Power module.
 ## Service classes
 
 The module classes are built from one class per Jacdac service (`LightLevelService`,
-`LedService`, `ButtonService`), bound to a device and a service index, with `get(reg)`,
-`set(reg, payload)` and `command(cmd, payload)`. They are internal, but reach a module the library
-does not know yet.
+`LedService`, `ButtonService`, `RotaryEncoderService`), bound to a device and a service index,
+with `get(reg)`, `set(reg, payload)` and `command(cmd, payload)`. They are internal, but reach a
+module the library does not know yet.

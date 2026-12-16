@@ -71,6 +71,18 @@ def test_keycap_button_hardware(bench, mpremote_bridge_module):
     assert result == [True, False, False]  # nobody presses it during the test
 
 
+def test_rotary_button_hardware(bench, mpremote_bridge_module):
+    if not _has(bench, ROTARY):
+        pytest.skip("no Rotary Button on the bench")
+    script = (
+        "from jacdac import RotaryButton\n"
+        "knob = RotaryButton()\n"
+        "result = [knob.is_connected(), type(knob.position()) is int, knob.is_pressed()]\n"
+    )
+    result = mpremote_bridge_module.run_raw_script(script, mount_dir=JACDAC)
+    assert result == [True, True, False]  # nobody touches it during the test
+
+
 def test_ring_pixels_and_clear_hardware(bench, mpremote_bridge_module):
     if not _has(bench, LED):
         pytest.skip("no RGB ring on the bench")

@@ -32,6 +32,7 @@ MODULES = (
     "jacdac_lightsensor",
     "jacdac_rgbring",
     "jacdac_keycapbutton",
+    "jacdac_rotarybutton",
 )
 
 
