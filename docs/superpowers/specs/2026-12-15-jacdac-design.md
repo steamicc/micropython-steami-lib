@@ -1,0 +1,351 @@
+# Jacdac modules for students, in MicroPython and Arduino — design
+
+Status: draft, 2026-12-15, updated 2026-12-16. Issue: https://github.com/steamicc/micropython-steami-lib/issues/770.
+
+## Intent
+
+The STeaMi board has a Jacdac connector (J5 and J6 on V1b and V1c), but nothing in the
+libraries speaks the Jacdac protocol: the wiki only shows a raw UART echo, and the Vittascience
+editor has no Jacdac block. KittenBot sells two Jacdac kits (A and B) that schools can buy: small
+modules (buttons, knob, slider, light, LEDs, servo…) that clip on with one cable and need no wiring
+or soldering. The aim is that a student plugs a kit module into the STeaMi and uses it from blocks
+or from a few lines of code, as easily as the board's own sensors.
+
+Who uses it: students, through the Vittascience blocks and the wiki pages; teachers, through the
+same pages. The library API is therefore designed for blocks first: one object per physical module,
+named after the module, with a handful of obvious methods.
+
+Bench tests on a V1c (2026-12-15, traces in `~/sandbox/steamicc/essais/essais-jacdac-2026-12-15/`)
+talked to a KittenBot light sensor and a Jacdac RGB ring (Microsoft Research JM RGB-Ring 67), from
+MicroPython (firmware v0.72.2) and from Arduino. They fixed the physical layer described under
+Constraints.
+
+## Goals
+
+- One class per module of the KittenBot kit A: Keycap Button, Rotary Button, Slider, Light Sensor,
+  Magnet Sensor, RGB Ring. The Hub needs no class (it is passive).
+- Then, in a second phase, one class per module of kit B: Haptic (vibration motor), Accelerometer,
+  Relay, Env Sensor (temperature and humidity), RGB Strip, Servo, Ultrasonic (distance), Power.
+- The same API in MicroPython and Arduino (snake_case ↔ camelCase), as for the rest of the two
+  libraries.
+- Creating an object finds the module by itself: the first module of that kind on the bus. Nothing
+  to configure, no identifier to copy.
+- Button presses are remembered until the program reads them (`was_pressed()`), even if the
+  program was busy or asleep when the press happened.
+- Listening to the bus happens in the background, invisible to the student.
+- A module the library does not know (another maker, a future KittenBot module) is still reachable
+  through classes per Jacdac service, used internally by the module classes.
+- Samples in micropython-steami-sample and arduino-steami-sample, a `main-vittascience.py` per
+  sample so that the blocks can be generated, then blocks, then wiki pages.
+
+## Non-goals
+
+- Being a Jacdac server: the STeaMi does not expose its own sensors as Jacdac services.
+- The full Jacdac client stack: roles, role manager, device naming, firmware updates of modules,
+  bridges to MakeCode or to the Jacdac web dashboard.
+- The rest of the KittenBot catalogue (keyboards, AW Agent, NanoScript, Grape:bit, arcade shield).
+  The service classes leave a door open, nothing more.
+- Several STeaMi boards on the same Jacdac bus.
+- V1a: its Jacdac connector and wiring are to be confirmed from the schematics, so V1a is not
+  tested. V1b is "best effort" like everything else in the libraries.
+
+## Anti-goals
+
+These would make the project a failure even if it works:
+
+- A student program becomes slow or jerky because of the background listening (screen animation,
+  buttons, radio). The CPU and RAM cost is measured on the board and reported in the pull request.
+- The Jacdac code costs RAM to a program that uses a single module. The package is not frozen
+  (see below), so it is compiled on the board at import: a program only loads the bus, the
+  services and the modules it uses.
+- A module draws more current than the connector gives and the board resets or browns out (see the
+  power constraint). The default settings must be safe with a kit module plugged straight in.
+- A program hangs because a module is missing or unplugged mid-run. Reads give "no value", actions
+  do nothing, one coded message is printed, and the program goes on.
+- The two languages drift apart: different names, different defaults, different behaviour on a
+  missing module.
+- The RGB LEDs are left on at full brightness by default (they are blinding at close range).
+
+## Constraints
+
+### Hardware (from the V1c schematic, indice C, page 14; V1b to be checked release by release)
+
+- The single data line goes to USART1 of the STM32WB55: TX on PB6 and RX on PB7 (nets `UART2_TX`
+  and `UART2_RX`), both through 0 Ω (R48, R49), then R47 (220 Ω), FB2 and C42 (33 pF) to J5 and J6.
+  The board receives everything it sends.
+- The connector is powered by `5V_JD_PWR@100mA`. One RGB ring at full white can draw several
+  hundred mA: the library must cap the LED current (Jacdac LED services have a `max_power`
+  register, 200 mA by default, which is too much). Kit B's Power module is the way to feed
+  servos, relays and strips; the wiki must say so.
+- MicroPython names the pins `JACDAC_DATA_TX` and `JACDAC_DATA_RX`; `UART(1)` is USART1.
+
+### Physical layer (measured on the bench)
+
+- 1 Mbaud, 8N1, idle high. Each frame: a break of about 11 µs, 50 to 189 µs of idle, the bytes,
+  then a **final break of 12 µs**. Without the final break, the RGB ring (an STM32 module running
+  jacdac-stm32x0) ignores every frame: its receiver ends a frame on the framing error that the
+  break causes. The Padauk-based light sensor relies on the size field and answered without it.
+- TX must be **open drain while idle** (with pull-up), push-pull only while sending, and back to
+  open drain once the transmission-complete flag is set. A push-pull TX at rest holds the line and
+  nothing is received.
+- Before sending, the line must be idle (no frame being received); on a collision, back off and
+  retry, as Jacdac devices do.
+
+### Protocol (Jacdac specification, cloned in the session scratchpad from microsoft/jacdac)
+
+- Frame: crc16 (LE), size, flags (0x01 command, 0x02 ack requested, 0x04 identifier is a service
+  class), device id (8 bytes), then packets: service size, service index, command (u16 LE),
+  payload, padded to 4 bytes. CRC-16-CCITT (poly 0x1021, init 0xFFFF) over bytes 2 to 12 + size.
+- Announce: service 0, command 0x0000, payload = flags (u16), packet count, reserved byte, then
+  the service classes (u32 each). Devices announce about every 500 ms.
+- Registers: get = 0x1000 | reg, set = 0x2000 | reg; the device answers a get with a report
+  (command flag cleared). ACK: service index 0x3F.
+- Events: command = 0x8000 | (counter & 0x7F) << 8 | code. Devices repeat an event; the counter
+  tells repeats apart.
+- Product identifier: control service register 0x181. KittenBot identifiers are in
+  `devices/kittenbot/*.json` of microsoft/jacdac (for example Light Sensor 973683863 and
+  1017391393, RGB Ring 924243657).
+
+### Platforms
+
+- **MicroPython**: firmware from the `micropython-steami` fork, frozen packages, ~192 KB of SRAM
+  shared with BLE. `UART(1, 1000000, rxbuf=4096)` receives reliably at 1 Mbaud (interrupt-driven
+  ring buffer). A CRC in plain Python costs about 2 ms per frame; viper brings it well under.
+- **Arduino**: the core (STM32duino 3.1.0 pinned in `outils.json`) runs at 32 MHz. Its
+  interrupt-driven `Uart` reception loses bytes at 1 Mbaud. The bench sketch used register polling
+  with interrupts off; the library needs DMA reception (circular) and register-level sending. The
+  DMA channel must not clash with those already used (SAI for the microphone, SPI for the screen).
+- Library conventions: one package per directory under `lib/` with `manifest.py`, `README.md` and
+  `examples/`; mock tests (MicroPython) and native tests (Arduino) are mandatory; drivers do not
+  print, the board layer prints coded messages (`[STeaMi] <who>: <detail> (Exx)`).
+- The MicroPython package is **not frozen** in the firmware (maintainer's decision, 2026-12-16): it
+  carries a `.not-frozen` marker (`tests/test_frozen_manifest.py`) and is copied to `/flash` with
+  the program. It is compiled on the board at import, which costs heap, and it disappears at every
+  firmware flash (the DAPLink erases the whole flash).
+- Drivers are self-contained (CONTRIBUTING.md: no cross-driver dependency): the `jacdac` package
+  does not import `steami`.
+- The Vittascience editor already has a way to copy Python libraries to the board when a program
+  imports them (`LIBRARIES_PATH` in the common code of the interfaces repo, used by other boards,
+  empty for STeaMi so far). It fetches single `.py` files, not directories: the MicroPython file
+  layout has to fit it.
+- Cross-repo delivery goes upstream to downstream: libraries, then firmware pin, then samples, then
+  blocks, then wiki once the version is pinned.
+
+## Approaches
+
+Three were considered; the maintainer picked the first (2026-12-15).
+
+1. **The protocol written twice: Python for MicroPython, C++ for Arduino (picked).** A `jacdac`
+   package in each library, with the bus layer, the service classes and the module classes. On
+   MicroPython, the UART ring buffer is decoded at each API call and in the background; the CRC is
+   in viper. On Arduino, DMA reception and register sending. Pros: already proven on the bench; no
+   change to the firmware fork; follows the structure and the parity rule of both libraries. Cons:
+   the protocol is written twice; the MicroPython CPU load has to be watched when several sensors
+   stream.
+2. **One C core shared by both languages**, compiled as a C module in the `micropython-steami` fork
+   and included as is in the Arduino library, with service and module layers in Python and C++.
+   Pros: one implementation, no performance worry. Cons: changes to the fork, its build and its CI;
+   every fix needs a new firmware; breaks "one driver = one folder". Kept as a fallback if the CPU
+   load of option 1 becomes a problem: the student API would not change.
+3. **Port jacdac-c, Microsoft's full stack.** Rejected: it is built to run alone (its own
+   scheduler, timers, server roles); fitting it into MicroPython and STM32duino would cost far more
+   than students need.
+
+## Decisions
+
+### Three layers
+
+The layers use inheritance for "is a" and composition for "has a" (maintainer's decision,
+2026-12-16):
+
+- every service class inherits from a `Service` base, bound to one device and one service index;
+- every module class inherits from a `Module` base, which finds the device, binds the services,
+  provides `identify()` and handles the missing module;
+- a module **has** its services: it holds one service object per Jacdac service of the module,
+  and each of its methods delegates to one of them in one line. A module does not inherit from a
+  service class, not even when it has a single service, so that every module is built the same way.
+
+```python
+class EnvSensor(Module):
+    _SERVICES = (TemperatureService, HumidityService)
+
+    def temperature(self):
+        return self._services[0].temperature()
+
+    def humidity(self):
+        return self._services[1].humidity()
+```
+
+Inheriting from both `TemperatureService` and `HumidityService` was rejected: both derive from
+`Service`, so they would share one service index although the two services have different indexes
+on the same device (a diamond in C++), and inheriting from one only would make the other a
+second-class part of the module. Service names their reading after the quantity
+(`temperature()`, `humidity()`, `position()`), not `read()`, so that module methods can keep the
+same names.
+
+
+1. **Bus** (`jacdac.bus` / `JacdacBus`): one shared instance. Owns the UART, sends frames (break,
+   gap, bytes, final break, pin modes), decodes received frames, keeps the table of devices seen in
+   announces (device id, service classes, last seen time, restart counter), routes reports and
+   events to the waiting objects, retries gets and acked sets.
+2. **Services** (`jacdac.services`): one small class per Jacdac service used by the kits (button,
+   rotary encoder, potentiometer, light level, magnetic field level, LED; then vibration motor,
+   accelerometer, relay, temperature, humidity, LED strip, servo, distance, power). Each one knows
+   its service class, its registers and the encoding of their values. They are internal: not shown
+   in the blocks nor in the student pages, but documented in the README for advanced users and
+   unknown modules.
+3. **Modules** (`jacdac.<Module>` / `Jacdac<Module>`): the student API, one class per kit module,
+   built from one or more service objects on the same device.
+
+### Naming
+
+Library names are in English, like the rest of both libraries; the blocks and the wiki show French
+labels. MicroPython: `from jacdac import RgbRing`. Arduino: `#include <SteamiJacdac.h>` and
+`JacdacRgbRing ring;`: the MicroPython names below with the `Jacdac` prefix. This is the one
+exception to the `Steami` prefix of the Arduino library (maintainer's decision, 2026-12-16):
+`SteamiJacdacRgbRing` was too long for students, and "Jacdac" already says that the object is an
+external module, not a part of the board. Internal classes follow the same rule (`JacdacBus`,
+`JacdacModule`, `JacdacTemperatureService`).
+
+| Kit | Module | Class | Services |
+| --- | --- | --- | --- |
+| A | Keycap Button | `KeycapButton` | button |
+| A | Rotary Button | `RotaryButton` | rotary encoder + button |
+| A | Slider | `Slider` | potentiometer |
+| A | Light Sensor | `LightSensor` | light level |
+| A | Magnet Sensor | `MagnetSensor` | magnetic field level |
+| A | RGB Ring | `RgbRing` | LED |
+| B | Haptic Output | `Haptic` | vibration motor |
+| B | Accelerometer | `Accelerometer` (distinct from `steami.Accelerometer`) | accelerometer |
+| B | Relay | `Relay` | relay |
+| B | Env Sensor | `EnvSensor` | temperature + humidity |
+| B | RGB Strip | `RgbStrip` | LED strip |
+| B | Servo | `Servo` | servo |
+| B | Ultrasonic Sensor | `UltrasonicSensor` | distance |
+| B | Power | `PowerModule` | power |
+
+### Finding a module
+
+- A module class matches a device by its **set of services** (Rotary Button = rotary encoder and
+  button on the same device; Keycap Button = a device with a button and no rotary encoder). This
+  covers every kit module without an extra read, and also works for the non-KittenBot RGB ring of
+  the bench. The product identifier is read only to name the modules in a listing
+  (`jacdac.devices()` prints "RGB Ring", "Light Sensor"…) and for diagnostics.
+- `RgbRing()` takes the first matching device; `RgbRing(1)` the second. Order: by device id, so it
+  stays the same between runs with the same modules.
+- `identify()` on every module class sends the control `identify` command (the module blinks its
+  status LED), so that a student can tell two identical modules apart.
+- Creating an object touches no hardware, as in the `steami` package. The first call starts the
+  bus if needed, waits up to about one announce period (~600 ms) for the module, and binds to it.
+- A module that disappears (no announce for ~2 s) or restarts (its restart counter changes) is
+  rebound on the next call; settings the library had written (brightness, LED current cap,
+  streaming) are written again after a restart.
+
+### Missing module
+
+Same convention as the `steami` function classes: reads return `nan` (MicroPython) / `NAN`
+(Arduino) or `None`/`false` for non-numeric values, actions do nothing, and a coded message is
+printed once per object, in the same format as the `steami` messages but from the `jacdac` package
+itself, which does not import `steami` (for example
+`[STeaMi] RGB ring: not on the Jacdac bus (J01)`). No exception reaches the student.
+
+### Reading values
+
+- Sensors are read on demand with a register get (a round trip takes about 1 ms on the bench),
+  with a short timeout and one or two retries. No streaming by default: it keeps the bus quiet and
+  the MicroPython load low.
+- Values are given in the units a student expects, with the same conventions as the board's own
+  classes: percent (0 to 100) for light level, slider position and magnet strength; clicks for the
+  rotary encoder; degrees Celsius and percent for the Env Sensor; centimetres for the ultrasonic
+  sensor (Jacdac gives metres); g for the accelerometer.
+
+### Events
+
+- The bus decodes event packets in the background (see below) and sets flags on the module
+  objects: `was_pressed()`, `was_released()`, and a press counter, with the same semantics as
+  `Buttons` in the `steami` package. Repeated events (same counter) count once.
+- Magnet Sensor: `is_detected()`, `was_detected()`. Accelerometer (kit B): the Jacdac gestures
+  (shake, tilt, free fall) as `was_gesture(name)` flags; the exact list is left to the builder,
+  matched with the board's own `Accelerometer` where names exist.
+
+### Background listening
+
+- MicroPython: the UART ring buffer (4096 bytes) is drained and decoded at every API call, and also
+  in the background by a soft callback, so that events are not lost while the student program
+  sleeps. Timer every ~20 ms or `UART.irq(UART.IRQ_RXIDLE)`: builder's choice after measuring both
+  on the board. The callback is scheduled (never hard IRQ) and does not allocate in the common
+  path.
+- Arduino: circular DMA reception; frames are decoded in `poll()`, called from every public method
+  and from a timer callback, like the deferred interrupt work elsewhere in the library.
+
+### Actuators
+
+- Current cap (designer's call): the first bench task writes `max_power` on the bench ring, reads
+  it back and measures the current at full white with a USB meter (or the BQ27441 current on
+  battery). If the module ignores the register, the cap is enforced in the library instead: the
+  brightness is limited from the pixel count so that the worst case stays under budget.
+- RGB Ring: `fill(color)`, `set_pixel(i, color)`, `show()`, `clear()`, `set_brightness(percent)`,
+  `num_pixels()`. Colours as `(r, g, b)` tuples in MicroPython and as a `SteamiRgb`/`uint32_t` in
+  Arduino, matching what the board's `Led` and `Screen` classes already take. On binding, the
+  library writes a safe current cap (`max_power`, value to be chosen from the 100 mA budget,
+  around 60 mA) and a low default brightness (around 10 %).
+- Kit B (second phase): `Haptic.vibrate(ms, percent)`, `Relay.on()/off()/is_on()`,
+  `Servo.set_angle(deg)`, `RgbStrip` with the same methods as `RgbRing` (the LED strip service
+  takes LightVM programs: only the few commands needed for fill and set pixel are encoded),
+  `PowerModule.on()/off()`.
+
+### Where the code lives
+
+- MicroPython: `lib/jacdac/` in micropython-steami-lib, marked `.not-frozen`. The bus, the
+  services and each module are in separate files, so that a program loads only what it uses, and
+  the layout fits the editor's copy of single `.py` files (the exact split, a package with lazy
+  `__getattr__` like `steami` or flat modules, is left to the builder after checking what
+  `LIBRARIES_PATH` accepts). The wiki explains how to copy the library to `/flash` outside the
+  editor (`mpremote`, Thonny).
+- Arduino: `lib/jacdac/` in arduino-steami-lib (`SteamiJacdac.h`, `JacdacBus`, services, modules),
+  exported in the Library Manager package like the other drivers.
+- This design is kept in micropython-steami-lib; the Arduino implementation plan links to it.
+
+### Tests
+
+- MicroPython mock tests: a fake UART that replays recorded frames (the bench captures, e.g.
+  `sniff2.txt`) and records what is sent: CRC, framing, announce parsing, device matching, event
+  dedup, missing-module behaviour, rebind after restart.
+- Arduino native tests: the same frame and matching logic, platform-free.
+- Hardware tests on the bench V1c: light sensor and RGB ring now; then each kit A module, one at
+  a time, when the maintainer puts it on the bench (the kit is available).
+
+### Delivery order
+
+1. MicroPython: bus, `Service` and `Module` bases, Light Sensor and RGB Ring (already tested on the
+   bench), mock tests, bench tests. Then each other kit A module, one at a time, added only once it
+   has been plugged in and tested on the bench (maintainer's decision, 2026-12-16): no untested
+   class reaches the students.
+2. Arduino: the same API, native and bench tests. Release.
+3. Samples: one per kit A module in micropython-steami-sample (with `main-vittascience.py`) and
+   arduino-steami-sample.
+4. Vittascience blocks (interfaces repo), generated from the samples' `main-vittascience.py`, in a
+   Jacdac category.
+5. Wiki: a "Modules Jacdac" page per language (MicroPython, Arduino, Blocs), the power warning on
+   the hardware page, once the versions are pinned.
+6. Kit B, through the same steps.
+
+Scope of the first implementation plan (designer's call): step 1 only, in micropython-steami-lib,
+up to the Light Sensor and the RGB Ring; each further kit A module is a small follow-up task. Step 2 gets its own plan in arduino-steami-lib once step 1 is merged, and
+steps 3 to 5 their own plans in their repos once the versions are pinned. Kit B is not in scope now.
+
+### Memory cost (designer's call)
+
+The RAM cost of importing the bus and one module, and of the background listening, is measured on
+the board and reported in each pull request, with a student-size program running alongside (screen
+and buttons).
+
+## Left to the builder
+
+- Background mechanism on MicroPython (Timer or UART idle IRQ), its period, and the viper parts.
+- Exact timeouts, retry counts and the collision back-off.
+- The current cap and default brightness values, within the limits above, checked on the bench.
+- The DMA channel and the timer used on Arduino.
+- The message codes and their texts.
+- Internal file layout of each package and the README contents.
+- Block shapes and labels, within the generator already used for the other blocks.
