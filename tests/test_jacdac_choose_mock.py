@@ -191,3 +191,24 @@ def test_temporary_listeners_are_removed_mock(jd, line):
     at(line, 500, _press(line, aa))
     jd.KeycapButton.choose("Appuie")
     assert list(jd._bus._handlers) == [(bytes.fromhex(A), 1)]  # the chosen object's own
+
+
+def test_replugged_chosen_button_is_not_chosen_again_mock(jd, line, clock):
+    # Review finding 4: a chosen button unplugged for more than 2 s stays its object's.
+    aa, bb = _keycap(A), _keycap(B)
+    line.plug(aa)
+    line.plug(bb)
+    at(line, 500, _press(line, aa))
+    left = jd.KeycapButton.choose("gauche")
+    line.unplug(aa)
+    clock.advance(2_500_000)
+    jd._bus.poll()
+    line.plug(aa)
+    at(line, 500, _press(line, aa))
+    at(line, 1500, _press(line, bb))
+    right = jd.KeycapButton.choose("droite")
+    assert (left.device_id(), right.device_id()) == (A, B)
+    _press(line, aa)()
+    _press(line, bb)()
+    # left also heard the press on A made during the second choose(): A is its button.
+    assert (left.get_presses(), right.get_presses()) == (2, 1)

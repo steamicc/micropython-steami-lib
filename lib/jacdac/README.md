@@ -41,9 +41,11 @@ folder also run as they are (`mpremote mount lib/jacdac run main.py`), compiled 
 Every module class also has `is_connected()`, `identify()` (the module blinks its status LED, if
 it has one) and `device_id()`. `jacdac.devices()` prints the modules on the bus.
 
-- Button presses are heard in the background: `was_pressed()` and `was_released()` are true once
-  per press or release since the last call, and `get_presses()` gives the presses since its last
-  call (at most 255), as the board's own `Buttons`. A press made while the program sleeps counts.
+- Button presses are heard in the background from the first call of one of the object's methods
+  on, as with the board's own `Buttons`: `was_pressed()` and `was_released()` are true once per
+  press or release since the last call, and `get_presses()` gives the presses since its last call
+  (at most 255). A press made while the program sleeps counts; call `is_connected()` first in a
+  program that sleeps before it reads the button.
 - Colours are `(r, g, b)` tuples, 0 to 255; values out of range are clamped.
 - `fill()` and `clear()` light the ring at once; `set_pixel()` changes a buffer that `show()`
   sends.

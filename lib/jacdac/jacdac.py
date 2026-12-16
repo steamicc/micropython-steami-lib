@@ -260,7 +260,9 @@ class Bus:
             key = (device_id, service_index)
             handler = self._handlers.get(key)
             counter = (command >> 8) & 0x7F
-            if handler is not None and self._counters.get(key) != counter:
+            last = self._counters.get(key)
+            # A repeat, or a late repeat of an older event (counter behind): dropped.
+            if handler is not None and (last is None or 0 < (counter - last) & 0x7F < 64):
                 self._counters[key] = counter
                 handler(command & 0xFF, payload)
         elif self._wanted == (device_id, service_index, command):
@@ -271,6 +273,8 @@ class Bus:
         restarts = payload[0] & 0x0F  # climbs to 15 after a reset, then stays
         if device is None or restarts < device.restarts:  # new, or reset: configure again
             device = self._devices[device_id] = Device(device_id)
+            for key in [k for k in self._counters if k[0] == device_id]:
+                del self._counters[key]  # its events are counted from 1 again
         device.restarts = restarts
         if payload != device.raw:
             device.raw = payload
@@ -288,8 +292,7 @@ class Bus:
                     break
             else:
                 return
-            del self._devices[device_id]
-            self._holders.pop(device_id, None)
+            del self._devices[device_id]  # its holder keeps it: plugged back, it is its again
 
     def devices(self):
         return sorted(self._devices.values(), key=lambda d: d.id)

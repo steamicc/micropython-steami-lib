@@ -276,3 +276,46 @@ def test_restart_gives_a_new_device_mock(bus, line):
     line.announce_all()
     bus.poll()
     assert bus.devices()[0] is not before
+
+
+def test_late_repeat_of_an_older_event_is_dropped_mock(bus, line):
+    # A short press: a repeat of "down" may come after "up" (review finding 1).
+    fake = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263])
+    _plugged(bus, line, fake)
+    seen = []
+    bus.subscribe(fake.id, 1, lambda code, payload: seen.append(code))
+    down = fake.event(1, 0x01)
+    up = fake.event(1, 0x02, b"\x10\x00\x00\x00")
+    for data in (down, up, down, up):
+        line.inject(data)
+    bus.poll()
+    assert seen == [0x01, 0x02]
+
+
+def test_event_counter_wraps_mock(bus, line):
+    fake = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263])
+    _plugged(bus, line, fake)
+    seen = []
+    bus.subscribe(fake.id, 1, lambda code, payload: seen.append(code))
+    fake.counter = 0x7E
+    for _ in range(4):  # counters 0x7F, 0, 1, 2
+        line.inject(fake.event(1, 0x01))
+    bus.poll()
+    assert seen == [0x01] * 4
+
+
+def test_restart_forgets_the_event_counters_mock(bus, line):
+    # Review finding 3: after a restart the module counts its events from 1 again.
+    fake = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263], restarts=5)
+    _plugged(bus, line, fake)
+    seen = []
+    bus.subscribe(fake.id, 1, lambda code, payload: seen.append(code))
+    for _ in range(3):
+        line.inject(fake.event(1, 0x01))
+    bus.poll()
+    fake.restarts = 1
+    fake.counter = 0
+    line.announce_all()
+    line.inject(fake.event(1, 0x01))  # counter 1, older than 3 before the restart
+    bus.poll()
+    assert seen == [0x01] * 4
