@@ -98,6 +98,19 @@ build: lint test ## Build (lint + test)
 
 # --- MicroPython firmware ---
 
+MPY_CROSS ?= $(MPY_DIR)/mpy-cross/build/mpy-cross
+
+.PHONY: jacdac-mpy
+jacdac-mpy: ## Build lib/jacdac as .mpy files with the firmware's mpy-cross (VERSION=vX.Y.Z)
+	@set -e
+	@if [ ! -d "$(MPY_DIR)/mpy-cross" ]; then \
+		mkdir -p $(dir $(CURDIR)/$(MPY_DIR)); \
+		git clone --depth 1 --branch $(MICROPYTHON_BRANCH) $(MICROPYTHON_REPO) $(CURDIR)/$(MPY_DIR); \
+	fi
+	$(MAKE) -C $(MPY_DIR)/mpy-cross
+	$(PYTHON) scripts/build_jacdac_mpy.py --mpy-cross $(MPY_CROSS) --src lib/jacdac \
+		--out $(BUILD_DIR)/jacdac-mpy --version $(or $(VERSION),dev)
+
 $(MPY_DIR):
 	@echo "Cloning micropython-steami into $(CURDIR)/$(MPY_DIR)..."
 	@mkdir -p $(dir $(CURDIR)/$(MPY_DIR))

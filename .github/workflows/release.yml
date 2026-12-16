@@ -88,17 +88,33 @@ jobs:
         with:
           version: "v${{ needs.release.outputs.new-release-version }}"
 
+      # The Jacdac library is not frozen: its .mpy files, compiled by this
+      # firmware's mpy-cross, are attached one by one (lib/jacdac/package.json
+      # points mip to them) and zipped (for the Vittascience editor).
+      - name: Build the Jacdac .mpy files
+        run: make jacdac-mpy VERSION="v${{ needs.release.outputs.new-release-version }}"
+
       - name: Attach MicroPython firmware to release
         env:
           GH_TOKEN: ${{ steps.generate_token.outputs.token }}
         run: |
+          set -euo pipefail
           VERSION="v${{ needs.release.outputs.new-release-version }}"
           BUILD_DIR=".build/micropython-steami/ports/stm32/build-STEAM32_WB55RG"
           cp "${BUILD_DIR}/firmware.hex" "steami-micropython-firmware-${VERSION}.hex"
           cp "${BUILD_DIR}/firmware.bin" "steami-micropython-firmware-${VERSION}.bin"
+          cp ".build/jacdac-mpy/jacdac-mpy-${VERSION}.zip" .
+          (cd .build/jacdac-mpy && sha256sum *.mpy) > mpy.sha256
+          sha256sum "steami-micropython-firmware-${VERSION}.hex" \
+            "steami-micropython-firmware-${VERSION}.bin" \
+            "jacdac-mpy-${VERSION}.zip" > SHA256SUMS
+          cat mpy.sha256 >> SHA256SUMS
           gh release upload "$VERSION" \
             "steami-micropython-firmware-${VERSION}.hex" \
             "steami-micropython-firmware-${VERSION}.bin" \
+            "jacdac-mpy-${VERSION}.zip" \
+            .build/jacdac-mpy/*.mpy \
+            SHA256SUMS \
             --clobber
 
   publish-release:

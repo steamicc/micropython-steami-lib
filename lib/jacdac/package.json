@@ -1,0 +1,24 @@
+{
+  "urls": [
+    [
+      "jacdac.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac.mpy"
+    ],
+    [
+      "jacdac_devices.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_devices.mpy"
+    ],
+    [
+      "jacdac_lightsensor.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_lightsensor.mpy"
+    ],
+    [
+      "jacdac_native.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_native.mpy"
+    ],
+    [
+      "jacdac_rgbring.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_rgbring.mpy"
+    ]
+  ]
+}

@@ -35,7 +35,8 @@ module.exports = {
         'style',
         'tests',
         'tooling',
-        'steami_screen'
+        'steami_screen',
+        'jacdac'
       ],
     ],
     'type-enum': [

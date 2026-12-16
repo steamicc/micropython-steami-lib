@@ -1,0 +1,230 @@
+"""Mock tests of the Module and Service bases: binding, messages, devices()."""
+
+import sys
+
+import pytest
+
+from tests.fake_machine.jacdac_line import (
+    FakeClock,
+    FakeJacdacDevice,
+    FakeLine,
+    cleanup_jacdac,
+    load_jacdac,
+)
+
+LIGHT_LEVEL = 0x17DC9A1C
+BUTTON = 0x1473A263
+ROTARY = 0x10FA29C9
+
+
+@pytest.fixture
+def clock():
+    return FakeClock()
+
+
+@pytest.fixture
+def line(clock):
+    return FakeLine(clock)
+
+
+@pytest.fixture
+def jd(clock, line):
+    module = load_jacdac(clock=clock)
+    module._bus = module.Bus(line.uart, line.tx, line.tx_complete)
+    yield module
+    cleanup_jacdac()
+
+
+@pytest.fixture
+def demo(jd):
+    class DemoService(jd.Service):
+        CLASS = LIGHT_LEVEL
+
+    class DemoModule(jd.Module):
+        _SERVICES = (DemoService,)
+        _NAME = "Demo"
+        configured = 0
+
+        def _configure(self):
+            type(self).configured += 1
+
+        def level(self):
+            return self._services[0].get(0x101) if self._bind() else None
+
+    return DemoModule
+
+
+def _device(id_hex, **kwargs):
+    return FakeJacdacDevice(id_hex, [LIGHT_LEVEL], {0x101: b"\x00\x80"}, **kwargs)
+
+
+def test_missing_module_prints_j01_once_mock(demo, clock, capsys):
+    obj = demo()
+    t0 = clock.ticks_ms()
+    assert [obj.is_connected() for _ in range(3)] == [False, False, False]
+    assert clock.ticks_ms() == t0
+    assert capsys.readouterr().out == "[STeaMi] Demo: not on the Jacdac bus (J01)\n"
+
+
+def test_unplugged_during_get_mock(demo, line, clock, capsys):
+    fake = _device("aa00000000000001")
+    line.plug(fake)
+    obj = demo()
+    assert obj.level() == b"\x00\x80"
+    fake.silent = True
+    line.unplug(fake)
+    t0 = clock.ticks_ms()
+    assert obj.level() is None
+    assert clock.ticks_ms() - t0 <= 91
+    t0 = clock.ticks_ms()
+    assert obj.level() is None
+    assert clock.ticks_ms() - t0 <= 31  # it already failed: one try, no retries
+    clock.advance(2_001_000)
+    t1 = clock.ticks_ms()
+    assert obj.is_connected() is False
+    assert obj.level() is None
+    assert clock.ticks_ms() == t1
+    assert capsys.readouterr().out.count("(J01)") == 1
+
+
+def test_numbers_pick_devices_sorted_by_id_mock(demo, line):
+    line.plug(_device("bb00000000000002"))
+    line.plug(_device("aa00000000000001"))
+    assert demo(1).device_id() == "bb00000000000002"
+    assert demo(0).device_id() == "aa00000000000001"
+
+
+def test_binding_is_durable_mock(demo, line, clock):
+    aa, bb = _device("aa00000000000001"), _device("bb00000000000002")
+    line.plug(aa)
+    line.plug(bb)
+    one = demo(1)
+    assert one.device_id() == "bb00000000000002"
+    line.unplug(aa)
+    clock.advance(2_001_000)
+    assert one.device_id() == "bb00000000000002"
+
+
+def test_lost_object_takes_a_free_one_mock(demo, line, clock):
+    aa, bb, cc = (_device(h) for h in ("aa00000000000001", "bb00000000000002", "cc00000000000003"))
+    line.plug(aa)
+    line.plug(bb)
+    zero, one = demo(0), demo(1)
+    assert (zero.device_id(), one.device_id()) == ("aa00000000000001", "bb00000000000002")
+    line.unplug(aa)
+    line.plug(cc)
+    clock.advance(2_001_000)
+    assert zero.device_id() == "cc00000000000003"
+    line.plug(aa)
+    clock.advance(10_000)
+    assert zero.device_id() == "cc00000000000003"
+    assert one.device_id() == "bb00000000000002"
+
+
+def test_same_number_same_device_mock(demo, line):
+    line.plug(_device("aa00000000000001"))
+    line.plug(_device("bb00000000000002"))
+    assert demo(1).device_id() == demo(1).device_id() == "bb00000000000002"
+
+
+def test_j02_when_a_module_of_the_kind_is_ignored_mock(demo, line, capsys):
+    line.plug(_device("aa00000000000001"))
+    line.plug(_device("bb00000000000002"))
+    demo().is_connected()
+    out = capsys.readouterr().out
+    assert out.count("(J02)") == 1
+    assert "aa000000" in out
+    assert "DemoModule(1)" in out
+
+
+def test_no_j02_when_every_module_is_used_mock(demo, line, capsys):
+    line.plug(_device("aa00000000000001"))
+    line.plug(_device("bb00000000000002"))
+    zero, one = demo(0), demo(1)
+    zero.is_connected()
+    one.is_connected()
+    assert capsys.readouterr().out.count("(J02)") == 1  # only when zero bound alone
+
+
+def test_restart_reconfigures_mock(demo, line):
+    fake = _device("aa00000000000001", restarts=3)
+    line.plug(fake)
+    obj = demo()
+    obj.is_connected()
+    fake.restarts = 1
+    line.announce_all()
+    obj.is_connected()
+    assert demo.configured == 2
+
+
+def test_replugged_module_is_reconfigured_mock(demo, line, clock):
+    fake = _device("aa00000000000001")
+    line.plug(fake)
+    obj = demo()
+    obj.is_connected()
+    line.unplug(fake)
+    clock.advance(2_001_000)
+    assert obj.is_connected() is False
+    line.plug(fake)
+    assert obj.is_connected() is True
+    assert demo.configured == 2
+
+
+def test_exclusion_mock(jd, line):
+    class ButtonService(jd.Service):
+        CLASS = BUTTON
+
+    class Keycap(jd.Module):
+        _SERVICES = (ButtonService,)
+        _EXCLUDES = (ROTARY,)
+        _NAME = "Keycap"
+
+    line.plug(FakeJacdacDevice("f09666b4eb3f157c", [ROTARY, BUTTON]))
+    assert Keycap().is_connected() is False
+    line.plug(FakeJacdacDevice("5bed83affb0c5dae", [BUTTON]))
+    assert Keycap().device_id() == "5bed83affb0c5dae"
+
+
+def test_identify_sends_the_control_command_mock(demo, line):
+    fake = _device("aa00000000000001")
+    line.plug(fake)
+    demo().identify()
+    assert fake.commands == [(0, 0x81, b"")]
+
+
+def test_devices_names_mock(jd, line, capsys):
+    line.plug(FakeJacdacDevice("e031165675cb77ef", [LIGHT_LEVEL], product=973683863))
+    line.plug(FakeJacdacDevice("f09666b4eb3f157c", [ROTARY, BUTTON]))
+    listing = jd.devices()
+    assert listing[0] == ("e031165675cb77ef", "Light Sensor")
+    assert listing[1][0] == "f09666b4eb3f157c"
+    assert "10fa29c9" in listing[1][1]
+    assert "e031165675cb77ef Light Sensor" in capsys.readouterr().out
+
+
+def test_devices_retries_a_missing_product_id_mock(jd, line):
+    rotary = FakeJacdacDevice("f09666b4eb3f157c", [ROTARY, BUTTON])
+    line.plug(rotary)
+    jd.devices()
+    rotary.registers[(0, 0x181)] = (984959466).to_bytes(4, "little")
+    assert jd.devices() == [("f09666b4eb3f157c", "Rotary Button")]
+
+
+def test_has_nan_mock(jd):
+    nan = float("nan")
+    assert jd.has_nan(1, (0, 0, nan)) is True
+    assert jd.has_nan(nan) is True
+    assert jd.has_nan(1, 2.5, (0, 0, 255)) is False
+
+
+def test_devices_is_loaded_on_first_use_mock(jd, line):
+    assert "jacdac_devices" not in sys.modules
+    line.plug(FakeJacdacDevice("e031165675cb77ef", [LIGHT_LEVEL], product=973683863))
+    assert jd.devices() == [("e031165675cb77ef", "Light Sensor")]
+    assert "jacdac_devices" in sys.modules
+
+
+def test_unknown_attribute_raises_mock(jd):
+    with pytest.raises(AttributeError):
+        jd.NoSuchModule  # noqa: B018
+    assert "jacdac_lightsensor" not in sys.modules
