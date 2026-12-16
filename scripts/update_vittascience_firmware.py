@@ -10,7 +10,8 @@ Workflow:
    `steami-micropython-firmware-<tag>.bin` asset.
 2. Read `openInterface/steami/assets/js/constants/main/init.js` on the upstream
    base branch (`vittascience/interfaces`, `master`): only advance strictly
-   forward (never downgrade or no-op).
+   forward (never downgrade or no-op). If `STEAMI_FIRMWARE_VERSION` is absent
+   (STeaMi not integrated upstream yet), stop successfully without pushing.
 3. Inspect existing pull requests on `UPSTREAM_REPO` opened from
    `<fork_owner>:chore/steami-firmware-v*`:
    - If a PR for this tag is already open, leave it untouched.
@@ -328,6 +329,8 @@ def prepare_and_push_commit(
         raise BotError(f"Expected file not found in upstream repository: {INIT_JS_REL}")
     original_init = init_path.read_text(encoding="utf-8")
     current_version = extract_pinned_version(original_init)
+    if current_version is None:
+        return {"status": "not-integrated"}
     if (
         current_version
         and TAG_RE.match(current_version)
@@ -496,6 +499,13 @@ def sync_vittascience_firmware(runner=None, env=None, workdir=None):
         outcome = prepare_and_push_commit(
             runner, repo_dir, tag, asset_name, firmware_bytes, fork_repo, env, fork_env
         )
+        if outcome["status"] == "not-integrated":
+            log(
+                f"::notice::{upstream_repo} ({base_branch}) has no STEAMI_FIRMWARE_VERSION "
+                f"in {INIT_JS_REL}: STeaMi is not integrated upstream yet; nothing to do."
+            )
+            return {"action": "not-integrated", "tag": tag}
+
         if outcome["status"] == "up-to-date":
             log(
                 f"{upstream_repo} is already at {outcome['current_version']} "
