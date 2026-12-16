@@ -330,8 +330,10 @@ except ValueError:      # "incompatible .mpy file": firmware of another MicroPyt
   - `Bus.claim(module) -> Device | None`, `Bus.release(module) -> None`
   - `devices() -> list[tuple[str, str]]`: (id hex, name) per device, printed one per line;
     the name comes from the product identifier (control register 0x181, u32, read once per
-    device and cached) and a table of the kit modules (spec "Discovery", "Names"); unknown → the
-    number and the service classes in hex.
+    device and cached) and a table of the kit modules (spec "Discovery", "Names"), plus
+    946180442 "RGB Ring" for the Microsoft Research ring of the bench; unknown → the number and
+    the service classes in hex. A device that does not answer 0x181 (the bench Rotary Button
+    did not within 80 ms once) is retried at the next `devices()` call, not cached as unknown.
   - `has_nan(*values) -> bool` (True if any value, or any item of a tuple value, is `nan`)
   - module `__getattr__(name)`: `_MODULES = {"LightSensor": "jacdac_lightsensor", "RgbRing": "jacdac_rgbring"}`,
     same pattern as `lib/steami/steami/__init__.py:46`.
@@ -503,8 +505,9 @@ not `nan`, so that `range(ring.num_pixels())` stays valid.
   `make micropython-firmware` is not needed (not frozen); `python -m pytest tests/test_jacdac_hardware.py --port /dev/ttyACM0 -v -s` → PASS.
 - [ ] **Step 4: Measurements for the pull request** (spec "Anti-goals", "Distribution", "Memory
   cost"), with the `.mpy` files copied to `/flash`:
-  - CPU share of the background listening with the modules at hand (target < 5 % with 6;
-    extrapolate from 2 and say so), measured as the loss of iterations of a busy loop;
+  - CPU share of the background listening with the 6 kit A modules plugged in series (all on
+    the bench since 2026-12-16, scan in `essais/essais-jacdac-2026-12-15/scan-2026-12-16.txt`;
+    target < 5 %), measured as the loss of iterations of a busy loop;
   - frame rate of a reference screen animation with and without Jacdac (within 10 %);
   - free heap after `import jacdac` + one module, against the same program without Jacdac;
   - the same light sensor and ring check on a bench V1b, after checking the B1 schematic.
