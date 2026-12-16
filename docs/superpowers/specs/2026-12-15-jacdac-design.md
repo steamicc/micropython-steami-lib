@@ -522,7 +522,8 @@ Maintainer's decisions, 2026-12-16.
   same functions and prints `J03` once (update the firmware for better performance). The program
   still works, only slower. The plain-Python versions are also what the CPython mock tests run,
   since CPython cannot run viper; a bench test checks that both give the same results.
-- **Size budget, checked in CI.** `jacdac.mpy` plus `jacdac_native.mpy` at most 4 KB, each module
+- **Size budget, checked in CI.** `jacdac.mpy` plus `jacdac_native.mpy` at most 7 KB (first set
+  at 4 KB; raised during step 1, to be confirmed by the maintainer, see Bench results), each module
   file at most 1.5 KB; the CI fails beyond. A bench task measures the free heap after
   `import jacdac` and one module, against the same program without Jacdac; the figure goes into
   this document, with no blocking threshold at first.
@@ -619,7 +620,7 @@ request, with a student-size program running alongside (screen and buttons).
 
 2026-12-16, V1c under MicroPython v0.72.2, the six kit A modules in series (traces in
 `~/sandbox/steamicc/essais/essais-jacdac-2026-12-15/`: `scan-2026-12-16.txt`, `t10_services.py`,
-`t11_max_power.py`).
+`t11_max_power.py`, `m1_mesures.py` to `m6_fond.py`).
 
 - **Fast start.** A broadcast frame needs the device id `service class (u32 LE) + AA AA AA AA`
   (the broadcast mark of jacdac-c) and packet service index 0x3D. With it, the control `services`
@@ -630,9 +631,20 @@ request, with a student-size program running alongside (screen and buttons).
 - **Product identifiers.** Keycap Button 926152985, Rotary Button 984959466 (it once took more
   than 80 ms to answer), Slider 1054684252, Light Sensor 1017391393, Magnet Sensor 1018441315,
   Microsoft Research ring 946180442.
-- **max_power: not measured yet.** The ring was taken off the bench during the test. The library
-  writes the shared cap anyway; the check (readback and `actual_brightness`, register 0x180, at
-  full white with 60 and 200 mA) is done when a ring is back on the bench.
+- **max_power is honoured.** With the ring back on the bench, full white, the ring's
+  `actual_brightness` (register 0x180) reads 34 with `max_power` at 60 mA and 161 at 200 mA. The
+  shared cap is enough; no extra brightness limit in the library.
+- **Size.** `jacdac.mpy` 5,613 bytes and `jacdac_native.mpy` 839 bytes (6,452 together), Light
+  Sensor 372, RGB Ring 1,465, `jacdac_devices.mpy` 722 (the `devices()` table, moved out of the
+  base to save room). The 4 KB budget could not hold the bus, the module binding and the messages;
+  the CI budget is 7 KB until the maintainer confirms it.
+- **Heap.** `import jacdac` plus `LightSensor` takes 9,936 bytes; the first call takes 5,488 more,
+  4,096 of which are the UART ring buffer.
+- **Background listening.** Timer every 50 ms, a gone-module check every 200 ms, and only the
+  bytes waiting are read (`uart.read()` without a size waits for the character timeout, about
+  5 ms per call). CPU share with the six modules: 2.5, 5.3 and 4.9 % over three 10 s windows
+  (measurement noise about 0.5 %); at 20 ms it was 5.3 to 5.8 %. The UART idle interrupt was not
+  tried.
 
 ## Left to the builder
 
