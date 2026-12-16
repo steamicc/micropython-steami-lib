@@ -240,9 +240,9 @@ services and its restart counter.
   the first call waits one announce period (~600 ms) instead.
 - **Gone.** A device with no announce for about 2 s is removed from the table. Its objects behave
   as for a missing module (below) and bind again by themselves when it comes back.
-- **Replaced.** An object is bound to "the n-th module of its kind", not to a device id: if a
-  student swaps a ring for another one, the object binds to the new one. For a student, "the ring"
-  is the one plugged in.
+- **Replaced.** An object whose module is gone takes a free module of the same kind (see Binding
+  a module): if a student swaps a ring for another one, the object binds to the new one. For a
+  student, "the ring" is the one plugged in.
 - **Restarted.** The restart counter (`flags & 0x0F`) starts at 1 and only goes up to 15; if it
   goes down, the device restarted, and the library writes again the settings it had written
   (brightness, LED current cap, streaming).
@@ -258,12 +258,115 @@ services and its restart counter.
   covers every kit module without an extra read, and also works for the non-KittenBot RGB ring of
   the bench. The product identifier is read only to name the modules in a listing
   (`jacdac.devices()` prints "RGB Ring", "Light Sensor"…) and for diagnostics.
-- `RgbRing()` takes the first matching device; `RgbRing(1)` the second. Order: by device id, so it
-  stays the same between runs with the same modules.
 - `identify()` on every module class sends the control `identify` command (the module blinks its
-  status LED), so that a student can tell two identical modules apart.
+  status LED, if it has one: to be checked on each kit module), so that a student can tell two
+  identical modules apart.
 - Creating an object touches no hardware, as in the `steami` package. The first call starts the
   bus if needed (see Discovery) and binds to the module.
+
+### Binding a module
+
+The student code does not handle discovery: every public method starts with `self._bind()`, the
+single place where discovery, unplugging, replacement and restarts are handled.
+
+```python
+from jacdac import RgbRing, Slider
+
+ring = RgbRing()
+slider = Slider()
+
+while True:
+    if slider.is_connected():
+        ring.fill((0, 0, slider.position() * 255 // 100))
+    else:
+        ring.clear()
+```
+
+Most programs do not even need `is_connected()`: without the module, `position()` returns `nan`
+and `fill()` does nothing. `is_connected()` is for the student who wants to react to plugging and
+unplugging, and becomes a "module connected?" block.
+
+```python
+class Module:
+    _SERVICES = ()                       # service classes the module must have
+
+    def _bind(self):
+        bus = get_bus()                  # starts the bus on the first call
+        bus.poll()                       # drains the UART buffer, updates the table
+        dev = bus.claim(self)            # my device if still there, else a free one, else None
+        if dev is None:
+            ...                          # missing: message once, return False
+        if dev.id != self._device or dev.restarts < self._restarts:
+            ...                          # attach the services, self._configure()
+        self._restarts = dev.restarts
+        return True
+
+    def is_connected(self):
+        return self._bind()
+
+
+class Slider(Module):
+    _SERVICES = (PotentiometerService,)
+
+    def position(self):
+        return self._services[0].position() if self._bind() else NAN
+```
+
+Rules:
+
+- **One wait only.** The discovery wait (fast start, or ~600 ms at most) happens once, right after
+  the bus starts. Afterwards a missing module is seen at once from the table, so a student loop
+  with an unplugged module does not slow down.
+- **Cheap when nothing changed:** draining the buffer and a dictionary lookup.
+- **Events follow the module.** The bus files events by (device, service index); on every new
+  binding, `attach()` moves the subscription, so remembered presses follow the bound module.
+- Subclasses only declare their services, a `_configure()` when they have settings to write, and
+  one-line methods.
+- `wait_connected(timeout)` and a "wait until the module is connected" block are left for later,
+  if a sample needs them.
+
+### Several identical modules
+
+The bus is one shared line: the board does not know on which connector, nor where in the chain, a
+module sits. It only knows its device id, unique and set in the factory.
+
+- **Object number.** `RgbRing()` is `RgbRing(0)`; `RgbRing(1)` is a second ring. Two objects
+  created with the same number are the same module.
+- **First choice.** Modules of the same kind are sorted by device id; object n takes the n-th. With
+  the same modules, every object finds the same module from one run to the next, whatever the cable
+  or the connector.
+- **Durable binding.** Once bound, an object keeps its module as long as it answers; it does not
+  follow the sort. Unplugging ring 0 does not make object 1 jump to another ring.
+- **Lost module.** An object whose module is gone takes a module of the same kind that **no other
+  object holds**; if there is none, it is missing. Plugging the same ring back gives it back, a new
+  ring replaces it. The bus keeps the list of who holds what.
+- **One object, two modules.** A program with a single `EnvSensor()` and two Env Sensors on the
+  bus reads the one with the smallest device id, always the same; the other is not read. If it is
+  unplugged, the object moves to the other one. To read both, the student creates `EnvSensor(0)`
+  and `EnvSensor(1)`.
+- **Telling the student (designer's call).** When an object binds while other modules of its kind
+  are on the bus, and when it moves from one module to another, it prints one console line, for
+  example `[STeaMi] Env sensor: 2 on the bus, using 943aa903…; EnvSensor(1) for the other (J02)`.
+  The screen output of the program does not change.
+- **Choosing by pressing (maintainer's decision, 2026-12-16).** For modules a student acts on,
+  `choose(label)` binds an object to the module the student touches:
+
+  ```python
+  left = KeycapButton.choose("left")    # prints "press the left button"
+  right = KeycapButton.choose("right")  # prints "press the right button"
+  ```
+
+  `choose()` prints the instruction, waits for an action on a module of that kind that nobody holds
+  yet (a press for the Keycap Button and the Rotary Button, a turn for the Rotary Button, a move
+  for the Slider), then binds to it durably. It always waits, even when only one free module is
+  present, so that a program behaves the same in every case. In blocks: "left button ← the button
+  I press". Sensors cannot be designated this way: they keep object numbers and `identify()`.
+  The link between an action and a physical button comes from a gesture, so it survives modules
+  being swapped between groups in a classroom, which stickers with numbers would not.
+- **Matching stays strict.** A `KeycapButton` never takes a Rotary Button, although the latter
+  also has a button service: it requires a button and no rotary encoder.
+- A `device_id=` argument binding an object to one given module (what Jacdac roles do) is left out
+  unless a real use asks for it.
 
 ### Power
 
@@ -336,8 +439,10 @@ itself, which does not import `steami` (for example
 - RGB Ring: `fill(color)`, `set_pixel(i, color)`, `show()`, `clear()`, `set_brightness(percent)`,
   `num_pixels()`. Colours as `(r, g, b)` tuples in MicroPython and as a `SteamiRgb`/`uint32_t` in
   Arduino, matching what the board's `Led` and `Screen` classes already take. On binding, the
-  library writes a safe current cap (`max_power`, value to be chosen from the 100 mA budget,
-  around 60 mA) and a low default brightness (around 10 %).
+  library writes a low default brightness (around 10 %) and a safe current cap (`max_power`).
+- **The cap is shared.** The connector gives 100 mA in all, so the LED budget (around 60 mA, to be
+  checked on the bench) is split between the LED modules bound at that moment, and written again
+  to each of them when one arrives or leaves. Two rings get about 30 mA each.
 - Kit B (second phase): `Haptic.vibrate(ms, percent)`, `Relay.on()/off()/is_on()`,
   `Servo.set_angle(deg)`, `RgbStrip` with the same methods as `RgbRing` (the LED strip service
   takes LightVM programs: only the few commands needed for fill and set pixel are encoded),
@@ -386,6 +491,32 @@ Scope of the first implementation plan (designer's call): step 1 only, in microp
 up to the Light Sensor and the RGB Ring; each further kit A module is a small follow-up task. Step 2 gets its own plan in arduino-steami-lib once step 1 is merged, and
 steps 3 to 5 their own plans in their repos once the versions are pinned. Kit B is not in scope now.
 
+### Simulator (step 4, interfaces repo)
+
+The STeaMi simulator of the editor (`openInterface/steami/assets/js/simulator/`) does not run the
+real drivers: it runs the Python program in the browser with simulated copies that keep the same
+API, and shows a module card in its panel when the code matches the card's pattern (for example
+`/\b(?:Battery|BQ27441)\s*\(/`), as for the Grove modules.
+
+- **A simulated `jacdac` package, without a bus.** Same API (`RgbRing`, `Slider`,
+  `KeycapButton`…), wired to the panel. Simulating frames and running the real library is
+  rejected: the browser does not run viper, and decoding 1 Mbaud frames there would show the
+  student nothing more.
+- **Added from the code.** `RgbRing()` makes an "RGB ring" card appear with its pixels drawn; a
+  `Slider()` a slider, a `KeycapButton()` a clickable button. `RgbRing(1)` makes a second card
+  appear. The card goes when the block goes.
+- **Simulated unplugging.** Each card has a "connected" box. Unticked, the simulated library
+  behaves like the real one: `nan`, the coded message once, actions ignored; ticked again, the
+  object binds again. `choose()` is answered by acting on a card.
+- **Same behaviour as the board:** `jacdac.devices()` lists the connected cards; remembered
+  presses and the default brightness follow the real rules.
+- **No drift.** The simulated copy is a second copy of the API: the STeaMi checks of the
+  interfaces repo (`check-steami.py`, `test-steami-simulator.mjs`) should check its classes and
+  methods against `lib/jacdac` and run every Jacdac `main-vittascience.py` in the simulator. What
+  these scripts already check for the other classes is to be looked at when planning step 4.
+- Power (Power module, the "plug in the Power module" hint) is simulated only with kit B, and only
+  if a sample uses it.
+
 ### Memory cost (designer's call)
 
 The RAM cost of importing the bus and one module, and of the background listening, is measured on
@@ -398,6 +529,6 @@ and buttons).
 - Exact timeouts, retry counts and the collision back-off.
 - The current cap and default brightness values, within the limits above, checked on the bench.
 - The DMA channel and the timer used on Arduino.
-- The message codes and their texts.
+- The message codes and their texts (J01 missing module and J02 several modules are examples).
 - Internal file layout of each package and the README contents.
 - Block shapes and labels, within the generator already used for the other blocks.
