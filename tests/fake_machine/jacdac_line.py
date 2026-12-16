@@ -35,6 +35,7 @@ MODULES = (
     "jacdac_rotarybutton",
     "jacdac_slider",
     "jacdac_choose",
+    "jacdac_magnetsensor",
 )
 
 

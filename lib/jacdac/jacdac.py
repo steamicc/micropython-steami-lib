@@ -471,6 +471,7 @@ _MODULES = {
     "devices": "jacdac_devices",
     "KeycapButton": "jacdac_keycapbutton",
     "LightSensor": "jacdac_lightsensor",
+    "MagnetSensor": "jacdac_magnetsensor",
     "RgbRing": "jacdac_rgbring",
     "RotaryButton": "jacdac_rotarybutton",
     "Slider": "jacdac_slider",

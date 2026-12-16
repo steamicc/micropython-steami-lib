@@ -33,6 +33,7 @@ folder also run as they are (`mpremote mount lib/jacdac run main.py`), compiled 
 | --- | --- | --- |
 | `KeycapButton(number=0)` | Keycap Button | `is_pressed()`, `was_pressed()`, `was_released()`, `get_presses()` |
 | `LightSensor(number=0)` | Light Sensor | `light_level()`: percent, 0 to 100 |
+| `MagnetSensor(number=0)` | Magnet Sensor | `strength()`: percent, 0 to 100 (0 below about 12 %); `is_detected()`, `was_detected()` |
 | `RotaryButton(number=0)` | Rotary Button | `position()`: clicks, 20 per turn, counting up clockwise; and the Keycap Button methods |
 | `Slider(number=0)` | Slider | `position()`: percent, 0 to 100 |
 | `RgbRing(number=0)` | RGB Ring | `fill(color)`, `clear()`, `set_pixel(i, color)`, `show()`, `set_brightness(percent)`, `num_pixels()` |
@@ -50,6 +51,8 @@ it has one) and `device_id()`. `jacdac.devices()` prints the modules on the bus.
   the rings): the connector gives 100 mA in all.
 - Several modules of the same kind: `RgbRing(0)` and `RgbRing(1)` are two rings, taken in the
   order of their device identifiers. An object keeps its module as long as it answers.
+- The Magnet Sensor tells when a magnet comes and goes: `was_detected()` is true once per
+  arrival since the last call, even if the program slept.
 - Two buttons or two sliders: `choose(text)` binds an object to the module the student touches.
   It prints the text, then waits for a press (a press or a turn on the Rotary Button, a move on the
   Slider) on a module no other object holds, even when only one is plugged in:
@@ -86,6 +89,7 @@ several rings need kit B's Power module.
 ## Service classes
 
 The module classes are built from one class per Jacdac service (`LightLevelService`,
-`LedService`, `ButtonService`, `RotaryEncoderService`, `PotentiometerService`), bound to a device
-and a service index, with `get(reg)`, `set(reg, payload)` and `command(cmd, payload)`. They are
-internal, but reach a module the library does not know yet.
+`LedService`, `ButtonService`, `RotaryEncoderService`, `PotentiometerService`,
+`MagneticFieldLevelService`), bound to a device and a service index, with `get(reg)`,
+`set(reg, payload)` and `command(cmd, payload)`. They are internal, but reach a module the library
+does not know yet.

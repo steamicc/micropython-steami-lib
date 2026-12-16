@@ -18,6 +18,7 @@ LED = 0x1609D4F0
 BUTTON = 0x1473A263
 ROTARY = 0x10FA29C9
 POTENTIOMETER = 0x1F274746
+MAGNETIC_FIELD_LEVEL = 0x12FE180F
 
 pytestmark = pytest.mark.hardware
 
@@ -90,6 +91,19 @@ def test_slider_hardware(bench, mpremote_bridge_module):
     script = "from jacdac import Slider\nresult = Slider().position()\n"
     position = mpremote_bridge_module.run_raw_script(script, mount_dir=JACDAC)
     assert 0 <= position <= 100
+
+
+def test_magnet_sensor_hardware(bench, mpremote_bridge_module):
+    if not _has(bench, MAGNETIC_FIELD_LEVEL):
+        pytest.skip("no Magnet Sensor on the bench")
+    script = (
+        "from jacdac import MagnetSensor\n"
+        "sensor = MagnetSensor()\n"
+        "result = [sensor.strength(), sensor.is_detected()]\n"
+    )
+    strength, detected = mpremote_bridge_module.run_raw_script(script, mount_dir=JACDAC)
+    assert 0 <= strength < 20  # no magnet near the sensor during the test
+    assert detected is False
 
 
 def test_choose_gives_up_after_the_delay_hardware(bench, mpremote_bridge_module):
