@@ -45,6 +45,13 @@ class _Presses:
         elif code == 0x02:  # up
             self._released = True
 
+    @classmethod
+    def choose(cls, text, timeout_ms=None):
+        """Wait for a gesture on a free module of the kind, and bind to it."""
+        from jacdac_choose import choose
+
+        return choose(cls, text, timeout_ms)
+
     def is_pressed(self):
         return self._bind() and self._services[self._BUTTON].pressure() >= PRESSED
 

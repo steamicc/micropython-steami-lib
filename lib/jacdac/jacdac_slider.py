@@ -16,5 +16,12 @@ class Slider(Module):
     _SERVICES = (PotentiometerService,)
     _NAME = "Slider"
 
+    @classmethod
+    def choose(cls, text, timeout_ms=None):
+        """Wait for a gesture on a free module of the kind, and bind to it."""
+        from jacdac_choose import choose
+
+        return choose(cls, text, timeout_ms)
+
     def position(self):
         return self._services[0].position() if self._bind() else NAN

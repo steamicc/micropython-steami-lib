@@ -34,6 +34,7 @@ MODULES = (
     "jacdac_keycapbutton",
     "jacdac_rotarybutton",
     "jacdac_slider",
+    "jacdac_choose",
 )
 
 

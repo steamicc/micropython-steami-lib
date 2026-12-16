@@ -50,6 +50,18 @@ it has one) and `device_id()`. `jacdac.devices()` prints the modules on the bus.
   the rings): the connector gives 100 mA in all.
 - Several modules of the same kind: `RgbRing(0)` and `RgbRing(1)` are two rings, taken in the
   order of their device identifiers. An object keeps its module as long as it answers.
+- Two buttons or two sliders: `choose(text)` binds an object to the module the student touches.
+  It prints the text, then waits for a press (a press or a turn on the Rotary Button, a move on the
+  Slider) on a module no other object holds, even when only one is plugged in:
+
+  ```python
+  left = KeycapButton.choose("Press the left button")
+  right = KeycapButton.choose("Press the right button")
+  ```
+
+  It waits as long as it takes and reminds every 5 s while no free module of the kind is on the
+  bus (J04); `choose(text, timeout_ms=10000)` gives up after the delay, and the object then
+  behaves as a missing module.
 
 ## Missing module
 
@@ -61,6 +73,7 @@ screen shows `--`), actions do nothing, and one line is printed per object:
 | J01 | The module is not on the Jacdac bus. |
 | J02 | Several modules of that kind are on the bus; the message says which one is used. |
 | J03 | The `.mpy` files were built for another firmware: the library runs slower. Update the firmware. |
+| J04 | `choose()` waits for a module of its kind that no other object holds. |
 
 Methods that take numbers ignore a call with a `nan` value, so
 `ring.fill((0, 0, sensor.light_level()))` does nothing while the sensor is unplugged.

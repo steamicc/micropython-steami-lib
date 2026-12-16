@@ -92,6 +92,17 @@ def test_slider_hardware(bench, mpremote_bridge_module):
     assert 0 <= position <= 100
 
 
+def test_choose_gives_up_after_the_delay_hardware(bench, mpremote_bridge_module):
+    if not any(BUTTON in c and ROTARY not in c for c in bench.values()):
+        pytest.skip("no Keycap Button on the bench")
+    script = (
+        "from jacdac import KeycapButton\n"
+        "button = KeycapButton.choose('nobody presses', timeout_ms=1500)\n"
+        "result = button.is_connected()\n"
+    )
+    assert mpremote_bridge_module.run_raw_script(script, mount_dir=JACDAC) is False
+
+
 def test_ring_pixels_and_clear_hardware(bench, mpremote_bridge_module):
     if not _has(bench, LED):
         pytest.skip("no RGB ring on the bench")
