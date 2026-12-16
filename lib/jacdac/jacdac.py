@@ -118,6 +118,8 @@ class Bus:
         self._reply = None
         self._ack = None  # (device id, crc) of the pending acked set
         self._acked = False
+        self._holders = {}  # device id -> (module class, number) bound to it
+        self._busy = False
 
     # -- sending
     def _write(self, frame):
@@ -200,6 +202,15 @@ class Bus:
 
     # -- receiving
     def poll(self):
+        if self._busy:  # the background callback ran inside a foreground poll
+            return
+        self._busy = True
+        try:
+            self._poll()
+        finally:
+            self._busy = False
+
+    def _poll(self):
         data = self._uart.read()
         if data:
             self._rx.extend(data)
@@ -258,6 +269,230 @@ class Bus:
             k for k, d in self._devices.items() if ticks_diff(now, d.seen) > GONE_MS
         ]:
             del self._devices[device_id]
+            self._holders.pop(device_id, None)
 
     def devices(self):
         return sorted(self._devices.values(), key=lambda d: d.id)
+
+    # -- binding modules
+    def claim(self, module):
+        """The device `module` is bound to, a free one of its kind, or None."""
+        key = (type(module), module._number)
+        current = module._device
+        if current is not None and current.id in self._devices:
+            return self._devices[current.id]
+        candidates = [d for d in self.devices() if module._match(d)]
+        for d in candidates:
+            if self._holders.get(d.id) == key:
+                return d  # an object with the same number holds it
+        free = [d for d in candidates if d.id not in self._holders]
+        pick = None
+        if current is None and not module._bound_once and module._number < len(candidates):
+            first = candidates[module._number]
+            if first in free:
+                pick = first
+        if pick is None and free:
+            pick = free[0]
+        if pick is not None:
+            self._holders[pick.id] = key
+        return pick
+
+    def release(self, module):
+        device = module._device
+        if device is not None and self._holders.get(device.id) == (type(module), module._number):
+            del self._holders[device.id]
+
+    def ignored(self, module):
+        """How many modules of the kind of `module` no object holds."""
+        return sum(
+            1 for d in self._devices.values() if module._match(d) and d.id not in self._holders
+        )
+
+
+_bus = None
+
+
+def get_bus():
+    global _bus
+    if _bus is None:
+        from machine import UART, mem32
+
+        uart = UART(1, 1000000, rxbuf=4096, timeout=0)
+        tx = Pin("JACDAC_DATA_TX", Pin.ALT_OPEN_DRAIN, Pin.PULL_UP, alt=Pin.AF7_USART1)
+        Pin("JACDAC_DATA_RX", Pin.ALT, Pin.PULL_UP, alt=Pin.AF7_USART1)
+        _bus = Bus(uart, tx, lambda: mem32[0x4001381C] & 0x40)  # USART1_ISR.TC
+        _bus.start()
+        _start_background(_bus)
+    return _bus
+
+
+def _start_background(bus):
+    from machine import Timer
+    from micropython import schedule
+
+    def scheduled(_):
+        bus.poll()
+
+    def tick(_):
+        try:
+            schedule(scheduled, None)
+        except RuntimeError:  # schedule queue full: the next tick polls
+            pass
+
+    bus._timer = Timer(-1, mode=Timer.PERIODIC, period=20, callback=tick)
+
+
+class Service:
+    CLASS = 0
+
+    def __init__(self, bus, device, index):
+        self._bus = bus
+        self._device = device
+        self._index = index
+
+    def get(self, reg):
+        return self._bus.get(self._device, self._index, reg)
+
+    def set(self, reg, payload):
+        return self._bus.set(self._device, self._index, reg, payload)
+
+    def command(self, command, payload=b""):
+        self._bus.command(self._device, self._index, command, payload)
+
+
+class Module:
+    _SERVICES = ()
+    _EXCLUDES = ()
+    _NAME = "module"
+
+    def __init__(self, number=0):
+        self._number = number
+        self._device = None
+        self._restarts = 0
+        self._services = []
+        self._bound_once = False
+        self._missing_said = False
+
+    def _match(self, device):
+        for service in self._SERVICES:
+            if device.index_of(service.CLASS) < 0:
+                return False
+        return all(c not in device.services for c in self._EXCLUDES)
+
+    def _bind(self):
+        bus = get_bus()
+        bus.poll()
+        device = bus.claim(self)
+        if device is None:
+            if self._device is not None:
+                bus.release(self)
+                self._device = None
+                self._unbound()
+            if not self._missing_said:
+                self._missing_said = True
+                _say(self._NAME, "not on the Jacdac bus", "J01")
+            return False
+        if device is not self._device or device.restarts < self._restarts:
+            moved = self._device is not None and device.id != self._device.id
+            if moved:
+                bus.release(self)
+            self._device = device
+            self._services = [s(bus, device, device.index_of(s.CLASS)) for s in self._SERVICES]
+            self._missing_said = False
+            if not self._bound_once or moved:
+                self._tell_ignored(bus)
+            self._bound_once = True
+            self._configure()
+        self._restarts = device.restarts
+        return True
+
+    def _tell_ignored(self, bus):
+        ignored = bus.ignored(self)
+        if ignored:
+            detail = "{} on the bus, using {}...; {}({}) for another".format(
+                ignored + 1,
+                self._device.id.hex()[:8],
+                type(self).__name__,
+                1 if self._number == 0 else 0,
+            )
+            _say(self._NAME, detail, "J02")
+
+    def _configure(self):
+        pass
+
+    def _unbound(self):
+        pass
+
+    def is_connected(self):
+        return self._bind()
+
+    def device_id(self):
+        return self._device.id.hex() if self._bind() else None
+
+    def identify(self):
+        if self._bind():
+            get_bus().command(self._device, CONTROL, 0x81)
+
+
+def has_nan(*values):
+    for value in values:
+        if isinstance(value, (tuple, list)):
+            if has_nan(*value):
+                return True
+        elif value != value:  # noqa: PLR0124 (nan is the only value unequal to itself)
+            return True
+    return False
+
+
+_NAMES = {
+    926152985: "Keycap Button",
+    984959466: "Rotary Button",
+    1054684252: "Slider",
+    973683863: "Light Sensor",
+    1017391393: "Light Sensor",
+    881631743: "Magnet Sensor",
+    1018441315: "Magnet Sensor",
+    924243657: "RGB Ring",
+    946180442: "RGB Ring",
+    1031216668: "Accelerometer",
+    998683858: "Env Sensor",
+    837852806: "Haptic",
+    1015787249: "Power",
+    830413461: "Relay",
+    1033734884: "RGB Strip",
+    918447378: "Servo",
+    983895657: "Ultrasonic Sensor",
+}
+_products = {}  # device id -> product identifier, read once
+
+
+def devices():
+    bus = get_bus()
+    bus.poll()
+    listing = []
+    for device in bus.devices():
+        product = _products.get(device.id)
+        if product is None:
+            reply = bus.get(device, CONTROL, 0x181)
+            if reply and len(reply) >= 4:
+                product = reply[0] | reply[1] << 8 | reply[2] << 16 | reply[3] << 24
+                _products[device.id] = product
+        name = _NAMES.get(product)
+        if name is None:
+            classes = " ".join("{:08x}".format(c) for c in device.services)
+            name = "{} {}".format(product if product is not None else "?", classes)
+        print(device.id.hex(), name)  # noqa: T201 (the listing asked for)
+        listing.append((device.id.hex(), name))
+    return listing
+
+
+_MODULES = {"LightSensor": "jacdac_lightsensor", "RgbRing": "jacdac_rgbring"}
+
+
+def __getattr__(name):
+    module = _MODULES.get(name)
+    if module is None:
+        raise AttributeError(name)
+    value = getattr(__import__(module), name)
+    globals()[name] = value
+    return value
