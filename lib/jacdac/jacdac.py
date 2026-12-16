@@ -473,6 +473,7 @@ _MODULES = {
     "LightSensor": "jacdac_lightsensor",
     "RgbRing": "jacdac_rgbring",
     "RotaryButton": "jacdac_rotarybutton",
+    "Slider": "jacdac_slider",
 }
 
 

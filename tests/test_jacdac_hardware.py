@@ -17,6 +17,7 @@ LIGHT_LEVEL = 0x17DC9A1C
 LED = 0x1609D4F0
 BUTTON = 0x1473A263
 ROTARY = 0x10FA29C9
+POTENTIOMETER = 0x1F274746
 
 pytestmark = pytest.mark.hardware
 
@@ -81,6 +82,14 @@ def test_rotary_button_hardware(bench, mpremote_bridge_module):
     )
     result = mpremote_bridge_module.run_raw_script(script, mount_dir=JACDAC)
     assert result == [True, True, False]  # nobody touches it during the test
+
+
+def test_slider_hardware(bench, mpremote_bridge_module):
+    if not _has(bench, POTENTIOMETER):
+        pytest.skip("no Slider on the bench")
+    script = "from jacdac import Slider\nresult = Slider().position()\n"
+    position = mpremote_bridge_module.run_raw_script(script, mount_dir=JACDAC)
+    assert 0 <= position <= 100
 
 
 def test_ring_pixels_and_clear_hardware(bench, mpremote_bridge_module):

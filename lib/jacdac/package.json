@@ -27,6 +27,10 @@
     [
       "jacdac_rotarybutton.mpy",
       "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_rotarybutton.mpy"
+    ],
+    [
+      "jacdac_slider.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_slider.mpy"
     ]
   ]
 }

@@ -33,6 +33,7 @@ MODULES = (
     "jacdac_rgbring",
     "jacdac_keycapbutton",
     "jacdac_rotarybutton",
+    "jacdac_slider",
 )
 
 
