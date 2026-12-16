@@ -156,3 +156,80 @@ def test_start_broadcasts_services_and_waits_mock(jd, bus, line, clock):
     assert frame == jd.pack_frame(bytes(4) + b"\xaa" * 4, 0x05, 0x3D, 0x0000)
     assert [d.id.hex() for d in bus.devices()] == ["943aa9036cc36b98"]
     assert clock.ticks_ms() - t0 >= jd.DISCOVERY_MS == 600
+
+
+def _plugged(bus, line, device):
+    line.plug(device)
+    bus.poll()
+    return next(d for d in bus.devices() if d.id == device.id)
+
+
+def test_get_returns_the_report_mock(bus, line):
+    light = _plugged(
+        bus, line, FakeJacdacDevice("e031165675cb77ef", [LIGHT_LEVEL], {0x101: b"\x00\x80"})
+    )
+    assert bus.get(light, 1, 0x101) == b"\x00\x80"
+
+
+def test_get_ignores_own_echo_mock(bus, line):
+    silent = FakeJacdacDevice("e031165675cb77ef", [LIGHT_LEVEL])
+    light = _plugged(bus, line, silent)
+    silent.silent = True
+    assert bus.get(light, 1, 0x101) is None
+
+
+def test_get_times_out_within_budget_mock(bus, line, clock):
+    silent = FakeJacdacDevice("e031165675cb77ef", [LIGHT_LEVEL])
+    light = _plugged(bus, line, silent)
+    silent.silent = True
+    t0 = clock.ticks_ms()
+    assert bus.get(light, 1, 0x101) is None
+    assert clock.ticks_ms() - t0 <= 3 * 30 + 1
+    assert len(_writes(line)) == 3
+
+
+def test_set_waits_for_ack_and_retries_mock(bus, line):
+    fake = FakeJacdacDevice("943aa9036cc36b98", [LED])
+    fake.ack_after = 1
+    ring = _plugged(bus, line, fake)
+    assert bus.set(ring, 1, 0x01, b"\x1a") is True
+    assert len(_writes(line)) == 2
+    assert fake.writes == [(1, 0x01, b"\x1a")]
+
+
+def test_set_gives_up_after_three_frames_mock(bus, line):
+    ring = _plugged(bus, line, FakeJacdacDevice("943aa9036cc36b98", [LED], acks=False))
+    assert bus.set(ring, 1, 0x01, b"\x1a") is False
+    assert len(_writes(line)) == 3
+
+
+def test_command_is_sent_without_ack_mock(jd, bus, line):
+    fake = FakeJacdacDevice("943aa9036cc36b98", [LED])
+    ring = _plugged(bus, line, fake)
+    bus.command(ring, 0, 0x81)
+    assert fake.commands == [(0, 0x81, b"")]
+    assert _writes(line)[0][3] == jd.CMD_FLAG
+
+
+def test_event_counted_once_mock(bus, line):
+    fake = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263])
+    _plugged(bus, line, fake)
+    seen = []
+    bus.subscribe(fake.id, 1, lambda code, payload: seen.append((code, payload)))
+    line.emit(fake, 1, 0x01, repeats=3)
+    bus.poll()
+    assert seen == [(0x01, b"")]
+    line.emit(fake, 1, 0x02, b"\x10\x00", repeats=3)
+    bus.poll()
+    assert seen == [(0x01, b""), (0x02, b"\x10\x00")]
+
+
+def test_events_of_unsubscribed_devices_are_dropped_mock(bus, line):
+    fake = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263])
+    _plugged(bus, line, fake)
+    seen = []
+    bus.subscribe(fake.id, 1, lambda code, payload: seen.append(code))
+    bus.unsubscribe(fake.id, 1)
+    line.emit(fake, 1, 0x01)
+    bus.poll()
+    assert seen == []

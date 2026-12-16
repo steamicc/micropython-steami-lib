@@ -112,6 +112,12 @@ class Bus:
         self._tx_complete = tx_complete
         self._rx = bytearray()
         self._devices = {}
+        self._handlers = {}  # (device id, service index) -> handler(code, payload)
+        self._counters = {}  # (device id, service index) -> last event counter
+        self._wanted = None  # (device id, service index, command) of the pending get
+        self._reply = None
+        self._ack = None  # (device id, crc) of the pending acked set
+        self._acked = False
 
     # -- sending
     def _write(self, frame):
@@ -140,6 +146,50 @@ class Bus:
     def broadcast(self, service_class, command, payload=b""):
         device_id = bytes((service_class >> s) & 0xFF for s in (0, 8, 16, 24)) + _MARK
         self._write(pack_frame(device_id, CMD_FLAG | CLASS_FLAG, BROADCAST, command, payload))
+
+    def command(self, device, service_index, command, payload=b""):
+        self.send(device.id, service_index, command, payload)
+
+    def _wait(self, timeout_ms, done):
+        t0 = ticks_ms()
+        while ticks_diff(ticks_ms(), t0) < timeout_ms:
+            self.poll()
+            if done():
+                return True
+            sleep_ms(1)
+        return False
+
+    def get(self, device, service_index, reg, timeout_ms=30, retries=2):
+        self._wanted = (device.id, service_index, GET | reg)
+        try:
+            for _ in range(retries + 1):
+                self._reply = None
+                self.send(device.id, service_index, GET | reg)
+                if self._wait(timeout_ms, lambda: self._reply is not None):
+                    return self._reply
+            return None
+        finally:
+            self._wanted = None
+
+    def set(self, device, service_index, reg, payload, timeout_ms=30, retries=2):
+        frame = pack_frame(device.id, CMD_FLAG | ACK_FLAG, service_index, SET | reg, payload)
+        self._ack = (device.id, frame[0] | frame[1] << 8)
+        try:
+            for _ in range(retries + 1):
+                self._acked = False
+                self._write(frame)
+                if self._wait(timeout_ms, lambda: self._acked):
+                    return True
+            return False
+        finally:
+            self._ack = None
+
+    def subscribe(self, device_id, service_index, handler):
+        self._handlers[(device_id, service_index)] = handler
+
+    def unsubscribe(self, device_id, service_index):
+        self._handlers.pop((device_id, service_index), None)
+        self._counters.pop((device_id, service_index), None)
 
     def start(self):
         self.broadcast(CONTROL, 0x0000)
@@ -178,6 +228,18 @@ class Bus:
             return  # a command: the board's own echo, or between other devices
         if service_index == CONTROL and command == 0x0000 and len(payload) >= 4:
             self._announce(device_id, payload)
+        elif service_index == ACK_INDEX:
+            if self._ack == (device_id, command):
+                self._acked = True
+        elif command & 0x8000:
+            key = (device_id, service_index)
+            handler = self._handlers.get(key)
+            counter = (command >> 8) & 0x7F
+            if handler is not None and self._counters.get(key) != counter:
+                self._counters[key] = counter
+                handler(command & 0xFF, payload)
+        elif self._wanted == (device_id, service_index, command):
+            self._reply = payload
 
     def _announce(self, device_id, payload):
         device = self._devices.get(device_id)
