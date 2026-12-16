@@ -1,6 +1,9 @@
 # Jacdac client for the STeaMi board: the kit modules on the Jacdac connector.
 # Frames, bus, and the Service and Module bases; each module class lives in
 # its own file (jacdac_<module>.py), loaded on first use.
+from time import sleep_ms, sleep_us, ticks_diff, ticks_ms
+
+from machine import Pin
 from micropython import const
 
 CMD_FLAG = const(0x01)
@@ -12,6 +15,11 @@ ACK_INDEX = const(0x3F)
 GET = const(0x1000)
 SET = const(0x2000)
 NAN = float("nan")
+DISCOVERY_MS = const(600)  # KittenBot modules ignore the announce request (bench)
+GONE_MS = const(2000)
+_MARK = b"\xaa\xaa\xaa\xaa"  # broadcast mark of the device id (jacdac-c)
+_MAX_SIZE = const(240)
+_KEEP = const(512)
 
 
 def _say(who, detail, code):
@@ -81,3 +89,113 @@ def iter_packets(buf, start, end):
             bytes(buf[p + 4 : p + 4 + n]),
         )
         p += (4 + n + 3) & ~3
+
+
+class Device:
+    def __init__(self, device_id):
+        self.id = device_id
+        self.services = ()
+        self.restarts = 0
+        self.seen = 0
+
+    def index_of(self, service_class):
+        for i, c in enumerate(self.services):
+            if c == service_class:
+                return i + 1
+        return -1
+
+
+class Bus:
+    def __init__(self, uart, tx, tx_complete):
+        self._uart = uart
+        self._tx = tx
+        self._tx_complete = tx_complete
+        self._rx = bytearray()
+        self._devices = {}
+
+    # -- sending
+    def _write(self, frame):
+        for _ in range(3):  # let a frame being received end first
+            self.poll()
+            if not self._uart.any():
+                break
+            sleep_us(100)
+        tx = self._tx
+        tx.init(Pin.ALT, Pin.PULL_UP, alt=Pin.AF7_USART1)
+        self._uart.sendbreak()
+        sleep_us(60)
+        self._uart.write(frame)
+        for _ in range(1000):
+            if self._tx_complete():
+                break
+        # Final break: STM32 modules end a frame on the framing error it causes.
+        tx.init(Pin.OUT, value=0)
+        sleep_us(12)
+        tx.value(1)
+        tx.init(Pin.ALT_OPEN_DRAIN, Pin.PULL_UP, alt=Pin.AF7_USART1)
+
+    def send(self, device_id, service_index, command, payload=b"", flags=CMD_FLAG):
+        self._write(pack_frame(device_id, flags, service_index, command, payload))
+
+    def broadcast(self, service_class, command, payload=b""):
+        device_id = bytes((service_class >> s) & 0xFF for s in (0, 8, 16, 24)) + _MARK
+        self._write(pack_frame(device_id, CMD_FLAG | CLASS_FLAG, BROADCAST, command, payload))
+
+    def start(self):
+        self.broadcast(CONTROL, 0x0000)
+        t0 = ticks_ms()
+        while ticks_diff(ticks_ms(), t0) < DISCOVERY_MS:
+            self.poll()
+            sleep_ms(5)
+
+    # -- receiving
+    def poll(self):
+        data = self._uart.read()
+        if data:
+            self._rx.extend(data)
+        buf = self._rx
+        n = len(buf)
+        i = 0
+        pending = -1  # first place where a frame may still be arriving
+        while i + 12 <= n:
+            end = frame_end(buf, i, n)
+            if end < 0:
+                if pending < 0 and 4 <= buf[i + 2] <= _MAX_SIZE and i + 12 + buf[i + 2] > n:
+                    pending = i
+                i += 1
+                continue
+            for packet in iter_packets(buf, i, end):
+                self._packet(*packet)
+            i = end
+            pending = -1  # a whole frame after it: that start was noise
+        if pending >= 0:
+            i = pending
+        self._rx = buf[max(i, n - _KEEP) :]
+        self._forget()
+
+    def _packet(self, flags, device_id, service_index, command, payload):
+        if flags & CMD_FLAG:
+            return  # a command: the board's own echo, or between other devices
+        if service_index == CONTROL and command == 0x0000 and len(payload) >= 4:
+            self._announce(device_id, payload)
+
+    def _announce(self, device_id, payload):
+        device = self._devices.get(device_id)
+        if device is None:
+            device = self._devices[device_id] = Device(device_id)
+        device.restarts = payload[0] & 0x0F
+        device.services = tuple(
+            payload[i] | payload[i + 1] << 8 | payload[i + 2] << 16 | payload[i + 3] << 24
+            for i in range(4, len(payload) - 3, 4)
+        )
+        device.seen = ticks_ms()
+
+    def _forget(self):
+        now = ticks_ms()
+        for device_id in [
+            k for k, d in self._devices.items() if ticks_diff(now, d.seen) > GONE_MS
+        ]:
+            del self._devices[device_id]
+
+    def devices(self):
+        return sorted(self._devices.values(), key=lambda d: d.id)
