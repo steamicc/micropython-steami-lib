@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.74.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.73.0...v0.74.0) (2026-12-16)
+
+### Features
+
+* **jacdac:** Complete kit A (Keycap, Rotary, Slider, Magnet, choose). ([#777](https://github.com/steamicc/micropython-steami-lib/issues/777)) ([d904757](https://github.com/steamicc/micropython-steami-lib/commit/d9047570cebec1adfbf6b120b58f43489ea87aca))
+
 # [0.73.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.72.2...v0.73.0) (2026-12-16)
 
 ### Features
