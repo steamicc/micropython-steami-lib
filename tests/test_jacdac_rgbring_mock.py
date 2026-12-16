@@ -146,3 +146,65 @@ def test_restart_rewrites_settings_mock(jd, line):
     ring.num_pixels()
     assert (1, 0x01, bytes([128])) in fake.writes
     assert (1, 0x07, (60).to_bytes(2, "little")) in fake.writes
+
+
+def test_restart_seen_while_idle_rewrites_settings_mock(jd, line):
+    fake = _ring(restarts=5)
+    line.plug(fake)
+    ring = jd.RgbRing()
+    ring.set_brightness(50)
+    fake.writes.clear()
+    fake.restarts = 1  # a reset, then the counter climbs back while the program waits
+    line.announce_all()
+    fake.restarts = 5
+    line.clock.advance(3_000_000)
+    ring.fill((255, 255, 255))
+    assert (1, 0x01, bytes([128])) in fake.writes
+    assert (1, 0x07, (60).to_bytes(2, "little")) in fake.writes
+
+
+def test_unanswered_pixel_count_is_asked_again_mock(jd, line):
+    fake = _ring()
+    fake.silent = True
+    line.plug(fake)
+    ring = jd.RgbRing()
+    assert ring.num_pixels() == 0
+    fake.silent = False
+    ring.fill((0, 0, 255))
+    assert _pixels(fake)[-1] == bytes([0, 0, 255] * 8)
+
+
+def test_unacked_settings_are_written_again_mock(jd, line):
+    fake = _ring(acks=False)
+    line.plug(fake)
+    ring = jd.RgbRing()
+    ring.num_pixels()
+    fake.acks = True
+    fake.writes.clear()
+    ring.clear()
+    assert (1, 0x01, bytes([26])) in fake.writes
+    assert (1, 0x07, (60).to_bytes(2, "little")) in fake.writes
+
+
+def test_float_index_and_infinite_values_mock(jd, line):
+    fake = _ring()
+    line.plug(fake)
+    ring = jd.RgbRing()
+    ring.set_pixel(2.7, (1, 1, 1))
+    ring.show()
+    assert _pixels(fake)[-1][6:9] == bytes([1, 1, 1])
+    ring.fill((float("inf"), 0, 0))
+    ring.set_pixel(float("inf"), (1, 1, 1))
+    ring.set_brightness(float("-inf"))
+    assert len(_pixels(fake)) == 1
+
+
+def test_wrong_colour_shape_is_ignored_mock(jd, line):
+    fake = _ring()
+    line.plug(fake)
+    ring = jd.RgbRing()
+    ring.set_pixel(0, (1, 2))
+    ring.set_pixel(0, (1, 2, 3, 4))
+    ring.fill((1, 2))
+    ring.show()
+    assert _pixels(fake) == [bytes(24)]

@@ -252,3 +252,27 @@ def test_poll_never_waits_on_the_uart_mock(bus, line):
     bus.poll()
     bus.get(bus.devices()[0], 1, 0x101)
     assert ("read waits",) not in line.log
+
+
+def test_same_announce_keeps_the_device_mock(bus, line):
+    line.inject(bytes.fromhex(LIGHT))
+    bus.poll()
+    device = bus.devices()[0]
+    services = device.services
+    line.inject(bytes.fromhex(LIGHT))
+    bus.poll()
+    assert bus.devices()[0] is device
+    assert device.services is services
+
+
+def test_restart_gives_a_new_device_mock(bus, line):
+    fake = FakeJacdacDevice("e031165675cb77ef", [LIGHT_LEVEL], restarts=5)
+    line.plug(fake)
+    bus.poll()
+    before = bus.devices()[0]
+    fake.restarts = 1
+    line.announce_all()
+    fake.restarts = 5
+    line.announce_all()
+    bus.poll()
+    assert bus.devices()[0] is not before

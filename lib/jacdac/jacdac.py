@@ -99,6 +99,8 @@ class Device:
         self.services = ()
         self.restarts = 0
         self.seen = 0
+        self.raw = b""  # last announce payload
+        self.mute = False  # a get or set got no answer since the last announce
 
     def index_of(self, service_class):
         for i, c in enumerate(self.services):
@@ -167,11 +169,12 @@ class Bus:
     def get(self, device, service_index, reg, timeout_ms=30, retries=2):
         self._wanted = (device.id, service_index, GET | reg)
         try:
-            for _ in range(retries + 1):
+            for _ in range(1 if device.mute else retries + 1):  # mute: probably unplugged
                 self._reply = None
                 self.send(device.id, service_index, GET | reg)
                 if self._wait(timeout_ms, lambda: self._reply is not None):
                     return self._reply
+            device.mute = True
             return None
         finally:
             self._wanted = None
@@ -180,11 +183,12 @@ class Bus:
         frame = pack_frame(device.id, CMD_FLAG | ACK_FLAG, service_index, SET | reg, payload)
         self._ack = (device.id, frame[0] | frame[1] << 8)
         try:
-            for _ in range(retries + 1):
+            for _ in range(1 if device.mute else retries + 1):
                 self._acked = False
                 self._write(frame)
                 if self._wait(timeout_ms, lambda: self._acked):
                     return True
+            device.mute = True
             return False
         finally:
             self._ack = None
@@ -264,19 +268,26 @@ class Bus:
 
     def _announce(self, device_id, payload):
         device = self._devices.get(device_id)
-        if device is None:
+        restarts = payload[0] & 0x0F  # climbs to 15 after a reset, then stays
+        if device is None or restarts < device.restarts:  # new, or reset: configure again
             device = self._devices[device_id] = Device(device_id)
-        device.restarts = payload[0] & 0x0F
-        device.services = tuple(
-            payload[i] | payload[i + 1] << 8 | payload[i + 2] << 16 | payload[i + 3] << 24
-            for i in range(4, len(payload) - 3, 4)
-        )
+        device.restarts = restarts
+        if payload != device.raw:
+            device.raw = payload
+            device.services = tuple(
+                payload[i] | payload[i + 1] << 8 | payload[i + 2] << 16 | payload[i + 3] << 24
+                for i in range(4, len(payload) - 3, 4)
+            )
         device.seen = ticks_ms()
+        device.mute = False
 
     def _forget(self, now):
-        for device_id in [
-            k for k, d in self._devices.items() if ticks_diff(now, d.seen) > GONE_MS
-        ]:
+        while True:  # no list built when nothing is gone
+            for device_id in self._devices:
+                if ticks_diff(now, self._devices[device_id].seen) > GONE_MS:
+                    break
+            else:
+                return
             del self._devices[device_id]
             self._holders.pop(device_id, None)
 
@@ -288,8 +299,10 @@ class Bus:
         """The device `module` is bound to, a free one of its kind, or None."""
         key = (type(module), module._number)
         current = module._device
-        if current is not None and current.id in self._devices:
-            return self._devices[current.id]
+        if current is not None:
+            device = self._devices.get(current.id)  # one lookup: _forget may run in between
+            if device is not None:
+                return device
         candidates = [d for d in self.devices() if module._match(d)]
         for d in candidates:
             if self._holders.get(d.id) == key:
@@ -377,7 +390,7 @@ class Module:
     def __init__(self, number=0):
         self._number = number
         self._device = None
-        self._restarts = 0
+        self._configured = False
         self._services = []
         self._bound_once = False
         self._missing_said = False
@@ -401,7 +414,7 @@ class Module:
                 self._missing_said = True
                 _say(self._NAME, "not on the Jacdac bus", "J01")
             return False
-        if device is not self._device or device.restarts < self._restarts:
+        if device is not self._device:  # a new Device object after a reset too
             moved = self._device is not None and device.id != self._device.id
             if moved:
                 bus.release(self)
@@ -411,8 +424,9 @@ class Module:
             if not self._bound_once or moved:
                 self._tell_ignored(bus)
             self._bound_once = True
-            self._configure()
-        self._restarts = device.restarts
+            self._configured = False
+        if not self._configured:  # until a whole configuration got its answers
+            self._configured = self._configure() is not False
         return True
 
     def _tell_ignored(self, bus):
@@ -448,7 +462,7 @@ def has_nan(*values):
         if isinstance(value, (tuple, list)):
             if has_nan(*value):
                 return True
-        elif value != value:  # noqa: PLR0124 (nan is the only value unequal to itself)
+        elif value - value != 0:  # nan or infinite: nan - nan and inf - inf are nan
             return True
     return False
 

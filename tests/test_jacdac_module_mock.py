@@ -76,6 +76,9 @@ def test_unplugged_during_get_mock(demo, line, clock, capsys):
     t0 = clock.ticks_ms()
     assert obj.level() is None
     assert clock.ticks_ms() - t0 <= 91
+    t0 = clock.ticks_ms()
+    assert obj.level() is None
+    assert clock.ticks_ms() - t0 <= 31  # it already failed: one try, no retries
     clock.advance(2_001_000)
     t1 = clock.ticks_ms()
     assert obj.is_connected() is False

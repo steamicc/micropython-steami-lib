@@ -13,6 +13,13 @@ def _byte(value):
     return min(255, max(0, round(value)))
 
 
+def _rgb(color):
+    """The 3 bytes of a (red, green, blue) colour, or None if it is not one."""
+    if not isinstance(color, (tuple, list)) or len(color) != 3 or has_nan(color):
+        return None
+    return bytes(_byte(v) for v in color)
+
+
 class LedService(Service):
     CLASS = 0x1609D4F0
 
@@ -43,15 +50,19 @@ class RgbRing(Module):
 
     def _configure(self):
         led = self._services[0]
-        self._count = led.num_pixels()
-        if len(self._buffer) != 3 * self._count:
-            self._buffer = bytearray(3 * self._count)
-        led.set_brightness(self._brightness)
+        count = led.num_pixels()
+        if not count:
+            return False  # no answer: asked again at the next call
+        self._count = count
+        if len(self._buffer) != 3 * count:
+            self._buffer = bytearray(3 * count)
+        ok = led.set_brightness(self._brightness)
         self._share = None  # a new or restarted ring: write the cap again
         if self not in _rings:
             _rings.append(self)
         for ring in _live():
             ring._apply_share()
+        return ok and self._share is not None
 
     def _unbound(self):
         if self in _rings:
@@ -59,9 +70,8 @@ class RgbRing(Module):
 
     def _apply_share(self):
         share = LED_BUDGET_MA // max(1, len(_live()))
-        if share != self._share:
-            self._services[0].set_max_power(share)
-            self._share = share
+        if share != self._share and self._services[0].set_max_power(share):
+            self._share = share  # only once acknowledged: written again otherwise
 
     def _ready(self):
         if not self._bind():
@@ -73,9 +83,9 @@ class RgbRing(Module):
         return self._count if self._ready() else 0
 
     def fill(self, color):
-        if has_nan(color) or not self._ready():
+        rgb = _rgb(color)
+        if rgb is None or not self._ready():
             return
-        rgb = bytes(_byte(v) for v in color)
         self._buffer = bytearray(rgb * self._count)
         self._services[0].set_pixels(self._buffer)
 
@@ -83,9 +93,12 @@ class RgbRing(Module):
         self.fill((0, 0, 0))
 
     def set_pixel(self, i, color):
-        if has_nan(i, color) or not self._ready() or not 0 <= i < self._count:
+        rgb = _rgb(color)
+        if rgb is None or has_nan(i) or not self._ready():
             return
-        self._buffer[3 * i : 3 * i + 3] = bytes(_byte(v) for v in color)
+        i = int(i)  # a float from a computation picks the pixel below
+        if 0 <= i < self._count:
+            self._buffer[3 * i : 3 * i + 3] = rgb
 
     def show(self):
         if self._ready():
