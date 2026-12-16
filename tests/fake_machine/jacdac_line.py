@@ -147,10 +147,13 @@ class FakeUart:
         self.rx = bytearray()
 
     def read(self, n=None):
+        if n is None:  # on the stm32 port, read() waits timeout_char after the last byte
+            self.line.log.append(("read waits",))
+            n = len(self.rx)
         if not self.rx:
             return None
-        data = bytes(self.rx)
-        self.rx = bytearray()
+        data = bytes(self.rx[:n])
+        del self.rx[:n]
         return data
 
     def any(self):

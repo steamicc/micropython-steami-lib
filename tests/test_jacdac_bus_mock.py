@@ -233,3 +233,22 @@ def test_events_of_unsubscribed_devices_are_dropped_mock(bus, line):
     line.emit(fake, 1, 0x01)
     bus.poll()
     assert seen == []
+
+
+def test_idle_poll_allocates_nothing_mock(bus, line):
+    line.inject(bytes.fromhex(LIGHT))
+    line.inject(bytes.fromhex(RING)[:10])  # a frame still arriving
+    bus.poll()
+    rx = bus._rx
+    bus.poll()
+    assert bus._rx is rx
+    line.inject(bytes.fromhex(RING)[10:], break_byte=False)
+    bus.poll()
+    assert len(bus.devices()) == 2
+
+
+def test_poll_never_waits_on_the_uart_mock(bus, line):
+    line.plug(FakeJacdacDevice("e031165675cb77ef", [LIGHT_LEVEL], {0x101: b"\x00\x80"}))
+    bus.poll()
+    bus.get(bus.devices()[0], 1, 0x101)
+    assert ("read waits",) not in line.log
