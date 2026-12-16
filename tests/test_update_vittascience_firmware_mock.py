@@ -245,6 +245,30 @@ def test_sync_skips_when_already_up_to_date(tmp_path):
     assert runner.created_pr is None
 
 
+def test_sync_skips_when_steami_not_integrated_upstream(tmp_path):
+    init_js = SAMPLE_INIT_JS.replace('const STEAMI_FIRMWARE_VERSION = "v0.62.2";\n', "").replace(
+        'const STEAMI_FIRMWARE_FILE = "steami-micropython-firmware-v0.62.2.bin";\n', ""
+    )
+    runner = FakeRunner(release_tag="v0.63.0", init_js=init_js)
+    result = bot.sync_vittascience_firmware(runner=runner, env=_base_env(), workdir=tmp_path)
+    assert result == {"action": "not-integrated", "tag": "v0.63.0"}
+    assert runner.created_pr is None
+    assert not any(
+        call[0][0] == "git" and ("checkout" in call[0] or "push" in call[0])
+        for call in runner.calls
+    )
+
+
+def test_sync_fails_when_only_file_constant_is_missing(tmp_path):
+    init_js = SAMPLE_INIT_JS.replace(
+        'const STEAMI_FIRMWARE_FILE = "steami-micropython-firmware-v0.62.2.bin";\n', ""
+    )
+    runner = FakeRunner(release_tag="v0.63.0", init_js=init_js)
+    with pytest.raises(bot.BotError, match="STEAMI_FIRMWARE_FILE"):
+        bot.sync_vittascience_firmware(runner=runner, env=_base_env(), workdir=tmp_path)
+    assert runner.created_pr is None
+
+
 def test_sync_skips_when_pr_already_open(tmp_path):
     runner = FakeRunner(
         release_tag="v0.63.0",
