@@ -615,6 +615,25 @@ The RAM cost of importing the bus and one module (`.mpy`, against the same progr
 Jacdac), and of the background listening, is measured on the board and reported in each pull
 request, with a student-size program running alongside (screen and buttons).
 
+## Bench results
+
+2026-12-16, V1c under MicroPython v0.72.2, the six kit A modules in series (traces in
+`~/sandbox/steamicc/essais/essais-jacdac-2026-12-15/`: `scan-2026-12-16.txt`, `t10_services.py`,
+`t11_max_power.py`).
+
+- **Fast start.** A broadcast frame needs the device id `service class (u32 LE) + AA AA AA AA`
+  (the broadcast mark of jacdac-c) and packet service index 0x3D. With it, the control `services`
+  command makes the Microsoft Research ring announce within 5 ms, but the five KittenBot modules
+  ignore it: their first announce comes at their usual pace, up to 518 ms later (three runs,
+  same spread as without the command). The library still sends it, then waits 600 ms
+  (`DISCOVERY_MS`) on the first call.
+- **Product identifiers.** Keycap Button 926152985, Rotary Button 984959466 (it once took more
+  than 80 ms to answer), Slider 1054684252, Light Sensor 1017391393, Magnet Sensor 1018441315,
+  Microsoft Research ring 946180442.
+- **max_power: not measured yet.** The ring was taken off the bench during the test. The library
+  writes the shared cap anyway; the check (readback and `actual_brightness`, register 0x180, at
+  full white with 60 and 200 mA) is done when a ring is back on the bench.
+
 ## Left to the builder
 
 - Background mechanism on MicroPython (Timer or UART idle IRQ), its period, and which functions go
