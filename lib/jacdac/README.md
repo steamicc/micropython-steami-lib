@@ -1,0 +1,71 @@
+# jacdac
+
+MicroPython client for the Jacdac modules of the KittenBot kits, plugged on the Jacdac connector
+of the STeaMi (J5/J6). One class per module, named after it; the library finds the module on the
+bus by itself.
+
+```python
+from jacdac import LightSensor, RgbRing
+
+sensor = LightSensor()
+ring = RgbRing()
+ring.fill((0, 0, sensor.light_level() * 255 / 100))
+```
+
+Design: [docs/superpowers/specs/2026-12-15-jacdac-design.md](https://github.com/steamicc/micropython-steami-lib/blob/main/docs/superpowers/specs/2026-12-15-jacdac-design.md).
+
+## Install
+
+The library is **not frozen** in the firmware: copy it to `/flash` next to the program. Each
+release of micropython-steami-lib attaches the precompiled files (`jacdac*.mpy` and
+`jacdac-mpy-vX.Y.Z.zip`), built for the firmware of the same release.
+
+- mpremote: `mpremote mip install github:steamicc/micropython-steami-lib/lib/jacdac`
+- Thonny: download the `.mpy` files of the release and copy them to the root of the board.
+- Vittascience: the editor copies the library when a program uses it.
+
+A firmware flash erases `/flash`: copy the library again afterwards. The `.py` sources of this
+folder also run as they are (`mpremote mount lib/jacdac run main.py`), compiled on the board.
+
+## Modules
+
+| Class | Module | Methods |
+| --- | --- | --- |
+| `LightSensor(number=0)` | Light Sensor | `light_level()`: percent, 0 to 100 |
+| `RgbRing(number=0)` | RGB Ring | `fill(color)`, `clear()`, `set_pixel(i, color)`, `show()`, `set_brightness(percent)`, `num_pixels()` |
+
+Every module class also has `is_connected()`, `identify()` (the module blinks its status LED, if
+it has one) and `device_id()`. `jacdac.devices()` prints the modules on the bus.
+
+- Colours are `(r, g, b)` tuples, 0 to 255; values out of range are clamped.
+- `fill()` and `clear()` light the ring at once; `set_pixel()` changes a buffer that `show()`
+  sends.
+- The ring starts at about 10 % brightness, and its LED current is capped (60 mA shared between
+  the rings): the connector gives 100 mA in all.
+- Several modules of the same kind: `RgbRing(0)` and `RgbRing(1)` are two rings, taken in the
+  order of their device identifiers. An object keeps its module as long as it answers.
+
+## Missing module
+
+A program never stops because a module is missing or unplugged: reads give `nan` (the board's
+screen shows `--`), actions do nothing, and one line is printed per object:
+
+| Code | Meaning |
+| --- | --- |
+| J01 | The module is not on the Jacdac bus. |
+| J02 | Several modules of that kind are on the bus; the message says which one is used. |
+| J03 | The `.mpy` files were built for another firmware: the library runs slower. Update the firmware. |
+
+Methods that take numbers ignore a call with a `nan` value, so
+`ring.fill((0, 0, sensor.light_level()))` does nothing while the sensor is unplugged.
+
+## Power
+
+The connector supply is always on and has no current limiter. Servos, relays, LED strips and
+several rings need kit B's Power module.
+
+## Service classes
+
+The module classes are built from one class per Jacdac service (`LightLevelService`,
+`LedService`), bound to a device and a service index, with `get(reg)`, `set(reg, payload)` and
+`command(cmd, payload)`. They are internal, but reach a module the library does not know yet.

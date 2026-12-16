@@ -1,0 +1,98 @@
+"""Bench tests of the jacdac library on a STeaMi with Jacdac modules plugged in.
+
+Run: python -m pytest tests/test_jacdac_hardware.py --port /dev/ttyACM0 -v -s
+The board runs the .py sources of lib/jacdac, mounted with mpremote. A test
+whose module is not on the bench is skipped. The ring is always switched off.
+"""
+
+import random
+from pathlib import Path
+
+import pytest
+
+from tests.fake_machine.jacdac_line import cleanup_jacdac, load_jacdac
+
+JACDAC = Path(__file__).parent.parent / "lib" / "jacdac"
+LIGHT_LEVEL = 0x17DC9A1C
+LED = 0x1609D4F0
+
+pytestmark = pytest.mark.hardware
+
+
+@pytest.fixture(scope="module")
+def bench(mpremote_bridge_module):
+    """Service classes announced by each device on the bus, read once."""
+    script = (
+        "import jacdac\n"
+        "bus = jacdac.get_bus()\n"
+        "result = [[d.id.hex(), list(d.services)] for d in bus.devices()]\n"
+    )
+    return {
+        dev: set(classes)
+        for dev, classes in mpremote_bridge_module.run_raw_script(script, mount_dir=JACDAC)
+    }
+
+
+@pytest.fixture(scope="module")
+def mpremote_bridge_module(request):
+    from tests.runner.mpremote_bridge import MpremoteBridge
+
+    return MpremoteBridge(port=request.config.getoption("--port"))
+
+
+def _has(bench, service_class):
+    return any(service_class in classes for classes in bench.values())
+
+
+def test_discovery_finds_the_bench_modules_hardware(bench):
+    print("Jacdac devices:", bench)
+    assert bench, "no Jacdac module announced within the discovery wait"
+
+
+def test_light_level_hardware(bench, mpremote_bridge_module):
+    if not _has(bench, LIGHT_LEVEL):
+        pytest.skip("no Light Sensor on the bench")
+    script = "from jacdac import LightSensor\nresult = LightSensor().light_level()\n"
+    level = mpremote_bridge_module.run_raw_script(script, mount_dir=JACDAC)
+    assert 0 <= level <= 100
+
+
+def test_ring_pixels_and_clear_hardware(bench, mpremote_bridge_module):
+    if not _has(bench, LED):
+        pytest.skip("no RGB ring on the bench")
+    script = (
+        "from time import sleep_ms\n"
+        "from jacdac import RgbRing\n"
+        "ring = RgbRing()\n"
+        "try:\n"
+        "    ring.fill((0, 0, 255))\n"
+        "    sleep_ms(500)\n"
+        "    result = ring.num_pixels()\n"
+        "finally:\n"
+        "    ring.clear()\n"
+    )
+    assert mpremote_bridge_module.run_raw_script(script, mount_dir=JACDAC) > 0
+
+
+def test_native_functions_match_the_reference_hardware(mpremote_bridge_module):
+    rng = random.Random(772)
+    buffers = [bytes(rng.randrange(256) for _ in range(rng.randrange(13, 81))) for _ in range(100)]
+    reference = load_jacdac(native=False)
+    try:
+        buffers += [
+            reference.pack_frame(
+                bytes(rng.randrange(256) for _ in range(8)), 0, 1, 0x101, bytes(n)
+            )
+            for n in range(0, 40, 4)
+        ]
+        expected = [
+            [reference.crc16(b, 0, len(b)), reference.frame_end(b, 0, len(b))] for b in buffers
+        ]
+    finally:
+        cleanup_jacdac()
+    script = (
+        "from jacdac_native import crc16, frame_end\n"
+        f"buffers = [bytes.fromhex(h) for h in {[b.hex() for b in buffers]!r}]\n"
+        "result = [[crc16(b, 0, len(b)), frame_end(b, 0, len(b))] for b in buffers]\n"
+    )
+    assert mpremote_bridge_module.run_raw_script(script, mount_dir=JACDAC) == expected
