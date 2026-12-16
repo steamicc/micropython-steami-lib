@@ -645,6 +645,25 @@ request, with a student-size program running alongside (screen and buttons).
   5 ms per call). CPU share with the six modules: 2.5, 5.3 and 4.9 % over three 10 s windows
   (measurement noise about 0.5 %); at 20 ms it was 5.3 to 5.8 %. The UART idle interrupt was not
   tried.
+- **Kit A capture** (2026-12-16, firmware v0.73.0, `k1_kit_a.py` and `k1b_keycap.py` with their
+  traces). Keycap Button: pressure 0 or 0xFFFF only; `down` (0x01, no payload), `up` (0x02, held
+  time u32 ms) and `hold` (0x81, held time) every 500 ms while held; two presses 170 ms apart give
+  two down/up pairs. Rotary Button: 20 clicks per turn (register 0x180), with a clicker; position
+  counts up clockwise (0 to 22 for one turn); its button sends the same events. Slider: u0.16 with
+  8-bit resolution, 0 to 0xFF00 (99.6 %) end to end. Magnet Sensor: variant 1 (analog, both poles);
+  with a magnet (`k5_magnet.py`, `k5b_magnet.py`), the strength reads 0 below 12.5 % and moves in
+  steps of 1.6 % above, `active` comes at about 19 to 20 % and `inactive` when the reading falls
+  back to 0; the face tried gave negative values (up to 37.5 % at contact), the other face gave
+  nothing (to be confirmed: one pole only, or a gesture missed). The library takes 20 % as
+  "detected" until the first event. Streaming is off by default on all four (interval 100 ms). The
+  `identify` blink was not checked module by module.
+- **Kit A measurements** (2026-12-16, `m7_kit_a.py`, the branch's `.mpy` files in `/flash/lib`).
+  `import jacdac` plus `KeycapButton` takes 10,704 bytes of heap and the first call 5,808 more;
+  the six modules bound together take 25,008 bytes in all (UART buffer included). CPU share of the
+  background listening with the six modules bound and three of them listening to events: 1.9, 4.8
+  and 5.0 % over three 3 s windows, as in step 1. Sizes: Keycap Button 986 bytes, Rotary Button
+  495, Slider 434, Magnet Sensor 789, `jacdac_choose.mpy` 1,176; bus and bases 6,661 of the 7,168
+  budget.
 
 ## Left to the builder
 

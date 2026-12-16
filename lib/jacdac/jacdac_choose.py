@@ -1,0 +1,87 @@
+# choose(): bind a button or a slider object to the module the student touches.
+# Loaded only by `KeycapButton.choose()`, `RotaryButton.choose()` and `Slider.choose()`.
+from jacdac import _say, get_bus, sleep_ms, ticks_diff, ticks_ms  # one clock with the bus
+
+_BUTTON = 0x1473A263
+_MOVES = {0x10FA29C9: 1, 0x1F274746: 6554}  # reading change that is a gesture: a click, 10 %
+_REMIND_MS = 5000
+_STEP_MS = 100
+_numbers = {}  # class -> number of its last chosen object (-1, -2...)
+
+
+def _reading(bus, device, index):
+    reply = bus.get(device, index, 0x101)
+    return int.from_bytes(reply, "little") if reply else None
+
+
+def _watch(bus, cls, device, picked):
+    """Listen to the button of `device`: its key, and the readings to compare later."""
+    key = None
+    first = []
+    for service in cls._SERVICES:
+        index = device.index_of(service.CLASS)
+        if service.CLASS == _BUTTON:
+
+            def pressed(code, payload, device=device):
+                if code == 0x01:
+                    picked.append(device)
+
+            key = (device.id, index)
+            bus.subscribe(device.id, index, pressed)
+        else:
+            first.append([index, _MOVES[service.CLASS], _reading(bus, device, index)])
+    return key, first
+
+
+def _moved(bus, device, first):
+    for watch in first:
+        value = _reading(bus, device, watch[0])
+        if watch[2] is None:
+            watch[2] = value
+        elif value is not None and abs(value - watch[2]) >= watch[1]:
+            return True
+    return False
+
+
+def choose(cls, text, timeout_ms=None):
+    bus = get_bus()
+    print(text)  # noqa: T201 (the sentence the program gives)
+    number = _numbers.get(cls, 0) - 1
+    _numbers[cls] = number
+    module = cls(number)
+    module._bound_once = True  # never a pick by number, no J02
+    watched = {}  # device id -> (button key, readings to compare)
+    picked = []
+    start = quiet = ticks_ms()
+    while not picked:
+        bus.poll()
+        now = ticks_ms()
+        free = [d for d in bus.devices() if module._match(d) and d.id not in bus._holders]
+        if free:
+            quiet = now
+        elif ticks_diff(now, quiet) >= _REMIND_MS:
+            quiet = now
+            _say(cls._NAME, "no free one on the Jacdac bus", "J04")
+        for device in free:
+            seen = watched.get(device.id)
+            if seen is None:
+                watched[device.id] = _watch(bus, cls, device, picked)
+            elif _moved(bus, device, seen[1]):
+                picked.append(device)
+        if picked or (timeout_ms is not None and ticks_diff(now, start) >= timeout_ms):
+            break
+        sleep_ms(_STEP_MS)
+    counters = {}
+    for key, _ in watched.values():
+        if key is not None:
+            counters[key] = bus._counters.get(key)
+            bus.unsubscribe(*key)
+    if not picked:
+        module._match = lambda device: False  # timed out: stays missing
+        return module
+    bus._holders[picked[0].id] = (cls, number)
+    module._bind()
+    for key, counter in counters.items():  # late repeats of the choosing press: dropped
+        if key in bus._handlers and counter is not None:
+            bus._counters[key] = counter
+    return module

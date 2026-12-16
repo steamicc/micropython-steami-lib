@@ -1,0 +1,82 @@
+"""Mock tests of the Magnet Sensor module."""
+
+import math
+
+import pytest
+
+from tests.fake_machine.jacdac_line import (
+    FakeClock,
+    FakeJacdacDevice,
+    FakeLine,
+    cleanup_jacdac,
+    load_jacdac,
+)
+
+MAGNETIC_FIELD_LEVEL = 0x12FE180F
+ACTIVE, INACTIVE = 0x01, 0x02
+
+
+@pytest.fixture
+def line():
+    return FakeLine(FakeClock())
+
+
+@pytest.fixture
+def jd(line):
+    module = load_jacdac(clock=line.clock)
+    module._bus = module.Bus(line.uart, line.tx, line.tx_complete)
+    yield module
+    cleanup_jacdac()
+
+
+def _magnet(strength=b"\x00\x00"):
+    return FakeJacdacDevice("9fd8c3df4f628820", [MAGNETIC_FIELD_LEVEL], {0x101: strength})
+
+
+@pytest.mark.parametrize(
+    ("raw", "percent"),
+    [(b"\x00\x00", 0.0), (b"\x00\xc0", 50.0), (b"\x00\x40", 50.0), (b"\xff\x7f", 100.0)],
+)
+def test_strength_percent_mock(jd, line, raw, percent):
+    line.plug(_magnet(raw))
+    assert jd.MagnetSensor().strength() == pytest.approx(percent, abs=0.01)
+
+
+def test_detected_follows_events_mock(jd, line):
+    fake = _magnet()
+    line.plug(fake)
+    sensor = jd.MagnetSensor()
+    assert sensor.was_detected() is False
+    line.emit(fake, 1, ACTIVE)
+    assert sensor.is_detected() is True
+    assert sensor.was_detected() is True
+    assert sensor.was_detected() is False
+    line.emit(fake, 1, INACTIVE)
+    assert sensor.is_detected() is False
+
+
+def test_detected_before_any_event_mock(jd, line):
+    fake = _magnet(b"\xff\x7f")
+    line.plug(fake)
+    sensor = jd.MagnetSensor()
+    assert sensor.is_detected() is True
+    fake.registers[(1, 0x101)] = b"\x00\x00"
+    assert sensor.is_detected() is False
+
+
+def test_detected_from_the_module_threshold_mock(jd, line):
+    # Bench (k5b_magnet): the module sends "active" at about 19-20 %, read 0 below 12.5 %.
+    fake = _magnet(b"\x00\xe6")  # -6656: 20.3 %
+    line.plug(fake)
+    sensor = jd.MagnetSensor()
+    assert sensor.is_detected() is True
+    fake.registers[(1, 0x101)] = b"\x00\xf0"  # -4096: 12.5 %
+    assert sensor.is_detected() is False
+
+
+def test_missing_magnet_mock(jd, capsys):
+    sensor = jd.MagnetSensor()
+    assert math.isnan(sensor.strength())
+    assert sensor.is_detected() is False
+    assert sensor.was_detected() is False
+    assert capsys.readouterr().out == "[STeaMi] Magnet sensor: not on the Jacdac bus (J01)\n"

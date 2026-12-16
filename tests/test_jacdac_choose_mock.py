@@ -1,0 +1,214 @@
+"""Mock tests of choose(): binding a button or a slider by touching it."""
+
+import struct
+
+import pytest
+
+from tests.fake_machine.jacdac_line import (
+    FakeClock,
+    FakeJacdacDevice,
+    FakeLine,
+    cleanup_jacdac,
+    load_jacdac,
+)
+
+BUTTON = 0x1473A263
+ROTARY = 0x10FA29C9
+POTENTIOMETER = 0x1F274746
+DOWN, UP = 0x01, 0x02
+A, B = "aa00000000000001", "bb00000000000002"
+
+
+@pytest.fixture
+def clock():
+    return FakeClock()
+
+
+@pytest.fixture
+def line(clock):
+    return FakeLine(clock)
+
+
+@pytest.fixture
+def jd(clock, line):
+    module = load_jacdac(clock=clock)
+    module._bus = module.Bus(line.uart, line.tx, line.tx_complete)
+    yield module
+    cleanup_jacdac()
+
+
+def at(line, ms, action):
+    """Run `action` once the line's clock reaches `ms` after now (a gesture)."""
+    when = line.clock.ticks_ms() + ms
+    tick = line.tick
+
+    def ticked():
+        nonlocal when
+        if when is not None and line.clock.ticks_ms() >= when:
+            when = None
+            action()
+        tick()
+
+    line.tick = ticked
+
+
+def _keycap(id_hex):
+    return FakeJacdacDevice(id_hex, [BUTTON], {0x101: b"\x00\x00"})
+
+
+def _press(line, device, index=1):
+    def action():
+        line.emit(device, index, DOWN)
+        line.emit(device, index, UP, b"\x8c\x00\x00\x00")
+
+    return action
+
+
+def test_choose_prints_the_text_and_waits_for_a_press_mock(jd, line, capsys):
+    aa, bb = _keycap(A), _keycap(B)
+    line.plug(aa)
+    line.plug(bb)
+    at(line, 1000, _press(line, bb))
+    left = jd.KeycapButton.choose("Appuie sur le bouton gauche")
+    assert left.device_id() == B
+    out = capsys.readouterr().out
+    assert out == "Appuie sur le bouton gauche\n"  # no J01 nor J02
+
+
+def test_choose_waits_even_with_one_module_mock(jd, line, clock):
+    line.plug(_keycap(A))
+    start = clock.ticks_ms()
+    button = jd.KeycapButton.choose("Appuie", timeout_ms=3000)
+    assert clock.ticks_ms() - start >= 3000
+    assert button.is_connected() is False
+
+
+def test_second_choose_skips_the_taken_button_mock(jd, line):
+    aa, bb = _keycap(A), _keycap(B)
+    line.plug(aa)
+    line.plug(bb)
+    at(line, 500, _press(line, aa))
+    left = jd.KeycapButton.choose("gauche")
+    at(line, 500, _press(line, aa))
+    at(line, 1500, _press(line, bb))
+    right = jd.KeycapButton.choose("droite")
+    assert (left.device_id(), right.device_id()) == (A, B)
+
+
+def test_late_repeat_of_the_choosing_press_mock(jd, line):
+    aa = _keycap(A)
+    line.plug(aa)
+    down = aa.event(1, DOWN)
+    at(line, 500, lambda: line.inject(down))
+    button = jd.KeycapButton.choose("gauche")
+    line.inject(down)  # a repeat of the choosing press, after choose() returned
+    assert button.get_presses() == 0
+    _press(line, aa)()
+    assert button.get_presses() == 1
+
+
+def test_choose_reminds_every_5s_mock(jd, capsys):
+    jd.KeycapButton.choose("Appuie", timeout_ms=12000)
+    out = capsys.readouterr().out
+    assert out.count("[STeaMi] Keycap button: no free one on the Jacdac bus (J04)\n") == 2
+
+
+def test_timed_out_object_stays_missing_mock(jd, line, capsys):
+    button = jd.KeycapButton.choose("Appuie", timeout_ms=1000)
+    line.plug(_keycap(A))
+    for _ in range(3):
+        assert button.is_connected() is False
+    assert capsys.readouterr().out.count("(J01)") == 1
+
+
+def test_choose_slider_by_moving_it_mock(jd, line):
+    still = FakeJacdacDevice(A, [POTENTIOMETER], {0x101: b"\x00\x80"})
+    moved = FakeJacdacDevice(B, [POTENTIOMETER], {0x101: b"\x00\x80"})
+    line.plug(still)
+    line.plug(moved)
+
+    def jitter():
+        still.registers[(1, 0x101)] = b"\x00\x81"  # 0.4 point: not a move
+
+    def move():
+        moved.registers[(1, 0x101)] = b"\x00\xa0"  # 12.5 points
+
+    at(line, 500, jitter)
+    at(line, 1000, move)
+    assert jd.Slider.choose("Bouge le curseur").device_id() == B
+
+
+def test_choose_rotary_by_turning_it_mock(jd, line):
+    registers = {(1, 0x101): struct.pack("<i", 0), (2, 0x101): b"\x00\x00"}
+    one = FakeJacdacDevice(A, [ROTARY, BUTTON], dict(registers))
+    two = FakeJacdacDevice(B, [ROTARY, BUTTON], dict(registers))
+    line.plug(one)
+    line.plug(two)
+
+    def turn():
+        two.registers[(1, 0x101)] = struct.pack("<i", -1)
+
+    at(line, 800, turn)
+    assert jd.RotaryButton.choose("Tourne").device_id() == B
+
+
+def test_choose_rotary_by_pressing_it_mock(jd, line):
+    registers = {(1, 0x101): struct.pack("<i", 0), (2, 0x101): b"\x00\x00"}
+    one = FakeJacdacDevice(A, [ROTARY, BUTTON], dict(registers))
+    line.plug(one)
+    at(line, 800, _press(line, one, index=2))
+    assert jd.RotaryButton.choose("Appuie").device_id() == A
+
+
+def test_keycap_choose_ignores_a_rotary_button_mock(jd, line):
+    registers = {(1, 0x101): struct.pack("<i", 0), (2, 0x101): b"\x00\x00"}
+    rotary = FakeJacdacDevice(B, [ROTARY, BUTTON], registers)
+    aa = _keycap(A)
+    line.plug(rotary)
+    line.plug(aa)
+    at(line, 500, _press(line, rotary, index=2))
+    at(line, 1000, _press(line, aa))
+    assert jd.KeycapButton.choose("Appuie").device_id() == A
+
+
+def test_chosen_object_survives_a_restart_mock(jd, line):
+    aa = FakeJacdacDevice(A, [BUTTON], {0x101: b"\x00\x00"}, restarts=5)
+    line.plug(aa)
+    at(line, 500, _press(line, aa))
+    button = jd.KeycapButton.choose("Appuie")
+    aa.restarts = 1
+    aa.counter = 0
+    line.announce_all()
+    assert button.device_id() == A
+    _press(line, aa)()
+    assert button.get_presses() == 1
+
+
+def test_temporary_listeners_are_removed_mock(jd, line):
+    aa, bb = _keycap(A), _keycap(B)
+    line.plug(aa)
+    line.plug(bb)
+    at(line, 500, _press(line, aa))
+    jd.KeycapButton.choose("Appuie")
+    assert list(jd._bus._handlers) == [(bytes.fromhex(A), 1)]  # the chosen object's own
+
+
+def test_replugged_chosen_button_is_not_chosen_again_mock(jd, line, clock):
+    # Review finding 4: a chosen button unplugged for more than 2 s stays its object's.
+    aa, bb = _keycap(A), _keycap(B)
+    line.plug(aa)
+    line.plug(bb)
+    at(line, 500, _press(line, aa))
+    left = jd.KeycapButton.choose("gauche")
+    line.unplug(aa)
+    clock.advance(2_500_000)
+    jd._bus.poll()
+    line.plug(aa)
+    at(line, 500, _press(line, aa))
+    at(line, 1500, _press(line, bb))
+    right = jd.KeycapButton.choose("droite")
+    assert (left.device_id(), right.device_id()) == (A, B)
+    _press(line, aa)()
+    _press(line, bb)()
+    # left also heard the press on A made during the second choose(): A is its button.
+    assert (left.get_presses(), right.get_presses()) == (2, 1)
