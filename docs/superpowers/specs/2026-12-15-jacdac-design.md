@@ -1,6 +1,6 @@
 # Jacdac modules for students, in MicroPython and Arduino — design
 
-Status: draft, 2026-12-15, updated 2026-12-16. Issue: https://github.com/steamicc/micropython-steami-lib/issues/770.
+Status: draft, 2026-12-15, updated 2026-12-16 (design review). Issue: https://github.com/steamicc/micropython-steami-lib/issues/770.
 
 ## Intent
 
@@ -54,14 +54,18 @@ Constraints.
 These would make the project a failure even if it works:
 
 - A student program becomes slow or jerky because of the background listening (screen animation,
-  buttons, radio). The CPU and RAM cost is measured on the board and reported in the pull request.
+  buttons, radio). Measured on the board and reported in the pull request against two thresholds
+  (maintainer's decision, 2026-12-16): the background listening takes under 5 % of the CPU time
+  with 6 modules on the bus, and a reference screen animation keeps its frame rate within 10 %,
+  with and without Jacdac.
 - The Jacdac code costs RAM to a program that uses a single module. The package is not frozen
-  (see below), so it is compiled on the board at import: a program only loads the bus, the
-  services and the modules it uses.
+  and is shipped precompiled (see Distribution): a program only loads the bus and the modules it
+  uses.
 - A module draws more current than the connector gives and the board resets or browns out (see the
   power constraint). The default settings must be safe with a kit module plugged straight in.
 - A program hangs because a module is missing or unplugged mid-run. Reads give "no value", actions
-  do nothing, one coded message is printed, and the program goes on.
+  do nothing, one coded message is printed, and the program goes on. The one written exception is
+  `choose()`, which waits for a gesture on purpose (see Several identical modules).
 - The two languages drift apart: different names, different defaults, different behaviour on a
   missing module.
 - The RGB LEDs are left on at full brightness by default (they are blinding at close range).
@@ -81,6 +85,9 @@ These would make the project a failure even if it works:
   too much). Kit B's Power module is the way to feed servos, relays and strips; the wiki must say
   so.
 - MicroPython names the pins `JACDAC_DATA_TX` and `JACDAC_DATA_RX`; `UART(1)` is USART1.
+- V1b (maintainer's decision, 2026-12-16): the data line and `5V_JD_PWR` are checked on the
+  indice B1 schematic, then the light sensor and the ring are tried on one of the bench V1b before
+  the first release. V1b stays best effort if something differs.
 
 ### Physical layer (measured on the bench)
 
@@ -114,6 +121,9 @@ These would make the project a failure even if it works:
 - **MicroPython**: firmware from the `micropython-steami` fork, frozen packages, ~192 KB of SRAM
   shared with BLE. `UART(1, 1000000, rxbuf=4096)` receives reliably at 1 Mbaud (interrupt-driven
   ring buffer). A CRC in plain Python costs about 2 ms per frame; viper brings it well under.
+  The firmware (568,020 bytes in a 560 KB region, measured 2026-12-16) leaves 5.4 KB before the
+  `/flash` filesystem: freezing one more package would mean shrinking `/flash`. The firmware loads
+  `.mpy` files, native code (viper) included (`MICROPY_PERSISTENT_CODE_LOAD`, `MICROPY_EMIT_THUMB`).
 - **Arduino**: the core (STM32duino 3.1.0 pinned in `outils.json`) runs at 32 MHz. Its
   interrupt-driven `Uart` reception loses bytes at 1 Mbaud. The bench sketch used register polling
   with interrupts off; the library needs DMA reception (circular) and register-level sending. The
@@ -121,16 +131,21 @@ These would make the project a failure even if it works:
 - Library conventions: one package per directory under `lib/` with `manifest.py`, `README.md` and
   `examples/`; mock tests (MicroPython) and native tests (Arduino) are mandatory; drivers do not
   print, the board layer prints coded messages (`[STeaMi] <who>: <detail> (Exx)`).
-- The MicroPython package is **not frozen** in the firmware (maintainer's decision, 2026-12-16): it
-  carries a `.not-frozen` marker (`tests/test_frozen_manifest.py`) and is copied to `/flash` with
-  the program. It is compiled on the board at import, which costs heap, and it disappears at every
-  firmware flash (the DAPLink erases the whole flash).
+- The MicroPython package is **not frozen** in the firmware, for good (maintainer's decision,
+  2026-12-16): it carries a `.not-frozen` marker (`tests/test_frozen_manifest.py`), is shipped
+  precompiled as `.mpy` files (see Distribution) and is copied to `/flash` with the program. It
+  disappears at every firmware flash (the DAPLink erases the whole flash).
 - Drivers are self-contained (CONTRIBUTING.md: no cross-driver dependency): the `jacdac` package
   does not import `steami`.
 - The Vittascience editor already has a way to copy Python libraries to the board when a program
-  imports them (`LIBRARIES_PATH` in the common code of the interfaces repo, used by other boards,
-  empty for STeaMi so far). It fetches single `.py` files, not directories: the MicroPython file
-  layout has to fit it.
+  imports them (`LIBRARIES_PATH` in the common code of the interfaces repo, list shared by the
+  STM32 boards). It copies single `.py` files as text to the root of `/flash`, picked by `import`
+  regexes, and only when missing or changed. It also has a binary upload path
+  (`uploadBinaryToFS`, used for images) that is not wired to libraries; its `.mpy` branch,
+  inherited from upstream, has never been used and expects packages (`<name>/__init__.mpy`).
+- The wiki's "Essayer sur la carte" button runs a program in RAM through the raw REPL and writes
+  extra flat files to `/ram` (32 KB). Its remark plugin reads `.py` files only, as text, caps them
+  at 24,576 bytes, and removes the button from examples that import a `.not-frozen` driver.
 - Cross-repo delivery goes upstream to downstream: libraries, then firmware pin, then samples, then
   blocks, then wiki once the version is pinned.
 
@@ -352,8 +367,8 @@ module sits. It only knows its device id, unique and set in the factory.
   `choose(label)` binds an object to the module the student touches:
 
   ```python
-  left = KeycapButton.choose("left")    # prints "press the left button"
-  right = KeycapButton.choose("right")  # prints "press the right button"
+  left = KeycapButton.choose("Appuie sur le bouton gauche")
+  right = KeycapButton.choose("Appuie sur le bouton droit")
   ```
 
   `choose()` prints the instruction, waits for an action on a module of that kind that nobody holds
@@ -363,6 +378,15 @@ module sits. It only knows its device id, unique and set in the factory.
   I press". Sensors cannot be designated this way: they keep object numbers and `identify()`.
   The link between an action and a physical button comes from a gesture, so it survives modules
   being swapped between groups in a classroom, which stickers with numbers would not.
+  (Maintainer's decisions, 2026-12-16:)
+  - **No timeout by default.** `choose()` waits as long as it takes and, while no free module of
+    its kind is on the bus, prints a reminder about every 5 s. `choose(text, timeout_ms=…)` gives
+    up after the delay: the object is then unbound and behaves as a missing module.
+  - **The sentence comes from the caller.** The library prints the text as given; the block
+    supplies the French sentence. Technical messages (Jxx) stay in English.
+  - **On the screen.** The library prints to the console only, since it does not import `steami`.
+    The "choose the button" block also generates code that shows the sentence on the board's
+    screen (`Screen` from `steami`).
 - **Matching stays strict.** A `KeycapButton` never takes a Rotary Button, although the latter
   also has a button service: it requires a button and no rotary encoder.
 - A `device_id=` argument binding an object to one given module (what Jacdac roles do) is left out
@@ -392,6 +416,10 @@ confirmed in the Jacdac electrical specification).
   two sources feed the 5 V rail at once. D25 should keep current from flowing back into the
   board's boost converter, and the rail should sit at the higher of the two voltages. Measure
   `5V_JD_PWR` with and without the Power module, on USB and on battery.
+- **Board off, bus powered** (maintainer's decision, 2026-12-16). With the Power module, the bus
+  stays powered while the STeaMi is off. If a module pulls the data line high, current may flow
+  into PB6/PB7 of the unpowered STM32 through its protection diodes: measured in the same bench
+  task. If it does, the wiki says not to leave the Power module plugged in while the board is off.
 
 ### Missing module
 
@@ -400,6 +428,13 @@ Same convention as the `steami` function classes: reads return `nan` (MicroPytho
 printed once per object, in the same format as the `steami` messages but from the `jacdac` package
 itself, which does not import `steami` (for example
 `[STeaMi] RGB ring: not on the Jacdac bus (J01)`). No exception reaches the student.
+
+`nan` is kept, like the board's own classes (maintainer's decision, 2026-12-16). The board's
+screen already shows "--" for `nan` (`steami_screen`); only the console shows "nan". Methods that
+take numbers (`fill`, `set_pixel`, `set_brightness`, later `set_angle` and `vibrate`) ignore the
+call when one of their values is `nan`, colour tuples included, instead of raising: the ring stays
+as it is while the slider is unplugged. A conversion written by the student (`int(nan)`) still
+raises; the wiki explains "--" and the "module connected?" block.
 
 ### Reading values
 
@@ -437,7 +472,9 @@ itself, which does not import `steami` (for example
   battery). If the module ignores the register, the cap is enforced in the library instead: the
   brightness is limited from the pixel count so that the worst case stays under budget.
 - RGB Ring: `fill(color)`, `set_pixel(i, color)`, `show()`, `clear()`, `set_brightness(percent)`,
-  `num_pixels()`. Colours as `(r, g, b)` tuples in MicroPython and as a `SteamiRgb`/`uint32_t` in
+  `num_pixels()`. `fill()` and `clear()` act at once; `set_pixel()` writes to a buffer that
+  `show()` sends (maintainer's decision, 2026-12-16), so that a pixel-by-pixel animation sends one
+  frame per `show()`. Colours as `(r, g, b)` tuples in MicroPython and as a `SteamiRgb`/`uint32_t` in
   Arduino, matching what the board's `Led` and `Screen` classes already take. On binding, the
   library writes a low default brightness (around 10 %) and a safe current cap (`max_power`).
 - **The cap is shared.** The connector gives 100 mA in all, so the LED budget (around 60 mA, to be
@@ -450,25 +487,76 @@ itself, which does not import `steami` (for example
 
 ### Where the code lives
 
-- MicroPython: `lib/jacdac/` in micropython-steami-lib, marked `.not-frozen`. The bus, the
-  services and each module are in separate files, so that a program loads only what it uses, and
-  the layout fits the editor's copy of single `.py` files (the exact split, a package with lazy
-  `__getattr__` like `steami` or flat modules, is left to the builder after checking what
-  `LIBRARIES_PATH` accepts). The wiki explains how to copy the library to `/flash` outside the
-  editor (`mpremote`, Thonny).
+- MicroPython: `lib/jacdac/` in micropython-steami-lib, marked `.not-frozen`, as **flat modules**
+  (maintainer's decision, 2026-12-16), since the editor and the wiki button only copy flat files:
+  - `jacdac.py`: the bus and the `Service` and `Module` bases;
+  - one file per module with its services: `jacdac_rgbring.py`, `jacdac_slider.py`…;
+  - `jacdac_native.py`: the viper functions only (see Distribution).
+
+  The student always writes `from jacdac import RgbRing`: a module-level `__getattr__` in
+  `jacdac.py` imports `jacdac_rgbring` on first use, so a program only loads what it uses. The
+  editor picks files from `import` statements and cannot see lazy imports: it needs a dependency
+  rule ("`RgbRing` in the code ⇒ also copy `jacdac_rgbring`"). The layout would still hold if the
+  package were frozen one day.
 - Arduino: `lib/jacdac/` in arduino-steami-lib (`SteamiJacdac.h`, `JacdacBus`, services, modules),
   exported in the Library Manager package like the other drivers.
 - This design is kept in micropython-steami-lib; the Arduino implementation plan links to it.
+
+### Distribution (MicroPython)
+
+Maintainer's decisions, 2026-12-16.
+
+- **Precompiled, never frozen.** The package is shipped as `.mpy` files, flat like the sources;
+  the `.py` sources stay in the repo for reading and debugging. Nothing is added to the firmware.
+  A `.mpy` is 3 to 5 times smaller than its source (the bench prototype `jd.py`: 2,826 → 1,290
+  bytes), copies faster and is not compiled on the board.
+- **Built with the firmware.** The CI of micropython-steami-lib compiles the `.mpy` files in the
+  same release as the firmware, with the `mpy-cross` of the `micropython-steami` submodule at the
+  commit the firmware is built from, `-O3 -march=armv7emsp`: viper code follows the firmware. The
+  release carries `jacdac-mpy-vX.Y.Z.zip` next to the firmware, and a `SHA256SUMS` covering both.
+  No separate repo.
+- **Older or newer firmware.** The loader (`py/persistentcode.c`) checks native code against the
+  `.mpy` sub-version and the architecture, while bytecode only needs the major version (6). Many
+  school boards will not be updated, so viper code lives only in `jacdac_native.mpy` (CRC and frame
+  splitting). `jacdac` imports it in a `try`; if it fails, it uses plain-Python versions of the
+  same functions and prints `J03` once (update the firmware for better performance). The program
+  still works, only slower. The plain-Python versions are also what the CPython mock tests run,
+  since CPython cannot run viper; a bench test checks that both give the same results.
+- **Size budget, checked in CI.** `jacdac.mpy` plus `jacdac_native.mpy` at most 4 KB, each module
+  file at most 1.5 KB; the CI fails beyond. A bench task measures the free heap after
+  `import jacdac` and one module, against the same program without Jacdac; the figure goes into
+  this document, with no blocking threshold at first.
+- **Vittascience editor (step 4).** The editor embeds the `.mpy` files in the interfaces repo and
+  copies them with `uploadBinaryToFS` to the root of `/flash`, following a dependency rule
+  (class used ⇒ files to copy: `jacdac.mpy`, `jacdac_native.mpy`, `jacdac_rgbring.mpy`). It
+  deletes any `jacdac*.py` left on the board, since MicroPython imports a `.py` before a `.mpy` of
+  the same name. The simulator keeps its JavaScript copy and needs no `.mpy`. The embedded copy is
+  updated by hand at first: a pull request in interfaces copies the release zip and checks it
+  against `SHA256SUMS`; a `suivre-*` robot comes later, once the format is stable.
+- **Wiki button (step 5, to be tried).** The plugin reads the `.mpy` files of the pinned release
+  as binary, the component writes them as they are to `/ram` (base64 decoded on the board), and
+  `jacdac` becomes the one exception to the rule that drops the button for `.not-frozen` drivers.
+  The "Ouvrir dans Vittascience" link sends only the student code; the editor adds the library. If
+  the trial fails, Jacdac examples keep only the Vittascience link: the pages are not blocked.
+- **Outside the editor.** A `package.json` for `mip` points to the release `.mpy` files
+  (`mpremote mip install github:steamicc/micropython-steami-lib/lib/jacdac`); the README explains
+  how to copy the files by hand with Thonny.
 
 ### Tests
 
 - MicroPython mock tests: a fake UART that replays recorded frames (the bench captures, e.g.
   `sniff2.txt`) and records what is sent: CRC, framing, announce parsing, device matching, event
-  dedup, missing-module behaviour, rebind after restart.
+  dedup, missing-module behaviour, `nan` arguments ignored, rebind after restart. They run the
+  plain-Python versions of the native functions.
+- CI: the `.mpy` build and its size budget (see Distribution).
 - Arduino native tests: the same frame and matching logic, platform-free.
 - Bench tasks before the code relies on them: the broadcast `services` command (Discovery),
   whether the ring honours `max_power` and the current it draws (Actuators), and in phase 2 the
-  5 V rail with the Power module (Power).
+  5 V rail with the Power module, board on and off (Power).
+- Bench measurements reported in the pull request: CPU share of the background listening with
+  6 modules and the reference animation frame rate (Anti-goals), free heap (Distribution), viper
+  and plain-Python functions giving the same results.
+- V1b: schematic check and a quick try on a bench V1b before the first release (Hardware).
 - Hardware tests on the bench V1c: light sensor and RGB ring now; then each kit A module, one at
   a time, when the maintainer puts it on the bench (the kit is available).
 
@@ -478,13 +566,17 @@ itself, which does not import `steami` (for example
    bench), mock tests, bench tests. Then each other kit A module, one at a time, added only once it
    has been plugged in and tested on the bench (maintainer's decision, 2026-12-16): no untested
    class reaches the students.
-2. Arduino: the same API, native and bench tests. Release.
+   The release also publishes the `.mpy` files (see Distribution).
+2. Arduino: the whole kit A in one go, once it is complete in MicroPython (maintainer's decision,
+   2026-12-16): porting a settled protocol costs less, and the blocks and the simulator only use
+   MicroPython. The same API, native and bench tests. Release.
 3. Samples: one per kit A module in micropython-steami-sample (with `main-vittascience.py`) and
    arduino-steami-sample.
 4. Vittascience blocks (interfaces repo), generated from the samples' `main-vittascience.py`, in a
-   Jacdac category.
+   Jacdac category, with the `.mpy` copy and its dependency rule.
 5. Wiki: a "Modules Jacdac" page per language (MicroPython, Arduino, Blocs), the power warning on
-   the hardware page, once the versions are pinned.
+   the hardware page, once the versions are pinned; the "Essayer sur la carte" trial with `.mpy`
+   files.
 6. Kit B, through the same steps.
 
 Scope of the first implementation plan (designer's call): step 1 only, in micropython-steami-lib,
@@ -519,16 +611,19 @@ API, and shows a module card in its panel when the code matches the card's patte
 
 ### Memory cost (designer's call)
 
-The RAM cost of importing the bus and one module, and of the background listening, is measured on
-the board and reported in each pull request, with a student-size program running alongside (screen
-and buttons).
+The RAM cost of importing the bus and one module (`.mpy`, against the same program without
+Jacdac), and of the background listening, is measured on the board and reported in each pull
+request, with a student-size program running alongside (screen and buttons).
 
 ## Left to the builder
 
-- Background mechanism on MicroPython (Timer or UART idle IRQ), its period, and the viper parts.
+- Background mechanism on MicroPython (Timer or UART idle IRQ), its period, and which functions go
+  to `jacdac_native` beyond the CRC and frame splitting.
+- How `package.json` follows each release.
 - Exact timeouts, retry counts and the collision back-off.
 - The current cap and default brightness values, within the limits above, checked on the bench.
 - The DMA channel and the timer used on Arduino.
-- The message codes and their texts (J01 missing module and J02 several modules are examples).
+- The message codes and their texts (J01 missing module, J02 several modules and J03 old firmware
+  are examples).
 - Internal file layout of each package and the README contents.
 - Block shapes and labels, within the generator already used for the other blocks.
