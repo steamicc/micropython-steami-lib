@@ -25,7 +25,14 @@ from pathlib import Path
 from tests.fake_machine import micropython_stub
 
 LIB = Path(__file__).parent.parent.parent / "lib" / "jacdac"
-MODULES = ("jacdac", "jacdac_native", "jacdac_devices", "jacdac_lightsensor", "jacdac_rgbring")
+MODULES = (
+    "jacdac",
+    "jacdac_native",
+    "jacdac_devices",
+    "jacdac_lightsensor",
+    "jacdac_rgbring",
+    "jacdac_keycapbutton",
+)
 
 
 class _IncompatibleNative(importlib.abc.MetaPathFinder, importlib.abc.Loader):

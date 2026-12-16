@@ -9,6 +9,10 @@
       "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_devices.mpy"
     ],
     [
+      "jacdac_keycapbutton.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_keycapbutton.mpy"
+    ],
+    [
       "jacdac_lightsensor.mpy",
       "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_lightsensor.mpy"
     ],

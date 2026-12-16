@@ -1,0 +1,70 @@
+# Keycap Button of the KittenBot Jacdac kit A: `from jacdac import KeycapButton`.
+# Presses are counted from the button's events by the background listening,
+# so a press made while the program sleeps is not lost.
+from jacdac import NAN, Module, Service, get_bus
+
+PRESSED = 0.5  # pressure from which the button counts as held
+
+
+class ButtonService(Service):
+    CLASS = 0x1473A263
+
+    def pressure(self):
+        reply = self.get(0x101)  # pressure, u0.16: 0 or 1 on the kit buttons
+        if reply is None or len(reply) < 2:
+            return NAN
+        return (reply[0] | reply[1] << 8) / 65535
+
+
+class _Presses:
+    """The button methods, shared by the Keycap Button and the Rotary Button."""
+
+    _BUTTON = 0  # index of the button service in _SERVICES
+    _heard = None  # (device id, service index) the object listens to
+    _pressed = False
+    _released = False
+    _presses = 0
+
+    def _configure(self):
+        # A new device, or the same one restarted: its event counter starts again.
+        self._unbound()
+        service = self._services[self._BUTTON]
+        self._heard = (service._device.id, service._index)
+        get_bus().subscribe(self._heard[0], self._heard[1], self._event)
+
+    def _unbound(self):
+        if self._heard is not None:
+            get_bus().unsubscribe(*self._heard)
+            self._heard = None
+
+    def _event(self, code, payload):
+        if code == 0x01:  # down
+            self._pressed = True
+            if self._presses < 255:
+                self._presses += 1
+        elif code == 0x02:  # up
+            self._released = True
+
+    def is_pressed(self):
+        return self._bind() and self._services[self._BUTTON].pressure() >= PRESSED
+
+    def was_pressed(self):
+        self._bind()
+        pressed, self._pressed = self._pressed, False
+        return pressed
+
+    def was_released(self):
+        self._bind()
+        released, self._released = self._released, False
+        return released
+
+    def get_presses(self):
+        self._bind()
+        presses, self._presses = self._presses, 0
+        return presses
+
+
+class KeycapButton(_Presses, Module):
+    _SERVICES = (ButtonService,)
+    _EXCLUDES = (0x10FA29C9,)  # a Rotary Button also has a button service
+    _NAME = "Keycap button"

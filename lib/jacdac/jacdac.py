@@ -469,6 +469,7 @@ def has_nan(*values):
 
 _MODULES = {
     "devices": "jacdac_devices",
+    "KeycapButton": "jacdac_keycapbutton",
     "LightSensor": "jacdac_lightsensor",
     "RgbRing": "jacdac_rgbring",
 }

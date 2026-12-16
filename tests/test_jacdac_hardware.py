@@ -15,6 +15,8 @@ from tests.fake_machine.jacdac_line import cleanup_jacdac, load_jacdac
 JACDAC = Path(__file__).parent.parent / "lib" / "jacdac"
 LIGHT_LEVEL = 0x17DC9A1C
 LED = 0x1609D4F0
+BUTTON = 0x1473A263
+ROTARY = 0x10FA29C9
 
 pytestmark = pytest.mark.hardware
 
@@ -55,6 +57,18 @@ def test_light_level_hardware(bench, mpremote_bridge_module):
     script = "from jacdac import LightSensor\nresult = LightSensor().light_level()\n"
     level = mpremote_bridge_module.run_raw_script(script, mount_dir=JACDAC)
     assert 0 <= level <= 100
+
+
+def test_keycap_button_hardware(bench, mpremote_bridge_module):
+    if not any(BUTTON in c and ROTARY not in c for c in bench.values()):
+        pytest.skip("no Keycap Button on the bench")
+    script = (
+        "from jacdac import KeycapButton\n"
+        "button = KeycapButton()\n"
+        "result = [button.is_connected(), button.is_pressed(), button.was_pressed()]\n"
+    )
+    result = mpremote_bridge_module.run_raw_script(script, mount_dir=JACDAC)
+    assert result == [True, False, False]  # nobody presses it during the test
 
 
 def test_ring_pixels_and_clear_hardware(bench, mpremote_bridge_module):

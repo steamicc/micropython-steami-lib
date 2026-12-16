@@ -31,12 +31,16 @@ folder also run as they are (`mpremote mount lib/jacdac run main.py`), compiled 
 
 | Class | Module | Methods |
 | --- | --- | --- |
+| `KeycapButton(number=0)` | Keycap Button | `is_pressed()`, `was_pressed()`, `was_released()`, `get_presses()` |
 | `LightSensor(number=0)` | Light Sensor | `light_level()`: percent, 0 to 100 |
 | `RgbRing(number=0)` | RGB Ring | `fill(color)`, `clear()`, `set_pixel(i, color)`, `show()`, `set_brightness(percent)`, `num_pixels()` |
 
 Every module class also has `is_connected()`, `identify()` (the module blinks its status LED, if
 it has one) and `device_id()`. `jacdac.devices()` prints the modules on the bus.
 
+- Button presses are heard in the background: `was_pressed()` and `was_released()` are true once
+  per press or release since the last call, and `get_presses()` gives the presses since its last
+  call (at most 255), as the board's own `Buttons`. A press made while the program sleeps counts.
 - Colours are `(r, g, b)` tuples, 0 to 255; values out of range are clamped.
 - `fill()` and `clear()` light the ring at once; `set_pixel()` changes a buffer that `show()`
   sends.
@@ -67,5 +71,6 @@ several rings need kit B's Power module.
 ## Service classes
 
 The module classes are built from one class per Jacdac service (`LightLevelService`,
-`LedService`), bound to a device and a service index, with `get(reg)`, `set(reg, payload)` and
-`command(cmd, payload)`. They are internal, but reach a module the library does not know yet.
+`LedService`, `ButtonService`), bound to a device and a service index, with `get(reg)`,
+`set(reg, payload)` and `command(cmd, payload)`. They are internal, but reach a module the library
+does not know yet.
