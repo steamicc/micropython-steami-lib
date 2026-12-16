@@ -68,15 +68,18 @@ These would make the project a failure even if it works:
 
 ## Constraints
 
-### Hardware (from the V1c schematic, indice C, page 14; V1b to be checked release by release)
+### Hardware (from the V1c schematic, indice C, pages 5 and 14; V1b to be checked release by release)
 
 - The single data line goes to USART1 of the STM32WB55: TX on PB6 and RX on PB7 (nets `UART2_TX`
   and `UART2_RX`), both through 0 Ω (R48, R49), then R47 (220 Ω), FB2 and C42 (33 pF) to J5 and J6.
   The board receives everything it sends.
-- The connector is powered by `5V_JD_PWR@100mA`. One RGB ring at full white can draw several
-  hundred mA: the library must cap the LED current (Jacdac LED services have a `max_power`
-  register, 200 mA by default, which is too much). Kit B's Power module is the way to feed
-  servos, relays and strips; the wiki must say so.
+- The connector is powered by `5V_JD_PWR@100mA` (page 5): an AP3015A boost converter (U22) fed
+  by the 3.3 V rail, with `SHDN` tied to `VIN`, so it is always on and not controlled by the MCU,
+  followed by a Schottky diode (D25). There is no current limiter and no switch: the board cannot
+  cut the bus power. One RGB ring at full white can draw several hundred mA: the library must cap
+  the LED current (Jacdac LED services have a `max_power` register, 200 mA by default, which is
+  too much). Kit B's Power module is the way to feed servos, relays and strips; the wiki must say
+  so.
 - MicroPython names the pins `JACDAC_DATA_TX` and `JACDAC_DATA_RX`; `UART(1)` is USART1.
 
 ### Physical layer (measured on the bench)
@@ -224,6 +227,30 @@ external module, not a part of the board. Internal classes follow the same rule 
 | B | Ultrasonic Sensor | `UltrasonicSensor` | distance |
 | B | Power | `PowerModule` | power |
 
+### Discovery
+
+Everything rests on the announces each module sends about every 500 ms: its device id, its list of
+services and its restart counter.
+
+- **Device table.** The bus keeps, in the background, a table of every device seen: services,
+  restart counter, time of the last announce.
+- **Fast start.** On the first call, the board broadcasts the control `services` command, which
+  the specification gives as an announce request, so that every module announces at once instead
+  of within the next 500 ms. To be checked on the bench (first bench task); if modules ignore it,
+  the first call waits one announce period (~600 ms) instead.
+- **Gone.** A device with no announce for about 2 s is removed from the table. Its objects behave
+  as for a missing module (below) and bind again by themselves when it comes back.
+- **Replaced.** An object is bound to "the n-th module of its kind", not to a device id: if a
+  student swaps a ring for another one, the object binds to the new one. For a student, "the ring"
+  is the one plugged in.
+- **Restarted.** The restart counter (`flags & 0x0F`) starts at 1 and only goes up to 15; if it
+  goes down, the device restarted, and the library writes again the settings it had written
+  (brightness, LED current cap, streaming).
+- **Names.** `jacdac.devices()` reads the product identifier (control register 0x181) of each
+  device once, caches it, and prints the module names ("RGB Ring", "Slider"…) from a small table
+  built from `devices/kittenbot/*.json`; unknown identifiers are printed as numbers with their
+  services.
+
 ### Finding a module
 
 - A module class matches a device by its **set of services** (Rotary Button = rotary encoder and
@@ -236,10 +263,32 @@ external module, not a part of the board. Internal classes follow the same rule 
 - `identify()` on every module class sends the control `identify` command (the module blinks its
   status LED), so that a student can tell two identical modules apart.
 - Creating an object touches no hardware, as in the `steami` package. The first call starts the
-  bus if needed, waits up to about one announce period (~600 ms) for the module, and binds to it.
-- A module that disappears (no announce for ~2 s) or restarts (its restart counter changes) is
-  rebound on the next call; settings the library had written (brightness, LED current cap,
-  streaming) are written again after a restart.
+  bus if needed (see Discovery) and binds to the module.
+
+### Power
+
+The board cannot take part in the Jacdac power negotiation: its bus supply is always on, with no
+limiter or switch (see Hardware). In Jacdac terms it is a low-current provider, which the
+specification leaves out of the negotiation (the exact current limit of that category is to be
+confirmed in the Jacdac electrical specification).
+
+- **No negotiation.** The library recognises the `shutdown` frames of power providers (16 fixed
+  bytes, `15 59 04 05 5A C9 A4 1F AA AA AA AA 00 3D 80 00`, service index 0x3D) so as not to
+  mistake them for anything else, and never sends one.
+- **A hint for the student.** The specification says that hearing `shutdown` frames means a
+  high-power provider is on the bus. If a servo, a relay or an LED strip is used and no `shutdown`
+  frame has been heard for a few seconds, the library prints one coded message asking to plug in
+  the Power module.
+- **What the library commands stays within budget:** LED current cap and default brightness, as
+  under Actuators.
+- **Power module (kit B).** It negotiates by itself with other power providers. `PowerModule` is a
+  plain client: `on()`/`off()` through the `allowed` register, `status()` from `power_status`,
+  and an overload flag from the `power_status_changed` event, so that the blocks and the wiki can
+  warn about an overload.
+- **To measure on the bench before the wiki says anything:** with the Power module plugged in,
+  two sources feed the 5 V rail at once. D25 should keep current from flowing back into the
+  board's boost converter, and the rail should sit at the higher of the two voltages. Measure
+  `5V_JD_PWR` with and without the Power module, on USB and on battery.
 
 ### Missing module
 
@@ -312,6 +361,9 @@ itself, which does not import `steami` (for example
   `sniff2.txt`) and records what is sent: CRC, framing, announce parsing, device matching, event
   dedup, missing-module behaviour, rebind after restart.
 - Arduino native tests: the same frame and matching logic, platform-free.
+- Bench tasks before the code relies on them: the broadcast `services` command (Discovery),
+  whether the ring honours `max_power` and the current it draws (Actuators), and in phase 2 the
+  5 V rail with the Power module (Power).
 - Hardware tests on the bench V1c: light sensor and RGB ring now; then each kit A module, one at
   a time, when the maintainer puts it on the bench (the kit is available).
 
