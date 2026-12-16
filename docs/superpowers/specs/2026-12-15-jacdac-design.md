@@ -645,6 +645,14 @@ request, with a student-size program running alongside (screen and buttons).
   5 ms per call). CPU share with the six modules: 2.5, 5.3 and 4.9 % over three 10 s windows
   (measurement noise about 0.5 %); at 20 ms it was 5.3 to 5.8 %. The UART idle interrupt was not
   tried.
+- **Kit A capture** (2026-12-16, firmware v0.73.0, `k1_kit_a.py` and `k1b_keycap.py` with their
+  traces). Keycap Button: pressure 0 or 0xFFFF only; `down` (0x01, no payload), `up` (0x02, held
+  time u32 ms) and `hold` (0x81, held time) every 500 ms while held; two presses 170 ms apart give
+  two down/up pairs. Rotary Button: 20 clicks per turn (register 0x180), with a clicker; position
+  counts up clockwise (0 to 22 for one turn); its button sends the same events. Slider: u0.16 with
+  8-bit resolution, 0 to 0xFF00 (99.6 %) end to end. Magnet Sensor: variant 1 (analog, both poles);
+  not yet tried with a magnet. Streaming is off by default on all four (interval 100 ms). The
+  `identify` blink was not checked module by module.
 
 ## Left to the builder
 
