@@ -662,8 +662,15 @@ request, with a student-size program running alongside (screen and buttons).
   the six modules bound together take 25,008 bytes in all (UART buffer included). CPU share of the
   background listening with the six modules bound and three of them listening to events: 1.9, 4.8
   and 5.0 % over three 3 s windows, as in step 1. Sizes: Keycap Button 986 bytes, Rotary Button
-  495, Slider 434, Magnet Sensor 789, `jacdac_choose.mpy` 1,176; bus and bases 6,661 of the 7,168
-  budget.
+  495, Slider 434, Magnet Sensor 789, `jacdac_choose.mpy` 1,176; bus and bases 6,735 of the 7,168
+  budget (6,661 before the review fixes of the event counters).
+- **KittenBot RGB Ring** (2026-12-16, release v0.74.0 installed with `mip`,
+  `k7_anneau_kittenbot.py` and its trace), in place of the Microsoft Research ring. `devices()`
+  names it "RGB Ring"; 8 pixels, LED variant 2 (ring). Its own defaults are brightness 100 (of 255)
+  and `max_power` 75 mA; the library writes 26 and 60 mA, which it keeps. `max_power` is honoured:
+  at full white and full brightness, `actual_brightness` reads 44 at 60 mA (the Microsoft Research
+  ring read 34). After a control reset it goes back to its defaults, and the library writes its
+  settings again at the next call. The bench tests pass with it (9/9).
 
 ## Left to the builder
 
