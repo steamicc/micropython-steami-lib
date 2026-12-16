@@ -1,0 +1,148 @@
+"""Mock tests of the RGB Ring module."""
+
+import sys
+
+import pytest
+
+from tests.fake_machine.jacdac_line import (
+    FakeClock,
+    FakeJacdacDevice,
+    FakeLine,
+    cleanup_jacdac,
+    load_jacdac,
+)
+
+LED = 0x1609D4F0
+NAN = float("nan")
+
+
+@pytest.fixture
+def line():
+    return FakeLine(FakeClock())
+
+
+@pytest.fixture
+def jd(line):
+    module = load_jacdac(clock=line.clock)
+    module._bus = module.Bus(line.uart, line.tx, line.tx_complete)
+    yield module
+    cleanup_jacdac()
+
+
+def _ring(id_hex="943aa9036cc36b98", **kwargs):
+    return FakeJacdacDevice(id_hex, [LED], {0x182: b"\x08\x00"}, **kwargs)
+
+
+def _pixels(fake):
+    return [payload for index, reg, payload in fake.writes if (index, reg) == (1, 0x02)]
+
+
+def test_lazy_loading_mock(jd):
+    assert "jacdac_rgbring" not in sys.modules
+    assert jd.RgbRing.__name__ == "RgbRing"
+    assert "jacdac_rgbring" in sys.modules
+
+
+def test_binding_writes_safe_defaults_mock(jd, line):
+    fake = _ring()
+    line.plug(fake)
+    assert jd.RgbRing().num_pixels() == 8
+    assert (1, 0x01, bytes([26])) in fake.writes
+    assert (1, 0x07, (60).to_bytes(2, "little")) in fake.writes
+
+
+def test_fill_and_clear_are_immediate_mock(jd, line):
+    fake = _ring()
+    line.plug(fake)
+    ring = jd.RgbRing()
+    ring.fill((0, 0, 255))
+    assert _pixels(fake) == [bytes([0, 0, 255] * 8)]
+    ring.clear()
+    assert _pixels(fake)[-1] == bytes(24)
+
+
+def test_set_pixel_waits_for_show_mock(jd, line):
+    fake = _ring()
+    line.plug(fake)
+    ring = jd.RgbRing()
+    ring.fill((1, 2, 3))
+    ring.set_pixel(0, (255, 0, 0))
+    ring.set_pixel(7, (0, 255, 0))
+    ring.set_pixel(3, (0, 0, 255))
+    assert len(_pixels(fake)) == 1
+    ring.show()
+    expected = [1, 2, 3] * 8
+    expected[0:3] = [255, 0, 0]
+    expected[21:24] = [0, 255, 0]
+    expected[9:12] = [0, 0, 255]
+    assert _pixels(fake)[-1] == bytes(expected)
+
+
+def test_nan_arguments_are_ignored_mock(jd, line):
+    fake = _ring()
+    line.plug(fake)
+    ring = jd.RgbRing()
+    ring.num_pixels()
+    before = list(fake.writes)
+    ring.fill((0, 0, NAN))
+    ring.set_pixel(1, (NAN, 0, 0))
+    ring.set_brightness(NAN)
+    ring.show()
+    assert _pixels(fake) == [bytes(24)]  # show() sent the untouched buffer
+    assert [w for w in fake.writes if w not in before and w[1] != 0x02] == []
+
+
+def test_values_are_clamped_mock(jd, line):
+    fake = _ring()
+    line.plug(fake)
+    ring = jd.RgbRing()
+    ring.fill((-5, 300, 127.6))
+    assert _pixels(fake)[-1] == bytes([0, 255, 128] * 8)
+    ring.set_brightness(150)
+    assert fake.writes[-1] == (1, 0x01, bytes([255]))
+    ring.set_brightness(-1)
+    assert fake.writes[-1] == (1, 0x01, bytes([0]))
+    ring.set_pixel(99, (1, 1, 1))
+    ring.set_pixel(-1, (1, 1, 1))
+    ring.show()
+    assert _pixels(fake)[-1] == bytes([0, 255, 128] * 8)
+
+
+def test_budget_is_shared_mock(jd, line):
+    a, b = _ring("aa00000000000001"), _ring("bb00000000000002")
+    line.plug(a)
+    line.plug(b)
+    ring_a, ring_b = jd.RgbRing(0), jd.RgbRing(1)
+    ring_a.num_pixels()
+    ring_b.num_pixels()
+    half = (1, 0x07, (30).to_bytes(2, "little"))
+    assert a.writes[-1] == half
+    assert b.writes[-1] == half
+    line.unplug(b)
+    line.clock.advance(2_001_000)
+    ring_a.clear()
+    assert (1, 0x07, (60).to_bytes(2, "little")) in a.writes[-2:]
+
+
+def test_missing_ring_does_nothing_mock(jd, line, capsys):
+    ring = jd.RgbRing()
+    ring.fill((255, 0, 0))
+    ring.set_pixel(0, (255, 0, 0))
+    ring.show()
+    ring.set_brightness(50)
+    assert ring.num_pixels() == 0
+    assert capsys.readouterr().out == "[STeaMi] RGB ring: not on the Jacdac bus (J01)\n"
+    assert [e for e in line.log if e[0] == "write"] == []
+
+
+def test_restart_rewrites_settings_mock(jd, line):
+    fake = _ring(restarts=5)
+    line.plug(fake)
+    ring = jd.RgbRing()
+    ring.set_brightness(50)
+    fake.writes.clear()
+    fake.restarts = 1
+    line.announce_all()
+    ring.num_pixels()
+    assert (1, 0x01, bytes([128])) in fake.writes
+    assert (1, 0x07, (60).to_bytes(2, "little")) in fake.writes
