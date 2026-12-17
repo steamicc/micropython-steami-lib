@@ -67,6 +67,7 @@ class _Board(object):
         self._release = Release.UNKNOWN
         self._origin = Origin.NONE
         self._revision = None
+        self._config_without_revision = False  # a zone was read, with no "rev"
         self._probed_chip = None
         self._drivers = {}  # chip -> driver, or None when it did not answer
         self._display = None
@@ -495,7 +496,9 @@ class _Board(object):
             return False
         rev = config.board_revision
         if rev is None:
-            return False  # no revision written: probe, without a message
+            # No revision written: probe, without a message; the banner says it.
+            self._config_without_revision = True
+            return False
         self._revision = rev
         info = decode_revision(rev)
         if info is None:
@@ -531,6 +534,9 @@ class _Board(object):
             text = "detected: {} at 0x{:02X}".format(self._probed_chip, ADDRESS[self._probed_chip])
         else:
             text = "nothing detected"
+        if origin in (Origin.PROBE, Origin.NONE) and self._config_without_revision:
+            # Tells an empty zone from a board without one (the same probe otherwise).
+            text += ", no revision in the board config"
         self._banner_delivered = self._logger is not None
         self._deliver("[STeaMi] Board {} ({})".format(name, text))
 

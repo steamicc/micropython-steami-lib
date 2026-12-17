@@ -123,7 +123,11 @@ Detection runs once, in this order, as in Arduino:
    not hang). Revision codes are of the form 1xy where the release digit x is
    1, 2 or 3 (V1a, V1b, V1c), for example 131 is a V1c.
 3. **I2C probing**: BME280 means V1c; WSEN-HIDS, WSEN-PADS or APDS-9960 means
-   V1a/V1b (the probe cannot tell them apart).
+   V1a/V1b (the probe cannot tell them apart). When the config zone was read
+   but holds no revision, the banner says so, for example
+   `[STeaMi] Board V1c (detected: BME280 at 0x76, no revision in the board config)`:
+   writing `rev` with `steami_config` makes the board read its release from
+   the zone. A board without a config zone keeps the shorter text.
 4. Otherwise the release is unknown (E01) and the function classes try every
    candidate chip.
 

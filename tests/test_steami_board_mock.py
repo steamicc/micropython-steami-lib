@@ -208,6 +208,39 @@ def test_mock_config_without_rev(board_module):
     assert not any("(E" in line for line in s.lines)
 
 
+def test_mock_banner_says_the_config_has_no_revision(board_module):
+    # A zone read without "rev" and no zone at all both end in probing: the
+    # banner tells them apart (micropython-steami-lib#780).
+    s = Setup(board_module, config='{"name": "x"}')
+    s.steami.begin()
+    assert banner(s) == [
+        "[STeaMi] Board V1c (detected: BME280 at 0x76, no revision in the board config)"
+    ]
+
+
+def test_mock_banner_empty_config_has_no_revision(board_module):
+    s = Setup(board_module, config="")
+    s.steami.begin()
+    assert banner(s) == [
+        "[STeaMi] Board V1c (detected: BME280 at 0x76, no revision in the board config)"
+    ]
+
+
+def test_mock_banner_nothing_detected_config_without_rev(board_module):
+    s = Setup(board_module, missing=("BME280",), config='{"name": "x"}')
+    s.steami.begin()
+    assert banner(s) == [
+        "[STeaMi] Board unknown (nothing detected, no revision in the board config)"
+    ]
+
+
+def test_mock_banner_invalid_rev_keeps_the_probe_text(board_module):
+    # E02 already says why the code was not used.
+    s = Setup(board_module, config='{"rev": 42}')
+    s.steami.begin()
+    assert banner(s) == ["[STeaMi] Board V1c (detected: BME280 at 0x76)"]
+
+
 def test_mock_config_bad_json(board_module):
     s = Setup(board_module, config="{not json")
     assert s.steami.begin() == "V1c"
