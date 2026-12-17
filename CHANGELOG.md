@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.75.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.74.0...v0.75.0) (2026-12-17)
+
+### Features
+
+* **steami:** Say in the banner when the board config has no revision. ([#781](https://github.com/steamicc/micropython-steami-lib/issues/781)) ([bd572f9](https://github.com/steamicc/micropython-steami-lib/commit/bd572f9da9b2e5abc655637731108bdb178452a8)), closes [#780](https://github.com/steamicc/micropython-steami-lib/issues/780)
+
 # [0.74.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.73.0...v0.74.0) (2026-12-16)
 
 ### Features
