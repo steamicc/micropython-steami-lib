@@ -1,7 +1,10 @@
 """Bridge to execute driver tests on a real board via mpremote."""
 
 import json
+import queue
 import subprocess
+import threading
+import time
 from pathlib import Path
 
 # Root of the project
@@ -34,18 +37,23 @@ class MpremoteBridge:
     def __init__(self, port=None):
         self.port = port
 
-    def _run(self, code, mount_dir=None):
-        """Execute MicroPython code on the board and return stdout.
-
-        Args:
-            mount_dir: local directory to mount on the board before exec.
-        """
+    def _command(self, code, mount_dir=None):
+        """Build the mpremote command line that executes ``code``."""
         cmd = ["mpremote"]
         if self.port:
             cmd += ["connect", self.port]
         if mount_dir:
             cmd += ["mount", str(mount_dir)]
         cmd += ["exec", code]
+        return cmd
+
+    def _run(self, code, mount_dir=None):
+        """Execute MicroPython code on the board and return stdout.
+
+        Args:
+            mount_dir: local directory to mount on the board before exec.
+        """
+        cmd = self._command(code, mount_dir)
 
         result = subprocess.run(cmd, capture_output=True, text=True, timeout=30, check=False)
         if result.returncode != 0:
@@ -151,6 +159,15 @@ class MpremoteBridge:
         last_line = output.strip().rsplit("\n", 1)[-1]
         return json.loads(last_line)
 
+    @staticmethod
+    def _raw_script_code(script):
+        """Wrap a raw script so that it prints ``result`` as JSON."""
+        return (
+            f"import json\n"
+            f"{script}\n"
+            f"print(json.dumps(result))"
+        )
+
     def run_raw_script(self, script, mount_dir=None):
         """Run a raw MicroPython script on the board without driver context.
 
@@ -160,11 +177,7 @@ class MpremoteBridge:
         Args:
             mount_dir: optional local directory to mount on the board.
         """
-        code = (
-            f"import json\n"
-            f"{script}\n"
-            f"print(json.dumps(result))"
-        )
+        code = self._raw_script_code(script)
         output = self._run(code, mount_dir=mount_dir)
         lines = output.strip().splitlines()
         # Print non-JSON lines (diagnostic output from the script)
@@ -175,6 +188,86 @@ class MpremoteBridge:
             return json.loads(last_line)
         except json.JSONDecodeError as err:
             full = "\n".join(lines)
+            raise RuntimeError(
+                f"Script did not produce valid JSON result.\nFull output:\n{full}"
+            ) from err
+
+    def run_raw_script_streaming(self, script, on_line, mount_dir=None, timeout=60):
+        """Run a raw script like ``run_raw_script``, handing over output as it comes.
+
+        ``on_line(line)`` is called for every stdout line while the script
+        runs (no trailing newline, "Local directory ..." lines excluded).
+        The final JSON line is delivered too; the return value is its
+        decoded content.  Raises RuntimeError on a non-zero exit, on a
+        timeout (the process is killed) or when the last line is not JSON.
+        If ``on_line`` raises, the process is killed and the exception
+        propagates.
+
+        Args:
+            on_line: callback receiving each output line.
+            mount_dir: optional local directory to mount on the board.
+            timeout: seconds allowed for the whole run, silent or not.
+        """
+        cmd = self._command(self._raw_script_code(script), mount_dir)
+        proc = subprocess.Popen(
+            cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1
+        )
+        lines_queue = queue.Queue()
+        stderr_parts = []
+
+        def read_stdout():
+            for raw in proc.stdout:
+                lines_queue.put(raw.rstrip("\r\n"))
+            lines_queue.put(None)
+
+        def read_stderr():
+            stderr_parts.append(proc.stderr.read())
+
+        readers = [
+            threading.Thread(target=read_stdout, daemon=True),
+            threading.Thread(target=read_stderr, daemon=True),
+        ]
+        for reader in readers:
+            reader.start()
+
+        deadline = time.monotonic() + timeout
+        collected = []
+        try:
+            while True:
+                remaining = deadline - time.monotonic()
+                try:
+                    line = lines_queue.get(timeout=max(remaining, 0))
+                except queue.Empty:
+                    proc.kill()
+                    proc.wait()
+                    out = "\n".join(collected) or "(no output)"
+                    raise RuntimeError(
+                        f"mpremote timed out after {timeout}s.\nOutput so far:\n{out}"
+                    ) from None
+                if line is None:
+                    break
+                if line.startswith("Local directory "):
+                    continue
+                collected.append(line)
+                on_line(line)
+            returncode = proc.wait()
+        except BaseException:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+            raise
+        finally:
+            for reader in readers:
+                reader.join(timeout=1)
+
+        if returncode != 0:
+            parts = [p for p in ("".join(stderr_parts).strip(), "\n".join(collected)) if p]
+            raise RuntimeError(f"mpremote failed: {chr(10).join(parts) or '(no output)'}")
+        last_line = collected[-1] if collected else ""
+        try:
+            return json.loads(last_line)
+        except json.JSONDecodeError as err:
+            full = "\n".join(collected)
             raise RuntimeError(
                 f"Script did not produce valid JSON result.\nFull output:\n{full}"
             ) from err
