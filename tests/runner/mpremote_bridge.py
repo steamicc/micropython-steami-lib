@@ -232,25 +232,32 @@ class MpremoteBridge:
 
         deadline = time.monotonic() + timeout
         collected = []
+
+        def timed_out():
+            proc.kill()
+            proc.wait()
+            out = "\n".join(collected) or "(no output)"
+            return RuntimeError(f"mpremote timed out after {timeout}s.\nOutput so far:\n{out}")
+
         try:
             while True:
                 remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise timed_out()
                 try:
-                    line = lines_queue.get(timeout=max(remaining, 0))
+                    line = lines_queue.get(timeout=remaining)
                 except queue.Empty:
-                    proc.kill()
-                    proc.wait()
-                    out = "\n".join(collected) or "(no output)"
-                    raise RuntimeError(
-                        f"mpremote timed out after {timeout}s.\nOutput so far:\n{out}"
-                    ) from None
+                    raise timed_out() from None
                 if line is None:
                     break
                 if line.startswith("Local directory "):
                     continue
                 collected.append(line)
                 on_line(line)
-            returncode = proc.wait()
+            try:
+                returncode = proc.wait(timeout=max(deadline - time.monotonic(), 0))
+            except subprocess.TimeoutExpired:
+                raise timed_out() from None
         except BaseException:
             if proc.poll() is None:
                 proc.kill()

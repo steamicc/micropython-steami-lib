@@ -3,6 +3,7 @@
 import io
 import subprocess
 import threading
+import time
 
 import pytest
 
@@ -14,7 +15,17 @@ class FakeProcess:
 
     instances = []
 
-    def __init__(self, cmd, lines=(), returncode=0, err_text="", hang=False, **kwargs):
+    def __init__(
+        self,
+        cmd,
+        lines=(),
+        returncode=0,
+        err_text="",
+        hang=False,
+        endless=False,
+        hang_wait=False,
+        **kwargs,
+    ):
         self.cmd = cmd
         self.kwargs = kwargs
         self.returncode = None
@@ -24,6 +35,8 @@ class FakeProcess:
             self._release.set()
         self._lines = list(lines)
         self.killed = False
+        self._endless = endless
+        self._hang_wait = hang_wait
         self.stderr = io.StringIO(err_text)
         self.stdout = self
         FakeProcess.instances.append(self)
@@ -32,6 +45,9 @@ class FakeProcess:
     def readline(self):
         if self._lines:
             return self._lines.pop(0) + "\n"
+        if self._endless and not self.killed:
+            time.sleep(0.001)
+            return "tick\n"
         self._release.wait()
         return ""
 
@@ -39,6 +55,9 @@ class FakeProcess:
         return iter(self.readline, "")
 
     def wait(self, timeout=None):
+        if self._hang_wait and not self.killed:
+            time.sleep(timeout or 0)
+            raise subprocess.TimeoutExpired(self.cmd, timeout)
         self.returncode = -9 if self.killed else self._final_code
         return self.returncode
 
@@ -123,4 +142,24 @@ def test_callback_exception_kills_the_process(fake_popen):
 
     with pytest.raises(ValueError, match="stop"):
         MpremoteBridge().run_raw_script_streaming("result = 1", boom)
+    assert FakeProcess.instances[0].killed
+
+
+def test_timeout_holds_while_the_script_keeps_printing(fake_popen):
+    fake_popen(endless=True)
+    start = time.monotonic()
+    with pytest.raises(RuntimeError, match="timed out"):
+        MpremoteBridge().run_raw_script_streaming(
+            "result = 1", lambda line: time.sleep(0.05), timeout=0.3
+        )
+    assert time.monotonic() - start < 3
+    assert FakeProcess.instances[0].killed
+
+
+def test_timeout_holds_when_the_process_does_not_exit(fake_popen):
+    fake_popen(lines=["1"], hang_wait=True)
+    start = time.monotonic()
+    with pytest.raises(RuntimeError, match="timed out"):
+        MpremoteBridge().run_raw_script_streaming("result = 1", lambda line: None, timeout=0.3)
+    assert time.monotonic() - start < 3
     assert FakeProcess.instances[0].killed
