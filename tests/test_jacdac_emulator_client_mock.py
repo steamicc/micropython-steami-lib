@@ -2,6 +2,8 @@
 
 import json
 import os
+import threading
+import time
 
 import pytest
 
@@ -18,6 +20,7 @@ class FakeSerial:
         self.incoming = b""
         self.written = []
         self.responder = responder
+        self.closed = threading.Event()
 
     def inWaiting(self):  # noqa: N802 (same name as pyserial)
         return len(self.incoming)
@@ -25,6 +28,9 @@ class FakeSerial:
     def read(self, n):
         data, self.incoming = self.incoming[:n], self.incoming[n:]
         return data
+
+    def close(self):
+        self.closed.set()
 
     def write(self, data):
         self.written.append(data)
@@ -129,7 +135,7 @@ def test_start_skips_upload_for_arduino():
     client.start()
     assert t.calls == []
     client.stop()
-    assert "close" in t.calls
+    assert t.serial.closed.is_set()
 
 
 def test_start_ready_timeout_reports_recent_lines():
@@ -185,8 +191,9 @@ def test_stop_then_start_again_reaches_ready():
     client.start()
     folder = t1.mount_path
     client.stop()
-    assert t1.serial.written[-1] == b"\x03"
-    assert t1.calls[-2:] == ["umount_local", "close"]
+    assert t1.serial.written[-1] == b"\x03\x03"
+    assert t1.serial.closed.is_set()
+    assert "umount_local" not in t1.calls
     assert not os.path.exists(folder)
     client.stop()  # idempotent
     client.start()
@@ -208,3 +215,60 @@ def test_json_roundtrip_dict_helpers():
     assert client.state("aa") == {"x": 1}
     assert client.stats() == {"x": 1}
     client.stop()
+
+
+class Wrapper:
+    """Like SerialIntercept: close() and the other attributes go through a wrapper."""
+
+    def __init__(self, serial):
+        object.__setattr__(self, "orig_serial", serial)
+
+    def __setattr__(self, name, value):
+        setattr(self.orig_serial, name, value)
+
+    def close(self):
+        pass  # the wrapper must not be what stop() relies on
+
+    def __getattr__(self, name):
+        return getattr(self.orig_serial, name)
+
+
+def test_stop_closes_underlying_port_not_the_mount_wrapper():
+    t = board_transport()
+    raw = t.serial
+    original_mount = t.mount_local
+
+    def mount(path):
+        original_mount(path)
+        t.serial = Wrapper(raw)
+
+    t.mount_local = mount
+    client, _ = make_client([t])
+    client.start()
+    client.stop()
+    assert raw.closed.is_set()
+    assert "umount_local" not in t.calls
+
+
+def test_start_watchdog_unblocks_a_hung_exec():
+    holder = {}
+
+    def hang(serial):
+        serial.closed.wait(10)
+        raise OSError("port closed")
+
+    t = FakeTransport(silent_until_exec, on_exec=hang)
+    original_mount = t.mount_local
+
+    def mount(path):
+        original_mount(path)
+        holder["folder"] = path
+
+    t.mount_local = mount
+    client, _ = make_client([t], watchdog_margin=0.1)
+    began = time.monotonic()
+    with pytest.raises(EmulatorError, match="hung"):
+        client.start(timeout=0.1)
+    assert time.monotonic() - began < 3
+    assert not os.path.exists(holder["folder"])
+    assert t.serial.closed.is_set()

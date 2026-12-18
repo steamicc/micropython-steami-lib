@@ -4,6 +4,7 @@ import contextlib
 import json
 import shutil
 import tempfile
+import threading
 import time
 from collections import deque
 from pathlib import Path
@@ -45,10 +46,16 @@ class JacdacEmulator:
         port: serial port of the emulator board.
         transport_factory: callable taking the port and returning a transport with mpremote's
             SerialTransport interface (tests inject a fake one).
+        watchdog_margin: seconds added to the start timeout before the watchdog closes the
+            port to unblock a hung mpremote call.
     """
 
-    def __init__(self, port, transport_factory=None):
+    def __init__(self, port, transport_factory=None, watchdog_margin=5.0):
         self.port = port
+        self._watchdog_margin = watchdog_margin
+        self._raw_serial = None  # the pyserial port, kept before mount_local wraps it
+        self._watchdog = None
+        self._watchdog_fired = False
         self._factory = transport_factory or _default_transport
         self._transport = None
         self._folder = None
@@ -113,6 +120,8 @@ class JacdacEmulator:
         self._buffer = b""
         self._lines.clear()
         self._transport = self._factory(self.port)
+        self._raw_serial = self._transport.serial
+        self._watchdog_fired = False
         try:
             self._transport.serial.write(b"hello\n")
             line = self._next_line("OK ", HELLO_TIMEOUT)
@@ -123,10 +132,29 @@ class JacdacEmulator:
                 except ValueError:
                     pass
             self._drain()
+            self._watchdog = threading.Timer(timeout + self._watchdog_margin, self._on_watchdog)
+            self._watchdog.daemon = True
+            self._watchdog.start()
             self._upload_and_run(timeout)
-        except BaseException:
+        except BaseException as err:
+            fired = self._watchdog_fired
             self.stop()
+            if fired and not isinstance(err, EmulatorError):
+                raise EmulatorError(
+                    f"emulator start hung and the port was closed; "
+                    f"recent lines: {self._recent_text()} ({err!r})"
+                ) from err
             raise
+        finally:
+            if self._watchdog is not None:
+                self._watchdog.cancel()
+                self._watchdog = None
+
+    def _on_watchdog(self):
+        """Close the port so that a blocked mpremote read or write raises."""
+        self._watchdog_fired = True
+        with contextlib.suppress(Exception):
+            self._raw_serial.close()
 
     def _upload_and_run(self, timeout):
         self._folder = Path(tempfile.mkdtemp(prefix="jacdac_emulator_"))
@@ -142,20 +170,23 @@ class JacdacEmulator:
             )
 
     def stop(self):
-        """Interrupt the program, release the mount and the port. Safe to call twice."""
-        transport, self._transport = self._transport, None
+        """Interrupt the program and release the port and the temporary folder.
+
+        Does not unmount: umount_local() runs through the mount's serial wrapper, which can
+        wait forever on a wedged board. Ctrl-C is written twice to the underlying port, which
+        is then closed; the next start() soft-resets the board, which drops the remote mount.
+        Safe to call twice.
+        """
+        raw, self._raw_serial = self._raw_serial, None
+        self._transport = None
+        self._mounted = False
         try:
-            if transport is not None:
-                try:
-                    # Best effort: the port is closed whatever happens.
-                    with contextlib.suppress(Exception):
-                        transport.serial.write(b"\x03")
-                        if self._mounted:
-                            transport.umount_local()
-                finally:
-                    transport.close()
+            if raw is not None:
+                with contextlib.suppress(Exception):
+                    raw.write(b"\x03\x03")
+                with contextlib.suppress(Exception):
+                    raw.close()
         finally:
-            self._mounted = False
             if self._folder is not None:
                 shutil.rmtree(self._folder, ignore_errors=True)
                 self._folder = None
