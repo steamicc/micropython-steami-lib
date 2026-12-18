@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.75.1](https://github.com/steamicc/micropython-steami-lib/compare/v0.75.0...v0.75.1) (2026-12-18)
+
+### Bug Fixes
+
+* **steami:** Point the radio error to the wiki wireless stack page. ([#783](https://github.com/steamicc/micropython-steami-lib/issues/783)) ([931bbf9](https://github.com/steamicc/micropython-steami-lib/commit/931bbf99b89466f846f678b20fcb3ec1e4b0510a)), closes [#782](https://github.com/steamicc/micropython-steami-lib/issues/782)
+
 # [0.75.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.74.0...v0.75.0) (2026-12-17)
 
 ### Features
