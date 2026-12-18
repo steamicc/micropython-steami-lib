@@ -573,7 +573,7 @@ while True:
 connection and without `asyncio`, like the radio of the micro:bit. It uses
 the `bluetooth` module of MicroPython (`gap_advertise()`, `gap_scan()`,
 `irq()`) on the STM32WB55 of every release, and needs the BLE HCI Layer
-wireless stack ([how to install it](https://steamicc.github.io/steami-tools/webusb-wireless-stack/index.html)).
+wireless stack ([how to install it](https://wiki.steami.cc/docs/software/preparer/pile-radio)).
 It has the common form (`begin()`, `is_available()`, `status()`, `error()`,
 `chip()`, which gives `"STM32WB55"`); the first call that needs the radio
 activates it.

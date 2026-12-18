@@ -94,7 +94,7 @@ _NEW = const(4)
 _CHIP = "STM32WB55"
 _NOT_STARTED = (
     "the BLE radio of the STM32WB55 did not start. Install the BLE HCI Layer "
-    "wireless stack: https://steamicc.github.io/steami-tools/webusb-wireless-stack/index.html"
+    "wireless stack: https://wiki.steami.cc/docs/software/preparer/pile-radio"
 )
 _NO_MEMORY = "not enough RAM for the BLE radio. Create the Screen before the radio in the program."
 

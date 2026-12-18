@@ -17,8 +17,7 @@ rig = radio_rig.rig  # the fixture
 
 E10 = (
     "[STeaMi] Radio: the BLE radio of the STM32WB55 did not start. Install the BLE HCI "
-    "Layer wireless stack: https://steamicc.github.io/steami-tools/"
-    "webusb-wireless-stack/index.html (E10)"
+    "Layer wireless stack: https://wiki.steami.cc/docs/software/preparer/pile-radio (E10)"
 )
 E31 = (
     "[STeaMi] Radio: not enough RAM for the BLE radio. "
