@@ -124,20 +124,68 @@ def test_unplug_then_replug(rig):
     assert button.is_connected()
 
 
-def test_bad_frames_are_counted_and_skipped(rig):
+def scan(rig, *chunks):
+    """Feed chunks to the EmulatorBus scanner, one scan each, with no clock movement."""
+    rig.emulator.reset_stats()
+    for chunk in chunks:
+        rig.bus._rx.extend(chunk)
+        rig.bus._scan()
+
+
+def get_frame(ident, command=0x1101):
+    return frame(bytes.fromhex(ident), 0x01, 1, command)
+
+
+def test_healthy_traffic_counts_no_bad_frame(rig):
+    ident = rig.plug("slider")
+    good = get_frame(ident)
+    scan(rig, b"\x00" + good + b"\x00" + good + b"\x00" + good + b"\x00", b"\x00" + good)
+    assert rig.emulator.bad_crcs == 0
+    assert rig.emulator.gets == 4
+
+
+def test_corrupted_frame_is_counted_once_and_not_answered(rig):
+    ident = rig.plug("slider")
+    good = get_frame(ident)
+    broken = bytearray(good)
+    broken[8] ^= 0xFF
+    scan(rig, b"\x00" + bytes(broken) + b"\x00")
+    assert rig.emulator.bad_crcs == 0  # not judged before a good frame follows
+    assert rig.emulator.gets == 0 and rig.emulator.answers == []
+    scan(rig, b"\x00" + good)
+    assert rig.emulator.bad_crcs == 1
+    assert rig.emulator.gets == 1  # only the good frame
+
+
+def test_garbage_is_counted_once_before_a_good_frame(rig):
+    ident = rig.plug("slider")
+    scan(rig, bytes(range(7, 60)))
+    assert rig.emulator.bad_crcs == 0
+    scan(rig, b"\x00" + get_frame(ident))
+    assert rig.emulator.bad_crcs == 1
+
+
+def test_partial_frame_is_not_counted_while_it_arrives(rig):
+    ident = rig.plug("slider")
+    good = get_frame(ident)
+    scan(rig, b"\x00" + good[:14], good[14:] + b"\x00" + good)
+    assert rig.emulator.bad_crcs == 0
+    assert rig.emulator.gets == 2
+
+
+def test_bad_frame_on_the_wire_does_not_stop_the_next_get(rig):
     ident = rig.plug("slider")
     rig.discover()
     slider = rig.jd.Slider()
     assert slider.is_connected()
-    rig.cmd("stats")
-    good = frame(bytes.fromhex(ident), 0x01, 1, 0x1101)
-    broken = bytearray(good)
+    rig.emulator.reset_stats()
+    broken = bytearray(get_frame(ident))
     broken[0] ^= 0xFF
-    for garbage in (bytes(range(7, 60)), bytes(broken)):
-        rig.wire.inject(garbage)
-        rig.clock.advance(5_000)
-    assert rig.cmd("stats")["bad_crc"] >= 1
-    assert abs(slider.position()) <= 1
+    rig.wire.inject(bytes(broken))
+    rig.clock.advance(5_000)
+    assert rig.emulator.gets == 0 and rig.emulator.answers == []
+    assert slider.position() == pytest.approx(0, abs=0.5)  # a real get, answered
+    assert rig.emulator.bad_crcs == 1
 
 
 def test_exception_in_a_command_keeps_the_loop(rig):

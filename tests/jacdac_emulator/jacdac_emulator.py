@@ -22,6 +22,7 @@ class EmulatorBus(Bus):
         super().__init__(uart, tx, tx_complete)
         self._emulator = emulator
         self.last_rx = ticks_ms()
+        self._dirty = False
 
     def _poll(self):
         if self._uart.any():
@@ -33,21 +34,22 @@ class EmulatorBus(Bus):
         n = len(buf)
         i = 0
         pending = -1  # first place where a frame may still be arriving
-        counted = 0  # a bad frame is counted once: not again inside its own bytes
+        dirty = self._dirty  # bytes other than 0x00 skipped since the last whole frame
+        dirty_at_pending = False
         now = ticks_ms()
         while i + 12 <= n:
             end = frame_end(buf, i, n)
             if end < 0:
-                size = buf[i + 2]
-                if 4 <= size <= _MAX_SIZE:
-                    if i + 12 + size > n:
-                        if pending < 0:
-                            pending = i
-                    elif i >= counted:
-                        self._emulator.bad_crc()
-                        counted = i + 12 + size
+                if pending < 0 and 4 <= buf[i + 2] <= _MAX_SIZE and i + 12 + buf[i + 2] > n:
+                    pending = i
+                    dirty_at_pending = dirty
+                if buf[i]:  # break bytes are 0x00: anything else is a lost or broken frame
+                    dirty = True
                 i += 1
                 continue
+            if dirty:  # one run of skipped bytes, one count
+                self._emulator.bad_crc()
+                dirty = False
             self._emulator.receive(
                 buf[i + 3],
                 bytes(buf[i + 4 : i + 12]),
@@ -57,8 +59,10 @@ class EmulatorBus(Bus):
             )
             i = end
             pending = -1  # a whole frame after it: that start was noise
-        if pending >= 0:
+        if pending >= 0:  # a tail that may still be a frame is judged when it is resolved
             i = pending
+            dirty = dirty_at_pending
+        self._dirty = dirty
         self._rx = buf[max(i, n - _KEEP) :]
 
 
