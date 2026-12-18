@@ -61,6 +61,7 @@ def test_detected_before_any_event_mock(jd, line):
     sensor = jd.MagnetSensor()
     assert sensor.is_detected() is True
     fake.registers[(1, 0x101)] = b"\x00\x00"
+    line.clock.advance(50_000)  # past the reply kept by get
     assert sensor.is_detected() is False
 
 
@@ -71,6 +72,7 @@ def test_detected_from_the_module_threshold_mock(jd, line):
     sensor = jd.MagnetSensor()
     assert sensor.is_detected() is True
     fake.registers[(1, 0x101)] = b"\x00\xf0"  # -4096: 12.5 %
+    line.clock.advance(50_000)  # past the reply kept by get
     assert sensor.is_detected() is False
 
 

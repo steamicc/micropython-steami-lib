@@ -73,6 +73,7 @@ def test_unplugged_during_get_mock(demo, line, clock, capsys):
     assert obj.level() == b"\x00\x80"
     fake.silent = True
     line.unplug(fake)
+    clock.advance(50_000)  # past the reply kept by get
     t0 = clock.ticks_ms()
     assert obj.level() is None
     assert clock.ticks_ms() - t0 <= 91

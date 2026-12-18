@@ -48,6 +48,7 @@ def test_is_pressed_reads_the_pressure_mock(jd, line):
     button = jd.KeycapButton()
     assert button.is_pressed() is True
     fake.registers[(1, 0x101)] = b"\x00\x00"
+    line.clock.advance(50_000)  # past the reply kept by get
     assert button.is_pressed() is False
 
 
