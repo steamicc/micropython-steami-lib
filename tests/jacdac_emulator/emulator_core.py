@@ -1,0 +1,439 @@
+"""Command core of the Jacdac module emulator.
+
+Runs on CPython and MicroPython. Command lines come in, `OK <json>` or
+`ERR <message>` go out; received packets come in, packets to send go out. The
+core never reads a clock: every call gets `now_ms`, and times are compared as
+differences, so a board loop can feed it tick differences.
+"""
+
+import binascii
+import json
+import struct
+
+from jacdac_model import KINDS, make_module
+
+MAX_LOG = 32
+ANNOUNCE_MS = 500
+EVENT_COPIES = 3
+EVENT_SPACING_MS = 20
+CLICK_DOWN_MS = 50
+CLICK_PERIOD_MS = 100
+BUTTON_PRESSURE = 0x101
+NOT_VISIBLE = "restart not visible yet"
+NOTHING = ()  # what an idle call returns: shared, nothing allocated
+MAX_LINE = 256  # a longer command line is dropped without an answer
+
+
+class LineReader:
+    """Assembles text pieces into complete lines (without the line end).
+
+    Ctrl-C (0x03) is dropped: the client writes it to stop a program and it may reach a
+    running emulator. A line longer than MAX_LINE characters is dropped whole, without an
+    answer; the lines after it are read normally.
+    """
+
+    def __init__(self):
+        self.rest = ""
+        self.skipping = False  # the end of an overlong line is still to come
+
+    def feed(self, data):
+        if not data:
+            return NOTHING
+        if "\x03" in data:
+            data = data.replace("\x03", "")
+        parts = (self.rest + data).split("\n")
+        self.rest = parts.pop()
+        if self.skipping and parts:
+            parts.pop(0)
+            self.skipping = False
+        if len(self.rest) > MAX_LINE:
+            self.rest = ""
+            self.skipping = True
+        return [part.rstrip("\r") for part in parts if len(part) <= MAX_LINE]
+
+
+class Slot:
+    """A plugged module and what the emulator tracks around its model."""
+
+    def __init__(self, model, kind, now_ms):
+        self.model = model
+        self.kind = kind
+        self.announcing = True
+        self.next_announce = now_ms
+        self.announced = 0  # restart counter of the last announce sent
+        self.gets = 0
+        self.dropped = 0
+
+
+def _percent(text, low):
+    value = float(text)
+    if value < low or value > 100:
+        raise ValueError("percent out of range")
+    return value
+
+
+def _hexid(text):
+    if len(text) != 16:
+        raise ValueError("an id is 16 hex digits")
+    return binascii.unhexlify(text)
+
+
+class Emulator:
+    def __init__(self, impl="micropython"):
+        self.impl = impl
+        self.slots = {}  # device id bytes -> Slot
+        self.order = {}  # kind -> modules plugged since the last reset
+        self.answers = []  # (device_id, index, command, payload)
+        self.events = []  # [due_ms, device_id, index, command, payload]
+        self.delayed = []  # [due_ms, command line]
+        self.next_announce = None  # earliest announce due, None when nothing announces
+        self.resets = 0  # counts `reset`, so that a delayed one is noticed by due()
+        self.reset_stats()
+
+    def reset_stats(self):
+        self.frames = 0
+        self.gets = 0
+        self.sets = 0
+        self.commands = 0
+        self.bad_crcs = 0
+
+    # Line interface
+
+    def execute(self, line, now_ms):
+        try:
+            words = line.strip().split()
+            if not words:
+                return "ERR empty command"
+            handler = getattr(self, "cmd_" + words[0], None)
+            if handler is None:
+                return "ERR unknown command " + words[0]
+            return "OK " + json.dumps(handler(words[1:], now_ms))
+        except Exception as error:
+            return "ERR %s" % (error,)
+
+    # Packets
+
+    def bad_crc(self, n=1):
+        self.bad_crcs += n
+
+    def receive(self, flags, device_id, packets, crc, now_ms):
+        if flags & 0x01:  # not the emulator's own echo, nor another module's frame
+            self.frames += 1
+        device_id = bytes(device_id)
+        for index, command, payload in packets:
+            if flags & 0x01:
+                kind = command & 0xF000
+                if kind == 0x1000:
+                    self.gets += 1
+                elif kind == 0x2000:
+                    self.sets += 1
+                else:
+                    self.commands += 1
+            for ident, slot in self.slots.items():
+                model = slot.model
+                addressed = flags & 0x01 and ident == device_id and not model.silent
+                if addressed and command & 0xF000 == 0x1000:
+                    slot.gets += 1
+                for answer in model.handle(flags, device_id, index, command, payload, crc):
+                    self.answers.append((ident, answer[0], answer[1], answer[2]))
+        for slot in self.slots.values():
+            self._trim(slot)
+
+    def _trim(self, slot):
+        for log in (slot.model.writes, slot.model.commands):
+            excess = len(log) - MAX_LOG
+            if excess > 0:
+                del log[:excess]
+                slot.dropped += excess
+
+    def due(self, now_ms):
+        """The packets (device_id, index, command, payload) to send now.
+
+        Returns NOTHING, without allocating, when nothing is queued nor due.
+        """
+        upcoming = self.next_announce
+        if not (
+            self.answers
+            or self.events
+            or self.delayed
+            or (upcoming is not None and now_ms - upcoming >= 0)
+        ):
+            return NOTHING
+        if self.delayed:
+            self._run_delayed(now_ms)
+        out = self.answers
+        self.answers = []
+        upcoming = None
+        slots = self.slots
+        for ident in slots:
+            slot = slots[ident]
+            if not slot.announcing:
+                continue
+            if now_ms - slot.next_announce >= 0:
+                model = slot.model
+                slot.announced = model.restarts
+                out.append((ident, 0, 0x0000, model.announce_payload()))
+                model.climb()
+                slot.next_announce += ANNOUNCE_MS
+                if now_ms - slot.next_announce >= 0:
+                    slot.next_announce = now_ms + ANNOUNCE_MS
+            if upcoming is None or slot.next_announce - upcoming < 0:
+                upcoming = slot.next_announce
+        self.next_announce = upcoming
+        if self.events:
+            events = []
+            for item in self.events:
+                if now_ms - item[0] >= 0:
+                    slot = slots.get(item[1])
+                    if slot is not None and not slot.model.silent:
+                        out.append((item[1], item[2], item[3], item[4]))
+                else:
+                    events.append(item)
+            self.events = events
+        return out or NOTHING
+
+    def _run_delayed(self, now_ms):
+        # Take the list first: a delayed command may add actions (click) or clear them
+        # (reset); the actions not yet due are put back unless a reset ran.
+        pending, self.delayed = self.delayed, []
+        resets = self.resets
+        later = []
+        for item in pending:
+            if self.resets != resets:
+                return  # a reset ran: the older actions are gone
+            if now_ms - item[0] >= 0:
+                self.execute(item[1], now_ms)
+            else:
+                later.append(item)
+        if self.resets == resets and later:
+            self.delayed = later + self.delayed
+
+    def _wake(self, when):
+        """An announce is due at `when`: due() must not skip it."""
+        if self.next_announce is None or when - self.next_announce < 0:
+            self.next_announce = when
+
+    # Helpers
+
+    def _slot(self, text):
+        slot = self.slots.get(_hexid(text.lower()))
+        if slot is None:
+            raise ValueError("unknown module " + text)
+        return slot
+
+    def _argument_count(self, args, low, high):
+        if len(args) < low or len(args) > high:
+            raise ValueError("wrong number of arguments")
+
+    def _send_event(self, slot, index, code, now_ms):
+        packet = slot.model.event(index, code)
+        for copy in range(EVENT_COPIES):
+            self.events.append(
+                [now_ms + copy * EVENT_SPACING_MS, slot.model.id, packet[0], packet[1], packet[2]]
+            )
+
+    def _button_index(self, slot):
+        if slot.kind == "keycap":
+            return 1
+        if slot.kind == "rotary":
+            return 2
+        raise ValueError("%s has no button" % slot.kind)
+
+    def _press(self, slot, down, now_ms):
+        index = self._button_index(slot)
+        pressure = 65535 if down else 0
+        slot.model.registers[(index, BUTTON_PRESSURE)] = struct.pack("<H", pressure)
+        self._send_event(slot, index, 0x01 if down else 0x02, now_ms)
+
+    # Commands: each takes the words after the command name, returns a dict
+
+    def cmd_hello(self, args, now_ms):
+        return {"protocol": 1, "impl": self.impl}
+
+    def cmd_reset(self, args, now_ms):
+        self.slots = {}
+        self.order = {}
+        self.answers = []
+        self.events = []
+        self.delayed = []
+        self.next_announce = None
+        self.resets += 1
+        return {}
+
+    def cmd_plug(self, args, now_ms):
+        self._argument_count(args, 1, 2)
+        kind = args[0]
+        if kind not in KINDS:
+            raise ValueError("unknown kind " + kind)
+        order = self.order.get(kind, 0) + 1
+        if len(args) == 2:
+            ident = _hexid(args[1].lower())
+        else:
+            ident = binascii.unhexlify("ee%02x0000000000%02x" % (KINDS[kind][0], order))
+        if ident in self.slots:
+            raise ValueError("id already plugged")
+        self.order[kind] = order
+        self.slots[ident] = Slot(make_module(kind, ident), kind, now_ms)
+        self._wake(now_ms)
+        return {"id": binascii.hexlify(ident).decode()}
+
+    def cmd_unplug(self, args, now_ms):
+        self._argument_count(args, 1, 1)
+        slot = self._slot(args[0])
+        slot.announcing = False
+        slot.model.silent = True
+        return {}
+
+    def cmd_replug(self, args, now_ms):
+        self._argument_count(args, 1, 1)
+        slot = self._slot(args[0])
+        slot.announcing = True
+        slot.next_announce = now_ms
+        slot.model.silent = False
+        self._wake(now_ms)
+        return {}
+
+    def cmd_restart(self, args, now_ms):
+        self._argument_count(args, 1, 1)
+        slot = self._slot(args[0])
+        if slot.announced <= 1:
+            raise ValueError(NOT_VISIBLE)
+        if not slot.announcing:
+            raise ValueError("module is unplugged")
+        model = slot.model
+        model.restarts = 1
+        model.counter = 0
+        model.registers = make_module(slot.kind, model.id).registers
+        slot.announced = 0
+        slot.next_announce = now_ms
+        self._wake(now_ms)
+        return {}
+
+    def cmd_press(self, args, now_ms):
+        self._argument_count(args, 1, 1)
+        self._press(self._slot(args[0]), True, now_ms)
+        return {}
+
+    def cmd_release(self, args, now_ms):
+        self._argument_count(args, 1, 1)
+        self._press(self._slot(args[0]), False, now_ms)
+        return {}
+
+    def cmd_click(self, args, now_ms):
+        self._argument_count(args, 1, 2)
+        slot = self._slot(args[0])
+        self._button_index(slot)
+        count = int(args[1]) if len(args) == 2 else 1
+        if count < 1:
+            raise ValueError("count must be at least 1")
+        ident = args[0]
+        for n in range(count):
+            start = now_ms + n * CLICK_PERIOD_MS
+            self._later(start, "press " + ident, now_ms)
+            self._later(start + CLICK_DOWN_MS, "release " + ident, now_ms)
+        return {}
+
+    def _later(self, when, line, now_ms):
+        if when == now_ms:
+            self.execute(line, now_ms)
+        else:
+            self.delayed.append([when, line])
+
+    def cmd_turn(self, args, now_ms):
+        self._argument_count(args, 2, 2)
+        slot = self._slot(args[0])
+        if slot.kind != "rotary":
+            raise ValueError("turn needs a rotary")
+        clicks = int(args[1])
+        key = (1, 0x101)
+        position = struct.unpack("<i", slot.model.registers[key])[0] + clicks
+        position = (position + 0x80000000) % 0x100000000 - 0x80000000
+        slot.model.registers[key] = struct.pack("<i", position)
+        return {"position": position}
+
+    def cmd_level(self, args, now_ms):
+        self._argument_count(args, 2, 2)
+        slot = self._slot(args[0])
+        key = (1, 0x101)
+        if slot.kind == "light":
+            slot.model.registers[key] = struct.pack(
+                "<H", round(_percent(args[1], 0) * 65535 / 100)
+            )
+        elif slot.kind == "slider":
+            high = round(_percent(args[1], 0) * 255 / 100)
+            slot.model.registers[key] = struct.pack("<H", high << 8)
+        elif slot.kind == "magnet":
+            slot.model.registers[key] = struct.pack(
+                "<h", round(_percent(args[1], -100) * 32767 / 100)
+            )
+        else:
+            raise ValueError("%s has no level" % slot.kind)
+        return {}
+
+    def cmd_magnet(self, args, now_ms):
+        self._argument_count(args, 2, 2)
+        slot = self._slot(args[0])
+        if slot.kind != "magnet":
+            raise ValueError("magnet needs a magnet module")
+        if args[1] == "in":
+            slot.model.registers[(1, 0x101)] = struct.pack("<h", round(50 * 32767 / 100))
+            self._send_event(slot, 1, 0x01, now_ms)
+        elif args[1] == "out":
+            slot.model.registers[(1, 0x101)] = struct.pack("<h", 0)
+            self._send_event(slot, 1, 0x02, now_ms)
+        else:
+            raise ValueError("magnet takes in or out")
+        return {}
+
+    def cmd_mute(self, args, now_ms):
+        self._argument_count(args, 2, 2)
+        model = self._slot(args[0]).model
+        what = args[1]
+        if what not in ("get", "ack", "none"):
+            raise ValueError("mute takes get, ack or none")
+        model.answers_gets = what != "get"
+        model.acks = what != "ack"
+        return {}
+
+    def cmd_state(self, args, now_ms):
+        self._argument_count(args, 1, 1)
+        slot = self._slot(args[0])
+        model = slot.model
+        registers = {}
+        for (index, reg), value in model.registers.items():
+            registers["%d:%03x" % (index, reg)] = binascii.hexlify(value).decode()
+        self._trim(slot)
+        state = {
+            "kind": slot.kind,
+            "plugged": slot.announcing and not model.silent,
+            "restarts": slot.announced,  # the last counter announced: what the board saw
+            "registers": registers,
+            "writes": [[i, r, binascii.hexlify(v).decode()] for i, r, v in model.writes],
+            "commands": [[i, c, binascii.hexlify(v).decode()] for i, c, v in model.commands],
+            "dropped": slot.dropped,
+            "gets": slot.gets,
+        }
+        del model.writes[:]
+        del model.commands[:]
+        slot.dropped = 0
+        return state
+
+    def cmd_stats(self, args, now_ms):
+        stats = {
+            "frames": self.frames,
+            "gets": self.gets,
+            "sets": self.sets,
+            "commands": self.commands,
+            "bad_crc": self.bad_crcs,
+        }
+        self.reset_stats()
+        return stats
+
+    def cmd_after(self, args, now_ms):
+        if len(args) < 2:
+            raise ValueError("after takes a delay and a command")
+        delay = int(args[0])
+        if delay < 0:
+            raise ValueError("delay must not be negative")
+        self.delayed.append([now_ms + delay, " ".join(args[1:])])
+        return {}

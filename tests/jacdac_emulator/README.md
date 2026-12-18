@@ -1,0 +1,103 @@
+# Jacdac module emulator
+
+A second STeaMi board (the emulator, running MicroPython) plays the modules of the KittenBot
+Jacdac kit A (Keycap Button, Rotary Button, Slider, Light Sensor, Magnet Sensor, RGB Ring) on
+the Jacdac line of the board under test. The PC drives the emulator with text commands over
+USB serial and checks what `lib/jacdac` does on the tested board.
+
+Files:
+
+- `emulator_core.py`, `jacdac_model.py`: the command interpreter and the module model (they
+  also run on the PC, against a fake line, in the mock tests).
+- `jacdac_emulator.py`: the program of the emulator board.
+- `../runner/jacdac_emulator.py`: the PC client (`JacdacEmulator`).
+- `../test_jacdac_emulated_hardware.py`: the scenario suite.
+
+Design: `docs/superpowers/specs/2026-12-18-jacdac-emulator-design.md`.
+
+## Limits
+
+- The emulator follows the **Jacdac specification**, not the KittenBot firmware. The real
+  modules restart under board traffic
+  ([micropython-steami-lib#784](https://github.com/steamicc/micropython-steami-lib/issues/784));
+  the emulator does not.
+- A run on real modules (`tests/test_jacdac_hardware.py` and the bench protocol of #784)
+  **stays required before each release of `lib/jacdac`**. The emulator suite does not
+  replace it.
+- It does not run in CI (no runner has boards). It is run by hand on the bench.
+- It checks behaviour, not speed or the physical layer timing. Kit B modules (servo, relay,
+  strip, power) are not emulated.
+
+## Wiring
+
+Join the two boards with a Jacdac cable between their Jacdac connectors, with the **5 V wire
+cut**: only GND and data are joined. Each board is powered by its own USB cable.
+
+On the schematics (page 14, indices B1 and C, identical Jacdac block), TX (PB6) and RX (PB7)
+are joined through R48 and R49 (0 ohm), then R47 (220 ohm), FB2 and C42 to the connectors, so
+each board receives every frame it sends. `5V_JD_PWR` comes from an always-on boost converter
+through a Schottky diode (D25, page 5): with the 5 V wire kept, two converters would be
+joined. Both TX pins are open drain with a pull-up at rest, so the two pull-ups simply sit in
+parallel.
+
+The ports are found by board serial number, never guessed (`ttyACM` numbers change at each
+plug):
+
+```sh
+ls -l /dev/serial/by-id/
+```
+
+Bench rules, before touching either board (flash, `mpremote`, serial port):
+
+- Every live session working on the bench has answered "libre" (free), each one explicitly.
+  Silence is not an agreement.
+- The emulator board runs the current MicroPython firmware release.
+- Only the emulator cable is on the Jacdac line of the tested board: the suite stops if it sees
+  a foreign device (any id not starting with `ee`).
+- Both boards are given back under the `battery_status` firmware, then checked: the `STeaMi`
+  volume is back, there is no `FAIL.TXT`, and serial output arrives at 115200 baud.
+
+## Running the suite
+
+```sh
+make test-jacdac-emulated PORT=/dev/serial/by-id/<tested board> \
+    EMULATOR_PORT=/dev/serial/by-id/<emulator board>
+```
+
+This runs `pytest tests/test_jacdac_emulated_hardware.py --port $PORT --emulator-port
+$EMULATOR_PORT -v -s`. The file is skipped unless both ports are given. The emulator program
+is uploaded by mounting a temporary folder at the start of the session and stopped at its end.
+
+The tested board script prints `SYNC <name>` once its objects are bound and subscribed; the
+test sends the emulator its actions on that line, then the script waits and checks.
+
+## Control protocol
+
+Text over USB serial, one command per line, one answer per command (`OK <json>` or
+`ERR <message>`). Commands: `hello`, `reset`, `plug <kind> [<id>]`, `unplug`, `replug`,
+`restart`, `press`, `release`, `click`, `turn`, `level`, `magnet`, `mute`, `state`, `stats`,
+`after <ms> <command>`. Kinds: `keycap`, `rotary`, `slider`, `light`, `magnet`, `ring`. The
+table, the answers and the value conversions are in the "Control protocol" section of the
+design document above; that section is the contract (a change bumps `protocol`).
+
+`print()` blocks on the board's serial port (115200 baud): a large `state` answer (about 2 KB
+for a ring with many writes) stops the Jacdac loop for about 175 ms, during which no get is
+answered. Read `state` while the board script sleeps or after it, never while it reads
+modules.
+
+## Running the emulator by hand
+
+```python
+from tests.runner.jacdac_emulator import JacdacEmulator
+
+emulator = JacdacEmulator("/dev/serial/by-id/<emulator board>")
+emulator.start()                 # uploads the program and waits for READY
+key = emulator.plug("keycap")    # returns the device id
+emulator.click(key, 3)
+print(emulator.state(key))
+print(emulator.stats())
+emulator.stop()
+```
+
+Run it from the repository root (`python -m` or a shell started there). `command("<line>")`
+sends any raw line and returns the decoded answer; `EmulatorError` is raised on `ERR`.

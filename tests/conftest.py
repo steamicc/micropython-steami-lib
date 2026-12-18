@@ -28,6 +28,13 @@ def pytest_addoption(parser):
         choices=("V1a", "V1b", "V1c"),
         help="STeaMi release of the board (default: found by Steami.begin() on the board)",
     )
+    parser.addoption(
+        "--emulator-port",
+        action="store",
+        default=None,
+        help="Serial port of the second STeaMi board that emulates the Jacdac modules "
+        "(e.g. /dev/ttyACM1); Jacdac scenario tests are skipped without it",
+    )
 
 
 def pytest_collection_modifyitems(config, items):
@@ -97,6 +104,26 @@ def daplink_version(request):
     else:
         print(f"\n[STeaMi] DAPLink release {release_name(version)} (found by firmware_version())")
     return version
+
+
+@pytest.fixture(scope="session")
+def jacdac_emulator(request):
+    """Start the Jacdac emulator on --emulator-port for the session.
+
+    Skips the test when --emulator-port is missing.
+    """
+    emulator_port = request.config.getoption("--emulator-port")
+    if not emulator_port:
+        pytest.skip("needs --emulator-port (second board playing the Jacdac modules)")
+
+    from tests.runner.jacdac_emulator import JacdacEmulator
+
+    emulator = JacdacEmulator(emulator_port)
+    emulator.start()
+    try:
+        yield emulator
+    finally:
+        emulator.stop()
 
 
 def load_scenarios():

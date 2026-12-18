@@ -70,9 +70,10 @@ Each project has its own issue, branch, pull request and plan. This document fix
 - A green emulator suite read as "works with the modules". The README of the emulator and the
   docstring of the suite say what it does not cover (above).
 - The emulator hiding a library bug by sharing it: the emulator reuses `pack_frame`,
-  `frame_end`, `iter_packets` and `Bus._write` from `lib/jacdac`. Those are already checked on PC
-  against an independent frame builder (`frame()` in `jacdac_line.py`) and on real modules. The
-  emulator never reuses the client side (devices table, `get`/`set`, binding, modules).
+  `frame_end` and `iter_packets` from `lib/jacdac`, and sends with the send sequence of
+  `Bus._write` (see "Emulator on the board"). Those are already checked on PC against an
+  independent frame builder (`frame()` in `jacdac_line.py`) and on real modules. The emulator
+  never reuses the client side (devices table, `get`/`set`, binding, modules).
 - Touching a shared board without every live session's "libre".
 
 ## Hardware
@@ -122,16 +123,27 @@ Any other line the emulator prints (boot banner, tracebacks) does not start with
 `ERR `, and the client ignores it. The emulator prints `READY {"protocol": 1}` once, when it is
 listening; the client waits for it.
 
+Line rules, the same in both emulators:
+
+- Bytes 0x03 (Ctrl-C) are ignored inside a line: the client writes `\x03\x03` without a line
+  end to stop a MicroPython program, and an Arduino emulator receives them as plain bytes.
+- An empty line answers `ERR` (as any bad command).
+- A line longer than 256 characters is dropped whole, with no answer; the next line is read
+  normally.
+- The client probes a running emulator with `\nhello\n`: the leading line end ends whatever
+  was left on the line (the `\x03\x03` of a previous `stop()`), and the client ignores the
+  `ERR` that the empty line or the leftover may get.
+
 A module is named by its device id, 16 hex digits. `plug` gives it.
 
 | Command | Effect | Answer |
 | --- | --- | --- |
 | `hello` | nothing | `{"protocol": 1, "impl": "micropython"}` (`"arduino"` in project 2) |
 | `reset` | unplug and forget every module, clear the delayed actions | `{}` |
-| `plug <kind> [<id>]` | add a module and start announcing it (first announce at once); `<id>` defaults to a fixed id per kind and per order (first Keycap, second Keycap…), so runs are repeatable | `{"id": "<id>"}` |
+| `plug <kind> [<id>]` | add a module and start announcing it (first announce at once); `<id>` defaults to a fixed id per kind and per order (first Keycap, second Keycap…), so runs are repeatable. `ERR id already plugged` when a module with that id is plugged (unplugged ones included) | `{"id": "<id>"}` |
 | `unplug <id>` | stop announcing and answering; the module keeps its state | `{}` |
 | `replug <id>` | announce and answer again, same restart counter | `{}` |
-| `restart <id>` | as a power cycle: restart counter back to 1, event counter back to 0, registers back to their defaults (Rotary position 0, ring pixels off), and an announce at once. `ERR` while the module has not yet announced a counter above 1: the library sees a reset only when the counter goes down, so such a restart would be invisible | `{}` |
+| `restart <id>` | as a power cycle: restart counter back to 1, event counter back to 0, registers back to their defaults (Rotary position 0, ring pixels off), and an announce at once. `ERR` while the module has not yet announced a counter above 1: the library sees a reset only when the counter goes down, so such a restart would be invisible. `ERR` for an unplugged module (`replug` it first) | `{}` |
 | `press <id>` / `release <id>` | button pressure 1 / 0, event down (0x01) / up (0x02) | `{}` |
 | `click <id> [<n>]` | `n` presses (default 1), 50 ms down, 50 ms up | `{}` |
 | `turn <id> <clicks>` | Rotary position += clicks (signed) | `{"position": <int>}` |
@@ -139,7 +151,7 @@ A module is named by its device id, 16 hex digits. `plug` gives it.
 | `magnet <id> in` / `out` | Magnet strength to 50 % and event active (0x01), or 0 % and inactive (0x02) | `{}` |
 | `mute <id> get\|ack\|none` | stop answering gets, stop acking sets, or back to normal | `{}` |
 | `state <id>` | read back what the board did | see below |
-| `stats` | traffic seen since the last `stats` | `{"frames": n, "gets": n, "sets": n, "commands": n, "bad_crc": n}` |
+| `stats` | traffic seen since the last `stats`: `frames` counts the frames received with the command flag (what the board sent, not the emulator's own echo); `gets`, `sets` and `commands` count their packets; `bad_crc` counts runs of bytes that were not a whole frame | `{"frames": n, "gets": n, "sets": n, "commands": n, "bad_crc": n}` |
 | `after <ms> <command>` | run `<command>` `<ms>` after now; the answer is for scheduling, the command's own answer is dropped | `{}` |
 
 Kinds: `keycap`, `rotary`, `slider`, `light`, `magnet`, `ring`.
@@ -147,8 +159,10 @@ Kinds: `keycap`, `rotary`, `slider`, `light`, `magnet`, `ring`.
 `state <id>` answers `{"kind", "plugged", "restarts", "registers": {"<index>:<reg hex>":
 "<hex bytes>"}, "writes": [[index, reg, "<hex>"], …], "commands": [[index, command, "<hex>"],
 …], "dropped": n, "gets": n}`. `writes` and `commands` are emptied by each `state` and keep the
-last 32 entries each; `dropped` counts the older ones lost. For the ring, the pixels are
-register `1:002`, the brightness `1:001`, the current cap `1:007`.
+last 32 entries each; `dropped` counts the older ones lost. `restarts` is the restart counter
+of the last announce sent, what the library saw (0 before the first announce, and right after
+a `restart` until its announce). For the ring, the pixels are register `1:002`, the brightness
+`1:001`, the current cap `1:007`.
 
 Value conversions mirror the library's, so a test can compare exactly:
 
@@ -204,10 +218,18 @@ attributes (every existing mock test passes unchanged) and uses the model inside
 
 `tests/jacdac_emulator/jacdac_emulator.py`, run on the V1b:
 
-- A `Bus` subclass from `lib/jacdac` for the line: same pin setup as `get_bus()`, same `_write`
-  (break, gap, bytes, final break, open drain at rest), same `poll`. It overrides the frame
-  dispatch: it needs the whole frame (CRC for acks, command flag) where `Bus._packet` gets
-  packets. No background timer: the main loop polls.
+- A `Bus` subclass from `lib/jacdac` for the line: same pin setup as `get_bus()`, same `poll`.
+  It overrides the frame dispatch: it needs the whole frame (CRC for acks, command flag) where
+  `Bus._packet` gets packets. No background timer: the main loop polls.
+- It overrides `_write` with the exact send sequence of `Bus._write` (wait for a frame being
+  received, TX to push-pull, break, 60 µs gap, bytes, wait for transmission complete, final
+  12 µs break, open drain at rest) **without** `disable_irq()`. The library cuts interrupts
+  during a frame only to make KittenBot modules restart less often (#784), which the emulator
+  does not need; on the emulator board the cut loses REPL bytes: the STeaMi REPL is LPUART1 at
+  115200 baud with no FIFO, so a command character arriving during the 0.3-0.5 ms of a frame
+  overruns. The copied sequence is guarded by a PC test: on the fake line, the log of
+  `EmulatorBus._write(frame)` equals that of `Bus._write(frame)` with the `disable_irq` and
+  `enable_irq` entries removed.
 - Main loop: poll the UART; answer the frames addressed to a plugged module; send due announces
   (each module on its own 500 ms phase, so announces do not all collide); send due event
   repeats and delayed actions; read a command line if one is complete (`select.poll` on
@@ -215,14 +237,19 @@ attributes (every existing mock test passes unchanged) and uses the model inside
 - Before sending, `Bus._write` already waits for the line to be free; the emulator does not
   answer while a frame is arriving.
 - Collisions: the line has no arbitration, as on a real Jacdac bus, and the suite does not
-  assume zero loss. The emulator lowers the risk: answers go out right after the command that
-  asked for them; announces and event repeats are deferred while a board frame arrived less
-  than 2 ms ago, or while an answer is pending. Lost frames are absorbed by the library's own
+  assume zero loss. The emulator lowers the risk with a quiet rule: nothing it sends (answers,
+  announces, event repeats) goes out less than 2 ms after the last byte received. So an answer
+  leaves 2 to 3 ms after the frame that asked for it, well within the library's 30 ms get
+  timeout; answers go out first, then the announces and event repeats due in the same turn. Lost frames are absorbed by the library's own
   retries (two per get or set) and the three copies of each event. `stats` reports `bad_crc` so
   a run can show how often it happened. `mute` drops every attempt, so a muted module is never
   mistaken for a collision.
-- Memory: no allocation per loop turn when nothing happens (as `Bus._poll`); answers built
-  once per frame.
+- Memory: no allocation per loop turn when nothing happens (as `Bus._poll`): stdin is checked
+  with `ipoll`, and `due()` returns a shared empty tuple at once when no answer, event copy,
+  delayed action or announce is due; answers built once per frame. stdin is read as bytes, so
+  line noise above 0x7F does not wait for UTF-8 continuation bytes.
+- Times: the core compares times as differences; the loop gives it a millisecond count made
+  monotonic with `ticks_diff`, since `ticks_ms()` wraps at 2^30 ms on the board.
 
 ## PC client
 
@@ -242,13 +269,14 @@ attributes (every existing mock test passes unchanged) and uses the model inside
 - The REPL goes through the DAPLink serial bridge at 115200 baud: about 25 KB of sources take
   a few seconds to import, once per session. Nothing is written to the V1b's `/flash`: always
   the worktree's code, no dependency on `mpremote cp` (known to hang on some firmwares).
-- `command(line)` sends one line, returns the decoded JSON of `OK`, raises on `ERR` or on a
-  timeout (1 s).
+- `command(line)` sends one line, returns the decoded JSON of `OK`, raises on `ERR`, on a
+  malformed `OK` or on a timeout (1 s). Before writing, and again after a timeout, it drops the
+  kept lines nobody waits for, so a late answer is never taken for the next command's.
 - Small helpers that only format commands (`plug`, `press`, `after`…).
 - `stop()`: Ctrl-C, closes the port.
 
-The Arduino emulator of project 2 is started differently (flashed once), so `start()` reads
-`hello` first and skips the upload when `impl` is `arduino`.
+The Arduino emulator of project 2 is started differently (flashed once), so `start()` probes
+with `\nhello\n` first (see the line rules) and skips the upload when `impl` is `arduino`.
 
 ## Scenario suite
 
