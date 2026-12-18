@@ -1,0 +1,326 @@
+# Jacdac module emulator on a second STeaMi: design
+
+Date: 2026-12-18. Project 1 of 3 (see "Three projects" below). Issue:
+https://github.com/steamicc/micropython-steami-lib/issues/786.
+
+## Intent
+
+`lib/jacdac` drives the KittenBot Jacdac kit A modules. Its bench tests
+(`tests/test_jacdac_hardware.py`) need real modules and someone to press, turn and unplug
+them; most event paths (presses, restarts, unplugging, two modules of the same kind) are only
+checked on PC against `tests/fake_machine/jacdac_line.py`.
+
+The emulator is a second STeaMi (a bench V1b) wired to the tested board's Jacdac connector. It
+plays kit A modules on the real line, at 1 Mbit/s with breaks, and a PC drives it over its USB
+serial port: "plug a Keycap", "press it", "turn the knob 3 clicks", "restart the slider",
+"unplug it". The tested board then runs the library on real hardware and a pytest suite checks
+what it saw, with nobody at the bench.
+
+## Three projects, one protocol
+
+The user wants an Arduino emulator too, to compare the two and cross-validate: the same scenario
+suite run against either emulator, facing either library.
+
+|                          | MicroPython emulator | Arduino emulator |
+| ------------------------ | -------------------- | ---------------- |
+| MicroPython library      | project 1            | project 2        |
+| Arduino library          | project 3            | project 3        |
+
+1. **This project** (micropython-steami-lib): the serial control protocol, the MicroPython
+   emulator, the PC client, and the scenario suite against the MicroPython library.
+2. **arduino-steami-lib**: an Arduino emulator speaking the same protocol, reusing
+   `JacdacUartPort` and `JacdacFrame`. It runs this project's scenario suite unchanged
+   (`--emulator-port` on it). It can add what MicroPython cannot do reliably: check the tested
+   board's physical layer (break, gap, final break) and drop frames without a final break, as
+   STM32 modules do.
+3. **arduino-steami-lib**: the scenario suite against the Arduino library.
+
+Each project has its own issue, branch, pull request and plan. This document fixes the protocol
+(the contract for projects 2 and 3) and designs project 1 in detail.
+
+## Goals
+
+- Every kit A module kind can be emulated: Keycap Button, Rotary Button, Slider, Light Sensor,
+  Magnet Sensor, RGB Ring; several at once, including two of the same kind.
+- Scenario actions: plug, unplug, plug back, restart, press, release, click, turn, set a
+  reading, magnet in and out, stop answering gets or acks (fault injection), and read back what
+  the board wrote (ring pixels, brightness, current cap, identify).
+- A PC client (`tests/runner/jacdac_emulator.py`) that starts the emulator and sends commands,
+  usable by the Arduino side later (plain Python, no MicroPython-only code).
+- A hardware scenario suite (`tests/test_jacdac_emulated_hardware.py`) against `lib/jacdac` on
+  the tested board, skipped without `--port` and `--emulator-port`.
+- The module model (announce, get, set with ack, event counter and repeats) shared between the
+  PC fake line and the emulator, so the PC tests already check it.
+
+## Non-goals
+
+- **Imitating the KittenBot firmware.** The emulator follows the Jacdac specification. The real
+  modules restart under board traffic
+  ([micropython-steami-lib#784](https://github.com/steamicc/micropython-steami-lib/issues/784));
+  the emulator does not. A run on real modules (`tests/test_jacdac_hardware.py` and the bench
+  protocol of #784) stays required before each release of `lib/jacdac`; the emulator suite does
+  not replace it.
+- Checking the tested board's physical layer timing (project 2).
+- Running in CI: there is no runner with boards. The suite is run by hand on the bench.
+- Kit B modules (servo, relay, strip, power…).
+- Changing the public API of `lib/jacdac`.
+
+## Anti-goals
+
+- A green emulator suite read as "works with the modules". The README of the emulator and the
+  docstring of the suite say what it does not cover (above).
+- The emulator hiding a library bug by sharing it: the emulator reuses `pack_frame`,
+  `frame_end`, `iter_packets` and `Bus._write` from `lib/jacdac`. Those are already checked on PC
+  against an independent frame builder (`frame()` in `jacdac_line.py`) and on real modules. The
+  emulator never reuses the client side (devices table, `get`/`set`, binding, modules).
+- Touching a shared board without every live session's "libre".
+
+## Hardware
+
+Checked on the schematics, page 14, indices B1 and C (identical Jacdac block):
+
+- PB6 (TX) and PB7 (RX) are joined through R48 and R49 (0 Ω), then R47 (220 Ω), FB2 and C42
+  (33 pF) to J5 and J6. Each board receives every frame it sends.
+- D12 (3V3) and D13 (value not printed, to be confirmed) clamp the data line to GND; D14 (5 V)
+  clamps `5V_JD_PWR` to GND. None is in series: they are protections.
+- `5V_JD_PWR@100mA` comes from an always-on boost converter through a Schottky diode (D25, page
+  5). The cable between the two boards has **its 5 V wire cut**: only GND and data are joined.
+  Both boards are powered by their own USB.
+- Both TX pins are open drain with pull-up at rest (the library already does this): two pull-ups
+  in parallel, no conflict.
+
+Bench rules (`~/sandbox/steamicc/CLAUDE.md`): every live session's "libre" before touching either
+board; the V1b is flashed with the current MicroPython firmware release before the first run;
+both boards are given back under `battery_status` (volume back, no `FAIL.TXT`, serial output at
+115200). The ports are found by board serial number (`/dev/serial/by-id/`), never guessed.
+
+## Approaches considered
+
+- **A. MicroPython loop, text commands (chosen).** The emulator runs a foreground loop on the
+  V1b: poll the Jacdac UART and answer at once, send due announces and event repeats, read the
+  USB serial port without blocking. Commands are text lines; answers are JSON lines. Fast
+  answers (a few ms against the library's 30 ms get timeout), commands well synchronised with
+  checks, reuse of the library's framing. Cost: a small command parser.
+- **B. MicroPython in the background, commands as Python calls.** A timer polls the line;
+  the PC sends `emu.press(...)` with `mpremote resume exec`. No parser, but about one second per
+  command (one mpremote process each), and a 50 ms timer misses the 30 ms get timeout unless
+  sped up. Dropped.
+- **C. Arduino only.** Best timing and physical-layer checks, but no reuse of `pack_frame` or the
+  Python model. Not dropped: it becomes project 2, for cross-validation, behind the same
+  protocol.
+
+The user chose A to start, then C as project 2.
+
+## Control protocol (contract for projects 2 and 3)
+
+USB serial, text, one command per line (`\n`), ASCII. Every command gets exactly one answer line:
+
+- `OK <json>` on success; `<json>` is an object, `{}` when there is nothing to say.
+- `ERR <message>` on a bad command, unknown module, wrong kind for the action.
+
+Any other line the emulator prints (boot banner, tracebacks) does not start with `OK ` or
+`ERR `, and the client ignores it. The emulator prints `READY {"protocol": 1}` once, when it is
+listening; the client waits for it.
+
+A module is named by its device id, 16 hex digits. `plug` gives it.
+
+| Command | Effect | Answer |
+| --- | --- | --- |
+| `hello` | nothing | `{"protocol": 1, "impl": "micropython"}` (`"arduino"` in project 2) |
+| `reset` | unplug and forget every module, clear the delayed actions | `{}` |
+| `plug <kind> [<id>]` | add a module and start announcing it (first announce at once); `<id>` defaults to a fixed id per kind and per order (first Keycap, second Keycap…), so runs are repeatable | `{"id": "<id>"}` |
+| `unplug <id>` | stop announcing and answering; the module keeps its state | `{}` |
+| `replug <id>` | announce and answer again, same restart counter | `{}` |
+| `restart <id>` | as a power cycle: restart counter back to 1, event counter back to 0, registers back to their defaults (Rotary position 0, ring pixels off), and an announce at once. `ERR` while the module has not yet announced a counter above 1: the library sees a reset only when the counter goes down, so such a restart would be invisible | `{}` |
+| `press <id>` / `release <id>` | button pressure 1 / 0, event down (0x01) / up (0x02) | `{}` |
+| `click <id> [<n>]` | `n` presses (default 1), 50 ms down, 50 ms up | `{}` |
+| `turn <id> <clicks>` | Rotary position += clicks (signed) | `{"position": <int>}` |
+| `level <id> <percent>` | Slider position, Light reading, or Magnet strength, 0-100 (Magnet: negative for the other pole) | `{}` |
+| `magnet <id> in` / `out` | Magnet strength to 50 % and event active (0x01), or 0 % and inactive (0x02) | `{}` |
+| `mute <id> get\|ack\|none` | stop answering gets, stop acking sets, or back to normal | `{}` |
+| `state <id>` | read back what the board did | see below |
+| `stats` | traffic seen since the last `stats` | `{"frames": n, "gets": n, "sets": n, "commands": n, "bad_crc": n}` |
+| `after <ms> <command>` | run `<command>` `<ms>` after now; the answer is for scheduling, the command's own answer is dropped | `{}` |
+
+Kinds: `keycap`, `rotary`, `slider`, `light`, `magnet`, `ring`.
+
+`state <id>` answers `{"kind", "plugged", "restarts", "registers": {"<index>:<reg hex>":
+"<hex bytes>"}, "writes": [[index, reg, "<hex>"], …], "commands": [[index, command, "<hex>"],
+…], "dropped": n, "gets": n}`. `writes` and `commands` are emptied by each `state` and keep the
+last 32 entries each; `dropped` counts the older ones lost. For the ring, the pixels are
+register `1:002`, the brightness `1:001`, the current cap `1:007`.
+
+Value conversions mirror the library's, so a test can compare exactly:
+
+- u0.16 (Light, button pressure): `round(percent * 65535 / 100)`.
+- Slider: 8-bit steps, as the kit slider: high byte `round(percent * 255 / 100)`, low byte 0.
+  Tests allow 0.5 percentage point.
+- i1.15 (Magnet): `round(percent * 32767 / 100)`, negative for the other pole.
+- Rotary: register only; `turn` sends no event (the encoder service has none the library uses).
+
+`after` is for delays relative to an action, measured on the emulator's clock (for example
+"release 300 ms after the press"). The start of a board script is synchronised by a handshake
+(see the scenario suite).
+
+Projects 2 and 3 implement and use this table as is. A change to the protocol bumps `protocol`
+and is made in both emulators.
+
+## Module model
+
+Per kind, as on the bench (service classes and product identifiers from `lib/jacdac` and its
+mock tests):
+
+| Kind | Services (index 1, 2…) | Product id | Registers (service 1 unless said) |
+| --- | --- | --- | --- |
+| keycap | button `0x1473A263` | 926152985 | `0x101` pressure u0.16 |
+| rotary | rotary encoder `0x10FA29C9`, button `0x1473A263` | 984959466 | `0x101` position i32; service 2 `0x101` pressure |
+| slider | potentiometer `0x1F274746` | 1054684252 | `0x101` position u0.16, 8-bit steps |
+| light | light level `0x17DC9A1C` | 973683863 | `0x101` reading u0.16 |
+| magnet | magnetic field level `0x12FE180F` | 881631743 | `0x101` strength i1.15 |
+| ring | LED `0x1609D4F0` | 924243657 | `0x182` num_pixels (8), `0x001` brightness, `0x002` pixels, `0x007` max_power |
+
+Control service (index 0): announce (every 500 ms, restart counter in the low 4 bits of the
+flags, climbing to 15 then staying, as `Bus._announce` expects), `0x181` product identifier,
+command `0x81` identify (recorded).
+
+Behaviour, as `FakeJacdacDevice` today:
+
+- A get of a known register answers with its value; an unknown register gets no answer.
+- A set stores the value, and acks (service index `0x3F`, command = the frame's CRC) when the
+  frame asks for it. A ring with 8 pixels takes a `0x002` write of 24 bytes.
+- An event: command `0x8000 | counter << 8 | code`, counter 1 to 127 then back to 1, sent three
+  times (the copies spaced about 20 ms apart: the builder checks the spacing against jacdac-c).
+- Frames with the command flag addressed to another id are ignored; broadcasts are handled as
+  `FakeJacdacDevice` does (kit modules ignore the announce request); frames without the command
+  flag (the emulator's own echo, other modules) are ignored.
+
+The model lives in one module that runs on CPython and MicroPython
+(`tests/jacdac_emulator/jacdac_model.py`): it turns a received packet into answer packets and
+holds the state; it does not build frames. `FakeJacdacDevice` keeps its constructor and
+attributes (every existing mock test passes unchanged) and uses the model inside; the PC
+`frame()` builder stays independent of the library.
+
+## Emulator on the board
+
+`tests/jacdac_emulator/jacdac_emulator.py`, run on the V1b:
+
+- A `Bus` subclass from `lib/jacdac` for the line: same pin setup as `get_bus()`, same `_write`
+  (break, gap, bytes, final break, open drain at rest), same `poll`. It overrides the frame
+  dispatch: it needs the whole frame (CRC for acks, command flag) where `Bus._packet` gets
+  packets. No background timer: the main loop polls.
+- Main loop: poll the UART; answer the frames addressed to a plugged module; send due announces
+  (each module on its own 500 ms phase, so announces do not all collide); send due event
+  repeats and delayed actions; read a command line if one is complete (`select.poll` on
+  `sys.stdin`, no blocking read) and print its answer. Ctrl-C stops it.
+- Before sending, `Bus._write` already waits for the line to be free; the emulator does not
+  answer while a frame is arriving.
+- Collisions: the line has no arbitration, as on a real Jacdac bus, and the suite does not
+  assume zero loss. The emulator lowers the risk: answers go out right after the command that
+  asked for them; announces and event repeats are deferred while a board frame arrived less
+  than 2 ms ago, or while an answer is pending. Lost frames are absorbed by the library's own
+  retries (two per get or set) and the three copies of each event. `stats` reports `bad_crc` so
+  a run can show how often it happened. `mute` drops every attempt, so a muted module is never
+  mistaken for a collision.
+- Memory: no allocation per loop turn when nothing happens (as `Bus._poll`); answers built
+  once per frame.
+
+## PC client
+
+`tests/runner/jacdac_emulator.py`, class `JacdacEmulator(port)`:
+
+- `start()`: opens the port with mpremote's `SerialTransport`, enters the raw REPL, mounts a
+  temporary folder holding the sources (the library's `jacdac.py`, the model and the emulator)
+  with `mount_local`, as `mpremote mount` does for the other hardware tests, and starts
+  `jacdac_emulator.run()` with `exec_raw_no_follow`, without waiting for the end of the
+  program. A mount rather than code pasted in the REPL, because the emulator imports `jacdac`
+  and pasted code gives it no module to import. From then on the program runs inside the raw
+  REPL: the bytes the client writes reach `sys.stdin` unchanged (only Ctrl-C, 0x03, is special)
+  and what the program prints comes back as plain lines, read through the transport so that the
+  mount's file requests are still served; the raw-REPL end markers only appear when the program
+  stops. The client keeps the lines starting with `READY `, `OK ` or `ERR `; it waits for
+  `READY`.
+- The REPL goes through the DAPLink serial bridge at 115200 baud: about 25 KB of sources take
+  a few seconds to import, once per session. Nothing is written to the V1b's `/flash`: always
+  the worktree's code, no dependency on `mpremote cp` (known to hang on some firmwares).
+- `command(line)` sends one line, returns the decoded JSON of `OK`, raises on `ERR` or on a
+  timeout (1 s).
+- Small helpers that only format commands (`plug`, `press`, `after`…).
+- `stop()`: Ctrl-C, closes the port.
+
+The Arduino emulator of project 2 is started differently (flashed once), so `start()` reads
+`hello` first and skips the upload when `impl` is `arduino`.
+
+## Scenario suite
+
+`tests/test_jacdac_emulated_hardware.py`, marker `hardware`, a new `--emulator-port` option in
+`tests/conftest.py`. The file skips itself unless both `--port` and `--emulator-port` are given;
+the global rule for other hardware tests (`--port` only) does not change. A session-scoped
+fixture starts the emulator; each test begins with `reset`. The tested board runs `lib/jacdac`
+through `MpremoteBridge` as `tests/test_jacdac_hardware.py` does.
+
+**Handshake.** Each `mpremote` run soft resets the tested board and starts the bus again
+(600 ms of discovery, then binding), with a startup time that varies. An event sent before the
+module object subscribed is lost. So `MpremoteBridge` gets a streaming mode: it starts the
+script, hands each output line to the test as it arrives, and returns the result at the end.
+A board script prints `SYNC <name>` once bound and subscribed; on that line the test sends the
+emulator its actions (with `after` for the delays between them); the script then waits a fixed
+time (about 1 s, generous) and checks. A scenario that needs several phases prints several
+`SYNC` lines. Restart scenarios wait at least 1 s after `plug` (two announces) before
+`restart`.
+
+Scenarios (one test each, or a few per module):
+
+- Discovery: six modules plugged; `bus.devices()` gives their ids and classes;
+  `jacdac.devices()` names them (product id read).
+- Keycap: `after` a click; `was_pressed()` true once; three clicks give `get_presses() == 3`;
+  `is_pressed()` while held.
+- Rotary: turns of +3 and -1 give the position; the push button counts as on a Keycap.
+- Slider, Light: a `level` gives the reading within one step of rounding.
+- Magnet: `in` and `out` give `is_detected()` and `was_detected()`; strength follows `level`.
+- Ring: `fill()` writes the pixels; default brightness 26; `max_power` 60, then 30 each with two
+  rings; `clear()` at the end.
+- Restart: a Keycap restarted between two clicks; both counted (event counter starts again);
+  a restarted ring gets its brightness and cap written again.
+- Unplug: after `unplug`, `is_connected()` false within `GONE_MS` plus margin, readings `nan`,
+  message J01; after `replug`, bound again.
+- Two of a kind: two Keycaps; `KeycapButton(0)` and `KeycapButton(1)` get different ids; message
+  J02; `choose()` binds to the one clicked.
+- Faults: `mute get` gives `nan` and the device marked mute, back after the next announce;
+  `mute ack` makes `set` report failure.
+- `identify()` reaches the emulator (`commands` in `state`).
+- Traffic: `stats` after a loop of `position()` calls, printed, for the #784 discussion (no
+  assertion: the rate depends on the #784 fix).
+
+Timing margins are generous (hundreds of ms): the suite checks behaviour, not speed. When the
+#784 fix lands (a reply younger than 50 ms reused), reading tests wait more than 50 ms after a
+`level`.
+
+## Tests on PC
+
+- The model: mock tests on CPython (announce payload, get, set and ack, events, restart).
+- The command parser and the loop: the emulator runs on CPython with the fake `machine` of
+  `load_jacdac()`, and a fake wire joins its UART to a library `Bus` on the same fake clock: the
+  library discovers emulated modules, reads, sets, gets events, all on PC. This is where most
+  of the protocol is tested; the bench suite then only confirms on real hardware.
+- The client: against a fake serial port (answer lines, `ERR`, timeout, stray lines ignored).
+
+## Designer's calls (made after the builder check, open to correction)
+
+- Handshake by `SYNC` lines and a streaming `MpremoteBridge`, rather than fixed delays.
+- Collisions tolerated, not prevented: the emulator defers its own spontaneous frames, the
+  library's retries and event copies absorb the rest.
+- `restart` refused (`ERR`) while it would be invisible to the library.
+- `writes` and `commands` capped at 32 entries each, with a `dropped` count.
+- Value conversions mirror the library's; the Slider is 8-bit; `turn` sends no event.
+- The client mounts the sources (`mount_local`), keeps the raw-REPL session open and filters
+  lines by prefix.
+- The new suite has its own skip rule; other hardware tests are unchanged.
+
+## Left to the builder
+
+- Exact default ids per kind, event repeat spacing (checked against jacdac-c), and the file
+  layout inside `tests/jacdac_emulator/`.
+- How the `Bus` subclass hooks the frame dispatch (overriding `_scan` or a small refactor of
+  `Bus` that keeps its behaviour and its tests).
+- A `make` target (`make test-jacdac-emulated PORT=… EMULATOR_PORT=…`) and a short README for
+  the bench wiring.
