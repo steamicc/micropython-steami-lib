@@ -24,6 +24,11 @@ RUN_COMMAND = "import jacdac_emulator\njacdac_emulator.run()"
 KEPT_PREFIXES = ("READY ", "OK ", "ERR ")
 HELLO_TIMEOUT = 0.5
 POLL_INTERVAL = 0.002
+# The probe: the leading line end ends what a previous stop() left on the line ("\x03\x03"
+# has no line end); the ERR it may get is ignored, as any line but the OK.
+PROBE = b"\nhello\n"
+DRAIN_TIMEOUT = 1.0  # seconds: a board that never stops writing must not hang start()
+LATE_ANSWER_WAIT = 0.1  # seconds spent dropping a late answer after a timeout
 
 
 class EmulatorError(Exception):
@@ -105,9 +110,22 @@ class JacdacEmulator:
         return " | ".join(self._recent) if self._recent else "(none)"
 
     def _drain(self):
-        while self._pump():
+        deadline = time.monotonic() + DRAIN_TIMEOUT
+        while time.monotonic() < deadline and self._pump():
             pass
         self._buffer = b""
+        self._lines.clear()
+
+    def _purge(self, wait=0.0):
+        """Drop the kept lines nobody waits for (late answers), after reading for `wait` s."""
+        deadline = time.monotonic() + wait
+        while True:
+            while self._pump():
+                pass
+            if time.monotonic() >= deadline:
+                break
+            time.sleep(POLL_INTERVAL)
+        self._recent.extend(self._lines)
         self._lines.clear()
 
     # -- lifecycle ----------------------------------------------------------------
@@ -123,7 +141,7 @@ class JacdacEmulator:
         self._raw_serial = self._transport.serial
         self._watchdog_fired = False
         try:
-            self._transport.serial.write(b"hello\n")
+            self._transport.serial.write(PROBE)
             line = self._next_line("OK ", HELLO_TIMEOUT)
             if line is not None:
                 try:
@@ -194,18 +212,27 @@ class JacdacEmulator:
     # -- commands -----------------------------------------------------------------
 
     def command(self, line, timeout=1.0):
-        """Send one command line and return the decoded JSON of its OK answer."""
+        """Send one command line and return the decoded JSON of its OK answer.
+
+        A late answer to an earlier command (one that timed out) is dropped before the line is
+        written, so it is never taken for this command's answer.
+        """
         if self._transport is None:
             raise EmulatorError("not started")
+        self._purge()
         self._transport.serial.write((line + "\n").encode("utf-8"))
         answer = self._next_line(("OK ", "ERR "), timeout)
         if answer is None:
+            self._purge(LATE_ANSWER_WAIT)
             raise EmulatorError(
                 f"no answer to {line!r} within {timeout} s; recent lines: {self._recent_text()}"
             )
         if answer.startswith("ERR "):
             raise EmulatorError(answer[4:])
-        return json.loads(answer[3:])
+        try:
+            return json.loads(answer[3:])
+        except ValueError as err:
+            raise EmulatorError(f"malformed answer to {line!r}: {answer!r}") from err
 
     def reset(self):
         self.command("reset")

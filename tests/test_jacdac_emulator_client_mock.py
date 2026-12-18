@@ -7,6 +7,7 @@ import time
 
 import pytest
 
+from tests.runner import jacdac_emulator as client_module
 from tests.runner.jacdac_emulator import EmulatorError, JacdacEmulator
 
 READY = b'READY {"protocol": 1}\r\n'
@@ -81,7 +82,7 @@ def micropython_responder(serial, data):
 
 def silent_until_exec(serial, data):
     """Plain REPL before the program starts: nothing useful comes back."""
-    if data == b"hello\n":
+    if data == b"\nhello\n":
         serial.incoming += b">>> hello\r\nNameError: name 'hello' isn't defined\r\n"
 
 
@@ -127,8 +128,8 @@ def test_start_waits_for_ready_and_ignores_banner():
 
 def test_start_skips_upload_for_arduino():
     def responder(serial, data):
-        if data == b"hello\n":
-            serial.incoming += b'OK {"protocol": 1, "impl": "arduino"}\r\n'
+        if data == b"\nhello\n":
+            serial.incoming += b'ERR empty command\r\nOK {"protocol": 1, "impl": "arduino"}\r\n'
 
     t = FakeTransport(responder)
     client, _ = make_client([t])
@@ -272,3 +273,174 @@ def test_start_watchdog_unblocks_a_hung_exec():
     assert time.monotonic() - began < 3
     assert not os.path.exists(holder["folder"])
     assert t.serial.closed.is_set()
+
+
+def test_probe_starts_with_a_line_end():
+    t = board_transport()
+    client, _ = make_client([t])
+    client.start()
+    assert t.serial.written[0] == b"\nhello\n"
+    client.stop()
+
+
+class ArduinoBoard:
+    """A flashed emulator: keeps its line buffer across port openings.
+
+    It does not even drop 0x03 (the spec says it should): the probe's leading line end alone
+    must get `hello` through after the "\\x03\\x03" left by stop().
+    """
+
+    def __init__(self):
+        self.rest = b""
+        self.lines = []
+
+    def responder(self, serial, data):
+        parts = (self.rest + data).split(b"\n")
+        self.rest = parts.pop()
+        for line in parts:
+            self.lines.append(line)
+            if line == b"hello":
+                serial.incoming += b'OK {"protocol": 1, "impl": "arduino"}\r\n'
+            else:
+                serial.incoming += b"ERR unknown command " + line + b"\r\n"
+
+    def transport(self):
+        return FakeTransport(self.responder)
+
+
+def test_arduino_is_found_again_after_stop():
+    board = ArduinoBoard()
+    t1, t2 = board.transport(), board.transport()
+    client, _ = make_client([t1, t2])
+    client.start()
+    client.stop()  # leaves "\x03\x03" without a line end on the Arduino side
+    client.start()
+    assert t2.calls == []  # found by the probe: no upload
+    assert client.command("hello")["impl"] == "arduino"
+    client.stop()
+
+
+def test_late_answer_does_not_shift_the_next_one():
+    t = board_transport()
+    client, _ = make_client([t])
+    client.start()
+    with pytest.raises(EmulatorError, match="slow"):
+        client.command("slow", timeout=0.05)
+    t.serial.incoming += b'OK {"late": true}\r\n'  # the answer to "slow", too late
+    assert client.command("hello")["impl"] == "micropython"
+    assert client.command("turn aa 3") == {"position": 3}
+    client.stop()
+
+
+def test_malformed_ok_raises_emulator_error_with_the_line():
+    t = board_transport()
+    client, _ = make_client([t])
+    client.start()
+
+    def broken(serial, data):
+        serial.incoming += b"OK {broken\r\n"
+
+    t.serial.responder = broken
+    with pytest.raises(EmulatorError, match=r"OK \{broken"):
+        client.command("stats")
+    client.stop()
+
+
+class NoisySerial(FakeSerial):
+    """A board that never stops writing."""
+
+    def inWaiting(self):  # noqa: N802 (same name as pyserial)
+        return 64
+
+    def read(self, n):
+        return b"." * n
+
+
+def test_start_drain_is_bounded_in_time(monkeypatch):
+    monkeypatch.setattr(client_module, "DRAIN_TIMEOUT", 0.1)
+    t = FakeTransport(silent_until_exec)
+    t.serial = NoisySerial(silent_until_exec)
+    client, _ = make_client([t], watchdog_margin=0.1)
+    began = time.monotonic()
+    with pytest.raises(EmulatorError):
+        client.start(timeout=0.2)
+    assert time.monotonic() - began < 3
+
+
+EXACT = {
+    "reset": {},
+    "plug keycap": {"id": "ee01000000000001"},
+    "plug keycap 0102030405060708": {"id": "0102030405060708"},
+    "unplug aa": {},
+    "replug aa": {},
+    "restart aa": {},
+    "press aa": {},
+    "release aa": {},
+    "click aa 1": {},
+    "click aa 3": {},
+    "turn aa -2": {"position": -2},
+    "level aa 42.5": {},
+    "magnet aa in": {},
+    "magnet aa out": {},
+    "mute aa ack": {},
+    "state aa": {"kind": "keycap"},
+    "stats": {"frames": 1},
+    "after 300 release aa": {},
+}
+
+
+def exact_responder(serial, data):
+    """Answers only the expected command texts, so a helper that formats badly fails."""
+    for line in data.decode().splitlines():
+        if line in EXACT:
+            serial.incoming += b"OK " + json.dumps(EXACT[line]).encode() + b"\r\n"
+        else:
+            serial.incoming += b"ERR unexpected command " + line.encode() + b"\r\n"
+
+
+def test_helpers_send_the_exact_command_text():
+    t = board_transport()
+    client, _ = make_client([t])
+    client.start()
+    t.serial.responder = exact_responder
+    client.reset()
+    assert client.plug("keycap") == "ee01000000000001"
+    assert client.plug("keycap", "0102030405060708") == "0102030405060708"
+    client.unplug("aa")
+    client.replug("aa")
+    client.restart("aa")
+    client.press("aa")
+    client.release("aa")
+    client.click("aa")
+    client.click("aa", 3)
+    assert client.turn("aa", -2) == -2
+    client.level("aa", 42.5)
+    client.magnet("aa", True)
+    client.magnet("aa", False)
+    client.mute("aa", "ack")
+    assert client.state("aa") == {"kind": "keycap"}
+    assert client.stats() == {"frames": 1}
+    client.after(300, "release aa")
+    client.stop()
+
+
+class StreamingBridge:
+    """Stands in for MpremoteBridge.run_raw_script_streaming: prints scripted lines."""
+
+    def __init__(self, lines):
+        self.lines = lines
+
+    def run_raw_script_streaming(self, script, on_line, mount_dir=None, timeout=None):
+        for line in self.lines:
+            on_line(line)
+        return True
+
+
+def test_scenario_run_fails_when_a_sync_never_comes():
+    from tests.test_jacdac_emulated_hardware import run as scenario_run
+
+    called = []
+    result, _ = scenario_run(StreamingBridge(["SYNC go"]), "", {"go": lambda: called.append(1)})
+    assert result is True and called == [1]
+    with pytest.raises(AssertionError, match="never printed SYNC \\['late'\\]"):
+        scenario_run(StreamingBridge(["SYNC go"]), "", {"go": lambda: None, "late": lambda: None})
