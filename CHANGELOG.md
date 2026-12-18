@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.75.2](https://github.com/steamicc/micropython-steami-lib/compare/v0.75.1...v0.75.2) (2026-12-18)
+
+### Bug Fixes
+
+* **jacdac:** Send frames with interrupts off and reuse fresh replies. ([#785](https://github.com/steamicc/micropython-steami-lib/issues/785)) ([a84f5d8](https://github.com/steamicc/micropython-steami-lib/commit/a84f5d891b71f258e1fce5102b831245e2936d64))
+
 ## [0.75.1](https://github.com/steamicc/micropython-steami-lib/compare/v0.75.0...v0.75.1) (2026-12-18)
 
 ### Bug Fixes
