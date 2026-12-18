@@ -25,6 +25,12 @@ from pathlib import Path
 from tests.fake_machine import micropython_stub
 
 LIB = Path(__file__).parent.parent.parent / "lib" / "jacdac"
+EMULATOR = Path(__file__).parent.parent / "jacdac_emulator"
+if str(EMULATOR) not in sys.path:
+    sys.path.append(str(EMULATOR))
+
+from jacdac_model import ModuleModel  # noqa: E402
+
 MODULES = (
     "jacdac",
     "jacdac_native",
@@ -217,8 +223,8 @@ class FakeTxPin:
         self.line.log.append(("value", level))
 
 
-class FakeJacdacDevice:
-    """A module on the line: announces, answers gets, records sets and commands.
+class FakeJacdacDevice(ModuleModel):
+    """A module on the line: the shared model, with frames built by frame().
 
     `registers` maps (service index, register) to the bytes a get returns; a
     plain register number means service index 1.
@@ -234,69 +240,32 @@ class FakeJacdacDevice:
         acks=True,
         product=None,
     ):
-        self.id = bytes.fromhex(id_hex)
-        self.services = tuple(services)
-        self.registers = {}
-        for key, value in (registers or {}).items():
-            self.registers[key if isinstance(key, tuple) else (1, key)] = value
-        if product is not None:
-            self.registers[(0, 0x181)] = struct.pack("<I", product)
-        self.restarts = restarts
-        self.answers_services = answers_services
-        self.acks = acks
-        self.silent = False
-        self.ack_after = 0
-        self.writes = []
-        self.commands = []
-        self.counter = 0
-        self.last_announce = None
-        self.attempts = 0
+        super().__init__(
+            bytes.fromhex(id_hex), services, registers, restarts, answers_services, acks, product
+        )
 
     def announce(self):
-        payload = struct.pack("<HBB", self.restarts & 0x0F, 0, 0)
-        payload += b"".join(struct.pack("<I", c) for c in self.services)
-        return frame(self.id, 0x00, 0, 0x0000, payload)
+        return frame(self.id, 0x00, 0, 0x0000, self.announce_payload())
 
     def handle(self, data):
         """Frames this module sends back for a frame it receives."""
         flags, device_id = data[3], data[4:12]
-        packets = []
+        crc = data[0] | data[1] << 8
+        out = []
         p = 12
         while p + 4 <= 12 + data[2]:
             n = data[p]
             command = data[p + 2] | data[p + 3] << 8
-            packets.append((data[p + 1], command, bytes(data[p + 4 : p + 4 + n])))
+            payload = bytes(data[p + 4 : p + 4 + n])
+            for index, answer, body in super().handle(
+                flags, device_id, data[p + 1], command, payload, crc
+            ):
+                out.append(frame(self.id, 0x00, index, answer, body))
             p += (4 + n + 3) & ~3
-        out = []
-        if flags & 0x04:
-            if device_id[4:] != b"\xaa" * 4:  # no broadcast mark: real modules drop it
-                return out
-            service_class = struct.unpack("<I", device_id[:4])[0]
-            for _, command, _ in packets:
-                if service_class == 0 and command == 0 and self.answers_services:
-                    out.append(self.announce())
-            return out
-        if device_id != self.id or not flags & 0x01 or self.silent:
-            return out
-        for index, command, payload in packets:
-            kind, reg = command & 0xF000, command & 0x0FFF
-            if kind == 0x1000 and (index, reg) in self.registers:
-                out.append(frame(self.id, 0x00, index, command, self.registers[(index, reg)]))
-            elif kind == 0x2000:
-                self.attempts += 1
-                if self.attempts > self.ack_after:
-                    self.writes.append((index, reg, payload))
-                    self.registers[(index, reg)] = payload
-                    if flags & 0x02 and self.acks:
-                        crc = data[0] | data[1] << 8
-                        out.append(frame(self.id, 0x00, 0x3F, crc))
-            else:
-                self.commands.append((index, command, payload))
         return out
 
     def event(self, index, code, payload=b""):
-        self.counter = (self.counter + 1) & 0x7F
-        command = 0x8000 | self.counter << 8 | code
+        index, command, payload = super().event(index, code, payload)
         return frame(self.id, 0x00, index, command, payload)
 
 
