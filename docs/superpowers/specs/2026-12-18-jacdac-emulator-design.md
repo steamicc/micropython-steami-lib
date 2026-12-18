@@ -269,13 +269,14 @@ attributes (every existing mock test passes unchanged) and uses the model inside
 - The REPL goes through the DAPLink serial bridge at 115200 baud: about 25 KB of sources take
   a few seconds to import, once per session. Nothing is written to the V1b's `/flash`: always
   the worktree's code, no dependency on `mpremote cp` (known to hang on some firmwares).
-- `command(line)` sends one line, returns the decoded JSON of `OK`, raises on `ERR` or on a
-  timeout (1 s).
+- `command(line)` sends one line, returns the decoded JSON of `OK`, raises on `ERR`, on a
+  malformed `OK` or on a timeout (1 s). Before writing, and again after a timeout, it drops the
+  kept lines nobody waits for, so a late answer is never taken for the next command's.
 - Small helpers that only format commands (`plug`, `press`, `after`…).
 - `stop()`: Ctrl-C, closes the port.
 
-The Arduino emulator of project 2 is started differently (flashed once), so `start()` reads
-`hello` first and skips the upload when `impl` is `arduino`.
+The Arduino emulator of project 2 is started differently (flashed once), so `start()` probes
+with `\nhello\n` first (see the line rules) and skips the upload when `impl` is `arduino`.
 
 ## Scenario suite
 
