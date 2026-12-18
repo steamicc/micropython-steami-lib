@@ -42,6 +42,7 @@ MODULES = (
     "jacdac_slider",
     "jacdac_choose",
     "jacdac_magnetsensor",
+    "jacdac_emulator",  # imports jacdac: a stale copy would hold an old one
 )
 
 
@@ -326,3 +327,56 @@ class FakeLine:
             if device.last_announce is None or now - device.last_announce >= 500:
                 self.inject(device.announce())
                 device.last_announce = now
+
+
+class _WireSide:
+    """What FakeUart and FakeTxPin need of their line, for one end of a FakeWire."""
+
+    def __init__(self, wire, uart_name):
+        self.wire = wire
+        self.uart_name = uart_name
+        self.log = wire.log
+
+    def transmit(self, data):
+        self.wire.transmit(data)
+
+
+class FakeWire:
+    """A Jacdac cable with two boards, A and B, each with a UART and TX pin.
+
+    A frame written on either UART reaches both `rx`, preceded by the 0x00 byte
+    a break produces. The `on_tick` callables run at each clock tick; one that
+    is already running is not entered again (a sleep inside it ticks the clock).
+    """
+
+    def __init__(self, clock):
+        self.clock = clock
+        clock.line = self
+        self.log = []
+        self.on_tick = []
+        self._running = False
+        side_a = _WireSide(self, "a")
+        side_b = _WireSide(self, "b")
+        self.uart_a = FakeUart(side_a)
+        self.tx_a = FakeTxPin(side_a)
+        self.uart_b = FakeUart(side_b)
+        self.tx_b = FakeTxPin(side_b)
+
+    def inject(self, data, break_byte=True):
+        for uart in (self.uart_a, self.uart_b):
+            if break_byte:
+                uart.rx.extend(b"\x00")
+            uart.rx.extend(data)
+
+    def transmit(self, data):
+        self.inject(data)
+
+    def tick(self):
+        if self._running:
+            return
+        self._running = True
+        try:
+            for callback in list(self.on_tick):
+                callback()
+        finally:
+            self._running = False
