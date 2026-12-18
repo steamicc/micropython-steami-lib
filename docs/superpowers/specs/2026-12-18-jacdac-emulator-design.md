@@ -228,18 +228,20 @@ attributes (every existing mock test passes unchanged) and uses the model inside
 
 `tests/runner/jacdac_emulator.py`, class `JacdacEmulator(port)`:
 
-- `start()`: opens the port with mpremote's `SerialTransport`, enters the raw REPL, sends the
-  sources (the library's `jacdac.py`, the model and the emulator) with `exec_raw_no_follow`
-  (raw-paste mode, which has flow control), and does not wait for the end of the program. From
-  then on the program runs inside the raw REPL: the bytes the client writes reach `sys.stdin`
-  unchanged (only Ctrl-C, 0x03, is special) and what the program prints comes back as plain
-  lines; the raw-REPL end markers only appear when the program stops. The client reads lines
-  and keeps those starting with `READY `, `OK ` or `ERR `; it waits for `READY`.
+- `start()`: opens the port with mpremote's `SerialTransport`, enters the raw REPL, mounts a
+  temporary folder holding the sources (the library's `jacdac.py`, the model and the emulator)
+  with `mount_local`, as `mpremote mount` does for the other hardware tests, and starts
+  `jacdac_emulator.run()` with `exec_raw_no_follow`, without waiting for the end of the
+  program. A mount rather than code pasted in the REPL, because the emulator imports `jacdac`
+  and pasted code gives it no module to import. From then on the program runs inside the raw
+  REPL: the bytes the client writes reach `sys.stdin` unchanged (only Ctrl-C, 0x03, is special)
+  and what the program prints comes back as plain lines, read through the transport so that the
+  mount's file requests are still served; the raw-REPL end markers only appear when the program
+  stops. The client keeps the lines starting with `READY `, `OK ` or `ERR `; it waits for
+  `READY`.
 - The REPL goes through the DAPLink serial bridge at 115200 baud: about 25 KB of sources take
-  2 to 3 s, once per session. The sources go through the raw REPL each time: no state on the
-  V1b's `/flash`, always the worktree's code, no dependency on `mpremote cp` (known to hang on
-  some firmwares). The builder checks that the heap holds them; otherwise, `mpremote mount` of
-  a folder is the fallback.
+  a few seconds to import, once per session. Nothing is written to the V1b's `/flash`: always
+  the worktree's code, no dependency on `mpremote cp` (known to hang on some firmwares).
 - `command(line)` sends one line, returns the decoded JSON of `OK`, raises on `ERR` or on a
   timeout (1 s).
 - Small helpers that only format commands (`plug`, `press`, `after`…).
@@ -310,7 +312,8 @@ Timing margins are generous (hundreds of ms): the suite checks behaviour, not sp
 - `restart` refused (`ERR`) while it would be invisible to the library.
 - `writes` and `commands` capped at 32 entries each, with a `dropped` count.
 - Value conversions mirror the library's; the Slider is 8-bit; `turn` sends no event.
-- The client keeps the raw-REPL session open and filters lines by prefix.
+- The client mounts the sources (`mount_local`), keeps the raw-REPL session open and filters
+  lines by prefix.
 - The new suite has its own skip rule; other hardware tests are unchanged.
 
 ## Left to the builder
