@@ -84,7 +84,7 @@ class ModuleModel:
     def handle(self, flags, device_id, index, command, payload, crc):
         """The packets (index, command, payload) this module answers."""
         out = []
-        if not flags & 0x01 and not flags & 0x04:
+        if not flags & 0x01:
             return out
         if flags & 0x04:
             if device_id[4:] != b"\xaa" * 4:  # no broadcast mark: real modules drop it
@@ -93,11 +93,11 @@ class ModuleModel:
             if service_class == 0 and command == 0 and self.answers_services:
                 out.append((0, 0x0000, self.announce_payload()))
             return out
-        if device_id != self.id or not flags & 0x01 or self.silent:
+        if device_id != self.id or self.silent:
             return out
         kind, reg = command & 0xF000, command & 0x0FFF
-        if kind == 0x1000:
-            if self.answers_gets and (index, reg) in self.registers:
+        if kind == 0x1000 and (index, reg) in self.registers:
+            if self.answers_gets:
                 out.append((index, command, self.registers[(index, reg)]))
         elif kind == 0x2000:
             self.attempts += 1

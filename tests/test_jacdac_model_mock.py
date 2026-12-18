@@ -67,3 +67,19 @@ def test_answers_gets_false_mutes_gets_only():
     module.answers_gets = False
     assert module.handle(0x01, ID, 1, 0x1101, b"", 0) == []
     assert module.handle(0x03, ID, 1, 0x2101, b"\x01\x00", 7) == [(0x3F, 7, b"")]
+
+
+def test_broadcast_without_command_flag_is_ignored():
+    module = make_module("keycap", ID)
+    module.answers_services = True
+    broadcast = b"\x00" * 4 + b"\xaa" * 4
+    assert module.handle(0x04, broadcast, 0, 0x0000, b"", 0) == []
+    assert module.handle(0x05, broadcast, 0, 0x0000, b"", 0) == [
+        (0, 0x0000, module.announce_payload())
+    ]
+
+
+def test_get_of_unknown_register_is_recorded_without_answer():
+    module = make_module("keycap", ID)
+    assert module.handle(0x01, ID, 1, 0x1555, b"", 0) == []
+    assert module.commands == [(1, 0x1555, b"")]
