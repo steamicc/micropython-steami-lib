@@ -52,6 +52,8 @@ Bench rules, before touching either board (flash, `mpremote`, serial port):
 - Every live session working on the bench has answered "libre" (free), each one explicitly.
   Silence is not an agreement.
 - The emulator board runs the current MicroPython firmware release.
+- Only the emulator cable is on the Jacdac line of the tested board: the suite stops if it sees
+  a foreign device (any id not starting with `ee`).
 - Both boards are given back under the `battery_status` firmware, then checked: the `STeaMi`
   volume is back, there is no `FAIL.TXT`, and serial output arrives at 115200 baud.
 

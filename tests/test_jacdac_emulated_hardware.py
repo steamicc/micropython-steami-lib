@@ -49,6 +49,35 @@ pytestmark = pytest.mark.hardware
 # -- fixtures and helpers -----------------------------------------------------------------
 
 
+_LINE_CHECK = {}  # "foreign": ids found on the line, once per session (None: line is clean)
+
+LINE_SCAN = (
+    "import jacdac\n"
+    "from time import sleep_ms\n"
+    "bus = jacdac.get_bus()\n"
+    "sleep_ms(1200)\n"
+    "result = [d.id.hex() for d in bus.devices()]\n"
+)
+
+
+def check_line_is_clean(bridge):
+    """Fail if a module other than the emulator's is on the line (the emulator is empty).
+
+    Run once per session, right after the first `emu.reset()`: scripts pick the emulated
+    modules by id, but a foreign module still changes discovery and the sharing of the ring
+    current.
+    """
+    if "foreign" not in _LINE_CHECK:
+        result, _ = run(bridge, LINE_SCAN)
+        _LINE_CHECK["foreign"] = sorted(i for i in result if not i.startswith("ee")) or None
+    foreign = _LINE_CHECK["foreign"]
+    if foreign:
+        pytest.fail(
+            f"foreign Jacdac device(s) on the line: {', '.join(foreign)}. Unplug every Jacdac "
+            "module except the emulator cable (see tests/jacdac_emulator/README.md)."
+        )
+
+
 @pytest.fixture
 def emu(request, jacdac_emulator):
     """The started emulator with nothing plugged; the file needs both ports."""
@@ -62,7 +91,9 @@ def emu(request, jacdac_emulator):
 def bridge(request, emu):
     from tests.runner.mpremote_bridge import MpremoteBridge
 
-    return MpremoteBridge(port=request.config.getoption("--port"))
+    board = MpremoteBridge(port=request.config.getoption("--port"))
+    check_line_is_clean(board)  # the emulator is reset and empty here
+    return board
 
 
 def run(bridge, script, on_sync=None):
@@ -487,13 +518,14 @@ def test_faults_mute_get_gives_nan_until_next_announce_hardware(emu, bridge):
         "print('SYNC mute')\n"
         "sleep_ms(300)\n"
         "silent = sensor.light_level()\n"
-        "marked = bus.devices()[0].mute\n"
+        "dev = [d for d in bus.devices() if d.id == bytes.fromhex(%r)][0]\n"
+        "marked = dev.mute\n"
         "print('SYNC normal')\n"
         "sleep_ms(1000)\n"  # two announces
-        "unmarked = not bus.devices()[0].mute\n"
+        "unmarked = not dev.mute\n"
         "result = {'normal': normal, 'silent_is_nan': silent != silent, 'marked': marked,\n"
         "          'unmarked': unmarked, 'back': sensor.light_level()}\n"
-    )
+    ) % (sensor_id,)
     result, _ = run(
         bridge,
         script,
@@ -519,7 +551,7 @@ def test_faults_mute_ack_makes_set_fail_hardware(emu, bridge):
         "try:\n"
         "    ring.num_pixels()\n"  # bound and configured
         "    bus = jacdac.get_bus()\n"
-        "    dev = bus.devices()[0]\n"
+        f"    dev = [d for d in bus.devices() if d.id == bytes.fromhex('{ring_id}')][0]\n"
         "    index = dev.index_of(0x1609D4F0)\n"
         "    print('SYNC mute')\n"
         "    sleep_ms(300)\n"
