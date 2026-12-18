@@ -70,9 +70,10 @@ Each project has its own issue, branch, pull request and plan. This document fix
 - A green emulator suite read as "works with the modules". The README of the emulator and the
   docstring of the suite say what it does not cover (above).
 - The emulator hiding a library bug by sharing it: the emulator reuses `pack_frame`,
-  `frame_end`, `iter_packets` and `Bus._write` from `lib/jacdac`. Those are already checked on PC
-  against an independent frame builder (`frame()` in `jacdac_line.py`) and on real modules. The
-  emulator never reuses the client side (devices table, `get`/`set`, binding, modules).
+  `frame_end` and `iter_packets` from `lib/jacdac`, and sends with the send sequence of
+  `Bus._write` (see "Emulator on the board"). Those are already checked on PC against an
+  independent frame builder (`frame()` in `jacdac_line.py`) and on real modules. The emulator
+  never reuses the client side (devices table, `get`/`set`, binding, modules).
 - Touching a shared board without every live session's "libre".
 
 ## Hardware
@@ -204,10 +205,18 @@ attributes (every existing mock test passes unchanged) and uses the model inside
 
 `tests/jacdac_emulator/jacdac_emulator.py`, run on the V1b:
 
-- A `Bus` subclass from `lib/jacdac` for the line: same pin setup as `get_bus()`, same `_write`
-  (break, gap, bytes, final break, open drain at rest), same `poll`. It overrides the frame
-  dispatch: it needs the whole frame (CRC for acks, command flag) where `Bus._packet` gets
-  packets. No background timer: the main loop polls.
+- A `Bus` subclass from `lib/jacdac` for the line: same pin setup as `get_bus()`, same `poll`.
+  It overrides the frame dispatch: it needs the whole frame (CRC for acks, command flag) where
+  `Bus._packet` gets packets. No background timer: the main loop polls.
+- It overrides `_write` with the exact send sequence of `Bus._write` (wait for a frame being
+  received, TX to push-pull, break, 60 µs gap, bytes, wait for transmission complete, final
+  12 µs break, open drain at rest) **without** `disable_irq()`. The library cuts interrupts
+  during a frame only to make KittenBot modules restart less often (#784), which the emulator
+  does not need; on the emulator board the cut loses REPL bytes: the STeaMi REPL is LPUART1 at
+  115200 baud with no FIFO, so a command character arriving during the 0.3-0.5 ms of a frame
+  overruns. The copied sequence is guarded by a PC test: on the fake line, the log of
+  `EmulatorBus._write(frame)` equals that of `Bus._write(frame)` with the `disable_irq` and
+  `enable_irq` entries removed.
 - Main loop: poll the UART; answer the frames addressed to a plugged module; send due announces
   (each module on its own 500 ms phase, so announces do not all collide); send due event
   repeats and delayed actions; read a command line if one is complete (`select.poll` on

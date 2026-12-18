@@ -6,7 +6,16 @@ and lib/jacdac to the board, then run `jacdac_emulator.run()`.
 """
 
 from emulator_core import Emulator, LineReader
-from jacdac import Bus, frame_end, iter_packets, pack_frame, ticks_diff, ticks_ms
+from jacdac import (
+    Bus,
+    Pin,
+    frame_end,
+    iter_packets,
+    pack_frame,
+    sleep_us,
+    ticks_diff,
+    ticks_ms,
+)
 
 # A const() name with a leading underscore is not exported by jacdac on the board.
 _KEEP = 512
@@ -23,6 +32,29 @@ class EmulatorBus(Bus):
         self._emulator = emulator
         self.last_rx = ticks_ms()
         self._dirty = False
+
+    def _write(self, frame):
+        # Bus._write without disable_irq(): the REPL UART (LPUART1, no FIFO) would lose the
+        # command characters arriving during a frame. The cut only mitigates KittenBot module
+        # restarts (issue #784), which the emulator does not have. A PC test compares the two.
+        for _ in range(3):  # let a frame being received end first
+            self.poll()
+            if not self._uart.any():
+                break
+            sleep_us(100)
+        tx = self._tx
+        tx.init(Pin.ALT, Pin.PULL_UP, alt=Pin.AF7_USART1)
+        self._uart.sendbreak()
+        sleep_us(60)
+        self._uart.write(frame)
+        for _ in range(1000):
+            if self._tx_complete():
+                break
+        # Final break: STM32 modules end a frame on the framing error it causes.
+        tx.init(Pin.OUT, value=0)
+        sleep_us(12)
+        tx.value(1)
+        tx.init(Pin.ALT_OPEN_DRAIN, Pin.PULL_UP, alt=Pin.AF7_USART1)
 
     def _poll(self):
         if self._uart.any():

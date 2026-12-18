@@ -206,3 +206,31 @@ def test_exception_in_the_loop_does_not_escape(rig):
     rig.emulator.due = broken
     rig.clock.advance(5_000)
     assert any(not r.startswith(("OK ", "ERR ")) for r in rig.replies)
+
+
+def _write_log(clock, bus_class, *extra, complete_after=0):
+    """The line log of one `_write` of a get frame by a bus of `bus_class`."""
+    from tests.fake_machine.jacdac_line import FakeLine
+
+    line = FakeLine(clock)  # the clock of load_jacdac(): its sleeps are logged on this line
+    line.complete_after = complete_after
+    bus = bus_class(line.uart, line.tx, line.tx_complete, *extra)
+    bus._write(get_frame("ee01000000000001"))
+    return line.log
+
+
+@pytest.mark.parametrize("complete_after", [0, 3])
+def test_emulator_write_is_the_library_write_without_the_interrupt_cut(rig, complete_after):
+    """C1: the emulator sends a frame exactly as Bus._write does, but never cuts interrupts.
+
+    The REPL UART has no FIFO: with interrupts off for a frame, command characters were lost.
+    """
+    import jacdac_emulator as board
+    from emulator_core import Emulator
+
+    library = _write_log(rig.clock, rig.jd.Bus, complete_after=complete_after)
+    emulator = _write_log(rig.clock, board.EmulatorBus, Emulator(), complete_after=complete_after)
+    assert ("sleep_us", 60) in library and ("sleep_us", 12) in library
+    assert ("disable_irq",) in library  # the library keeps its cut (issue #784)
+    irq = ("disable_irq", "enable_irq")
+    assert emulator == [entry for entry in library if entry[0] not in irq]
