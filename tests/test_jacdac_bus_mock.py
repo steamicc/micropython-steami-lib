@@ -53,8 +53,8 @@ def test_send_drives_the_line_in_order_mock(jd, bus, line):
     assert frame == jd.pack_frame(
         bytes.fromhex("943aa9036cc36b98"), jd.CMD_FLAG, 1, 0x2001, b"\x20"
     )
-    # Interrupts off from the break to the release: a frame stretched by an
-    # interrupt makes KittenBot modules restart (bench, issue #784).
+    # Interrupts off from the break to the release: fewer KittenBot module
+    # restarts under board traffic (bench, issue #784).
     assert line.log == [
         ("disable_irq",),
         ("init", FakeTxPin.ALT, FakeTxPin.PULL_UP, None, FakeTxPin.AF7_USART1),

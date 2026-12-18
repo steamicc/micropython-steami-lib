@@ -136,9 +136,9 @@ class Bus:
                 break
             sleep_us(100)
         tx = self._tx
-        # Interrupts off until the line is released: a frame stretched by an
-        # interrupt makes KittenBot modules restart (bench: 20 restarts in 30 s
-        # at 100 frames/s, 7 with interrupts off).
+        # Interrupts off until the line is released. KittenBot modules restart
+        # under board traffic (issue #784, cause in the modules): fewer with
+        # interrupts off (bench: 20 restarts in 30 s at 100 frames/s, then 7).
         state = disable_irq()
         try:
             tx.init(Pin.ALT, Pin.PULL_UP, alt=Pin.AF7_USART1)
