@@ -1,0 +1,397 @@
+"""The command core of the Jacdac module emulator (tests/jacdac_emulator/emulator_core.py)."""
+
+import json
+import struct
+
+import pytest
+
+from tests.fake_machine import jacdac_line  # noqa: F401  (puts the emulator on sys.path)
+
+from emulator_core import Emulator, LineReader  # isort: skip  # noqa: E402
+
+KEYCAP1 = "ee01" + "0000000000" + "01"
+KEYCAP2 = "ee01" + "0000000000" + "02"
+
+
+def run(emu, line, now=0):
+    answer = emu.execute(line, now)
+    assert answer.startswith("OK "), answer
+    return json.loads(answer[3:])
+
+
+def plug(emu, kind, now=0):
+    return run(emu, "plug " + kind, now)["id"]
+
+
+def other(packets):
+    """The packets that are not announces."""
+    return [p for p in packets if p[1:3] != (0, 0)]
+
+
+def codes(packets):
+    return [(p[1], p[2]) for p in packets]
+
+
+def test_hello():
+    assert Emulator().execute("hello", 0) == 'OK {"protocol": 1, "impl": "micropython"}'
+    assert json.loads(Emulator(impl="arduino").execute("hello", 0)[3:])["impl"] == "arduino"
+
+
+def test_line_reader_assembles_pieces_and_strips_cr():
+    reader = LineReader()
+    assert reader.feed("pl") == []
+    assert reader.feed("ug keycap\r\n") == ["plug keycap"]
+    assert reader.feed("a\nb\nc") == ["a", "b"]
+    assert reader.feed("\n") == ["c"]
+
+
+def test_malformed_commands_answer_err():
+    emu = Emulator()
+    ident = plug(emu, "keycap")
+    for line in ("plug lamp", "press zz", "turn %s x" % ident, "", "nonsense", "level " + ident):
+        assert emu.execute(line, 0).startswith("ERR "), line
+
+
+def test_plug_default_ids_and_reset_restart_the_order():
+    emu = Emulator()
+    assert plug(emu, "keycap") == KEYCAP1
+    assert plug(emu, "keycap") == KEYCAP2
+    assert run(emu, "reset") == {}
+    assert plug(emu, "keycap") == KEYCAP1
+    assert len(bytes.fromhex(KEYCAP1)) == 8
+
+
+def test_plug_explicit_id_and_duplicates():
+    emu = Emulator()
+    assert run(emu, "plug keycap 0102030405060708") == {"id": "0102030405060708"}
+    assert emu.execute("plug keycap 0102030405060708", 0).startswith("ERR ")
+    assert emu.execute("plug keycap 0102", 0).startswith("ERR ")
+
+
+def test_announces_at_plug_time_and_every_500_ms():
+    emu = Emulator()
+    ident = plug(emu, "keycap", now=100)
+    seen = []
+    for t in range(100, 1700, 10):
+        seen.extend((t, packet) for packet in emu.due(t))
+    assert [t for t, _ in seen] == [100, 600, 1100, 1600]
+    device, index, command, payload = seen[0][1]
+    assert (device, index, command) == (bytes.fromhex(ident), 0, 0x0000)
+    assert [p[3][0] & 0x0F for _, p in seen] == [1, 2, 3, 4]
+    assert struct.unpack("<I", payload[4:8]) == (0x1473A263,)
+
+
+def test_each_module_announces_from_its_own_plug_time():
+    emu = Emulator()
+    plug(emu, "keycap", now=0)
+    plug(emu, "slider", now=200)
+    times = []
+    for t in range(0, 800, 10):
+        times += [t] * len(emu.due(t))
+    assert times == [0, 200, 500, 700]
+
+
+def test_unplug_stops_announcing_and_replug_resumes_at_once():
+    emu = Emulator()
+    ident = plug(emu, "keycap")
+    emu.due(0)
+    run(emu, "unplug " + ident, 100)
+    assert emu.due(600) == []
+    assert emu.receive(0x01, bytes.fromhex(ident), [(1, 0x1101, b"")], 0, 650) is None
+    assert emu.due(650) == []
+    run(emu, "replug " + ident, 700)
+    packets = emu.due(700)
+    assert len(packets) == 1 and packets[0][2] == 0x0000
+    assert packets[0][3][0] & 0x0F == 2  # the counter continues, no restart
+
+
+def test_get_is_answered_after_receive():
+    emu = Emulator()
+    ident = plug(emu, "keycap")
+    emu.due(0)
+    emu.receive(0x01, bytes.fromhex(ident), [(1, 0x1101, b"")], 0, 10)
+    assert emu.due(10) == [(bytes.fromhex(ident), 1, 0x1101, b"\x00\x00")]
+    assert emu.due(11) == []
+
+
+def test_set_is_acked_and_listed_by_state():
+    emu = Emulator()
+    ident = plug(emu, "ring")
+    emu.receive(0x03, bytes.fromhex(ident), [(1, 0x2001, b"\x10\x00")], 0xBEEF, 5)
+    assert other(emu.due(5)) == [(bytes.fromhex(ident), 0x3F, 0xBEEF, b"")]
+    state = run(emu, "state " + ident)
+    assert state["writes"] == [[1, 1, "1000"]]
+    assert state["registers"]["1:001"] == "1000"
+    assert state["registers"]["1:002"] == "00" * 24
+    assert state["kind"] == "ring" and state["plugged"] is True
+    assert state["commands"] == [] and state["dropped"] == 0
+    assert run(emu, "state " + ident)["writes"] == []  # emptied by each state
+
+
+def test_state_gets_and_commands_and_caps():
+    emu = Emulator()
+    ident = plug(emu, "ring")
+    device = bytes.fromhex(ident)
+    emu.receive(0x01, device, [(1, 0x1001, b""), (1, 0x1001, b"")], 0, 0)
+    emu.receive(0x01, device, [(0, 0x0081, b"")], 0, 0)
+    for n in range(40):
+        emu.receive(0x01, device, [(1, 0x2001, bytes([n, 0]))], 0, 0)
+    state = run(emu, "state " + ident)
+    assert state["gets"] == 2
+    assert state["commands"] == [[0, 0x81, ""]]
+    assert len(state["writes"]) == 32
+    assert state["writes"][0] == [1, 1, "0800"]
+    assert state["writes"][-1] == [1, 1, "2700"]
+    assert state["dropped"] == 8
+    assert run(emu, "state " + ident)["dropped"] == 0
+
+
+def test_commands_cap_at_32():
+    emu = Emulator()
+    ident = plug(emu, "keycap")
+    for n in range(35):
+        emu.receive(0x01, bytes.fromhex(ident), [(0, 0x0081, bytes([n]))], 0, 0)
+    state = run(emu, "state " + ident)
+    assert len(state["commands"]) == 32 and state["dropped"] == 3
+    assert state["commands"][0] == [0, 0x81, "03"]
+
+
+def test_press_and_release_set_pressure_and_send_event_copies():
+    emu = Emulator()
+    ident = plug(emu, "keycap")
+    emu.due(0)
+    run(emu, "press " + ident, 1000)
+    got = []
+    for t in range(1000, 1100, 5):
+        got += [(t, p) for p in other(emu.due(t))]
+    assert [t for t, _ in got] == [1000, 1020, 1040]
+    assert {p[1:] for _, p in got} == {(1, 0x8101, b"")}
+    assert run(emu, "state " + ident)["registers"]["1:101"] == "ffff"
+    run(emu, "release " + ident, 2000)
+    got = [p for t in range(2000, 2100, 5) for p in other(emu.due(t))]
+    assert len(got) == 3
+    assert {p[1:] for p in got} == {(1, 0x8202, b"")}
+    assert run(emu, "state " + ident)["registers"]["1:101"] == "0000"
+
+
+def test_event_counter_wraps_after_127():
+    emu = Emulator()
+    ident = plug(emu, "keycap")
+    for n in range(128):
+        run(emu, "press " + ident, n * 1000)
+        packets = emu.due(n * 1000 + 100)
+        assert packets
+    assert (packets[-1][2] >> 8) & 0x7F == 1
+
+
+def test_click_timing_down_0_20_40_up_50_70_90():
+    emu = Emulator()
+    ident = plug(emu, "keycap")
+    emu.due(0)
+    run(emu, "click " + ident, 1000)
+    got = []
+    for t in range(1000, 1300, 1):
+        got += [(t - 1000, p[2] & 0xFF) for p in other(emu.due(t))]
+    assert got == [(0, 1), (20, 1), (40, 1), (50, 2), (70, 2), (90, 2)]
+
+
+def test_click_n_repeats_every_100_ms():
+    emu = Emulator()
+    ident = plug(emu, "keycap")
+    emu.due(0)
+    run(emu, "click %s 3" % ident, 1000)
+    got = []
+    for t in range(1000, 1500, 1):
+        got += [(t - 1000, p[2] & 0xFF) for p in other(emu.due(t))]
+    downs = [t for t, code in got if code == 1]
+    ups = [t for t, code in got if code == 2]
+    assert downs == [0, 20, 40, 100, 120, 140, 200, 220, 240]
+    assert ups == [50, 70, 90, 150, 170, 190, 250, 270, 290]
+
+
+def test_rotary_button_is_service_2():
+    emu = Emulator()
+    ident = plug(emu, "rotary")
+    emu.due(0)
+    run(emu, "press " + ident, 10)
+    packets = emu.due(10)
+    assert packets[0][1:] == (2, 0x8101, b"")
+    assert run(emu, "state " + ident)["registers"]["2:101"] == "ffff"
+    run(emu, "click " + ident, 100)  # works on the rotary too
+
+
+def test_press_on_other_kinds_is_an_error():
+    emu = Emulator()
+    ident = plug(emu, "slider")
+    assert emu.execute("press " + ident, 0).startswith("ERR ")
+    assert emu.execute("click " + ident, 0).startswith("ERR ")
+
+
+def test_turn_adds_signed_clicks():
+    emu = Emulator()
+    ident = plug(emu, "rotary")
+    assert run(emu, "turn %s 5" % ident) == {"position": 5}
+    assert run(emu, "turn %s -8" % ident) == {"position": -3}
+    registers = run(emu, "state " + ident)["registers"]
+    assert registers["1:101"] == struct.pack("<i", -3).hex()
+    assert emu.due(0)[0][2] == 0x0000  # no event, only the announce
+    assert emu.due(10) == []
+    assert emu.execute("turn %s 1" % plug(emu, "keycap"), 0).startswith("ERR ")
+
+
+def test_level_conversions():
+    emu = Emulator()
+    light = plug(emu, "light")
+    slider = plug(emu, "slider")
+    magnet = plug(emu, "magnet")
+    run(emu, "level %s 50" % light)
+    assert run(emu, "state " + light)["registers"]["1:101"] == struct.pack("<H", 32768).hex()
+    run(emu, "level %s 100" % light)
+    assert run(emu, "state " + light)["registers"]["1:101"] == "ffff"
+    run(emu, "level %s 50" % slider)
+    assert (
+        run(emu, "state " + slider)["registers"]["1:101"] == "0080"
+    )  # high byte 128 (127.5 rounds even)
+    run(emu, "level %s 100" % slider)
+    assert run(emu, "state " + slider)["registers"]["1:101"] == "00ff"
+    run(emu, "level %s 50" % magnet)
+    assert run(emu, "state " + magnet)["registers"]["1:101"] == struct.pack("<h", 16384).hex()
+    run(emu, "level %s -100" % magnet)
+    assert run(emu, "state " + magnet)["registers"]["1:101"] == struct.pack("<h", -32767).hex()
+
+
+def test_level_rejects_bad_values_and_kinds():
+    emu = Emulator()
+    light = plug(emu, "light")
+    assert emu.execute("level %s 101" % light, 0).startswith("ERR ")
+    assert emu.execute("level %s -1" % light, 0).startswith("ERR ")
+    assert emu.execute("level %s abc" % light, 0).startswith("ERR ")
+    assert emu.execute("level %s 5" % plug(emu, "keycap"), 0).startswith("ERR ")
+
+
+def test_magnet_in_out():
+    emu = Emulator()
+    ident = plug(emu, "magnet")
+    emu.due(0)
+    run(emu, "magnet %s in" % ident, 100)
+    packets = emu.due(100)
+    assert packets[0][1:] == (1, 0x8101, b"")
+    assert run(emu, "state " + ident)["registers"]["1:101"] == struct.pack("<h", 16384).hex()
+    emu.due(200)  # the other copies
+    run(emu, "magnet %s out" % ident, 500)
+    packets = other(emu.due(500))
+    assert packets[0][1:] == (1, 0x8202, b"")
+    assert run(emu, "state " + ident)["registers"]["1:101"] == "0000"
+    assert emu.execute("magnet %s up" % ident, 0).startswith("ERR ")
+    assert emu.execute("magnet %s in" % plug(emu, "keycap"), 0).startswith("ERR ")
+
+
+def test_mute_get_ack_none():
+    emu = Emulator()
+    ident = plug(emu, "ring")
+    device = bytes.fromhex(ident)
+    emu.due(0)
+    run(emu, "mute %s get" % ident)
+    emu.receive(0x01, device, [(1, 0x1001, b"")], 0, 1)
+    assert emu.due(1) == []
+    emu.receive(0x03, device, [(1, 0x2001, b"\x01\x00")], 7, 2)
+    assert len(emu.due(2)) == 1  # the set is still acked
+    run(emu, "mute %s ack" % ident)
+    emu.receive(0x03, device, [(1, 0x2001, b"\x02\x00")], 8, 3)
+    assert emu.due(3) == []
+    emu.receive(0x01, device, [(1, 0x1001, b"")], 0, 4)
+    assert len(emu.due(4)) == 1  # gets answered again
+    run(emu, "mute %s none" % ident)
+    emu.receive(0x03, device, [(1, 0x2001, b"\x03\x00")], 9, 5)
+    assert len(emu.due(5)) == 1
+    assert emu.execute("mute %s loud" % ident, 0).startswith("ERR ")
+
+
+def test_restart_refused_until_a_counter_above_1_was_announced():
+    emu = Emulator()
+    ident = plug(emu, "ring")
+    run(emu, "plug light")
+    assert emu.execute("restart " + ident, 0).startswith("ERR restart not visible yet")
+    emu.due(0)  # announces counter 1
+    assert emu.execute("restart " + ident, 10) == "ERR restart not visible yet"
+    emu.due(500)  # announces counter 2
+    emu.receive(0x03, bytes.fromhex(ident), [(1, 0x2001, b"\x09\x00")], 1, 510)
+    emu.due(510)
+    assert emu.execute("restart " + ident, 520) == "OK {}"
+    packets = emu.due(520)
+    assert len(packets) == 1 and packets[0][2] == 0x0000
+    assert packets[0][3][0] & 0x0F == 1
+    state = run(emu, "state " + ident)
+    assert state["registers"]["1:001"] == "0000"
+    assert state["restarts"] == 2  # announced 1, then climbed
+    assert emu.execute("restart " + ident, 530) == "ERR restart not visible yet"
+
+
+def test_restart_resets_event_counter_and_registers():
+    emu = Emulator()
+    ident = plug(emu, "keycap")
+    emu.due(0)
+    emu.due(500)
+    run(emu, "press " + ident, 600)
+    emu.due(600)
+    run(emu, "restart " + ident, 700)
+    run(emu, "press " + ident, 800)
+    packets = emu.due(800)
+    assert [p[2] for p in packets if p[1] == 1] == [0x8101] * 3  # counter back at 1
+
+
+def test_after_runs_later_and_drops_the_answer():
+    emu = Emulator()
+    ident = plug(emu, "keycap")
+    emu.due(0)
+    assert emu.execute("after 300 release " + ident, 1000) == "OK {}"
+    run(emu, "press " + ident, 1000)
+    assert [p[2] for p in other(emu.due(1000))] == [0x8101]
+    assert [p[2] for p in other(emu.due(1200))] == [0x8101] * 2  # the other copies
+    got = other(emu.due(1300))
+    assert [p[2] for p in got] == [0x8202]
+    assert run(emu, "state " + ident)["registers"]["1:101"] == "0000"
+
+
+def test_after_and_reset_clear_delayed_actions():
+    emu = Emulator()
+    ident = plug(emu, "keycap")
+    run(emu, "after 100 press " + ident)
+    run(emu, "reset")
+    assert emu.due(500) == []
+
+
+def test_after_rejects_bad_arguments():
+    emu = Emulator()
+    assert emu.execute("after x press 1", 0).startswith("ERR ")
+    assert emu.execute("after 100", 0).startswith("ERR ")
+
+
+def test_stats_counts_and_resets():
+    emu = Emulator()
+    ident = plug(emu, "ring")
+    device = bytes.fromhex(ident)
+    emu.receive(0x01, device, [(1, 0x1001, b""), (1, 0x1002, b"")], 0, 0)
+    emu.receive(0x03, device, [(1, 0x2001, b"\x00\x00")], 3, 0)
+    emu.receive(0x01, device, [(0, 0x0081, b"")], 0, 0)
+    emu.bad_crc()
+    emu.bad_crc(2)
+    assert run(emu, "stats") == {"frames": 3, "gets": 2, "sets": 1, "commands": 1, "bad_crc": 3}
+    assert run(emu, "stats") == {"frames": 0, "gets": 0, "sets": 0, "commands": 0, "bad_crc": 0}
+
+
+def test_unknown_module_is_an_error():
+    emu = Emulator()
+    for line in ("state 0000000000000000", "unplug 0000000000000000", "restart 0000000000000000"):
+        assert emu.execute(line, 0).startswith("ERR "), line
+
+
+def test_execute_strips_trailing_cr_lf():
+    assert Emulator().execute("hello\r\n", 0).startswith("OK ")
+
+
+@pytest.mark.parametrize("kind", ["keycap", "rotary", "slider", "light", "magnet", "ring"])
+def test_every_kind_plugs_and_announces(kind):
+    emu = Emulator()
+    ident = plug(emu, kind)
+    assert emu.due(0)[0][0] == bytes.fromhex(ident)
