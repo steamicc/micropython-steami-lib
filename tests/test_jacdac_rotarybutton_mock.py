@@ -47,6 +47,7 @@ def test_position_is_signed_clicks_mock(jd, line):
     knob = jd.RotaryButton()
     assert knob.position() == 22
     fake.registers[(1, 0x101)] = struct.pack("<i", -3)
+    line.clock.advance(50_000)  # past the reply kept by get
     assert knob.position() == -3
 
 

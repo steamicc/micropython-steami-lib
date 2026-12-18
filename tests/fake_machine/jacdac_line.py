@@ -79,12 +79,29 @@ def cleanup_jacdac():
         sys.path.remove(str(LIB))
 
 
+_IRQ_STATE = 0x5A  # what the fake disable_irq returns, for enable_irq to get back
+_lines = []  # the FakeLine of the test, where disable_irq and enable_irq are logged
+
+
+def _disable_irq():
+    if _lines:
+        _lines[-1].log.append(("disable_irq",))
+    return _IRQ_STATE
+
+
+def _enable_irq(state):
+    if _lines:
+        _lines[-1].log.append(("enable_irq", state))
+
+
 def load_jacdac(native=True, clock=None):
     """Import a fresh `jacdac` on CPython and return it."""
     cleanup_jacdac()
     fake_machine = types.ModuleType("machine")
     fake_machine.Pin = FakeTxPin
     fake_machine.UART = FakeUart
+    fake_machine.disable_irq = _disable_irq
+    fake_machine.enable_irq = _enable_irq
     sys.modules["machine"] = fake_machine
     sys.modules["micropython"] = micropython_stub
     _tick_functions()
@@ -294,6 +311,7 @@ class FakeLine:
         self.uart = FakeUart(self)
         self.tx = FakeTxPin(self)
         self.complete_after = 0
+        _lines[:] = [self]
 
     def tx_complete(self):
         self.log.append(("tc",))

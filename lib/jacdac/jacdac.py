@@ -3,7 +3,7 @@
 # its own file (jacdac_<module>.py), loaded on first use.
 from time import sleep_ms, sleep_us, ticks_diff, ticks_ms
 
-from machine import Pin
+from machine import Pin, disable_irq, enable_irq
 from micropython import const
 
 CMD_FLAG = const(0x01)
@@ -21,6 +21,7 @@ _MARK = b"\xaa\xaa\xaa\xaa"  # broadcast mark of the device id (jacdac-c)
 _MAX_SIZE = const(240)
 _KEEP = const(512)
 _CHECK_MS = const(200)
+_FRESH_MS = const(50)  # a get reuses a younger reply: 20 GET/s per register at most
 _TICK_MS = const(50)  # background poll period: 4.9 % CPU with 6 modules (20 ms: 5.6 %)
 
 
@@ -125,6 +126,7 @@ class Bus:
         self._holders = {}  # device id -> (module class, number) bound to it
         self._busy = False
         self._checked = ticks_ms()  # last look for devices gone
+        self._kept = {}  # (device id, service index, register) -> (ticks_ms, reply)
 
     # -- sending
     def _write(self, frame):
@@ -134,18 +136,25 @@ class Bus:
                 break
             sleep_us(100)
         tx = self._tx
-        tx.init(Pin.ALT, Pin.PULL_UP, alt=Pin.AF7_USART1)
-        self._uart.sendbreak()
-        sleep_us(60)
-        self._uart.write(frame)
-        for _ in range(1000):
-            if self._tx_complete():
-                break
-        # Final break: STM32 modules end a frame on the framing error it causes.
-        tx.init(Pin.OUT, value=0)
-        sleep_us(12)
-        tx.value(1)
-        tx.init(Pin.ALT_OPEN_DRAIN, Pin.PULL_UP, alt=Pin.AF7_USART1)
+        # Interrupts off until the line is released. KittenBot modules restart
+        # under board traffic (issue #784, cause in the modules): fewer with
+        # interrupts off (bench: 20 restarts in 30 s at 100 frames/s, then 7).
+        state = disable_irq()
+        try:
+            tx.init(Pin.ALT, Pin.PULL_UP, alt=Pin.AF7_USART1)
+            self._uart.sendbreak()
+            sleep_us(60)
+            self._uart.write(frame)
+            for _ in range(1000):
+                if self._tx_complete():
+                    break
+            # Final break: STM32 modules end a frame on the framing error it causes.
+            tx.init(Pin.OUT, value=0)
+            sleep_us(12)
+            tx.value(1)
+            tx.init(Pin.ALT_OPEN_DRAIN, Pin.PULL_UP, alt=Pin.AF7_USART1)
+        finally:
+            enable_irq(state)
 
     def send(self, device_id, service_index, command, payload=b"", flags=CMD_FLAG):
         self._write(pack_frame(device_id, flags, service_index, command, payload))
@@ -167,12 +176,19 @@ class Bus:
         return False
 
     def get(self, device, service_index, reg, timeout_ms=30, retries=2):
+        # Board frames make KittenBot modules restart, more with the rate: a
+        # reading loop reuses a reply younger than _FRESH_MS.
+        key = (device.id, service_index, reg)
+        kept = self._kept.get(key)
+        if kept is not None and ticks_diff(ticks_ms(), kept[0]) < _FRESH_MS:
+            return kept[1]
         self._wanted = (device.id, service_index, GET | reg)
         try:
             for _ in range(1 if device.mute else retries + 1):  # mute: probably unplugged
                 self._reply = None
                 self.send(device.id, service_index, GET | reg)
                 if self._wait(timeout_ms, lambda: self._reply is not None):
+                    self._kept[key] = (ticks_ms(), self._reply)
                     return self._reply
             device.mute = True
             return None
@@ -180,6 +196,7 @@ class Bus:
             self._wanted = None
 
     def set(self, device, service_index, reg, payload, timeout_ms=30, retries=2):
+        self._kept.pop((device.id, service_index, reg), None)  # the value changes
         frame = pack_frame(device.id, CMD_FLAG | ACK_FLAG, service_index, SET | reg, payload)
         self._ack = (device.id, frame[0] | frame[1] << 8)
         try:

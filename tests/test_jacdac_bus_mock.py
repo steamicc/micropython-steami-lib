@@ -53,7 +53,10 @@ def test_send_drives_the_line_in_order_mock(jd, bus, line):
     assert frame == jd.pack_frame(
         bytes.fromhex("943aa9036cc36b98"), jd.CMD_FLAG, 1, 0x2001, b"\x20"
     )
+    # Interrupts off from the break to the release: fewer KittenBot module
+    # restarts under board traffic (bench, issue #784).
     assert line.log == [
+        ("disable_irq",),
         ("init", FakeTxPin.ALT, FakeTxPin.PULL_UP, None, FakeTxPin.AF7_USART1),
         ("sendbreak",),
         ("sleep_us", 60),
@@ -65,6 +68,7 @@ def test_send_drives_the_line_in_order_mock(jd, bus, line):
         ("sleep_us", 12),
         ("value", 1),
         ("init", FakeTxPin.ALT_OPEN_DRAIN, FakeTxPin.PULL_UP, None, FakeTxPin.AF7_USART1),
+        ("enable_irq", 0x5A),
     ]
 
 
@@ -169,6 +173,57 @@ def test_get_returns_the_report_mock(bus, line):
         bus, line, FakeJacdacDevice("e031165675cb77ef", [LIGHT_LEVEL], {0x101: b"\x00\x80"})
     )
     assert bus.get(light, 1, 0x101) == b"\x00\x80"
+
+
+def _gets(line, reg):
+    """GET frames of a register the board wrote."""
+    return [f for f in _writes(line) if (f[14] | f[15] << 8) == 0x1000 | reg]
+
+
+def test_get_reuses_a_reply_younger_than_50_ms_mock(bus, line, clock):
+    fake = FakeJacdacDevice("e031165675cb77ef", [LIGHT_LEVEL], {0x101: b"\x00\x80"})
+    light = _plugged(bus, line, fake)
+    assert bus.get(light, 1, 0x101) == b"\x00\x80"
+    fake.registers[(1, 0x101)] = b"\x00\x40"
+    clock.advance(49_000)
+    assert bus.get(light, 1, 0x101) == b"\x00\x80"
+    assert len(_gets(line, 0x101)) == 1
+
+
+def test_get_asks_again_after_50_ms_mock(bus, line, clock):
+    fake = FakeJacdacDevice("e031165675cb77ef", [LIGHT_LEVEL], {0x101: b"\x00\x80"})
+    light = _plugged(bus, line, fake)
+    bus.get(light, 1, 0x101)
+    fake.registers[(1, 0x101)] = b"\x00\x40"
+    clock.advance(50_000)
+    assert bus.get(light, 1, 0x101) == b"\x00\x40"
+    assert len(_gets(line, 0x101)) == 2
+
+
+def test_get_keeps_registers_apart_mock(bus, line):
+    fake = FakeJacdacDevice(
+        "e031165675cb77ef", [LIGHT_LEVEL], {0x101: b"\x00\x80", 0x105: b"\x10\x00"}
+    )
+    light = _plugged(bus, line, fake)
+    assert bus.get(light, 1, 0x101) == b"\x00\x80"
+    assert bus.get(light, 1, 0x105) == b"\x10\x00"
+
+
+def test_get_without_reply_is_not_kept_mock(bus, line):
+    silent = FakeJacdacDevice("e031165675cb77ef", [LIGHT_LEVEL], {0x101: b"\x00\x80"})
+    light = _plugged(bus, line, silent)
+    silent.silent = True
+    assert bus.get(light, 1, 0x101) is None
+    silent.silent = False
+    assert bus.get(light, 1, 0x101) == b"\x00\x80"
+
+
+def test_set_forgets_the_kept_reply_mock(bus, line):
+    fake = FakeJacdacDevice("943aa9036cc36b98", [LED], {0x01: b"\x10"})
+    ring = _plugged(bus, line, fake)
+    assert bus.get(ring, 1, 0x01) == b"\x10"
+    assert bus.set(ring, 1, 0x01, b"\x1a") is True
+    assert bus.get(ring, 1, 0x01) == b"\x1a"
 
 
 def test_get_ignores_own_echo_mock(bus, line):
