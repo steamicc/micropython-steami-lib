@@ -20,19 +20,36 @@ CLICK_DOWN_MS = 50
 CLICK_PERIOD_MS = 100
 BUTTON_PRESSURE = 0x101
 NOT_VISIBLE = "restart not visible yet"
+NOTHING = ()  # what an idle call returns: shared, nothing allocated
+MAX_LINE = 256  # a longer command line is dropped without an answer
 
 
 class LineReader:
-    """Assembles text pieces into complete lines (without the line end)."""
+    """Assembles text pieces into complete lines (without the line end).
+
+    Ctrl-C (0x03) is dropped: the client writes it to stop a program and it may reach a
+    running emulator. A line longer than MAX_LINE characters is dropped whole, without an
+    answer; the lines after it are read normally.
+    """
 
     def __init__(self):
         self.rest = ""
+        self.skipping = False  # the end of an overlong line is still to come
 
     def feed(self, data):
-        self.rest += data
-        parts = self.rest.split("\n")
+        if not data:
+            return NOTHING
+        if "\x03" in data:
+            data = data.replace("\x03", "")
+        parts = (self.rest + data).split("\n")
         self.rest = parts.pop()
-        return [part.rstrip("\r") for part in parts]
+        if self.skipping and parts:
+            parts.pop(0)
+            self.skipping = False
+        if len(self.rest) > MAX_LINE:
+            self.rest = ""
+            self.skipping = True
+        return [part.rstrip("\r") for part in parts if len(part) <= MAX_LINE]
 
 
 class Slot:
@@ -69,6 +86,8 @@ class Emulator:
         self.answers = []  # (device_id, index, command, payload)
         self.events = []  # [due_ms, device_id, index, command, payload]
         self.delayed = []  # [due_ms, command line]
+        self.next_announce = None  # earliest announce due, None when nothing announces
+        self.resets = 0  # counts `reset`, so that a delayed one is noticed by due()
         self.reset_stats()
 
     def reset_stats(self):
@@ -98,7 +117,8 @@ class Emulator:
         self.bad_crcs += n
 
     def receive(self, flags, device_id, packets, crc, now_ms):
-        self.frames += 1
+        if flags & 0x01:  # not the emulator's own echo, nor another module's frame
+            self.frames += 1
         device_id = bytes(device_id)
         for index, command, payload in packets:
             if flags & 0x01:
@@ -127,18 +147,29 @@ class Emulator:
                 slot.dropped += excess
 
     def due(self, now_ms):
-        """The packets (device_id, index, command, payload) to send now."""
-        still = []
-        for item in self.delayed:
-            if now_ms - item[0] >= 0:
-                self.execute(item[1], now_ms)
-            else:
-                still.append(item)
-        self.delayed = still
+        """The packets (device_id, index, command, payload) to send now.
+
+        Returns NOTHING, without allocating, when nothing is queued nor due.
+        """
+        upcoming = self.next_announce
+        if not (
+            self.answers
+            or self.events
+            or self.delayed
+            or (upcoming is not None and now_ms - upcoming >= 0)
+        ):
+            return NOTHING
+        if self.delayed:
+            self._run_delayed(now_ms)
         out = self.answers
         self.answers = []
-        for ident, slot in self.slots.items():
-            if slot.announcing and now_ms - slot.next_announce >= 0:
+        upcoming = None
+        slots = self.slots
+        for ident in slots:
+            slot = slots[ident]
+            if not slot.announcing:
+                continue
+            if now_ms - slot.next_announce >= 0:
                 model = slot.model
                 slot.announced = model.restarts
                 out.append((ident, 0, 0x0000, model.announce_payload()))
@@ -146,16 +177,41 @@ class Emulator:
                 slot.next_announce += ANNOUNCE_MS
                 if now_ms - slot.next_announce >= 0:
                     slot.next_announce = now_ms + ANNOUNCE_MS
-        events = []
-        for item in self.events:
+            if upcoming is None or slot.next_announce - upcoming < 0:
+                upcoming = slot.next_announce
+        self.next_announce = upcoming
+        if self.events:
+            events = []
+            for item in self.events:
+                if now_ms - item[0] >= 0:
+                    slot = slots.get(item[1])
+                    if slot is not None and not slot.model.silent:
+                        out.append((item[1], item[2], item[3], item[4]))
+                else:
+                    events.append(item)
+            self.events = events
+        return out or NOTHING
+
+    def _run_delayed(self, now_ms):
+        # Take the list first: a delayed command may add actions (click) or clear them
+        # (reset); the actions not yet due are put back unless a reset ran.
+        pending, self.delayed = self.delayed, []
+        resets = self.resets
+        later = []
+        for item in pending:
+            if self.resets != resets:
+                return  # a reset ran: the older actions are gone
             if now_ms - item[0] >= 0:
-                slot = self.slots.get(item[1])
-                if slot is not None and not slot.model.silent:
-                    out.append((item[1], item[2], item[3], item[4]))
+                self.execute(item[1], now_ms)
             else:
-                events.append(item)
-        self.events = events
-        return out
+                later.append(item)
+        if self.resets == resets and later:
+            self.delayed = later + self.delayed
+
+    def _wake(self, when):
+        """An announce is due at `when`: due() must not skip it."""
+        if self.next_announce is None or when - self.next_announce < 0:
+            self.next_announce = when
 
     # Helpers
 
@@ -200,6 +256,8 @@ class Emulator:
         self.answers = []
         self.events = []
         self.delayed = []
+        self.next_announce = None
+        self.resets += 1
         return {}
 
     def cmd_plug(self, args, now_ms):
@@ -216,6 +274,7 @@ class Emulator:
             raise ValueError("id already plugged")
         self.order[kind] = order
         self.slots[ident] = Slot(make_module(kind, ident), kind, now_ms)
+        self._wake(now_ms)
         return {"id": binascii.hexlify(ident).decode()}
 
     def cmd_unplug(self, args, now_ms):
@@ -231,6 +290,7 @@ class Emulator:
         slot.announcing = True
         slot.next_announce = now_ms
         slot.model.silent = False
+        self._wake(now_ms)
         return {}
 
     def cmd_restart(self, args, now_ms):
@@ -246,6 +306,7 @@ class Emulator:
         model.registers = make_module(slot.kind, model.id).registers
         slot.announced = 0
         slot.next_announce = now_ms
+        self._wake(now_ms)
         return {}
 
     def cmd_press(self, args, now_ms):
@@ -345,7 +406,7 @@ class Emulator:
         state = {
             "kind": slot.kind,
             "plugged": slot.announcing and not model.silent,
-            "restarts": model.restarts,
+            "restarts": slot.announced,  # the last counter announced: what the board saw
             "registers": registers,
             "writes": [[i, r, binascii.hexlify(v).decode()] for i, r, v in model.writes],
             "commands": [[i, c, binascii.hexlify(v).decode()] for i, c, v in model.commands],

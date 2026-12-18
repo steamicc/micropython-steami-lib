@@ -5,7 +5,7 @@ takes text commands on stdin. Copy this file, emulator_core.py, jacdac_model.py
 and lib/jacdac to the board, then run `jacdac_emulator.run()`.
 """
 
-from emulator_core import Emulator, LineReader
+from emulator_core import NOTHING, Emulator, LineReader
 from jacdac import (
     Bus,
     Pin,
@@ -99,21 +99,48 @@ class EmulatorBus(Bus):
 
 
 def step(bus, emulator, reader, data, now_ms):
-    """One loop turn: returns the answer lines to print. Never raises."""
-    out = []
+    """One loop turn: returns the answer lines to print. Never raises.
+
+    `now_ms` is the emulator's clock (a monotonic count of ms); the quiet rule reads the
+    ticks of the bus. An idle turn allocates nothing and returns NOTHING.
+    """
+    out = None
     try:
         bus.poll()
-        if not bus._uart.any() and ticks_diff(now_ms, bus.last_rx) >= QUIET_MS:
+        if not bus._uart.any() and ticks_diff(ticks_ms(), bus.last_rx) >= QUIET_MS:
             for device_id, index, command, payload in emulator.due(now_ms):
                 bus._write(pack_frame(device_id, 0x00, index, command, payload))
     except Exception as error:
-        out.append("LOG loop error: %r" % (error,))
-    try:
-        for line in reader.feed(data):
-            out.append(emulator.execute(line, now_ms))  # noqa: PERF401 (one bad line, not all)
-    except Exception as error:
-        out.append("LOG command error: %r" % (error,))
-    return out
+        out = ["LOG loop error: %r" % (error,)]
+    if data:
+        try:
+            for line in reader.feed(data):
+                answer = emulator.execute(line, now_ms)
+                if out is None:
+                    out = [answer]
+                else:
+                    out.append(answer)
+        except Exception as error:
+            if out is None:
+                out = []
+            out.append("LOG command error: %r" % (error,))
+    return out or NOTHING
+
+
+def _ready(poller):
+    for _ in poller.ipoll(0):  # ipoll, not poll: no list built on every turn
+        return True
+    return False
+
+
+def _read_char(source):
+    """One character from stdin; a byte above 0x7F (line noise) becomes "?"."""
+    char = source.read(1)
+    if isinstance(char, str):
+        return char
+    if not char:
+        return ""
+    return chr(char[0]) if char[0] < 0x80 else "?"
 
 
 def run():
@@ -128,15 +155,24 @@ def run():
     emulator = Emulator()
     bus = EmulatorBus(uart, tx, lambda: mem32[0x4001381C] & 0x40, emulator)  # USART1_ISR.TC
     reader = LineReader()
-    stdin = select.poll()
-    stdin.register(sys.stdin, select.POLLIN)
+    poller = select.poll()
+    poller.register(sys.stdin, select.POLLIN)
+    # Bytes, not text: a text read of a byte above 0x7F waits for UTF-8 continuation bytes.
+    source = getattr(sys.stdin, "buffer", sys.stdin)
+    # The core compares times as plain differences: give it a count of ms that does not
+    # wrap (ticks_ms() wraps at 2**30 ms on the board, which would stop the announces).
+    now = 0
+    last = ticks_ms()
     print('READY {"protocol": 1}')
     while True:
         try:
             data = ""
-            while len(data) < READ_MAX and stdin.poll(0):
-                data += sys.stdin.read(1)
-            for line in step(bus, emulator, reader, data, ticks_ms()):
+            while len(data) < READ_MAX and _ready(poller):
+                data += _read_char(source)
+            tick = ticks_ms()
+            now += ticks_diff(tick, last)
+            last = tick
+            for line in step(bus, emulator, reader, data, now):
                 print(line)
         except KeyboardInterrupt:  # noqa: PERF203 (the loop must survive any turn)
             break

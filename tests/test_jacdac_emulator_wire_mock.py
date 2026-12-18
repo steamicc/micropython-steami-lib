@@ -1,6 +1,7 @@
 """The Jacdac module emulator on a simulated wire, against the real lib/jacdac client."""
 
 import json
+import sys
 
 import pytest
 
@@ -234,3 +235,137 @@ def test_emulator_write_is_the_library_write_without_the_interrupt_cut(rig, comp
     assert ("disable_irq",) in library  # the library keeps its cut (issue #784)
     irq = ("disable_irq", "enable_irq")
     assert emulator == [entry for entry in library if entry[0] not in irq]
+
+
+def test_idle_step_returns_the_shared_empty_value(rig):
+    from emulator_core import NOTHING
+
+    ident = rig.plug("keycap")
+    rig.clock.advance(10_000)  # first announce out
+    now = rig.clock.ticks_ms()
+    assert rig.step(rig.bus, rig.emulator, rig.reader, "", now) is NOTHING
+    assert rig.cmd("state " + ident)["plugged"] is True
+
+
+def test_quiet_rule_defers_everything_for_2_ms_after_a_received_byte(rig):
+    import jacdac_emulator as board
+
+    ident = rig.plug("slider")
+    rig.clock.advance(5_000)
+    rig.wire.on_tick.remove(rig.on_tick)  # the test drives the loop turns itself
+    rig.wire.log.clear()
+
+    def sent():
+        return [e[1] for e in rig.wire.log if e[0] == "write"]
+
+    rig.wire.inject(get_frame(ident))  # a get from the board
+    rig.clock.us += 100  # no tick: the loop has not run
+    now = rig.clock.ticks_ms()
+    rig.step(rig.bus, rig.emulator, rig.reader, "", now)  # reads the get, queues the answer
+    assert sent() == [] and rig.emulator.answers  # a byte just came: nothing goes out
+    rig.clock.us += (board.QUIET_MS - 1) * 1000
+    rig.step(rig.bus, rig.emulator, rig.reader, "", rig.clock.ticks_ms())
+    assert sent() == []
+    rig.clock.us += 1000
+    rig.step(rig.bus, rig.emulator, rig.reader, "", rig.clock.ticks_ms())
+    assert len(sent()) == 1  # the answer, 2 ms after the last byte
+
+
+def test_announce_is_deferred_while_the_line_is_busy(rig):
+    import jacdac_emulator as board
+
+    ident = rig.plug("keycap")
+    rig.clock.advance(5_000)
+    rig.wire.on_tick.remove(rig.on_tick)
+    rig.wire.log.clear()
+    rig.clock.us += 500_000  # next announce due
+    rig.wire.inject(get_frame("0102030405060708"))  # traffic for another device
+    rig.step(rig.bus, rig.emulator, rig.reader, "", rig.clock.ticks_ms())
+    assert [e for e in rig.wire.log if e[0] == "write"] == []
+    rig.clock.us += board.QUIET_MS * 1000
+    rig.step(rig.bus, rig.emulator, rig.reader, "", rig.clock.ticks_ms())
+    writes = [e[1] for e in rig.wire.log if e[0] == "write"]
+    assert len(writes) == 1 and writes[0][4:12] == bytes.fromhex(ident)
+
+
+def test_garbage_then_a_frame_split_across_two_reads_counts_one_bad_run(rig):
+    ident = rig.plug("slider")
+    good = get_frame(ident)
+    scan(rig, bytes(range(7, 40)) + b"\x00" + good[:14])
+    assert rig.emulator.bad_crcs == 0 and rig.emulator.gets == 0  # still arriving
+    scan(rig, good[14:])
+    assert rig.emulator.bad_crcs == 1  # the garbage, once
+    assert rig.emulator.gets == 1
+
+
+def test_read_char_maps_bytes_to_ascii(rig):
+    import jacdac_emulator as board
+
+    class Source:
+        def __init__(self, data):
+            self.data = data
+
+        def read(self, n):
+            data, self.data = self.data[:n], self.data[n:]
+            return data
+
+    bytes_in = Source(b"a\xff\n")
+    assert [board._read_char(bytes_in) for _ in range(4)] == ["a", "?", "\n", ""]
+    assert board._read_char(Source("z")) == "z"
+
+
+def test_ready_uses_ipoll(rig):
+    import jacdac_emulator as board
+
+    class Poller:
+        def __init__(self, ready):
+            self.ready = ready
+
+        def ipoll(self, timeout):
+            assert timeout == 0
+            return iter([(None, 1)] if self.ready else [])
+
+    assert board._ready(Poller(True)) is True
+    assert board._ready(Poller(False)) is False
+
+
+def test_run_gives_the_core_a_clock_that_does_not_wrap(rig, monkeypatch):
+    """M1: ticks_ms() wraps at 2**30 ms on the board; the core gets a monotonic count."""
+    import types
+
+    import jacdac_emulator as board
+
+    period = 1 << 30
+    # The board's ticks, wrapping: bus creation, start, then three loop turns.
+    ticks = [period - 5, period - 4, period - 1, 3, 10]
+
+    def ticks_ms():
+        if not ticks:
+            raise KeyboardInterrupt  # never loop forever
+        return ticks.pop(0)
+
+    def ticks_diff(a, b):
+        return ((a - b + period // 2) & (period - 1)) - period // 2
+
+    seen = []
+
+    def step(bus, emulator, reader, data, now_ms):
+        seen.append(now_ms)
+        if len(seen) == 3:
+            raise KeyboardInterrupt
+        return ()
+
+    class Poller:
+        def register(self, *args):
+            pass
+
+        def ipoll(self, timeout):
+            return iter(())
+
+    monkeypatch.setattr(board, "ticks_ms", ticks_ms)
+    monkeypatch.setattr(board, "ticks_diff", ticks_diff)
+    monkeypatch.setattr(board, "step", step)
+    monkeypatch.setitem(sys.modules, "select", types.SimpleNamespace(poll=Poller, POLLIN=1))
+    monkeypatch.setattr(sys.modules["machine"], "mem32", {}, raising=False)
+    board.run()
+    assert seen == [3, 7, 14]

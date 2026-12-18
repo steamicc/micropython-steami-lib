@@ -7,7 +7,7 @@ import pytest
 
 from tests.fake_machine import jacdac_line  # noqa: F401  (puts the emulator on sys.path)
 
-from emulator_core import Emulator, LineReader  # isort: skip  # noqa: E402
+from emulator_core import NOTHING, Emulator, LineReader  # isort: skip  # noqa: E402
 
 KEYCAP1 = "ee01" + "0000000000" + "01"
 KEYCAP2 = "ee01" + "0000000000" + "02"
@@ -96,9 +96,9 @@ def test_unplug_stops_announcing_and_replug_resumes_at_once():
     ident = plug(emu, "keycap")
     emu.due(0)
     run(emu, "unplug " + ident, 100)
-    assert emu.due(600) == []
+    assert not emu.due(600)
     assert emu.receive(0x01, bytes.fromhex(ident), [(1, 0x1101, b"")], 0, 650) is None
-    assert emu.due(650) == []
+    assert not emu.due(650)
     run(emu, "replug " + ident, 700)
     packets = emu.due(700)
     assert len(packets) == 1 and packets[0][2] == 0x0000
@@ -111,7 +111,7 @@ def test_get_is_answered_after_receive():
     emu.due(0)
     emu.receive(0x01, bytes.fromhex(ident), [(1, 0x1101, b"")], 0, 10)
     assert emu.due(10) == [(bytes.fromhex(ident), 1, 0x1101, b"\x00\x00")]
-    assert emu.due(11) == []
+    assert not emu.due(11)
 
 
 def test_set_is_acked_and_listed_by_state():
@@ -235,7 +235,7 @@ def test_turn_adds_signed_clicks():
     registers = run(emu, "state " + ident)["registers"]
     assert registers["1:101"] == struct.pack("<i", -3).hex()
     assert emu.due(0)[0][2] == 0x0000  # no event, only the announce
-    assert emu.due(10) == []
+    assert not emu.due(10)
     assert emu.execute("turn %s 1" % plug(emu, "keycap"), 0).startswith("ERR ")
 
 
@@ -293,12 +293,12 @@ def test_mute_get_ack_none():
     emu.due(0)
     run(emu, "mute %s get" % ident)
     emu.receive(0x01, device, [(1, 0x1001, b"")], 0, 1)
-    assert emu.due(1) == []
+    assert not emu.due(1)
     emu.receive(0x03, device, [(1, 0x2001, b"\x01\x00")], 7, 2)
     assert len(emu.due(2)) == 1  # the set is still acked
     run(emu, "mute %s ack" % ident)
     emu.receive(0x03, device, [(1, 0x2001, b"\x02\x00")], 8, 3)
-    assert emu.due(3) == []
+    assert not emu.due(3)
     emu.receive(0x01, device, [(1, 0x1001, b"")], 0, 4)
     assert len(emu.due(4)) == 1  # gets answered again
     run(emu, "mute %s none" % ident)
@@ -323,7 +323,7 @@ def test_restart_refused_until_a_counter_above_1_was_announced():
     assert packets[0][3][0] & 0x0F == 1
     state = run(emu, "state " + ident)
     assert state["registers"]["1:001"] == "0000"
-    assert state["restarts"] == 2  # announced 1, then climbed
+    assert state["restarts"] == 1  # the last counter announced: what the library saw
     assert emu.execute("restart " + ident, 530) == "ERR restart not visible yet"
 
 
@@ -358,7 +358,7 @@ def test_after_and_reset_clear_delayed_actions():
     ident = plug(emu, "keycap")
     run(emu, "after 100 press " + ident)
     run(emu, "reset")
-    assert emu.due(500) == []
+    assert not emu.due(500)
 
 
 def test_after_rejects_bad_arguments():
@@ -371,6 +371,7 @@ def test_stats_counts_and_resets():
     emu = Emulator()
     ident = plug(emu, "ring")
     device = bytes.fromhex(ident)
+    emu.receive(0x00, device, [(0, 0x0000, b"\x01\x00\x00\x00")], 0, 0)  # an echo: not counted
     emu.receive(0x01, device, [(1, 0x1001, b""), (1, 0x1002, b"")], 0, 0)
     emu.receive(0x03, device, [(1, 0x2001, b"\x00\x00")], 3, 0)
     emu.receive(0x01, device, [(0, 0x0081, b"")], 0, 0)
@@ -395,3 +396,102 @@ def test_every_kind_plugs_and_announces(kind):
     emu = Emulator()
     ident = plug(emu, kind)
     assert emu.due(0)[0][0] == bytes.fromhex(ident)
+
+
+def test_line_reader_drops_ctrl_c():
+    reader = LineReader()
+    assert reader.feed("\x03\x03hel") == []
+    assert reader.feed("lo\x03\n") == ["hello"]
+
+
+def test_line_reader_drops_an_overlong_line_and_reads_the_next():
+    reader = LineReader()
+    assert reader.feed("x" * 200) == []
+    assert reader.feed("x" * 100) == []  # over 256 characters without a newline
+    assert reader.rest == ""
+    assert reader.feed("x" * 50 + "\nhello\n") == ["hello"]  # its end gets no answer
+    assert reader.feed("y" * 300 + "\nstats\n") == ["stats"]  # whole in one piece: same
+
+
+def test_line_reader_gives_the_shared_empty_value_for_no_data():
+    assert LineReader().feed("") is NOTHING
+
+
+def test_idle_due_returns_the_shared_empty_value_and_keeps_its_lists():
+    emu = Emulator()
+    ident = plug(emu, "keycap")
+    run(emu, "press " + ident, 0)
+    emu.due(0)
+    emu.due(20)
+    emu.due(40)  # announce and the three event copies are out
+    lists = (emu.answers, emu.events, emu.delayed)
+    for t in range(41, 500):
+        assert emu.due(t) is NOTHING, t
+    assert (emu.answers, emu.events, emu.delayed) == lists
+    assert all(a is b for a, b in zip((emu.answers, emu.events, emu.delayed), lists))
+    assert emu.due(500)  # the next announce is still due on time
+
+
+def test_announce_wakes_up_after_plug_replug_and_restart():
+    emu = Emulator()
+    assert emu.due(0) is NOTHING
+    ident = plug(emu, "keycap", now=10)
+    assert len(emu.due(10)) == 1
+    emu.due(510)
+    run(emu, "unplug " + ident, 600)
+    assert not emu.due(1010)
+    run(emu, "replug " + ident, 1100)
+    assert len(emu.due(1100)) == 1
+    run(emu, "restart " + ident, 1200)
+    assert emu.due(1200)[0][3][0] & 0x0F == 1
+
+
+def test_delayed_reset_does_not_bring_back_older_actions():
+    emu = Emulator()
+    ident = plug(emu, "keycap")
+    run(emu, "after 100 reset")
+    run(emu, "after 200 plug slider")
+    emu.due(100)
+    assert emu.slots == {} and emu.delayed == []
+    assert not emu.due(300)
+    assert emu.execute("state " + ident, 300).startswith("ERR ")
+
+
+def test_delayed_click_keeps_its_timing():
+    emu = Emulator()
+    ident = plug(emu, "keycap")
+    emu.due(0)
+    run(emu, "after 100 click %s 2" % ident)
+    got = []
+    for t in range(500):
+        got += [(t, p[2] & 0xFF) for p in other(emu.due(t))]
+    assert [t for t, code in got if code == 1] == [100, 120, 140, 200, 220, 240]
+    assert [t for t, code in got if code == 2] == [150, 170, 190, 250, 270, 290]
+    assert emu.delayed == []
+
+
+def test_restart_of_an_unplugged_module_is_an_error():
+    emu = Emulator()
+    ident = plug(emu, "keycap")
+    emu.due(0)
+    emu.due(500)  # counter 2 announced
+    run(emu, "unplug " + ident, 600)
+    assert emu.execute("restart " + ident, 700) == "ERR module is unplugged"
+
+
+def test_state_after_unplug_and_replug():
+    emu = Emulator()
+    ident = plug(emu, "keycap")
+    assert run(emu, "state " + ident)["restarts"] == 0  # nothing announced yet
+    emu.due(0)
+    run(emu, "unplug " + ident)
+    state = run(emu, "state " + ident)
+    assert state["plugged"] is False and state["restarts"] == 1
+    run(emu, "replug " + ident)
+    assert run(emu, "state " + ident)["plugged"] is True
+
+
+def test_plug_of_a_plugged_id_is_an_error():
+    emu = Emulator()
+    run(emu, "plug keycap 0102030405060708")
+    assert emu.execute("plug ring 0102030405060708", 0) == "ERR id already plugged"
