@@ -66,6 +66,11 @@ test-hardware: ## Run all hardware tests (needs board on PORT)
 test-board: ## Run board tests only (buttons, LEDs, buzzer, screen)
 	$(PYTHON) -m pytest tests/ -v --port $(PORT) -s -k "board_ and hardware"
 
+.PHONY: test-jacdac-emulated
+test-jacdac-emulated: ## Run the Jacdac scenarios against the emulator (PORT = tested board, EMULATOR_PORT = second board)
+	@test -n "$(EMULATOR_PORT)" || { echo "Set EMULATOR_PORT (see tests/jacdac_emulator/README.md)"; exit 1; }
+	$(PYTHON) -m pytest tests/test_jacdac_emulated_hardware.py --port $(PORT) --emulator-port $(EMULATOR_PORT) -v -s
+
 .PHONY: test-interactive-buttons
 test-interactive-buttons: ## Interactive check of the buttons on a V1c, with a human (STEP=n: one step)
 	$(PYTHON) -m mpremote connect $(PORT) mount lib exec "STEP = $(or $(STEP),0)" run tests/interactive/steami_buttons.py

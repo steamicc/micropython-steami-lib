@@ -1,0 +1,571 @@
+"""Scenarios of lib/jacdac on a STeaMi against the Jacdac module emulator.
+
+Two STeaMi boards are wired Jacdac to Jacdac (see tests/jacdac_emulator/README.md). The
+tested board runs the sources of lib/jacdac, mounted with mpremote. The second board runs
+the emulator, which plays KittenBot kit A modules; the PC drives it with text commands.
+
+Run: make test-jacdac-emulated PORT=<tested board> EMULATOR_PORT=<emulator board>
+or: python -m pytest tests/test_jacdac_emulated_hardware.py --port P --emulator-port E -v -s
+
+The whole file is skipped unless both --port and --emulator-port are given.
+
+Limits (design: docs/superpowers/specs/2026-12-18-jacdac-emulator-design.md, "Non-goals"):
+
+- The emulator follows the Jacdac specification, not the KittenBot firmware. The real modules
+  restart under board traffic (micropython-steami-lib#784); the emulator does not.
+- These scenarios do NOT replace tests/test_jacdac_hardware.py and the bench protocol of #784:
+  a run on real modules stays required before each release of lib/jacdac.
+- They check behaviour, not speed: the waits are generous (hundreds of ms).
+
+Handshake: every mpremote run soft resets the tested board, and its startup time varies. A
+board script prints "SYNC <name>" once its objects are bound and subscribed. The test sends
+the emulator its actions when it sees that line (delays between actions go through `after`),
+and the script then waits a fixed time before it checks. A reading made after a `level` waits
+more than 50 ms, because `Bus.get` reuses a reply younger than 50 ms (micropython-steami-lib#785).
+"""
+
+import time
+from pathlib import Path
+
+import pytest
+
+from tests.runner.jacdac_emulator import EmulatorError
+
+JACDAC = Path(__file__).parent.parent / "lib" / "jacdac"
+
+LIGHT_LEVEL = 0x17DC9A1C
+LED = 0x1609D4F0
+BUTTON = 0x1473A263
+ROTARY = 0x10FA29C9
+POTENTIOMETER = 0x1F274746
+MAGNETIC_FIELD_LEVEL = 0x12FE180F
+
+SCRIPT_TIMEOUT = 60  # seconds for one board script, startup included
+TOLERANCE = 0.5  # percentage points (slider and light), strength points (magnet)
+
+pytestmark = pytest.mark.hardware
+
+
+# -- fixtures and helpers -----------------------------------------------------------------
+
+
+@pytest.fixture
+def emu(request, jacdac_emulator):
+    """The started emulator with nothing plugged; the file needs both ports."""
+    if not request.config.getoption("--port"):
+        pytest.skip("needs --port (the tested board)")
+    jacdac_emulator.reset()
+    return jacdac_emulator
+
+
+@pytest.fixture
+def bridge(request, emu):
+    from tests.runner.mpremote_bridge import MpremoteBridge
+
+    return MpremoteBridge(port=request.config.getoption("--port"))
+
+
+def run(bridge, script, on_sync=None):
+    """Run `script` on the tested board; call `on_sync[name]()` on each "SYNC <name>" line.
+
+    Returns (result, lines): the decoded `result` of the script and every line it printed.
+    """
+    handlers = on_sync or {}
+    lines = []
+
+    def on_line(line):
+        lines.append(line)
+        if line.startswith("SYNC "):
+            handler = handlers.get(line[5:].strip())
+            if handler is not None:
+                handler()
+
+    result = bridge.run_raw_script_streaming(
+        script, on_line, mount_dir=JACDAC, timeout=SCRIPT_TIMEOUT
+    )
+    for line in lines:
+        print(line)
+    return result, lines
+
+
+def restart_after_settling(emu, device_id, plugged_at):
+    """Restart a module at least 1 s after its `plug` (two announces).
+
+    The emulator refuses a restart the library could not see, until the module announced a
+    restart counter above 1; one retry covers a slow start.
+    """
+    wait = plugged_at + 1.0 - time.monotonic()
+    if wait > 0:
+        time.sleep(wait)
+    try:
+        emu.restart(device_id)
+    except EmulatorError:
+        time.sleep(0.6)
+        emu.restart(device_id)
+
+
+def register(state, index, reg):
+    return state["registers"]["%d:%03x" % (index, reg)]
+
+
+# -- scenarios ----------------------------------------------------------------------------
+
+
+def test_discovery_names_the_six_modules_hardware(emu, bridge):
+    ids = {
+        kind: emu.plug(kind) for kind in ("keycap", "rotary", "slider", "light", "magnet", "ring")
+    }
+    script = (
+        "import jacdac\n"
+        "bus = jacdac.get_bus()\n"
+        "classes = {d.id.hex(): list(d.services) for d in bus.devices()}\n"
+        "named = jacdac.devices()\n"
+        "result = {'classes': classes, 'named': named}\n"
+    )
+    result, _ = run(bridge, script)
+    expected_classes = {
+        ids["keycap"]: [BUTTON],
+        ids["rotary"]: [ROTARY, BUTTON],
+        ids["slider"]: [POTENTIOMETER],
+        ids["light"]: [LIGHT_LEVEL],
+        ids["magnet"]: [MAGNETIC_FIELD_LEVEL],
+        ids["ring"]: [LED],
+    }
+    assert result["classes"] == expected_classes
+    expected_names = {
+        ids["keycap"]: "Keycap Button",
+        ids["rotary"]: "Rotary Button",
+        ids["slider"]: "Slider",
+        ids["light"]: "Light Sensor",
+        ids["magnet"]: "Magnet Sensor",
+        ids["ring"]: "RGB Ring",
+    }
+    assert dict(result["named"]) == expected_names
+
+
+def test_keycap_press_count_and_hold_hardware(emu, bridge):
+    key = emu.plug("keycap")
+    script = (
+        "from time import sleep_ms\n"
+        "from jacdac import KeycapButton\n"
+        "button = KeycapButton()\n"
+        "button.is_connected()\n"
+        "print('SYNC click')\n"
+        "sleep_ms(1000)\n"
+        "first = button.was_pressed()\n"
+        "again = button.was_pressed()\n"
+        "button.get_presses()\n"
+        "print('SYNC three')\n"
+        "sleep_ms(1200)\n"
+        "three = button.get_presses()\n"
+        "print('SYNC hold')\n"
+        "sleep_ms(500)\n"
+        "held = button.is_pressed()\n"
+        "print('SYNC release')\n"
+        "sleep_ms(500)\n"
+        "result = {'first': first, 'again': again, 'three': three, 'held': held,\n"
+        "          'after': button.is_pressed(), 'released': button.was_released()}\n"
+    )
+    result, _ = run(
+        bridge,
+        script,
+        {
+            "click": lambda: emu.click(key),
+            "three": lambda: emu.click(key, 3),
+            "hold": lambda: emu.press(key),
+            "release": lambda: emu.release(key),
+        },
+    )
+    assert result == {
+        "first": True,
+        "again": False,
+        "three": 3,
+        "held": True,
+        "after": False,
+        "released": True,
+    }
+
+
+def test_rotary_position_and_push_button_hardware(emu, bridge):
+    knob = emu.plug("rotary")
+    script = (
+        "from time import sleep_ms\n"
+        "from jacdac import RotaryButton\n"
+        "knob = RotaryButton()\n"
+        "start = knob.position()\n"
+        "print('SYNC turn')\n"
+        "sleep_ms(1000)\n"
+        "turned = knob.position()\n"
+        "print('SYNC click')\n"
+        "sleep_ms(1000)\n"
+        "result = {'start': start, 'turned': turned, 'presses': knob.get_presses(),\n"
+        "          'released': knob.was_released()}\n"
+    )
+
+    def turn():
+        emu.turn(knob, 3)
+        assert emu.turn(knob, -1) == 2
+
+    result, _ = run(bridge, script, {"turn": turn, "click": lambda: emu.click(knob)})
+    assert result == {"start": 0, "turned": 2, "presses": 1, "released": True}
+
+
+def test_slider_and_light_readings_hardware(emu, bridge):
+    slider = emu.plug("slider")
+    light = emu.plug("light")
+    script = (
+        "from time import sleep_ms\n"
+        "from jacdac import LightSensor, Slider\n"
+        "slider = Slider()\n"
+        "sensor = LightSensor()\n"
+        "slider.is_connected()\n"
+        "sensor.is_connected()\n"
+        "print('SYNC first')\n"
+        "sleep_ms(1000)\n"
+        "first = [slider.position(), sensor.light_level()]\n"
+        "print('SYNC second')\n"
+        "sleep_ms(1000)\n"
+        "second = [slider.position(), sensor.light_level()]\n"
+        "result = [first, second]\n"
+    )
+
+    def first():
+        emu.level(slider, 37)
+        emu.level(light, 62)
+
+    def second():
+        emu.level(slider, 100)
+        emu.level(light, 5)
+
+    result, _ = run(bridge, script, {"first": first, "second": second})
+    (slider_1, light_1), (slider_2, light_2) = result
+    assert slider_1 == pytest.approx(37, abs=TOLERANCE)
+    assert light_1 == pytest.approx(62, abs=TOLERANCE)
+    assert slider_2 == pytest.approx(100, abs=TOLERANCE)
+    assert light_2 == pytest.approx(5, abs=TOLERANCE)
+
+
+def test_magnet_events_and_strength_hardware(emu, bridge):
+    magnet = emu.plug("magnet")
+    script = (
+        "from time import sleep_ms\n"
+        "from jacdac import MagnetSensor\n"
+        "sensor = MagnetSensor()\n"
+        "sensor.is_connected()\n"
+        "print('SYNC in')\n"
+        "sleep_ms(1000)\n"
+        "came = [sensor.is_detected(), sensor.was_detected(), sensor.strength()]\n"
+        "print('SYNC out')\n"
+        "sleep_ms(1000)\n"
+        "went = [sensor.is_detected(), sensor.was_detected(), sensor.strength()]\n"
+        "print('SYNC level')\n"
+        "sleep_ms(1000)\n"
+        "result = [came, went, sensor.strength()]\n"
+    )
+    result, _ = run(
+        bridge,
+        script,
+        {
+            "in": lambda: emu.magnet(magnet, True),
+            "out": lambda: emu.magnet(magnet, False),
+            "level": lambda: emu.level(magnet, -30),  # the other pole: the library gives |x|
+        },
+    )
+    came, went, other_pole = result
+    assert came[:2] == [True, True]
+    assert came[2] == pytest.approx(50, abs=TOLERANCE)
+    assert went[:2] == [False, False]
+    assert went[2] == pytest.approx(0, abs=TOLERANCE)
+    assert other_pole == pytest.approx(30, abs=TOLERANCE)
+
+
+def test_ring_pixels_brightness_and_power_share_hardware(emu, bridge):
+    first = emu.plug("ring")
+    second = emu.plug("ring")
+    seen = {}
+    script = (
+        "from time import sleep_ms\n"
+        "from jacdac import RgbRing\n"
+        "ring = RgbRing(0)\n"
+        "try:\n"
+        "    ring.fill((0, 0, 255))\n"
+        "    sleep_ms(500)\n"
+        "    count = ring.num_pixels()\n"
+        "    print('SYNC one')\n"
+        "    sleep_ms(1000)\n"
+        "    other = RgbRing(1)\n"
+        "    other.fill((0, 255, 0))\n"
+        "    sleep_ms(500)\n"
+        "    print('SYNC two')\n"
+        "    sleep_ms(1000)\n"
+        "    result = count\n"
+        "finally:\n"
+        "    ring.clear()\n"
+        "    try:\n"
+        "        other.clear()\n"
+        "    except NameError:\n"
+        "        pass\n"
+        "    sleep_ms(300)\n"
+    )
+
+    def one():
+        seen["one"] = emu.state(first)
+
+    def two():
+        seen["two"] = (emu.state(first), emu.state(second))
+
+    count, _ = run(bridge, script, {"one": one, "two": two})
+    assert count == 8
+    # One ring: 60 mA for it alone, default brightness 26, all pixels blue.
+    assert register(seen["one"], 1, 0x002) == "0000ff" * 8
+    assert register(seen["one"], 1, 0x001) == "1a"
+    assert register(seen["one"], 1, 0x007) == "3c00"
+    # Two rings share the 60 mA: 30 each; the second one is green.
+    assert register(seen["two"][0], 1, 0x007) == "1e00"
+    assert register(seen["two"][1], 1, 0x007) == "1e00"
+    assert register(seen["two"][1], 1, 0x001) == "1a"
+    assert register(seen["two"][1], 1, 0x002) == "00ff00" * 8
+    # The ring is always switched off at the end.
+    for ring_id in (first, second):
+        assert register(emu.state(ring_id), 1, 0x002) == "00" * 24
+
+
+def test_restart_between_two_clicks_counts_both_hardware(emu, bridge):
+    key = emu.plug("keycap")
+    plugged_at = time.monotonic()
+    script = (
+        "from time import sleep_ms\n"
+        "from jacdac import KeycapButton\n"
+        "button = KeycapButton()\n"
+        "button.is_connected()\n"
+        "print('SYNC click one')\n"
+        "sleep_ms(1000)\n"
+        "before = button.get_presses()\n"
+        "print('SYNC restart')\n"
+        "sleep_ms(900)\n"
+        "button.is_connected()\n"  # sees the restart, subscribes again
+        "sleep_ms(100)\n"
+        "print('SYNC click two')\n"
+        "sleep_ms(1000)\n"
+        "result = [before, button.get_presses()]\n"
+    )
+    result, _ = run(
+        bridge,
+        script,
+        {
+            "click one": lambda: emu.click(key),
+            "restart": lambda: restart_after_settling(emu, key, plugged_at),
+            "click two": lambda: emu.click(key),
+        },
+    )
+    assert result == [1, 1]  # the event counter starts again: the second click is not dropped
+
+
+def test_restarted_ring_gets_brightness_and_cap_again_hardware(emu, bridge):
+    ring_id = emu.plug("ring")
+    plugged_at = time.monotonic()
+    seen = {}
+    script = (
+        "from time import sleep_ms\n"
+        "from jacdac import RgbRing\n"
+        "ring = RgbRing()\n"
+        "try:\n"
+        "    ring.fill((255, 0, 0))\n"
+        "    sleep_ms(300)\n"
+        "    print('SYNC restart')\n"
+        "    sleep_ms(900)\n"
+        "    result = ring.num_pixels()\n"  # sees the restart, writes its configuration again
+        "    sleep_ms(300)\n"
+        "    print('SYNC check')\n"
+        "    sleep_ms(500)\n"
+        "finally:\n"
+        "    ring.clear()\n"
+        "    sleep_ms(300)\n"
+    )
+
+    def check():
+        seen["state"] = emu.state(ring_id)
+
+    count, _ = run(
+        bridge,
+        script,
+        {
+            "restart": lambda: restart_after_settling(emu, ring_id, plugged_at),
+            "check": check,
+        },
+    )
+    assert count == 8
+    assert register(seen["state"], 1, 0x001) == "1a"  # brightness written again
+    assert register(seen["state"], 1, 0x007) == "3c00"  # and the current cap
+
+
+def test_unplug_then_replug_hardware(emu, bridge):
+    sensor_id = emu.plug("light")
+    emu.level(sensor_id, 40)
+    script = (
+        "from time import sleep_ms\n"
+        "from jacdac import LightSensor\n"
+        "sensor = LightSensor()\n"
+        "bound = sensor.is_connected()\n"
+        "print('SYNC unplug')\n"
+        "sleep_ms(2800)  # GONE_MS (2000) plus a margin\n"
+        "gone = sensor.is_connected()\n"
+        "reading = sensor.light_level()\n"
+        "print('SYNC replug')\n"
+        "sleep_ms(1200)\n"
+        "back = sensor.is_connected()\n"
+        "result = {'bound': bound, 'gone': gone, 'reading_is_nan': reading != reading,\n"
+        "          'back': back, 'level': sensor.light_level()}\n"
+    )
+    result, lines = run(
+        bridge,
+        script,
+        {"unplug": lambda: emu.unplug(sensor_id), "replug": lambda: emu.replug(sensor_id)},
+    )
+    assert result["bound"] is True
+    assert result["gone"] is False
+    assert result["reading_is_nan"] is True
+    assert result["back"] is True
+    assert result["level"] == pytest.approx(40, abs=TOLERANCE)
+    assert any(line.endswith("not on the Jacdac bus (J01)") for line in lines), lines
+
+
+def test_two_of_a_kind_get_different_ids_hardware(emu, bridge):
+    low = emu.plug("keycap")
+    high = emu.plug("keycap")
+    assert low < high  # the library takes the modules in id order
+    script = (
+        "from jacdac import KeycapButton\n"
+        "first = KeycapButton(0)\n"
+        "second = KeycapButton(1)\n"
+        "result = [first.device_id(), second.device_id()]\n"
+    )
+    result, lines = run(bridge, script)
+    assert result == [low, high]
+    assert any(line.endswith("(J02)") for line in lines), lines
+
+
+def test_choose_binds_the_clicked_one_hardware(emu, bridge):
+    emu.plug("keycap")
+    clicked = emu.plug("keycap")
+    # The sentence of choose() is the sync line: it is printed before the listening starts,
+    # so the click goes 600 ms later, on the emulator's clock.
+    script = (
+        "import jacdac\n"
+        "from jacdac import KeycapButton\n"
+        "jacdac.get_bus()\n"
+        "button = KeycapButton.choose('SYNC choose', timeout_ms=20000)\n"
+        "result = [button.is_connected(), button.device_id()]\n"
+    )
+    result, _ = run(bridge, script, {"choose": lambda: emu.after(600, f"click {clicked}")})
+    assert result == [True, clicked]
+
+
+def test_faults_mute_get_gives_nan_until_next_announce_hardware(emu, bridge):
+    sensor_id = emu.plug("light")
+    emu.level(sensor_id, 40)
+    script = (
+        "import jacdac\n"
+        "from time import sleep_ms\n"
+        "from jacdac import LightSensor\n"
+        "sensor = LightSensor()\n"
+        "normal = sensor.light_level()\n"
+        "bus = jacdac.get_bus()\n"
+        "print('SYNC mute')\n"
+        "sleep_ms(300)\n"
+        "silent = sensor.light_level()\n"
+        "marked = bus.devices()[0].mute\n"
+        "print('SYNC normal')\n"
+        "sleep_ms(1000)\n"  # two announces
+        "unmarked = not bus.devices()[0].mute\n"
+        "result = {'normal': normal, 'silent_is_nan': silent != silent, 'marked': marked,\n"
+        "          'unmarked': unmarked, 'back': sensor.light_level()}\n"
+    )
+    result, _ = run(
+        bridge,
+        script,
+        {
+            "mute": lambda: emu.mute(sensor_id, "get"),
+            "normal": lambda: emu.mute(sensor_id, "none"),
+        },
+    )
+    assert result["normal"] == pytest.approx(40, abs=TOLERANCE)
+    assert result["silent_is_nan"] is True
+    assert result["marked"] is True
+    assert result["unmarked"] is True
+    assert result["back"] == pytest.approx(40, abs=TOLERANCE)
+
+
+def test_faults_mute_ack_makes_set_fail_hardware(emu, bridge):
+    ring_id = emu.plug("ring")
+    script = (
+        "import jacdac\n"
+        "from time import sleep_ms\n"
+        "from jacdac import RgbRing\n"
+        "ring = RgbRing()\n"
+        "try:\n"
+        "    ring.num_pixels()\n"  # bound and configured
+        "    led = ring._services[0]\n"
+        "    bus = jacdac.get_bus()\n"
+        "    print('SYNC mute')\n"
+        "    sleep_ms(300)\n"
+        "    failed = led.set_brightness(100)\n"
+        "    marked = bus.devices()[0].mute\n"
+        "    print('SYNC normal')\n"
+        "    sleep_ms(1000)\n"
+        "    result = {'failed': failed, 'marked': marked, 'again': led.set_brightness(26)}\n"
+        "finally:\n"
+        "    ring.clear()\n"
+        "    sleep_ms(300)\n"
+    )
+    result, _ = run(
+        bridge,
+        script,
+        {
+            "mute": lambda: emu.mute(ring_id, "ack"),
+            "normal": lambda: emu.mute(ring_id, "none"),
+        },
+    )
+    assert result == {"failed": False, "marked": True, "again": True}
+
+
+def test_identify_reaches_the_module_hardware(emu, bridge):
+    key = emu.plug("keycap")
+    script = (
+        "from time import sleep_ms\n"
+        "from jacdac import KeycapButton\n"
+        "button = KeycapButton()\n"
+        "button.identify()\n"
+        "sleep_ms(300)\n"
+        "result = True\n"
+    )
+    run(bridge, script)
+    commands = emu.state(key)["commands"]
+    assert [0, 0x81, ""] in commands, commands  # CONTROL service, identify, no payload
+
+
+def test_traffic_of_a_reading_loop_is_printed_hardware(emu, bridge):
+    knob = emu.plug("rotary")
+    stats = {}
+    script = (
+        "from time import sleep_ms\n"
+        "from jacdac import RotaryButton\n"
+        "knob = RotaryButton()\n"
+        "knob.is_connected()\n"
+        "print('SYNC start')\n"
+        "sleep_ms(300)\n"
+        "for _ in range(20):\n"
+        "    knob.position()\n"
+        "    sleep_ms(60)\n"  # over 50 ms: no reply reused
+        "print('SYNC end')\n"
+        "sleep_ms(300)\n"
+        "result = True\n"
+    )
+    run(
+        bridge,
+        script,
+        {"start": emu.stats, "end": lambda: stats.update(emu.stats())},
+    )
+    # No assertion: the rate depends on the fix of micropython-steami-lib#784.
+    print(f"Traffic seen by the emulator during 20 position() calls ({knob}): {stats}")
+    assert stats, "the emulator gave no traffic figures"
