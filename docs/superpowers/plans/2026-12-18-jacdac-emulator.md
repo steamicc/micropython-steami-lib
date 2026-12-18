@@ -19,10 +19,11 @@ handshake; the scenario suite.
 
 ## Global Constraints
 
-- Start after https://github.com/steamicc/micropython-steami-lib/pull/785 is merged (it changes
-  `lib/jacdac/jacdac.py`: `_write` under `disable_irq`, a 50 ms reply cache in `Bus.get`; and
-  `tests/fake_machine/jacdac_line.py`: fake `disable_irq`/`enable_irq`). Branch from the
-  `origin/main` that contains it.
+- Draft https://github.com/steamicc/micropython-steami-lib/pull/785 (#784, still open and may
+  change or be dropped) touches `lib/jacdac/jacdac.py` and `tests/fake_machine/jacdac_line.py`.
+  Do not depend on its content: branch from the latest `origin/main`, and before starting ask
+  the session « Banc d'essai V1c » where #785 stands; if it merged meanwhile, rebase. The
+  scenario waits (over 50 ms after a value change) are harmless with or without a reply cache.
 - `lib/jacdac` is not modified by this plan. The emulator subclasses `Bus`; it reuses
   `pack_frame`, `frame_end`, `iter_packets`, `Bus._write`, `Bus.poll`, never the client side.
 - Code under `tests/jacdac_emulator/` runs on CPython and on MicroPython: no `dataclasses`,
@@ -252,7 +253,7 @@ handshake; the scenario suite.
   (discovery, keycap, rotary, slider/light, magnet, ring, restart, unplug, two of a kind with
   `choose()`, faults, identify, traffic `stats` printed). Board scripts print `SYNC <name>`
   once bound; the test's `on_line` sends the emulator actions on that line. Waits: 1 s after
-  each action batch; reading tests wait over 50 ms after a `level` (reply cache of #785);
+  each action batch; reading tests wait over 50 ms after a `level` (in case a reply cache lands, see #785);
   `restart` at least 1 s after `plug`.
 - [ ] **Step 2: Run** `python -m pytest tests/test_jacdac_emulated_hardware.py -v`: every test
   skipped (no ports), and `make ci` green.
