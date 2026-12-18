@@ -69,14 +69,18 @@ def run(bridge, script, on_sync=None):
     """Run `script` on the tested board; call `on_sync[name]()` on each "SYNC <name>" line.
 
     Returns (result, lines): the decoded `result` of the script and every line it printed.
+    Fails if a handler of `on_sync` never ran: its emulator actions were never sent.
     """
     handlers = on_sync or {}
     lines = []
+    seen = set()
 
     def on_line(line):
         lines.append(line)
         if line.startswith("SYNC "):
-            handler = handlers.get(line[5:].strip())
+            name = line[5:].strip()
+            seen.add(name)
+            handler = handlers.get(name)
             if handler is not None:
                 handler()
 
@@ -85,6 +89,8 @@ def run(bridge, script, on_sync=None):
     )
     for line in lines:
         print(line)
+    missing = sorted(set(handlers) - seen)
+    assert not missing, f"the board script never printed SYNC {missing}; lines: {lines}"
     return result, lines
 
 
@@ -117,7 +123,9 @@ def test_discovery_names_the_six_modules_hardware(emu, bridge):
     }
     script = (
         "import jacdac\n"
+        "from time import sleep_ms\n"
         "bus = jacdac.get_bus()\n"
+        "sleep_ms(1000)\n"  # two more announces each: one lost announce does not fail the test
         "classes = {d.id.hex(): list(d.services) for d in bus.devices()}\n"
         "named = jacdac.devices()\n"
         "result = {'classes': classes, 'named': named}\n"
@@ -436,7 +444,11 @@ def test_two_of_a_kind_get_different_ids_hardware(emu, bridge):
     high = emu.plug("keycap")
     assert low < high  # the library takes the modules in id order
     script = (
+        "import jacdac\n"
+        "from time import sleep_ms\n"
         "from jacdac import KeycapButton\n"
+        "jacdac.get_bus()\n"
+        "sleep_ms(1000)\n"  # two more announces each: one lost announce does not fail the test
         "first = KeycapButton(0)\n"
         "second = KeycapButton(1)\n"
         "result = [first.device_id(), second.device_id()]\n"
@@ -568,6 +580,6 @@ def test_traffic_of_a_reading_loop_is_printed_hardware(emu, bridge):
         script,
         {"start": emu.stats, "end": lambda: stats.update(emu.stats())},
     )
-    # No assertion: the rate depends on the fix of micropython-steami-lib#784.
+    # No assertion on the rate: it depends on the fix of micropython-steami-lib#784.
     print(f"Traffic seen by the emulator during 20 position() calls ({knob}): {stats}")
-    assert stats, "the emulator gave no traffic figures"
+    assert stats.get("gets", 0) > 0, f"the emulator saw no get: {stats}"

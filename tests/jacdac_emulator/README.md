@@ -47,9 +47,13 @@ plug):
 ls -l /dev/serial/by-id/
 ```
 
-Before touching either board, follow the bench rules of the repository owner (every live
-session agrees, the emulator board runs the current MicroPython firmware release, both boards
-are given back under `battery_status`).
+Bench rules, before touching either board (flash, `mpremote`, serial port):
+
+- Every live session working on the bench has answered "libre" (free), each one explicitly.
+  Silence is not an agreement.
+- The emulator board runs the current MicroPython firmware release.
+- Both boards are given back under the `battery_status` firmware, then checked: the `STeaMi`
+  volume is back, there is no `FAIL.TXT`, and serial output arrives at 115200 baud.
 
 ## Running the suite
 
@@ -73,6 +77,11 @@ Text over USB serial, one command per line, one answer per command (`OK <json>` 
 `after <ms> <command>`. Kinds: `keycap`, `rotary`, `slider`, `light`, `magnet`, `ring`. The
 table, the answers and the value conversions are in the "Control protocol" section of the
 design document above; that section is the contract (a change bumps `protocol`).
+
+`print()` blocks on the board's serial port (115200 baud): a large `state` answer (about 2 KB
+for a ring with many writes) stops the Jacdac loop for about 175 ms, during which no get is
+answered. Read `state` while the board script sleeps or after it, never while it reads
+modules.
 
 ## Running the emulator by hand
 
