@@ -10,7 +10,10 @@ license = {text = "GPL-3.0-or-later"}
 requires-python = ">=3.10"
 
 [project.optional-dependencies]
-dev = ["ruff==0.17.6", "micropython-stm32-stubs>=1.24"]
+# Stubs of the firmware's MicroPython (v1.29.0), exact versions: they feed the
+# API file of the release (scripts/extract_api.py) and type checking.
+api = ["micropython-stm32-stubs==1.29.0.post1", "micropython-stdlib-stubs==1.29.0.post2"]
+dev = ["micropython-steami-lib[api]", "ruff==0.17.6"]
 test = ["pytest==9.2.0", "pyyaml==6.0.4", "mpremote>=1.0"]
 flash = ["pyocd>=0.44"]
 

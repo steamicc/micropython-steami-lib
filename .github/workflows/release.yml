@@ -94,6 +94,13 @@ jobs:
       - name: Build the Jacdac .mpy files
         run: make jacdac-mpy VERSION="v${{ needs.release.outputs.new-release-version }}"
 
+      # The public API of this release, for the online editor: built from the
+      # sources of the tag with the stubs pinned in pyproject.toml ("api" extra).
+      - name: Describe the public API
+        run: |
+          python3 -m pip install ".[api]"
+          make api VERSION="v${{ needs.release.outputs.new-release-version }}"
+
       - name: Attach MicroPython firmware to release
         env:
           GH_TOKEN: ${{ steps.generate_token.outputs.token }}
@@ -104,15 +111,18 @@ jobs:
           cp "${BUILD_DIR}/firmware.hex" "steami-micropython-firmware-${VERSION}.hex"
           cp "${BUILD_DIR}/firmware.bin" "steami-micropython-firmware-${VERSION}.bin"
           cp ".build/jacdac-mpy/jacdac-mpy-${VERSION}.zip" .
+          cp ".build/api/steami-api-${VERSION}.json" .
           (cd .build/jacdac-mpy && sha256sum *.mpy) > mpy.sha256
           sha256sum "steami-micropython-firmware-${VERSION}.hex" \
             "steami-micropython-firmware-${VERSION}.bin" \
-            "jacdac-mpy-${VERSION}.zip" > SHA256SUMS
+            "jacdac-mpy-${VERSION}.zip" \
+            "steami-api-${VERSION}.json" > SHA256SUMS
           cat mpy.sha256 >> SHA256SUMS
           gh release upload "$VERSION" \
             "steami-micropython-firmware-${VERSION}.hex" \
             "steami-micropython-firmware-${VERSION}.bin" \
             "jacdac-mpy-${VERSION}.zip" \
+            "steami-api-${VERSION}.json" \
             .build/jacdac-mpy/*.mpy \
             SHA256SUMS \
             --clobber
