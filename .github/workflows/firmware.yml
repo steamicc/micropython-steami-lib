@@ -61,6 +61,17 @@ jobs:
         if: steps.decide.outputs.build == 'true'
         run: make jacdac-mpy VERSION=v0.0.0
 
+      # The public API file of a release: it must build on every pull request,
+      # and its table of MicroPython names (scripts/micropython_api.py) must be
+      # for the MicroPython version of the fork that was just built.
+      - name: "📖 Build the API file"
+        if: steps.decide.outputs.build == 'true'
+        run: make api VERSION=v0.0.0
+
+      - name: "📖 Check the MicroPython version of the API table"
+        if: steps.decide.outputs.build == 'true'
+        run: python3 scripts/extract_api.py --check-fork .build/micropython-steami
+
       - name: "📦 Check the firmware files"
         if: steps.decide.outputs.build == 'true'
         run: |

@@ -3,18 +3,16 @@
 The online editor downloads steami-api-<version>.json to complete and explain
 what a program types: a name missing or invented here is a function the editor
 suggests and the board does not have. The tests run on the real library
-sources and on the stubs installed by the `dev` extra (the CI installs them).
+sources and on the table of MicroPython names written by hand in
+scripts/micropython_api.py (nothing to install: the standard library is enough).
 """
 
 import ast
-import importlib.metadata
 import importlib.util
 import json
-import re
 from pathlib import Path
 
 import pytest
-import tomllib
 import yaml
 
 ROOT = Path(__file__).parent.parent
@@ -28,8 +26,7 @@ _spec.loader.exec_module(extract_api)
 
 @pytest.fixture(scope="module")
 def api():
-    # No skip: without the stubs (pip install -e ".[dev]") this fails, loudly.
-    return extract_api.extraire(LIB, extract_api.stubs_dir(), "v9.9.9")
+    return extract_api.extraire(LIB, "v9.9.9")
 
 
 def _names(api):
@@ -182,29 +179,18 @@ def test_packages_expose_what_they_export_mock(api):
     assert "compute_dominant_frequency" not in api["modules"]["im34dt05"]["fonctions"]
 
 
-def test_stub_modules_are_the_closed_list_mock(api):
-    stubs = {name for name, info in api["modules"].items() if info["source"] == "stubs"}
-    assert stubs == {"time", "random", "math", "machine", "struct", "gc", "sys"}
+def test_micropython_modules_are_the_closed_list_mock(api):
+    table = {name for name, info in api["modules"].items() if info["source"] == "micropython"}
+    assert table == {"time", "random", "math", "machine", "struct", "gc", "sys"}
+    assert not [n for n, i in api["modules"].items() if i["source"] not in ("lib", "micropython")]
     assert api["modules"]["time"]["fonctions"]["sleep_ms"] == [["ms", None]]
     assert "randint" in api["modules"]["random"]["fonctions"]
     assert "collect" in api["modules"]["gc"]["fonctions"]
     assert "sqrt" in api["modules"]["math"]["fonctions"]
-
-
-def test_every_listed_stub_name_is_in_the_result_and_nothing_else_mock(api):
-    for name, wanted in extract_api.STUB_API.items():
-        module = api["modules"][name]
-        assert sorted(module["fonctions"]) == sorted(wanted.get("fonctions", ()))
-        assert module["constantes"] == sorted(wanted.get("constantes", ()))
-        assert sorted(module["classes"]) == sorted(wanted.get("classes", ()))
-        for cls, members in wanted.get("classes", {}).items():
-            content = module["classes"][cls]
-            shown = [*content["methodes"], *content["proprietes"], *content["constantes"]]
-            assert sorted(shown) == sorted(members), cls
+    assert extract_api._table().VERSION == "v1.29.0"
 
 
 def test_names_the_firmware_does_not_have_are_left_out_mock(api):
-    # MICROPY_PY_SYS_ATEXIT is 0 and TRACEBACKLIMIT needs the EVERYTHING ROM level
     sys_module = api["modules"]["sys"]
     assert "atexit" not in sys_module["fonctions"]
     assert "tracebacklimit" not in sys_module["constantes"]
@@ -218,7 +204,6 @@ def test_names_the_firmware_does_not_have_are_left_out_mock(api):
         "unpack_from",
     }
     classes = api["modules"]["machine"]["classes"]
-    # stubs generated on a STM32F405 board
     assert not {"drive", "DRIVE_0", "PULL_HOLD", "AF9_CAN1"} & {
         *classes["Pin"]["methodes"],
         *classes["Pin"]["constantes"],
@@ -228,8 +213,12 @@ def test_names_the_firmware_does_not_have_are_left_out_mock(api):
     assert not {"IRQ_BREAK", "INV_TX"} & set(classes["UART"]["constantes"])
 
 
+def _machine(api):
+    return api["modules"]["machine"]
+
+
 def test_machine_has_its_classes_functions_and_constants_mock(api):
-    machine = api["modules"]["machine"]
+    machine = _machine(api)
     assert set(machine["classes"]) == {"Pin", "ADC", "I2C", "SPI", "UART", "Timer", "RTC"}
     assert {"reset", "reset_cause", "freq", "unique_id", "lightsleep", "deepsleep", "idle"} <= set(
         machine["fonctions"]
@@ -242,11 +231,63 @@ def test_machine_has_its_classes_functions_and_constants_mock(api):
     assert machine["classes"]["SPI"]["constantes"] == ["LSB", "MSB"]
 
 
-def test_overloads_give_the_most_complete_signature_mock(api):
-    i2c = api["modules"]["machine"]["classes"]["I2C"]
-    assert [name for name, _ in i2c["init"]] == ["id", "scl", "sda", "freq", "timeout"]
-    pin = api["modules"]["machine"]["classes"]["Pin"]
-    assert pin["methodes"]["value"] == [["x", None]]
+def test_i2c_and_spi_of_the_firmware_are_the_software_ones_mock(api):
+    classes = _machine(api)["classes"]
+    i2c = classes["I2C"]
+    # the board has no hardware I2C bus: start, stop, readinto, write raise
+    assert [n for n, _ in i2c["init"]] == ["id", "freq", "timeout"]
+    assert not {"init", "start", "stop", "readinto", "write"} & set(i2c["methodes"])
+    assert {"scan", "readfrom", "writeto", "readfrom_mem", "writeto_mem"} <= set(i2c["methodes"])
+    assert "scl" not in str(i2c) and "sda" not in str(i2c)
+    spi = classes["SPI"]
+    assert "sck" not in str(spi) and "mosi" not in str(spi) and "miso" not in str(spi)
+    assert [n for n, _ in spi["init"]][:2] == ["id", "baudrate"]
+
+
+def test_signatures_checked_against_the_c_sources_mock(api):
+    machine = _machine(api)
+    classes = machine["classes"]
+    functions = machine["fonctions"]
+    assert [p for p, _ in functions["freq"]] == ["sysclk", "hclk", "pclk1", "pclk2"]
+    assert all(d == "..." for _, d in functions["freq"])
+    assert functions["lightsleep"] == [["time_ms", "..."]]
+    assert functions["deepsleep"] == [["time_ms", "..."]]
+    pin = classes["Pin"]
+    assert pin["methodes"]["value"] == [["value", "..."]]
+    assert pin["methodes"]["mode"] == [] and pin["methodes"]["pull"] == []
+    assert pin["init"][:2] == [["id", None], ["mode", "..."]]
+    assert pin["methodes"]["init"][0] == ["mode", None]
+    assert "drive" not in str(pin["init"]) and "drive" not in str(pin["methodes"]["init"])
+    assert [p for p, _ in pin["methodes"]["irq"]] == ["handler", "trigger", "hard"]
+    assert classes["RTC"]["init"] == [] and classes["RTC"]["methodes"]["init"] == []
+    assert classes["RTC"]["methodes"]["datetime"] == [["datetimetuple", "..."]]
+    assert classes["ADC"]["init"] == [["pin", None]]
+    uart = classes["UART"]
+    assert ["baudrate", None] in uart["methodes"]["init"]
+    for name in ("tx", "rx", "txbuf", "rts", "cts"):
+        assert name not in [p for p, _ in uart["init"] + uart["methodes"]["init"]]
+    assert uart["methodes"]["read"] == [["nbytes", "..."]]
+    assert uart["methodes"]["readinto"] == [["buf", None], ["nbytes", "..."]]
+    assert classes["Timer"]["init"][0] == ["id", "-1"]
+    assert {"freq", "tick_hz"} <= {p for p, _ in classes["Timer"]["init"]}
+    random = api["modules"]["random"]["fonctions"]
+    assert random["randrange"] == [["start", None], ["stop", "..."], ["step", "1"]]
+    assert api["modules"]["math"]["fonctions"]["log"] == [["x", None], ["base", "..."]]
+    assert api["modules"]["gc"]["fonctions"]["threshold"] == [["amount", "..."]]
+
+
+def test_no_required_parameter_follows_an_optional_one_mock(api):
+    assert extract_api.problems_of_signatures(api["modules"]) == []
+
+
+def test_a_required_parameter_after_an_optional_one_is_reported_mock():
+    modules = {
+        "m": {
+            "fonctions": {"f": [["a", "1"], ["b", None]]},
+            "classes": {},
+        }
+    }
+    assert "m.f: b" in extract_api.problems_of_signatures(modules)[0]
 
 
 def test_no_positional_marker_and_star_names_keep_their_star_mock(api):
@@ -259,8 +300,8 @@ def test_no_positional_marker_and_star_names_keep_their_star_mock(api):
     assert ["*v", None] in api["modules"]["struct"]["fonctions"]["pack"]
 
 
-def test_an_unknown_stub_default_is_the_text_three_dots_mock(api):
-    assert ["sample_ns", "..."] in api["modules"]["machine"]["classes"]["ADC"]["init"]
+def test_an_unknown_default_is_the_text_three_dots_mock(api):
+    assert ["secs", "..."] in [api["modules"]["time"]["fonctions"]["localtime"][0]]
     assert 'default that is\nthe text "..." is an UNKNOWN default' in extract_api.__doc__
 
 
@@ -275,7 +316,7 @@ def test_unparsed_text_of_defaults_mock(api):
 
 
 def test_result_is_deterministic_mock(api):
-    again = extract_api.extraire(LIB, extract_api.stubs_dir(), "v9.9.9")
+    again = extract_api.extraire(LIB, "v9.9.9")
     assert extract_api.serialiser(api) == extract_api.serialiser(again)
     text = extract_api.serialiser(api)
     assert json.loads(text) == api
@@ -295,7 +336,7 @@ def test_a_name_that_cannot_be_found_fails_mock(tmp_path):
     package.mkdir(parents=True)
     (package / "__init__.py").write_text('__all__ = ["Missing"]\n', encoding="utf-8")
     with pytest.raises(extract_api.ExtractError, match="Missing"):
-        extract_api.extraire(lib, extract_api.stubs_dir(), "dev")
+        extract_api.extraire(lib, "dev")
 
 
 def test_extraction_of_a_small_library_mock(tmp_path):
@@ -316,7 +357,7 @@ def test_extraction_of_a_small_library_mock(tmp_path):
         "    def ping(self, loud=True):\n        pass\n",
         encoding="utf-8",
     )
-    result = extract_api.extraire(lib, extract_api.stubs_dir(), "dev")["modules"]["demo_chip"]
+    result = extract_api.extraire(lib, "dev")["modules"]["demo_chip"]
     assert result["constantes"] == ["LIMIT"]
     assert result["fonctions"] == {
         "helper": [["a", None], ["b", "2"], ["*rest", None], ["key", "None"], ["**extra", None]]
@@ -341,7 +382,7 @@ def test_an_object_made_at_import_time_is_an_instance_mock(tmp_path):
         "    @property\n    def name(self):\n        return 'x'\n\n\nBoard = _Board()\n",
         encoding="utf-8",
     )
-    result = extract_api.extraire(lib, extract_api.stubs_dir(), "dev")["modules"]["demo"]
+    result = extract_api.extraire(lib, "dev")["modules"]["demo"]
     assert result["classes"] == {}
     assert result["instances"] == {
         "Board": {
@@ -352,25 +393,6 @@ def test_an_object_made_at_import_time_is_an_instance_mock(tmp_path):
     }
 
 
-def test_stubs_are_pinned_to_the_version_installed_mock():
-    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    pinned = {}
-    for requirement in project["project"]["optional-dependencies"]["api"]:
-        name, version = re.fullmatch(r"([\w.-]+)==(\S+)", requirement).groups()
-        pinned[name] = version
-    assert set(pinned) == {"micropython-stm32-stubs", "micropython-stdlib-stubs"}
-    for name, version in pinned.items():
-        assert importlib.metadata.version(name) == version
-    # the stubs of MicroPython v1.29.0 are the ones of the firmware
-    assert pinned["micropython-stm32-stubs"].startswith(extract_api.MICROPYTHON + ".")
-
-
-def test_dev_extra_includes_the_api_extra_mock():
-    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    dev = project["project"]["optional-dependencies"]["dev"]
-    assert "micropython-steami-lib[api]" in dev
-
-
 def test_release_attaches_the_api_file_mock():
     data = yaml.safe_load((WORKFLOWS / "release.yml").read_text(encoding="utf-8"))
     steps = data["jobs"]["micropython-firmware"]["steps"]
@@ -378,13 +400,110 @@ def test_release_attaches_the_api_file_mock():
     def index(text):
         return next(i for i, step in enumerate(steps) if text in str(step.get("run", "")))
 
-    install = index('pip install ".[api]"')
     api = index("make api")
     attach = index("gh release upload")
-    assert install <= api < attach
+    assert api < attach
+    assert not [s for s in steps if "pip install" in str(s.get("run", "")) and "api" in str(s)]
     assert 'VERSION="v${{ needs.release.outputs.new-release-version }}"' in steps[api]["run"]
     run = steps[attach]["run"]
     sums = run.split("sha256sum", 1)[1].split("> SHA256SUMS")[0]
     assert "steami-api-${VERSION}.json" in sums
     assert run.index("steami-api-${VERSION}.json") < run.index("> SHA256SUMS")
     assert "steami-api-${VERSION}.json" in run.split("gh release upload", 1)[1]
+
+
+def test_the_pull_request_workflow_builds_the_api_and_checks_the_version_mock():
+    data = yaml.safe_load((WORKFLOWS / "firmware.yml").read_text(encoding="utf-8"))
+    steps = next(job["steps"] for job in data["jobs"].values() if "steps" in job)
+    runs = [str(step.get("run", "")) for step in steps]
+    jacdac = next(i for i, run in enumerate(runs) if "make jacdac-mpy" in run)
+    api = next(i for i, run in enumerate(runs) if "make api" in run)
+    check = next(
+        i for i, run in enumerate(runs) if "--check-fork .build/micropython-steami" in run
+    )
+    assert jacdac < api < check
+    assert steps[api]["if"] == steps[check]["if"] == "steps.decide.outputs.build == 'true'"
+    release = (WORKFLOWS / "release.yml").read_text(encoding="utf-8")
+    assert "--check-fork" not in release
+
+
+def test_pyproject_has_no_api_extra_mock():
+    assert "api" not in (ROOT / "pyproject.toml").read_text(encoding="utf-8").split("[tool.")[0]
+
+
+def _fork(tmp_path, major, minor, micro):
+    (tmp_path / "py").mkdir()
+    (tmp_path / "py" / "mpconfig.h").write_text(
+        f"#define MICROPY_VERSION_MAJOR {major}\n#define MICROPY_VERSION_MINOR {minor}\n"
+        f"#define MICROPY_VERSION_MICRO {micro}\n",
+        encoding="utf-8",
+    )
+    return tmp_path
+
+
+def test_check_fork_accepts_the_version_of_the_table_mock(tmp_path):
+    assert extract_api.fork_version(_fork(tmp_path, 1, 29, 0)) == "v1.29.0"
+    extract_api.check_fork(tmp_path)
+
+
+def test_check_fork_fails_clearly_on_another_version_mock(tmp_path):
+    with pytest.raises(extract_api.ExtractError, match=r"v1\.30\.0.*v1\.29\.0"):
+        extract_api.check_fork(_fork(tmp_path, 1, 30, 0))
+
+
+def test_check_fork_fails_without_version_mock(tmp_path):
+    (tmp_path / "py").mkdir()
+    (tmp_path / "py" / "mpconfig.h").write_text("nothing\n", encoding="utf-8")
+    with pytest.raises(extract_api.ExtractError, match="MICROPY_VERSION"):
+        extract_api.check_fork(tmp_path)
+
+
+def test_a_module_without_public_name_fails_naming_it_mock(tmp_path):
+    lib = tmp_path / "lib"
+    package = lib / "empty-chip" / "empty_chip"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text('"""Nothing exported."""\n', encoding="utf-8")
+    with pytest.raises(extract_api.ExtractError, match="empty_chip"):
+        extract_api.extraire(lib, "dev")
+
+
+def test_init_without_all_re_exports_what_it_imports_mock(tmp_path):
+    lib = tmp_path / "lib"
+    package = lib / "demo" / "demo"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text(
+        "from .device import Chip, helper as tool\nimport os\n", encoding="utf-8"
+    )
+    (package / "device.py").write_text(
+        "class Chip:\n    def go(self):\n        pass\n\n\ndef helper(x):\n    pass\n",
+        encoding="utf-8",
+    )
+    result = extract_api.extraire(lib, "dev")["modules"]["demo"]
+    assert set(result["classes"]) == {"Chip"}
+    assert result["fonctions"] == {"tool": [["x", None]]}
+
+
+def test_a_method_alias_is_a_method_with_the_same_parameters_mock(tmp_path):
+    lib = tmp_path / "lib"
+    package = lib / "demo" / "demo"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text("from .device import Chip\n", encoding="utf-8")
+    (package / "device.py").write_text(
+        "class Chip:\n    LIMIT = 3\n    OTHER = LIMIT\n\n"
+        "    def rising(self, pin, debounce=5):\n        pass\n\n"
+        "    raising = rising\n",
+        encoding="utf-8",
+    )
+    chip = extract_api.extraire(lib, "dev")["modules"]["demo"]["classes"]["Chip"]
+    assert (
+        chip["methodes"]["raising"]
+        == chip["methodes"]["rising"]
+        == [["pin", None], ["debounce", "5"]]
+    )
+    assert chip["constantes"] == ["LIMIT", "OTHER"]
+
+
+def test_the_mcp23009e_alias_is_a_method_mock(api):
+    chip = api["modules"]["mcp23009e"]["classes"]["MCP23009E"]
+    assert chip["methodes"]["interrupt_on_raising"] == chip["methodes"]["interrupt_on_rising"]
+    assert "interrupt_on_raising" not in chip["constantes"]

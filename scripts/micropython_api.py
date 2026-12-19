@@ -1,0 +1,275 @@
+"""The MicroPython API of the firmware, written by hand, for the API file of a release.
+
+Plain data, read by scripts/extract_api.py ("source": "micropython"). Nothing
+here comes from stubs: the stubs describe other boards (a STM32F405) and
+CPython, so each name and each signature was checked in the C sources of the
+firmware, the fork steamicc/micropython-steami, branch stm32-steami-rev1d-final
+(commit a26fcd3 on 2026-12-19, read with `git show origin/...:path`, no
+checkout), for the board STEAM32_WB55RG: ROM level EXTRA_FEATURES
+(ports/stm32/mpconfigport.h:35), double floats, STM32WB55, MICROPY_PREVIEW_VERSION_2
+= 0 (py/mpconfig.h:68). The file:line next to each entry are those of that commit.
+
+A signature is the text of a parameter list: "name" is required (the C code
+raises without it), "name=default" is optional, with its real default when the
+argument table gives it and "..." when the argument is optional with no
+meaningful default (absent, or "keep the current value"). "*args" keeps its
+star; keyword-only parameters ("*, x") are listed in order without the marker.
+No required parameter follows an optional one. Parameter names are those of the
+MicroPython documentation, or of the C argument table when the documentation
+has none.
+
+When the firmware moves to another MicroPython or changes an option that
+one of these modules depends on, check this file again; the pull request
+workflow (firmware.yml) fails when VERSION differs from the fork's
+py/mpconfig.h (MICROPY_VERSION_MAJOR/MINOR/MICRO).
+"""
+
+# Names are written as words, one block per module, to compare them with the C sources.
+# ruff: noqa: SIM905, C420
+
+VERSION = "v1.29.0"
+
+MODULES = {
+    # extmod/modtime.c; ports/stm32/mpconfigport.h:111-113 (gmtime..., time, time_ns on)
+    "time": {
+        "fonctions": {
+            "gmtime": "secs=...",  # modtime.c:77 (0..1 argument; gmtime = localtime, :203)
+            "localtime": "secs=...",  # modtime.c:77
+            "mktime": "local_time",  # modtime.c:97 (1 argument, an 8- or 9-tuple)
+            "sleep": "secs",  # modtime.c:131
+            "sleep_ms": "ms",  # modtime.c:140
+            "sleep_us": "us",  # modtime.c:149
+            "ticks_add": "ticks, delta",  # modtime.c:197
+            "ticks_cpu": "",  # modtime.c:164
+            "ticks_diff": "ticks1, ticks2",  # modtime.c:176
+            "ticks_ms": "",  # modtime.c:154
+            "ticks_us": "",  # modtime.c:159
+            "time": "",  # modtime.c:108
+            "time_ns": "",  # modtime.c:115
+        },
+    },
+    # extmod/modrandom.c (EXTRA_FUNCS and float on)
+    "random": {
+        "fonctions": {
+            "choice": "sequence",  # modrandom.c:185
+            "getrandbits": "n",  # modrandom.c:101
+            "randint": "a, b",  # modrandom.c:175
+            "random": "",  # modrandom.c:205
+            "randrange": "start, stop=..., step=1",  # modrandom.c:164 (1..3; one argument is the stop)
+            "seed": "n=None",  # modrandom.c:120 (0..1)
+            "uniform": "a, b",  # modrandom.c:212
+        },
+    },
+    # py/modmath.c; every MICROPY_PY_MATH_* option is on at the EXTRA level
+    "math": {
+        "fonctions": {
+            # one argument, MATH_FUN_1* (modmath.c:99-220), mp_math_*_obj :292-385
+            **{
+                name: "x"
+                for name in (
+                    "acos acosh asin asinh atan atanh ceil cos cosh degrees erf erfc exp "
+                    "expm1 fabs factorial floor frexp gamma isfinite isinf isnan lgamma "
+                    "log10 log2 modf radians sin sinh sqrt tan tanh trunc"
+                ).split()
+            },
+            "atan2": "y, x",  # modmath.c:160 (MATH_FUN_2)
+            "copysign": "x, y",  # modmath.c:175
+            "fmod": "x, y",  # modmath.c:188
+            "isclose": "a, b, rel_tol=1e-9, abs_tol=0",  # modmath.c:255 (KW; rel_tol :228, abs_tol :229)
+            "ldexp": "x, exp",  # modmath.c:201 (MATH_FUN_2_FLT_INT)
+            "log": "x, base=...",  # modmath.c:279 (1..2)
+            "pow": "x, y",  # modmath.c:116
+        },
+        "constantes": ["e", "inf", "nan", "pi", "tau"],  # modmath.c:391-396
+    },
+    # py/modgc.c (gc and MICROPY_ENABLE_GC on, ALLOC_THRESHOLD at CORE level)
+    "gc": {
+        "fonctions": {
+            "collect": "",  # modgc.c:42
+            "disable": "",  # modgc.c:49
+            "enable": "",  # modgc.c:56
+            "isenabled": "",  # modgc.c:61
+            "mem_alloc": "",  # modgc.c:82
+            "mem_free": "",  # modgc.c:74
+            "threshold": "amount=...",  # modgc.c:100 (0..1: without argument, returns the value)
+        },
+    },
+    # py/modstruct.c
+    "struct": {
+        "fonctions": {
+            "calcsize": "fmt",  # modstruct.c:121
+            "pack": "fmt, *v",  # modstruct.c:232 (1..max)
+            "pack_into": "fmt, buffer, offset, *v",  # modstruct.c:258 (3..max)
+            "unpack": "fmt, data, offset=0",  # modstruct.c:265: same object as unpack_from
+            "unpack_from": "fmt, data, offset=0",  # modstruct.c:180 (2..3)
+        },
+    },
+    # py/modsys.c; PS1_PS2, STDFILES, MAXSIZE at EXTRA; ATEXIT, EXC_INFO, SETTRACE off;
+    # GETSIZEOF, INTERN, TRACEBACKLIMIT only at EVERYTHING
+    "sys": {
+        "fonctions": {
+            "exit": "retval=0",  # modsys.c:201 (0..1)
+            "print_exception": "exc, file=sys.stdout",  # modsys.c:220 (1..2)
+        },
+        # modsys.c:312-377; platform is "pyboard" (mpconfigport.h:94)
+        "constantes": (
+            "argv byteorder implementation maxsize modules path platform ps1 ps2 stderr "
+            "stdin stdout version version_info"
+        ).split(),
+    },
+    # extmod/modmachine.c, ports/stm32/modmachine.c, ports/stm32/mpconfigport.h:114-168
+    "machine": {
+        "fonctions": {
+            "deepsleep": "time_ms=...",  # extmod/modmachine.c:122 (0..1)
+            "disable_irq": "",  # modmachine.c:132
+            "enable_irq": "state",  # modmachine.c:139
+            # modmachine.c:111 (0..4); stm32 modmachine.c:356-376 reads sysclk, ahb, apb1, apb2
+            "freq": "sysclk=..., hclk=..., pclk1=..., pclk2=...",
+            "idle": "",  # modmachine.c:80
+            "lightsleep": "time_ms=...",  # modmachine.c:117 (0..1)
+            "reset": "",  # modmachine.c:87
+            "reset_cause": "",  # modmachine.c:92
+            "time_pulse_us": "pin, pulse_level, timeout_us=1000000",  # extmod/machine_pulse.c:78 (2..3)
+            "unique_id": "",  # modmachine.c:101
+        },
+        # ports/stm32/modmachine.c:112-116
+        "constantes": "DEEPSLEEP_RESET HARD_RESET PWRON_RESET SOFT_RESET WDT_RESET".split(),
+        "classes": {
+            # ports/stm32/pin.c; legacy names on (MICROPY_PY_MACHINE_PIN_LEGACY = !PREVIEW_VERSION_2),
+            # ALT_SUPPORT on (mpconfigboard_common.h:57,62)
+            "Pin": {
+                # pin.c:250 (1..any: Pin(id), or init arguments after the id), :337-344
+                "init": "id, mode=..., pull=None, af=-1, value=..., alt=-1",
+                "methodes": {
+                    "af": "",  # pin.c:545
+                    "af_list": "",  # :494
+                    "debug": "state=...",  # :318 (class method, 1..2)
+                    "dict": "dict=...",  # :306 (class method)
+                    "gpio": "",  # :518
+                    "high": "",  # :428 (= on)
+                    "init": "mode, pull=None, af=-1, value=..., alt=-1",  # :402 (mode required: :337)
+                    "irq": "handler=None, trigger=Pin.IRQ_RISING | Pin.IRQ_FALLING, hard=False",  # :434-436
+                    "low": "",  # :421 (= off)
+                    "mapper": "fun=...",  # :294 (class method)
+                    "mode": "",  # :527 (getter)
+                    "name": "",  # :461
+                    "names": "",  # :480
+                    "off": "",  # :421
+                    "on": "",  # :428
+                    "pin": "",  # :510
+                    "port": "",  # :502
+                    "pull": "",  # :536 (getter)
+                    "value": "value=...",  # :414 (0..1)
+                },
+                "constantes": (
+                    "IN OUT OPEN_DRAIN ALT ALT_OPEN_DRAIN ANALOG PULL_UP PULL_DOWN IRQ_RISING "
+                    "IRQ_FALLING OUT_PP OUT_OD AF_PP AF_OD PULL_NONE "
+                    # AF constants: output of boards/make-pins.py on stm32wb55_af.csv and the
+                    # board's pins.csv (pins_af_const.h)
+                    "AF12_TIM1 AF14_TIM16 AF14_TIM17 AF14_TIM2 AF1_TIM1 AF1_TIM2 AF2_TIM2 "
+                    "AF3_SPI2 AF3_TIM1 AF4_I2C1 AF4_I2C3 AF5_SPI1 AF5_SPI2 AF7_USART1 AF8_LPUART1"
+                ).split(),
+            },
+            # ports/stm32/machine_adc.c:635; the options of extmod/machine_adc.c are off
+            # (modmachine.h:40-70): only read_u16 remains. CORE_VBAT and CORE_VDD depend on
+            # the HAL of the WB: left out.
+            "ADC": {
+                "init": "pin",  # machine_adc.c:635 (exactly 1 argument: mp_arg_check_num 1, 1)
+                "methodes": {"read_u16": ""},  # extmod/machine_adc.c:101
+                "constantes": ["CORE_TEMP", "CORE_VREF", "VREF"],  # machine_adc.c:602-606
+            },
+            # ports/stm32/machine_i2c.c: STM32WB has no hardware driver, the bus is the soft one
+            # (:133-185) with only `transfer` in its protocol (:231-233): init, start, stop,
+            # readinto and write raise OSError "I2C operation not supported"
+            # (extmod/machine_i2c.c:324, 363, 377, 391, 415); scl and sda are refused (:215).
+            "I2C": {
+                "init": "id, freq=400000, timeout=50000",  # machine_i2c.c:197-201 (id required)
+                "methodes": {
+                    "deinit": "",  # extmod/machine_i2c.c:339
+                    "readfrom": "addr, nbytes, stop=True",  # :445 (3..4)
+                    "readfrom_into": "addr, buf, stop=True",  # :459
+                    "readfrom_mem": "addr, memaddr, nbytes, addrsize=8",  # :584-587, :609
+                    "readfrom_mem_into": "addr, memaddr, buf, addrsize=8",  # :630
+                    "scan": "",  # :357
+                    "writeto": "addr, buf, stop=True",  # :474
+                    "writeto_mem": "addr, memaddr, buf, addrsize=8",  # :651
+                    "writevto": "addr, vector, stop=True",  # :520
+                },
+                "constantes": [],
+            },
+            # ports/stm32/machine_spi.c (protocol with init, deinit, transfer: :140-144);
+            # extmod/machine_spi.c; sck, mosi and miso are refused (:76)
+            "SPI": {
+                "init": "id, baudrate=500000, polarity=0, phase=0, bits=8, firstbit=SPI.MSB",  # :55-63
+                "methodes": {
+                    "deinit": "",  # extmod/machine_spi.c:55
+                    "init": "baudrate=-1, polarity=-1, phase=-1, bits=-1, firstbit=-1",  # :109-113 (ports/stm32/machine_spi.c)
+                    "read": "nbytes, write=0",  # :70 (2..3)
+                    "readinto": "buf, write=0",  # :79 (2..3)
+                    "write": "buf",  # :87
+                    "write_readinto": "write_buf, read_buf",  # :100
+                },
+                "constantes": ["LSB", "MSB"],  # extmod/machine_spi.c:110-111
+            },
+            # ports/stm32/machine_uart.c: init table :172-182, constructor :321-423 (id, then the
+            # init arguments); extmod/machine_uart.c table :138-166; streams py/stream.c
+            "UART": {
+                "init": (
+                    "id, baudrate=..., bits=8, parity=None, stop=1, flow=0, timeout=0, "
+                    "timeout_char=0, rxbuf=-1, read_buf_len=64"
+                ),
+                "methodes": {
+                    "any": "",  # extmod/machine_uart.c:84
+                    "deinit": "",  # :77
+                    "flush": "",  # py/stream.c:502
+                    "init": (
+                        "baudrate, bits=8, parity=None, stop=1, flow=0, timeout=0, "
+                        "timeout_char=0, rxbuf=-1, read_buf_len=64"
+                    ),  # ports/stm32/machine_uart.c:172-182 (baudrate required)
+                    "irq": "handler=None, trigger=0, hard=False",  # shared/runtime/mpirq.c:40-44
+                    "read": "nbytes=...",  # py/stream.c:252 (1..2)
+                    "readchar": "",  # extmod/machine_uart.c:112
+                    "readinto": "buf, nbytes=...",  # py/stream.c:318 (2..3)
+                    "readline": "size=...",  # py/stream.c:420 (1..2)
+                    "sendbreak": "",  # extmod/machine_uart.c:101
+                    "txdone": "",  # :91
+                    "write": "buf",  # py/stream.c:308 (2..4: max_len and offset forms undocumented)
+                    "writechar": "char",  # extmod/machine_uart.c:120
+                },
+                "constantes": [
+                    "CTS",
+                    "IRQ_RX",
+                    "IRQ_RXIDLE",
+                    "RTS",
+                ],  # ports/stm32/machine_uart.c:48-52
+            },
+            # extmod/machine_timer.c (the soft timer on this port)
+            "Timer": {
+                "init": (  # :98-109 (id optional, only -1), :45-52
+                    "id=-1, mode=Timer.PERIODIC, callback=..., period=..., tick_hz=1000, "
+                    "freq=None, hard=False"
+                ),
+                "methodes": {
+                    "deinit": "",  # :138
+                    "init": (
+                        "mode=Timer.PERIODIC, callback=..., period=..., tick_hz=1000, "
+                        "freq=None, hard=False"
+                    ),  # :47-52
+                },
+                "constantes": ["ONE_SHOT", "PERIODIC"],  # :144-145
+            },
+            # ports/stm32/rtc.c
+            "RTC": {
+                "init": "",  # :598 (no argument)
+                "methodes": {
+                    "calibration": "cal=...",  # :920 (1..2)
+                    "datetime": "datetimetuple=...",  # :699 (1..2)
+                    "info": "",  # :622
+                    "init": "",  # :610
+                    "wakeup": "timeout, callback=None",  # :870 (2..4: wakeup(None), wakeup(ms, callback))
+                },
+                "constantes": [],
+            },
+        },
+    },
+}

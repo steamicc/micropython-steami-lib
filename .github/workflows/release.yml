@@ -95,11 +95,9 @@ jobs:
         run: make jacdac-mpy VERSION="v${{ needs.release.outputs.new-release-version }}"
 
       # The public API of this release, for the online editor: built from the
-      # sources of the tag with the stubs pinned in pyproject.toml ("api" extra).
+      # sources of the tag and scripts/micropython_api.py (standard library only).
       - name: Describe the public API
-        run: |
-          python3 -m pip install ".[api]"
-          make api VERSION="v${{ needs.release.outputs.new-release-version }}"
+        run: make api VERSION="v${{ needs.release.outputs.new-release-version }}"
 
       - name: Attach MicroPython firmware to release
         env:
