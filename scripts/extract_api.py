@@ -36,14 +36,15 @@ Format (version 1). Every key below is always present, possibly empty:
        "instances": {"<Name>": {                    # object made at import time
            "methodes": {...}, "proprietes": [...], "constantes": [...]}}}}}
 
-A parameter is [name, default or null]: null means no default, a text is the
-default as ast.unparse writes it ("'CENTER'", "0"). "*args" and "**kwargs" keep
+A parameter is [name, default or null], or [name, default or null, true] when it
+is keyword-only (after "*": Timer(-1, Timer.PERIODIC) raises, mode= is needed);
+a required keyword-only parameter may follow an optional one. Null means no
+default, a text is the default as ast.unparse writes it ("'CENTER'", "0"). "*args" and "**kwargs" keep
 their stars; the bare "/" and "*" markers are never listed. A default that is
 the text "..." is an UNKNOWN default: the parameter is optional but has no
 meaningful default value (absent, or "keep the current value"). For the
 "micropython" modules, null means the C code requires the argument, and no
-required parameter follows an optional one.
-
+required positional parameter follows an optional one.
 """
 
 import argparse
@@ -87,7 +88,10 @@ def _decorator_names(node):
 
 
 def _params(function, drop_first):
-    """[[name, default text or None], ...] of a function, `self` left out."""
+    """[[name, default text or None], ...] of a function, `self` left out.
+
+    A keyword-only parameter (after `*` or `*args`) has a third item, True.
+    """
     args = function.args
     positional = args.posonlyargs + args.args
     defaults = [None] * (len(positional) - len(args.defaults)) + list(args.defaults)
@@ -97,7 +101,7 @@ def _params(function, drop_first):
     if args.vararg:
         result.append(["*" + args.vararg.arg, None])
     result += [
-        [a.arg, None if d is None else ast.unparse(d)]
+        [a.arg, None if d is None else ast.unparse(d), True]
         for a, d in zip(args.kwonlyargs, args.kw_defaults)
     ]
     if args.kwarg:
@@ -422,11 +426,21 @@ def _table():
 
 
 def signature(text):
-    """[[name, default or None], ...] from the text of a parameter list."""
+    """[[name, default or None], ...] from the text of a parameter list.
+
+    A bare "*" in the text starts the keyword-only parameters, which get a third item, True.
+    """
     result = []
+    keyword_only = False
     for part in text.split(", ") if text else []:
+        if part == "*":
+            keyword_only = True
+            continue
         name, equal, default = part.partition("=")
-        result.append([name, default if equal else None])
+        item = [name, default if equal else None]
+        if keyword_only:
+            item.append(True)
+        result.append(item)
     return result
 
 
@@ -445,7 +459,10 @@ def _micropython_module(table):
 
 
 def problems_of_signatures(modules):
-    """Texts naming each parameter list where a required parameter follows an optional one."""
+    """Texts naming each parameter list where a positional parameter is required after an optional one.
+
+    A required keyword-only parameter may follow an optional one: it is never positional.
+    """
     problems = []
     for name, info in modules.items():
         lists = {f"{name}.{n}": p for n, p in info["fonctions"].items()}
@@ -454,11 +471,13 @@ def problems_of_signatures(modules):
             lists.update({f"{name}.{cls}.{n}": p for n, p in content["methodes"].items()})
         for where, params in lists.items():
             optional = False
-            for param, default in params:
-                if default is not None or param.startswith("*"):
+            for param in params:
+                if len(param) == 3:  # keyword-only: no order to respect
+                    continue
+                if param[1] is not None or param[0].startswith("*"):
                     optional = True
                 elif optional:
-                    problems.append(f"{where}: {param} is required after an optional parameter")
+                    problems.append(f"{where}: {param[0]} is required after an optional parameter")
     return problems
 
 

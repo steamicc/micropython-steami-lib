@@ -27,6 +27,8 @@ build_needed = _module.build_needed
         "scripts/write_firmware_version.py",
         "scripts/firmware_build_needed.py",
         "scripts/check_isr_in_ram.py",
+        "scripts/micropython_api.py",
+        "scripts/extract_api.py",
         ".github/workflows/firmware.yml",
         ".github/workflows/release.yml",
         ".github/actions/build-micropython-firmware/action.yml",

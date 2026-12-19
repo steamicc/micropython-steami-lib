@@ -129,6 +129,9 @@ MODULES = {
             "lightsleep": "time_ms=...",  # modmachine.c:117 (0..1)
             "reset": "",  # modmachine.c:87
             "reset_cause": "",  # modmachine.c:92
+            # extmod/modmachine.c:162: the object of sys.exit (0..1 argument, an undocumented
+            # exit value that is left out)
+            "soft_reset": "",
             "time_pulse_us": "pin, pulse_level, timeout_us=1000000",  # extmod/machine_pulse.c:78 (2..3)
             "unique_id": "",  # modmachine.c:101
         },
@@ -139,7 +142,7 @@ MODULES = {
             # ALT_SUPPORT on (mpconfigboard_common.h:57,62)
             "Pin": {
                 # pin.c:250 (1..any: Pin(id), or init arguments after the id), :337-344
-                "init": "id, mode=..., pull=None, af=-1, value=..., alt=-1",
+                "init": "id, mode=..., pull=None, af=-1, *, value=..., alt=-1",
                 "methodes": {
                     "af": "",  # pin.c:545
                     "af_list": "",  # :494
@@ -147,7 +150,7 @@ MODULES = {
                     "dict": "dict=...",  # :306 (class method)
                     "gpio": "",  # :518
                     "high": "",  # :428 (= on)
-                    "init": "mode, pull=None, af=-1, value=..., alt=-1",  # :402 (mode required: :337)
+                    "init": "mode, pull=None, af=-1, *, value=..., alt=-1",  # :402 (mode required: :337; value, alt KW_ONLY :342,344)
                     "irq": "handler=None, trigger=Pin.IRQ_RISING | Pin.IRQ_FALLING, hard=False",  # :434-436
                     "low": "",  # :421 (= off)
                     "mapper": "fun=...",  # :294 (class method)
@@ -183,16 +186,16 @@ MODULES = {
             # readinto and write raise OSError "I2C operation not supported"
             # (extmod/machine_i2c.c:324, 363, 377, 391, 415); scl and sda are refused (:215).
             "I2C": {
-                "init": "id, freq=400000, timeout=50000",  # machine_i2c.c:197-201 (id required)
+                "init": "id, *, freq=400000, timeout=50000",  # machine_i2c.c:197-201 (id required, the rest KW_ONLY)
                 "methodes": {
                     "deinit": "",  # extmod/machine_i2c.c:339
                     "readfrom": "addr, nbytes, stop=True",  # :445 (3..4)
                     "readfrom_into": "addr, buf, stop=True",  # :459
-                    "readfrom_mem": "addr, memaddr, nbytes, addrsize=8",  # :584-587, :609
-                    "readfrom_mem_into": "addr, memaddr, buf, addrsize=8",  # :630
+                    "readfrom_mem": "addr, memaddr, nbytes, *, addrsize=8",  # :584-587, :609
+                    "readfrom_mem_into": "addr, memaddr, buf, *, addrsize=8",  # :630
                     "scan": "",  # :357
                     "writeto": "addr, buf, stop=True",  # :474
-                    "writeto_mem": "addr, memaddr, buf, addrsize=8",  # :651
+                    "writeto_mem": "addr, memaddr, buf, *, addrsize=8",  # :651
                     "writevto": "addr, vector, stop=True",  # :520
                 },
                 "constantes": [],
@@ -200,10 +203,10 @@ MODULES = {
             # ports/stm32/machine_spi.c (protocol with init, deinit, transfer: :140-144);
             # extmod/machine_spi.c; sck, mosi and miso are refused (:76)
             "SPI": {
-                "init": "id, baudrate=500000, polarity=0, phase=0, bits=8, firstbit=SPI.MSB",  # :55-63
+                "init": "id, baudrate=500000, *, polarity=0, phase=0, bits=8, firstbit=SPI.MSB",  # :55-63 (polarity... KW_ONLY :57-60)
                 "methodes": {
                     "deinit": "",  # extmod/machine_spi.c:55
-                    "init": "baudrate=-1, polarity=-1, phase=-1, bits=-1, firstbit=-1",  # :109-113 (ports/stm32/machine_spi.c)
+                    "init": "*, baudrate=-1, polarity=-1, phase=-1, bits=-1, firstbit=-1",  # :109-113 (all KW_ONLY) (ports/stm32/machine_spi.c)
                     "read": "nbytes, write=0",  # :70 (2..3)
                     "readinto": "buf, write=0",  # :79 (2..3)
                     "write": "buf",  # :87
@@ -215,7 +218,7 @@ MODULES = {
             # init arguments); extmod/machine_uart.c table :138-166; streams py/stream.c
             "UART": {
                 "init": (
-                    "id, baudrate=..., bits=8, parity=None, stop=1, flow=0, timeout=0, "
+                    "id, baudrate=..., bits=8, parity=None, stop=1, *, flow=0, timeout=0, "
                     "timeout_char=0, rxbuf=-1, read_buf_len=64"
                 ),
                 "methodes": {
@@ -223,7 +226,7 @@ MODULES = {
                     "deinit": "",  # :77
                     "flush": "",  # py/stream.c:502
                     "init": (
-                        "baudrate, bits=8, parity=None, stop=1, flow=0, timeout=0, "
+                        "baudrate, bits=8, parity=None, stop=1, *, flow=0, timeout=0, "
                         "timeout_char=0, rxbuf=-1, read_buf_len=64"
                     ),  # ports/stm32/machine_uart.c:172-182 (baudrate required)
                     "irq": "handler=None, trigger=0, hard=False",  # shared/runtime/mpirq.c:40-44
@@ -246,17 +249,93 @@ MODULES = {
             # extmod/machine_timer.c (the soft timer on this port)
             "Timer": {
                 "init": (  # :98-109 (id optional, only -1), :45-52
-                    "id=-1, mode=Timer.PERIODIC, callback=..., period=..., tick_hz=1000, "
+                    "id=-1, *, mode=Timer.PERIODIC, callback=..., period=..., tick_hz=1000, "
                     "freq=None, hard=False"
                 ),
                 "methodes": {
                     "deinit": "",  # :138
                     "init": (
-                        "mode=Timer.PERIODIC, callback=..., period=..., tick_hz=1000, "
+                        "*, mode=Timer.PERIODIC, callback=..., period=..., tick_hz=1000, "
                         "freq=None, hard=False"
                     ),  # :47-52
                 },
                 "constantes": ["ONE_SHOT", "PERIODIC"],  # :144-145
+            },
+            # ports/stm32/machine_pwm.c: constructor :548 (pin first, then the init arguments),
+            # init table :519-523 (extmod/machine_pwm.c:128-136 for the methods); duty() is off
+            # (MICROPY_PY_MACHINE_PWM_DUTY is not defined for this port)
+            "PWM": {
+                "init": "dest, freq=..., *, duty_u16=..., duty_ns=..., invert=...",
+                "methodes": {
+                    "deinit": "",  # extmod/machine_pwm.c:130
+                    "duty_ns": "value=...",  # :136 (1..2)
+                    "duty_u16": "value=...",  # :135 (1..2)
+                    "freq": "value=...",  # :131 (1..2)
+                    "init": "freq=..., *, duty_u16=..., duty_ns=..., invert=...",  # :129
+                },
+                "constantes": [],
+            },
+            # extmod/machine_i2c.c:690-763 (software I2C: scl and sda required, :693-696); the
+            # methods are those of the shared locals dict :653-674 (start, stop, readinto and
+            # write exist: the soft protocol has them, :745-753)
+            "SoftI2C": {
+                "init": "scl, sda, *, freq=400000, timeout=50000",  # :693-696
+                "methodes": {
+                    "deinit": "",  # :655 (no-op: deinit is NULL, :747)
+                    "init": "scl, sda, *, freq=400000, timeout=50000",  # :654
+                    "readfrom": "addr, nbytes, stop=True",  # :445
+                    "readfrom_into": "addr, buf, stop=True",  # :459
+                    "readfrom_mem": "addr, memaddr, nbytes, *, addrsize=8",  # :584-587
+                    "readfrom_mem_into": "addr, memaddr, buf, *, addrsize=8",  # :630
+                    "readinto": "buf, nack=True",  # :409 (2..3)
+                    "scan": "",  # :357
+                    "start": "",  # :371
+                    "stop": "",  # :385
+                    "write": "buf",  # :431
+                    "writeto": "addr, buf, stop=True",  # :474
+                    "writeto_mem": "addr, memaddr, buf, *, addrsize=8",  # :651
+                    "writevto": "addr, vector, stop=True",  # :520
+                },
+                "constantes": [],
+            },
+            # extmod/machine_spi.c:157-196 (constructor), :198-238 (init), locals dict :102-112;
+            # sck, mosi and miso are required keyword-only arguments (:183-187)
+            "SoftSPI": {
+                "init": (
+                    "baudrate=500000, *, polarity=0, phase=0, bits=8, firstbit=SoftSPI.MSB, "
+                    "sck, mosi, miso"
+                ),  # :159-167
+                "methodes": {
+                    "deinit": "",  # :104 (no-op)
+                    "init": (
+                        "baudrate=-1, polarity=-1, phase=-1, *, firstbit=-1, sck=..., "
+                        "mosi=..., miso=..."
+                    ),  # :202-209
+                    "read": "nbytes, write=0",  # :70
+                    "readinto": "buf, write=0",  # :79
+                    "write": "buf",  # :87
+                    "write_readinto": "write_buf, read_buf",  # :100
+                },
+                "constantes": ["LSB", "MSB"],  # :110-111
+            },
+            # extmod/machine_signal.c: the first form of the documentation, Signal(pin,
+            # invert=False); the second form (the arguments of Pin(...) plus invert=) is not
+            # described. Also callable, which a method list cannot say.
+            "Signal": {
+                "init": "pin, *, invert=False",  # :43-107 (n_args == 1, invert :98)
+                "methodes": {
+                    "off": "",  # :164
+                    "on": "",  # :163
+                    "value": "x=...",  # :162 (1..2)
+                },
+                "constantes": [],
+            },
+            # ports/stm32/machine_wdt.c, extmod/machine_wdt.c:43-48 and :79-84 (feed only: the
+            # timeout_ms method is off, MICROPY_PY_MACHINE_WDT_TIMEOUT_MS is not defined)
+            "WDT": {
+                "init": "id=0, timeout=5000",  # extmod/machine_wdt.c:46-47
+                "methodes": {"feed": ""},  # :80
+                "constantes": [],
             },
             # ports/stm32/rtc.c
             "RTC": {

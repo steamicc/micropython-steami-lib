@@ -219,7 +219,7 @@ def _machine(api):
 
 def test_machine_has_its_classes_functions_and_constants_mock(api):
     machine = _machine(api)
-    assert set(machine["classes"]) == {"Pin", "ADC", "I2C", "SPI", "UART", "Timer", "RTC"}
+    assert {"Pin", "ADC", "I2C", "SPI", "UART", "Timer", "RTC"} <= set(machine["classes"])
     assert {"reset", "reset_cause", "freq", "unique_id", "lightsleep", "deepsleep", "idle"} <= set(
         machine["fonctions"]
     )
@@ -235,21 +235,21 @@ def test_i2c_and_spi_of_the_firmware_are_the_software_ones_mock(api):
     classes = _machine(api)["classes"]
     i2c = classes["I2C"]
     # the board has no hardware I2C bus: start, stop, readinto, write raise
-    assert [n for n, _ in i2c["init"]] == ["id", "freq", "timeout"]
+    assert [p[0] for p in i2c["init"]] == ["id", "freq", "timeout"]
     assert not {"init", "start", "stop", "readinto", "write"} & set(i2c["methodes"])
     assert {"scan", "readfrom", "writeto", "readfrom_mem", "writeto_mem"} <= set(i2c["methodes"])
     assert "scl" not in str(i2c) and "sda" not in str(i2c)
     spi = classes["SPI"]
     assert "sck" not in str(spi) and "mosi" not in str(spi) and "miso" not in str(spi)
-    assert [n for n, _ in spi["init"]][:2] == ["id", "baudrate"]
+    assert [p[0] for p in spi["init"]][:2] == ["id", "baudrate"]
 
 
 def test_signatures_checked_against_the_c_sources_mock(api):
     machine = _machine(api)
     classes = machine["classes"]
     functions = machine["fonctions"]
-    assert [p for p, _ in functions["freq"]] == ["sysclk", "hclk", "pclk1", "pclk2"]
-    assert all(d == "..." for _, d in functions["freq"])
+    assert [p[0] for p in functions["freq"]] == ["sysclk", "hclk", "pclk1", "pclk2"]
+    assert all(p[1] == "..." for p in functions["freq"])
     assert functions["lightsleep"] == [["time_ms", "..."]]
     assert functions["deepsleep"] == [["time_ms", "..."]]
     pin = classes["Pin"]
@@ -258,18 +258,18 @@ def test_signatures_checked_against_the_c_sources_mock(api):
     assert pin["init"][:2] == [["id", None], ["mode", "..."]]
     assert pin["methodes"]["init"][0] == ["mode", None]
     assert "drive" not in str(pin["init"]) and "drive" not in str(pin["methodes"]["init"])
-    assert [p for p, _ in pin["methodes"]["irq"]] == ["handler", "trigger", "hard"]
+    assert [p[0] for p in pin["methodes"]["irq"]] == ["handler", "trigger", "hard"]
     assert classes["RTC"]["init"] == [] and classes["RTC"]["methodes"]["init"] == []
     assert classes["RTC"]["methodes"]["datetime"] == [["datetimetuple", "..."]]
     assert classes["ADC"]["init"] == [["pin", None]]
     uart = classes["UART"]
     assert ["baudrate", None] in uart["methodes"]["init"]
     for name in ("tx", "rx", "txbuf", "rts", "cts"):
-        assert name not in [p for p, _ in uart["init"] + uart["methodes"]["init"]]
+        assert name not in [p[0] for p in uart["init"] + uart["methodes"]["init"]]
     assert uart["methodes"]["read"] == [["nbytes", "..."]]
     assert uart["methodes"]["readinto"] == [["buf", None], ["nbytes", "..."]]
     assert classes["Timer"]["init"][0] == ["id", "-1"]
-    assert {"freq", "tick_hz"} <= {p for p, _ in classes["Timer"]["init"]}
+    assert {"freq", "tick_hz"} <= {p[0] for p in classes["Timer"]["init"]}
     random = api["modules"]["random"]["fonctions"]
     assert random["randrange"] == [["start", None], ["stop", "..."], ["step", "1"]]
     assert api["modules"]["math"]["fonctions"]["log"] == [["x", None], ["base", "..."]]
@@ -296,13 +296,16 @@ def test_no_positional_marker_and_star_names_keep_their_star_mock(api):
         for content in info["classes"].values():
             everything += [content["init"], *content["methodes"].values()]
         for params in everything:
-            assert all(name not in ("/", "*", "**") for name, _ in params)
+            assert all(param[0] not in ("/", "*", "**") for param in params)
+            assert all(
+                len(param) in (2, 3) and (len(param) == 2 or param[2] is True) for param in params
+            )
     assert ["*v", None] in api["modules"]["struct"]["fonctions"]["pack"]
 
 
 def test_an_unknown_default_is_the_text_three_dots_mock(api):
     assert ["secs", "..."] in [api["modules"]["time"]["fonctions"]["localtime"][0]]
-    assert 'default that is\nthe text "..." is an UNKNOWN default' in extract_api.__doc__
+    assert 'the text "..." is an UNKNOWN default' in " ".join(extract_api.__doc__.split())
 
 
 def test_unparsed_text_of_defaults_mock(api):
@@ -360,7 +363,13 @@ def test_extraction_of_a_small_library_mock(tmp_path):
     result = extract_api.extraire(lib, "dev")["modules"]["demo_chip"]
     assert result["constantes"] == ["LIMIT"]
     assert result["fonctions"] == {
-        "helper": [["a", None], ["b", "2"], ["*rest", None], ["key", "None"], ["**extra", None]]
+        "helper": [
+            ["a", None],
+            ["b", "2"],
+            ["*rest", None],
+            ["key", "None", True],
+            ["**extra", None],
+        ]
     }
     chip = result["classes"]["Chip"]
     assert chip == {
@@ -507,3 +516,85 @@ def test_the_mcp23009e_alias_is_a_method_mock(api):
     chip = api["modules"]["mcp23009e"]["classes"]["MCP23009E"]
     assert chip["methodes"]["interrupt_on_raising"] == chip["methodes"]["interrupt_on_rising"]
     assert "interrupt_on_raising" not in chip["constantes"]
+
+
+def _by_name(params):
+    return {p[0]: p for p in params}
+
+
+def test_keyword_only_parameters_have_a_third_item_mock(api):
+    machine = api["modules"]["machine"]["classes"]
+    # Timer(-1, Timer.PERIODIC) and I2C(1, 400000) raise on the board
+    timer = machine["Timer"]
+    assert timer["init"][0] == ["id", "-1"]
+    assert all(p[2] is True for p in timer["init"][1:]) and len(timer["init"][0]) == 2
+    assert _by_name(machine["I2C"]["init"])["freq"] == ["freq", "400000", True]
+    assert machine["I2C"]["init"][0] == ["id", None]
+    assert _by_name(machine["SPI"]["init"])["baudrate"] == ["baudrate", "500000"]
+    assert _by_name(machine["SPI"]["init"])["polarity"] == ["polarity", "0", True]
+    assert all(len(p) == 3 for p in machine["SPI"]["methodes"]["init"])
+    assert _by_name(machine["Pin"]["init"])["value"][2] is True
+    assert len(_by_name(machine["Pin"]["init"])["af"]) == 2
+    assert _by_name(machine["UART"]["init"])["stop"] == ["stop", "1"]
+    assert _by_name(machine["UART"]["init"])["flow"] == ["flow", "0", True]
+    assert _by_name(machine["I2C"]["methodes"]["readfrom_mem"])["addrsize"][2] is True
+
+
+def test_keyword_only_parameters_of_the_library_are_marked_mock(api):
+    subtitle = api["modules"]["steami_screen"]["classes"]["Screen"]["methodes"]["subtitle"]
+    assert subtitle == [["*lines", None], ["color", "DARK", True]]
+
+
+def test_a_required_keyword_only_parameter_after_an_optional_one_is_legal_mock():
+    assert extract_api.signature("baudrate=1, *, sck, mosi") == [
+        ["baudrate", "1"],
+        ["sck", None, True],
+        ["mosi", None, True],
+    ]
+    modules = {
+        "m": {
+            "fonctions": {"f": [["a", "1"], ["b", None, True]]},
+            "classes": {},
+        }
+    }
+    assert extract_api.problems_of_signatures(modules) == []
+
+
+def test_new_machine_classes_and_functions_mock(api):
+    machine = api["modules"]["machine"]
+    assert set(machine["classes"]) == {
+        "Pin", "ADC", "I2C", "SPI", "UART", "Timer", "RTC",
+        "PWM", "SoftI2C", "SoftSPI", "WDT", "Signal",
+    }  # fmt: skip
+    assert machine["fonctions"]["soft_reset"] == []
+    pwm = machine["classes"]["PWM"]
+    assert pwm["init"] == [
+        ["dest", None],
+        ["freq", "..."],
+        ["duty_u16", "...", True],
+        ["duty_ns", "...", True],
+        ["invert", "...", True],
+    ]
+    assert set(pwm["methodes"]) == {"deinit", "duty_ns", "duty_u16", "freq", "init"}
+    assert pwm["methodes"]["freq"] == [["value", "..."]]
+    soft = machine["classes"]["SoftI2C"]
+    assert soft["init"][:2] == [["scl", None], ["sda", None]]
+    assert {"start", "stop", "readinto", "write", "scan"} <= set(soft["methodes"])
+    assert soft["methodes"]["readinto"] == [["buf", None], ["nack", "True"]]
+    spi = machine["classes"]["SoftSPI"]
+    assert ["sck", None, True] in spi["init"] and spi["init"][0] == ["baudrate", "500000"]
+    assert spi["constantes"] == ["LSB", "MSB"]
+    assert machine["classes"]["WDT"]["methodes"] == {"feed": []}
+    assert machine["classes"]["WDT"]["init"] == [["id", "0"], ["timeout", "5000"]]
+    signal = machine["classes"]["Signal"]
+    assert set(signal["methodes"]) == {"on", "off", "value"}
+
+
+def test_firmware_build_needed_knows_the_api_files_mock():
+    spec = importlib.util.spec_from_file_location(
+        "firmware_build_needed", ROOT / "scripts" / "firmware_build_needed.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert module.build_needed(["scripts/micropython_api.py"])
+    assert module.build_needed(["scripts/extract_api.py"])

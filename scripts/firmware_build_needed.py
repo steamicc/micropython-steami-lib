@@ -14,7 +14,9 @@ import sys
 
 # Everything the release build (`make micropython-firmware` in release.yml)
 # reads from this repository: the frozen drivers and their manifests, the
-# build rules, the version script and the workflows and action that run them.
+# build rules, the version script, the API table and its extractor (firmware.yml
+# checks the table against the fork's MicroPython version) and the workflows and
+# action that run them.
 FIRMWARE_DIRECTORIES = ("lib/", ".github/actions/build-micropython-firmware/")
 FIRMWARE_FILES = frozenset(
     {
@@ -23,6 +25,8 @@ FIRMWARE_FILES = frozenset(
         "scripts/write_firmware_version.py",
         "scripts/firmware_build_needed.py",
         "scripts/check_isr_in_ram.py",
+        "scripts/micropython_api.py",
+        "scripts/extract_api.py",
         ".github/workflows/firmware.yml",
         ".github/workflows/release.yml",
     }
