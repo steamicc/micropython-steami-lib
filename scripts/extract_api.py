@@ -55,8 +55,10 @@ module ("lib" only), a class or an instance may have:
         "retour": <type>}}
 
 A type is the list of its alternatives: ["ButtonName", "None"]. Each one is the
-text of a Python type ("int", "tuple[int, int, int]"), a class of this file with
-its module ("steami.Vector", always a dot), or a name of the top-level "types":
+text of a Python type, one of PYTHON_TYPES below, alone or with its items ("int",
+"memoryview", "tuple[int, int, int]"), a class of this file with its module
+("steami.Vector", always a dot), or a name of the top-level "types". A reader
+ignores a text it does not know:
 
     "types": {"<Name>": {"valeurs": [["Led.RED", "steami"], ["'CENTER'", null]],
                          "autres": <type>}}
