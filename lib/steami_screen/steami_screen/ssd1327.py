@@ -20,7 +20,7 @@ class SSD1327Display:
     # (STEAMI_MIN_CONTRAST), as Arduino's isColor() false.
     is_color = False
 
-    def __init__(self, raw):
+    def __init__(self, raw: "SSD1327") -> None:
         self._raw = raw
         self.width = getattr(raw, "width", 128)
         self.height = getattr(raw, "height", 128)
@@ -30,22 +30,22 @@ class SSD1327Display:
         else:
             self._fill_rect_raw = raw.framebuf.fill_rect
 
-    def fill(self, color):
+    def fill(self, color: "ScreenColor") -> None:
         self._raw.fill(rgb_to_gray4(color))
 
-    def pixel(self, x, y, color):
+    def pixel(self, x: int, y: int, color: "ScreenColor") -> None:
         self._raw.pixel(x, y, rgb_to_gray4(color))
 
-    def text(self, string, x, y, color):
+    def text(self, string: str, x: int, y: int, color: "ScreenColor") -> None:
         self._raw.text(string, x, y, rgb_to_gray4(color))
 
-    def line(self, x1, y1, x2, y2, color):
+    def line(self, x1: int, y1: int, x2: int, y2: int, color: "ScreenColor") -> None:
         self._raw.line(x1, y1, x2, y2, rgb_to_gray4(color))
 
-    def fill_rect(self, x, y, w, h, color):
+    def fill_rect(self, x: int, y: int, w: int, h: int, color: "ScreenColor") -> None:
         self._fill_rect_raw(x, y, w, h, rgb_to_gray4(color))
 
-    def native_fill(self, color):
+    def native_fill(self, color: "ScreenColor") -> "tuple[FillRect, int]":
         """(fill_rect, value): the raw driver's fill_rect and the grey4 level of color.
 
         For many rects of one colour (the gauge arc spans): fill_rect(x, y,
@@ -53,17 +53,17 @@ class SSD1327Display:
         """
         return self._fill_rect_raw, rgb_to_gray4(color)
 
-    def rect(self, x, y, w, h, color):
+    def rect(self, x: int, y: int, w: int, h: int, color: "ScreenColor") -> None:
         gray = rgb_to_gray4(color)
         if hasattr(self._raw, "rect"):
             self._raw.rect(x, y, w, h, gray)
         else:
             self._raw.framebuf.rect(x, y, w, h, gray)
 
-    def show(self):
+    def show(self) -> None:
         self._raw.show()
 
-    def show_rows(self, y, h):
+    def show_rows(self, y: int, h: int) -> None:
         """Send only the rows y .. y + h - 1 of the frame to the panel.
 
         The whole frame when the driver has no show_rows().
@@ -74,7 +74,7 @@ class SSD1327Display:
         else:
             self._raw.show()
 
-    def draw_scaled_text(self, text, x, y, color, scale):
+    def draw_scaled_text(self, text: str, x: int, y: int, color: "ScreenColor", scale: int) -> None:
         """Draw text with true pixel-scale zoom.
 
         Each character is rendered into a temporary 8x8 MONO_HLSB framebuf,

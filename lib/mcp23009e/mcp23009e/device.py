@@ -51,7 +51,7 @@ def _get_bit(reg, bit):
 
 
 class MCP23009E(object):
-    def __init__(self, i2c, address, reset_pin, interrupt_pin=None):
+    def __init__(self, i2c: "I2C", address: int, reset_pin: "Pin", interrupt_pin: "Pin | None" = None) -> None:
         """
         Initialise le driver MCP23009E
 
@@ -119,7 +119,7 @@ class MCP23009E(object):
         # Réinitialisation hardware
         self.reset()
 
-    def reset(self):
+    def reset(self) -> None:
         """
         Effectue un reset hardware du MCP23009E
 
@@ -141,7 +141,7 @@ class MCP23009E(object):
         self.reset_pin.value(1)
         sleep_ms(10)
 
-    def power_off(self):
+    def power_off(self) -> None:
         """
         Maintient le MCP23009E en reset
 
@@ -158,7 +158,7 @@ class MCP23009E(object):
         self._stop_retry()
         self.reset_pin.value(0)
 
-    def power_on(self):
+    def power_on(self) -> None:
         self.reset_pin.value(1)
         sleep_ms(10)
 
@@ -183,7 +183,7 @@ class MCP23009E(object):
         # Désactiver les interruptions
         self._write_reg(MCP23009_GPINTEN, 0x00)
 
-    def setup(self, gpx, direction, pullup=MCP23009_NO_PULLUP, polarity=MCP23009_POL_SAME):
+    def setup(self, gpx: int, direction: "Mcp23009Direction", pullup: "Mcp23009Pullup" = MCP23009_NO_PULLUP, polarity: "Mcp23009Polarity" = MCP23009_POL_SAME) -> None:
         """
         Configure un GPIO
 
@@ -211,7 +211,7 @@ class MCP23009E(object):
         self._write_reg(MCP23009_GPPU, gppu)
         self._write_reg(MCP23009_IPOL, ipol)
 
-    def set_level(self, gpx, level):
+    def set_level(self, gpx: int, level: "Mcp23009Level") -> None:
         """
         Définit le niveau logique d'un GPIO configuré en sortie
 
@@ -232,7 +232,7 @@ class MCP23009E(object):
         gpio = _set_bit(gpio, gpx, level)
         self._write_reg(MCP23009_GPIO, gpio)
 
-    def get_level(self, gpx):
+    def get_level(self, gpx: int) -> "Mcp23009Level":
         """
         Lit le niveau logique d'un GPIO
 
@@ -258,47 +258,47 @@ class MCP23009E(object):
 
     # ===== Accesseurs pour les registres (comme dans le driver C++) =====
 
-    def set_iodir(self, value):
+    def set_iodir(self, value: int) -> None:
         """Définit le registre IODIR (Input/Output Direction)"""
         self._write_reg(MCP23009_IODIR, value)
 
-    def get_iodir(self):
+    def get_iodir(self) -> int:
         """Lit le registre IODIR (Input/Output Direction)"""
         return self._read_reg(MCP23009_IODIR)
 
-    def set_ipol(self, value):
+    def set_ipol(self, value: int) -> None:
         """Définit le registre IPOL (Input Polarity)"""
         self._write_reg(MCP23009_IPOL, value)
 
-    def get_ipol(self):
+    def get_ipol(self) -> int:
         """Lit le registre IPOL (Input Polarity)"""
         return self._read_reg(MCP23009_IPOL)
 
-    def set_gpinten(self, value):
+    def set_gpinten(self, value: int) -> None:
         """Définit le registre GPINTEN (GPIO Interrupt Enable)"""
         self._write_reg(MCP23009_GPINTEN, value)
 
-    def get_gpinten(self):
+    def get_gpinten(self) -> int:
         """Lit le registre GPINTEN (GPIO Interrupt Enable)"""
         return self._read_reg(MCP23009_GPINTEN)
 
-    def set_defval(self, value):
+    def set_defval(self, value: int) -> None:
         """Définit le registre DEFVAL (Default Value)"""
         self._write_reg(MCP23009_DEFVAL, value)
 
-    def get_defval(self):
+    def get_defval(self) -> int:
         """Lit le registre DEFVAL (Default Value)"""
         return self._read_reg(MCP23009_DEFVAL)
 
-    def set_intcon(self, value):
+    def set_intcon(self, value: int) -> None:
         """Définit le registre INTCON (Interrupt Control)"""
         self._write_reg(MCP23009_INTCON, value)
 
-    def get_intcon(self):
+    def get_intcon(self) -> int:
         """Lit le registre INTCON (Interrupt Control)"""
         return self._read_reg(MCP23009_INTCON)
 
-    def set_iocon(self, config):
+    def set_iocon(self, config: "MCP23009Config | int") -> None:
         """
         Définit le registre IOCON (I/O Configuration)
 
@@ -310,7 +310,7 @@ class MCP23009E(object):
         else:
             self._write_reg(MCP23009_IOCON, config)
 
-    def get_iocon(self):
+    def get_iocon(self) -> "MCP23009Config":
         """
         Lit le registre IOCON (I/O Configuration)
 
@@ -319,35 +319,35 @@ class MCP23009E(object):
         """
         return MCP23009Config(self._read_reg(MCP23009_IOCON))
 
-    def set_gppu(self, value):
+    def set_gppu(self, value: int) -> None:
         """Définit le registre GPPU (GPIO Pull-Up)"""
         self._write_reg(MCP23009_GPPU, value)
 
-    def get_gppu(self):
+    def get_gppu(self) -> int:
         """Lit le registre GPPU (GPIO Pull-Up)"""
         return self._read_reg(MCP23009_GPPU)
 
-    def get_intf(self):
+    def get_intf(self) -> int:
         """Lit le registre INTF (Interrupt Flag)"""
         return self._read_reg(MCP23009_INTF)
 
-    def get_intcap(self):
+    def get_intcap(self) -> int:
         """Lit le registre INTCAP (Interrupt Captured value)"""
         return self._read_reg(MCP23009_INTCAP)
 
-    def set_gpio(self, value):
+    def set_gpio(self, value: int) -> None:
         """Définit le registre GPIO"""
         self._write_reg(MCP23009_GPIO, value)
 
-    def get_gpio(self):
+    def get_gpio(self) -> int:
         """Lit le registre GPIO"""
         return self._read_reg(MCP23009_GPIO)
 
-    def set_olat(self, value):
+    def set_olat(self, value: int) -> None:
         """Définit le registre OLAT (Output Latch)"""
         self._write_reg(MCP23009_OLAT, value)
 
-    def get_olat(self):
+    def get_olat(self) -> int:
         """Lit le registre OLAT (Output Latch)"""
         return self._read_reg(MCP23009_OLAT)
 
@@ -463,7 +463,7 @@ class MCP23009E(object):
         if errors:
             raise errors[0]
 
-    def interrupt_on_change(self, gpx, callback):
+    def interrupt_on_change(self, gpx: int, callback: "Mcp23009ChangeCallback") -> None:
         """
         Active et enregistre un callback pour les changements d'état d'un GPIO
 
@@ -487,7 +487,7 @@ class MCP23009E(object):
         self.events_change[gpx] = callback
         self._enable_interrupt(gpx)
 
-    def interrupt_on_falling(self, gpx, callback):
+    def interrupt_on_falling(self, gpx: int, callback: "Mcp23009EdgeCallback") -> None:
         """
         Active et enregistre un callback pour les fronts descendants d'un GPIO
 
@@ -504,7 +504,7 @@ class MCP23009E(object):
         self.events_fall[gpx] = callback
         self._enable_interrupt(gpx)
 
-    def interrupt_on_rising(self, gpx, callback):
+    def interrupt_on_rising(self, gpx: int, callback: "Mcp23009EdgeCallback") -> None:
         """
         Active et enregistre un callback pour les fronts montants d'un GPIO
 
@@ -525,7 +525,7 @@ class MCP23009E(object):
     # 2.0.0. Same as arduino-steami-lib interruptOnRaising().
     interrupt_on_raising = interrupt_on_rising
 
-    def disable_interrupt(self, gpx):
+    def disable_interrupt(self, gpx: int) -> None:
         """
         Désactive et désenregistre tous les callbacks pour un GPIO
 
@@ -559,7 +559,7 @@ class MCP23009E(object):
             if not self._enabled:
                 self._stop_retry()
 
-    def watch_changes(self, mask, callback):
+    def watch_changes(self, mask: int, callback: "Mcp23009WatchCallback | None") -> None:
         """
         Suit les GPIO de mask avec un callback que le programme ne remplace pas
 
@@ -622,7 +622,7 @@ class MCP23009E(object):
             return exc
         return None
 
-    def watched(self):
+    def watched(self) -> int:
         """GPIO que suit le callback de watch_changes() (un bit par GPIO), 0 sans suivi"""
         return self._watched & self._enabled
 
@@ -688,7 +688,7 @@ class MCP23009E(object):
         if self._retry_timer is not None:
             self._retry_timer.deinit()
 
-    def interrupt_event(self):
+    def interrupt_event(self) -> None:
         """
         Traite les événements d'interruption du MCP23009E
 

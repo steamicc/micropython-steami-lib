@@ -40,7 +40,7 @@ _CACHE_MAX = 64
 _cache = {}
 
 
-def rgb_to_index(color):
+def rgb_to_index(color: "ScreenColor") -> int:
     """Return the palette index (0-15) nearest to a colour.
 
     The nearest entry is the one with the smallest squared RGB distance.
@@ -168,7 +168,7 @@ class GC9A01Display:
     # A colour panel: Screen keeps every widget colour as given.
     is_color = True
 
-    def __init__(self, raw):
+    def __init__(self, raw: "GC9A01") -> None:
         self._raw = raw
         self.width = getattr(raw, "width", 240)
         self.height = getattr(raw, "height", 240)
@@ -189,22 +189,22 @@ class GC9A01Display:
         self._blit = None
         self._mvs = {}
 
-    def fill(self, color):
+    def fill(self, color: "ScreenColor") -> None:
         self._raw.fill(rgb_to_index(color))
 
-    def pixel(self, x, y, color):
+    def pixel(self, x: int, y: int, color: "ScreenColor") -> None:
         self._raw.pixel(x, y, rgb_to_index(color))
 
-    def text(self, string, x, y, color):
+    def text(self, string: str, x: int, y: int, color: "ScreenColor") -> None:
         self._raw.text(string, x, y, rgb_to_index(color))
 
-    def line(self, x1, y1, x2, y2, color):
+    def line(self, x1: int, y1: int, x2: int, y2: int, color: "ScreenColor") -> None:
         self._raw.line(x1, y1, x2, y2, rgb_to_index(color))
 
-    def fill_rect(self, x, y, w, h, color):
+    def fill_rect(self, x: int, y: int, w: int, h: int, color: "ScreenColor") -> None:
         self._fill_rect_raw(x, y, w, h, rgb_to_index(color))
 
-    def native_fill(self, color):
+    def native_fill(self, color: "ScreenColor") -> "tuple[FillRect, int]":
         """(fill_rect, value): the raw driver's fill_rect and the palette index of color.
 
         For many rects of one colour (the gauge arc spans): fill_rect(x, y,
@@ -212,17 +212,17 @@ class GC9A01Display:
         """
         return self._fill_rect_raw, rgb_to_index(color)
 
-    def rect(self, x, y, w, h, color):
+    def rect(self, x: int, y: int, w: int, h: int, color: "ScreenColor") -> None:
         index = rgb_to_index(color)
         if hasattr(self._raw, "rect"):
             self._raw.rect(x, y, w, h, index)
         else:
             self._raw.framebuf.rect(x, y, w, h, index)
 
-    def show(self):
+    def show(self) -> None:
         self._raw.show()
 
-    def show_rows(self, y, h):
+    def show_rows(self, y: int, h: int) -> None:
         """Send only the rows y .. y + h - 1 of the frame to the panel.
 
         The whole frame when the driver has no show_rows().
@@ -233,7 +233,7 @@ class GC9A01Display:
         else:
             self._raw.show()
 
-    def draw_scaled_text(self, text, x, y, color, scale):
+    def draw_scaled_text(self, text: str, x: int, y: int, color: "ScreenColor", scale: int) -> None:
         """Draw text with true pixel-scale zoom.
 
         Each character is rendered into a temporary 8x8 MONO_HLSB framebuf,
@@ -278,7 +278,7 @@ class GC9A01Display:
         self._dims = (w << 16) | h
         return buf
 
-    def draw_glyphs(self, fc, glyphs, n, bold, color):
+    def draw_glyphs(self, fc: "FontFace", glyphs: list[tuple[int, int, int]] | tuple[tuple[int, int, int], ...], n: int, bold: int, color: "ScreenColor") -> None:
         """Draw Spleen glyphs of face fc, each (offset, x, y), at replication n.
 
         Only the glyph's set bits are painted, whatever the colour (BLACK

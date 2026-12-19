@@ -10,17 +10,17 @@ class Temperature(Handle):
 
     _NOUN = "temperature sensor"
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(Function.TEMPERATURE)
         self._offset = 0.0
 
-    def read(self):
+    def read(self) -> float:
         """Degrees Celsius, calibration and offset included; nan when unavailable.
 
         Calls begin() on first use.
         """
         return self._read(NAN, "temperature") + self._offset
 
-    def set_offset(self, offset_c):
+    def set_offset(self, offset_c: float) -> None:
         """Add offset_c to every read() of this object; the shared driver is not changed."""
         self._offset = float(offset_c)

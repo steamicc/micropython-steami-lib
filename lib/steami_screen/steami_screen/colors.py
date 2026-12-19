@@ -11,7 +11,7 @@ All functions accept legacy int values for backward compatibility.
 """
 
 
-def rgb_to_gray4(color):
+def rgb_to_gray4(color: "ScreenColor") -> int:
     """Convert an RGB tuple to a 4-bit grayscale value (0-15).
 
     Uses BT.601 luminance: Y = 0.299*R + 0.587*G + 0.114*B
@@ -24,7 +24,7 @@ def rgb_to_gray4(color):
     return luminance >> 4  # 0-15
 
 
-def rgb_to_rgb565(color):
+def rgb_to_rgb565(color: "ScreenColor") -> int:
     """Convert an RGB tuple to a 16-bit RGB565 integer.
 
     Accepts int for backward compatibility (treated as gray4, expanded).
@@ -37,7 +37,7 @@ def rgb_to_rgb565(color):
     return ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3)
 
 
-def rgb_to_rgb8(color):
+def rgb_to_rgb8(color: "ScreenColor") -> tuple[int, int, int]:
     """Convert a color to an RGB tuple (r, g, b).
 
     If already a tuple, returns it unchanged.

@@ -19,10 +19,10 @@ class Color(Handle):
     _NOUN = "colour sensor"
     _FALLBACK = "read() will return (0, 0, 0)."
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(Function.COLOR)
 
-    def read(self):
+    def read(self) -> tuple[int, int, int]:
         """Raw counts as a tuple (r, g, b); (0, 0, 0) when unavailable or when a
         channel cannot be read.
 
@@ -30,16 +30,16 @@ class Color(Handle):
         """
         return self._read(_ABSENT, _rgb)
 
-    def red(self):
+    def red(self) -> int:
         return self.read()[0]
 
-    def green(self):
+    def green(self) -> int:
         return self.read()[1]
 
-    def blue(self):
+    def blue(self) -> int:
         return self.read()[2]
 
-    def rgb(self):
+    def rgb(self) -> tuple[int, int, int]:
         """Hue as a tuple (r, g, b): the largest count scaled to 255, the others
         in proportion, rounded as SteamiColor::rgb() in Arduino.
 

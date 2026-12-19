@@ -16,7 +16,7 @@ _ABSENT = Vector(NAN, NAN, NAN)
 _UT_PER_LSB = 0.15  # 1.5 mG/LSB
 
 
-def calibrate_minmax(driver, seconds):
+def calibrate_minmax(driver: "LIS2MDL", seconds: float) -> bool:
     """Min/max calibration of a LIS2MDL driver over `seconds`, kept in the driver.
 
     Nothing is written to the config zone. True when every axis was turned
@@ -35,7 +35,7 @@ def calibrate_minmax(driver, seconds):
     return SteamiConfig.unturned_magnetometer_axis(*scales) is None
 
 
-def save_calibration(driver):
+def save_calibration(driver: "LIS2MDL") -> bool:
     """Write the calibration of a LIS2MDL driver to the config zone. True once written.
 
     Steami.calibrate() applies it again after a reset. Nothing is written
@@ -87,7 +87,7 @@ def save_calibration(driver):
     return True
 
 
-def calibrate_and_save(driver, seconds):
+def calibrate_and_save(driver: "LIS2MDL", seconds: float) -> bool:
     """calibrate_minmax(), then save_calibration(); nothing is saved when it failed."""
     if not calibrate_minmax(driver, seconds):
         return False
@@ -113,31 +113,31 @@ class Magnetometer(Handle):
     _NOUN = "magnetometer"
     _FALLBACK = "read() will return NAN."
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(Function.MAGNETOMETER)
 
-    def read(self):
+    def read(self) -> "Vector":
         """Vector(x, y, z) in uT, offset removed; all nan when unavailable.
 
         Calls begin() on first use.
         """
         return self._read(_ABSENT, _field_ut)
 
-    def x(self):
+    def x(self) -> float:
         return self.read().x
 
-    def y(self):
+    def y(self) -> float:
         return self.read().y
 
-    def z(self):
+    def z(self) -> float:
         return self.read().z
 
-    def strength(self):
+    def strength(self) -> float:
         """Norm of read() in uT; nan when unavailable."""
         x, y, z = self.read()
         return math.sqrt(x * x + y * y + z * z)
 
-    def calibrate(self, seconds=12, save=False):
+    def calibrate(self, seconds: float = 12, save: bool = False) -> bool:
         """Min/max calibration: turn the board in every direction meanwhile.
 
         Blocks for `seconds`. The result stays in the driver until the next

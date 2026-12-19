@@ -20,19 +20,19 @@ class Led(object):
     GREEN = "GREEN"
     BLUE = "BLUE"
 
-    def __init__(self):
+    def __init__(self) -> None:
         self._pins = {}
 
-    def on(self, color):
+    def on(self, color: "LedColor") -> None:
         """Light one colour."""
         self._pin(color).value(1)
 
-    def off(self, color=None):
+    def off(self, color: "LedColor | None" = None) -> None:
         """Turn one colour off, or the three with None."""
         for c in _COLORS if color is None else (color,):
             self._pin(c).value(0)
 
-    def toggle(self, color):
+    def toggle(self, color: "LedColor") -> None:
         """Turn one colour on when it is off, off when it is on."""
         pin = self._pin(color)
         pin.value(0 if pin.value() else 1)

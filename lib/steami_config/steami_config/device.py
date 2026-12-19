@@ -42,7 +42,7 @@ class SteamiConfigSaveError(OSError):
         WRITE_FAILED: "the write failed after the erase, the config zone is empty or partial",
     }
 
-    def __init__(self, reason):
+    def __init__(self, reason: "SteamiConfigSaveReason") -> None:
         super().__init__(self._TEXTS[reason])
         self.reason = reason
         self.zone_may_be_empty = reason in (self.ERASE_FAILED, self.WRITE_FAILED)
@@ -58,7 +58,7 @@ class SteamiConfig(object):
         bridge: a ``DaplinkBridge`` instance.
     """
 
-    def __init__(self, bridge):
+    def __init__(self, bridge: "DaplinkBridge") -> None:
         self._bridge = bridge
         self._data = {}
 
@@ -66,7 +66,7 @@ class SteamiConfig(object):
     # Persistence
     # --------------------------------------------------
 
-    def load(self):
+    def load(self) -> None:
         """Load configuration from the config zone.
 
         Falls back to empty config if the zone contains invalid JSON.
@@ -80,7 +80,7 @@ class SteamiConfig(object):
         else:
             self._data = {}
 
-    def load_strict(self):
+    def load_strict(self) -> None:
         """Load configuration from the config zone, refusing invalid JSON.
 
         Like ``load()``, but a zone that does not hold a JSON object raises
@@ -100,7 +100,7 @@ class SteamiConfig(object):
                 raise ValueError("the config zone does not hold a JSON object")
         self._data = data
 
-    def is_empty(self):
+    def is_empty(self) -> bool:
         """True when no value is set: an empty zone, but also a failed read.
 
         Check it before ``save()`` replaces a zone (``isEmpty()`` of the
@@ -108,7 +108,7 @@ class SteamiConfig(object):
         """
         return not self._data
 
-    def save(self):
+    def save(self) -> None:
         """Erase the config zone, then write the current compact JSON.
 
         Every check that can fail without touching the zone (config zone,
@@ -134,24 +134,24 @@ class SteamiConfig(object):
     # --------------------------------------------------
 
     @property
-    def board_revision(self):
+    def board_revision(self) -> int | None:
         """Board hardware revision number, or None."""
         return self._data.get("rev")
 
     @board_revision.setter
-    def board_revision(self, value):
+    def board_revision(self, value: int | None) -> None:
         if value is None:
             self._data.pop("rev", None)
         else:
             self._data["rev"] = int(value)
 
     @property
-    def board_name(self):
+    def board_name(self) -> str | None:
         """Board name string, or None."""
         return self._data.get("name")
 
     @board_name.setter
-    def board_name(self, value):
+    def board_name(self, value: str | None) -> None:
         if value is None:
             self._data.pop("name", None)
         else:
@@ -161,7 +161,7 @@ class SteamiConfig(object):
     # Temperature calibration
     # --------------------------------------------------
 
-    def set_temperature_calibration(self, sensor, gain=1.0, offset=0.0):
+    def set_temperature_calibration(self, sensor: "SteamiConfigSensor", gain: float = 1.0, offset: float = 0.0) -> None:
         """Store temperature calibration for a sensor.
 
         Args:
@@ -178,7 +178,7 @@ class SteamiConfig(object):
             self._data["tc"] = tc
         tc[key] = {"g": gain, "o": offset}
 
-    def get_temperature_calibration(self, sensor):
+    def get_temperature_calibration(self, sensor: "SteamiConfigSensor") -> dict[str, float] | None:
         """Return temperature calibration for a sensor.
 
         Returns:
@@ -195,7 +195,7 @@ class SteamiConfig(object):
             return None
         return {"gain": entry["g"], "offset": entry["o"]}
 
-    def clear_temperature_calibration(self, sensor):
+    def clear_temperature_calibration(self, sensor: "SteamiConfigSensor") -> None:
         """Remove the temperature calibration of a sensor, if any.
 
         Args:
@@ -210,7 +210,7 @@ class SteamiConfig(object):
             if not tc:
                 del self._data["tc"]
 
-    def apply_temperature_calibration(self, sensor_instance):
+    def apply_temperature_calibration(self, sensor_instance: "BME280 | ISM330DL | LIS2MDL | WSEN_HIDS | WSEN_PADS") -> None:
         """Apply stored calibration to a sensor instance.
 
         The sensor class name is used to look up calibration data.
@@ -235,13 +235,13 @@ class SteamiConfig(object):
 
     def set_magnetometer_calibration(
         self,
-        hard_iron_x=0.0,
-        hard_iron_y=0.0,
-        hard_iron_z=0.0,
-        soft_iron_x=1.0,
-        soft_iron_y=1.0,
-        soft_iron_z=1.0,
-    ):
+        hard_iron_x: float = 0.0,
+        hard_iron_y: float = 0.0,
+        hard_iron_z: float = 0.0,
+        soft_iron_x: float = 1.0,
+        soft_iron_y: float = 1.0,
+        soft_iron_z: float = 1.0,
+    ) -> None:
         """Store magnetometer hard-iron and soft-iron calibration.
 
         Args:
@@ -261,7 +261,7 @@ class SteamiConfig(object):
             "sz": soft_iron_z,
         }
 
-    def get_magnetometer_calibration(self):
+    def get_magnetometer_calibration(self) -> dict[str, float] | None:
         """Return magnetometer calibration data.
 
         Returns:
@@ -286,7 +286,7 @@ class SteamiConfig(object):
     MIN_MAGNETOMETER_RANGE_LSB = 200
 
     @staticmethod
-    def unturned_magnetometer_axis(soft_iron_x, soft_iron_y, soft_iron_z):
+    def unturned_magnetometer_axis(soft_iron_x: float, soft_iron_y: float, soft_iron_z: float) -> "MagnetometerAxis | None":
         """Return the first axis the board was not turned enough on, or None.
 
         ``"X"``, ``"Y"`` or ``"Z"`` when the range of that axis (2 x soft
@@ -299,7 +299,7 @@ class SteamiConfig(object):
                 return axis
         return None
 
-    def apply_magnetometer_calibration(self, lis2mdl_instance):
+    def apply_magnetometer_calibration(self, lis2mdl_instance: "LIS2MDL") -> None:
         """Apply stored magnetometer calibration to a LIS2MDL instance.
 
         The instance must have x_off/y_off/z_off and x_scale/y_scale/z_scale
@@ -324,7 +324,7 @@ class SteamiConfig(object):
     # Accelerometer calibration
     # --------------------------------------------------
 
-    def set_accelerometer_calibration(self, ox=0.0, oy=0.0, oz=0.0):
+    def set_accelerometer_calibration(self, ox: float = 0.0, oy: float = 0.0, oz: float = 0.0) -> None:
         """Store accelerometer bias offsets (in g).
 
         Args:
@@ -338,7 +338,7 @@ class SteamiConfig(object):
             "oz": float(oz),
         }
 
-    def get_accelerometer_calibration(self):
+    def get_accelerometer_calibration(self) -> dict[str, float] | None:
         """Return accelerometer calibration offsets.
 
         Returns:
@@ -354,7 +354,7 @@ class SteamiConfig(object):
             "oz": cal.get("oz", 0.0),
         }
 
-    def apply_accelerometer_calibration(self, ism330dl_instance):
+    def apply_accelerometer_calibration(self, ism330dl_instance: "ISM330DL") -> None:
         """Apply stored accelerometer calibration to an ISM330DL instance."""
         if type(ism330dl_instance).__name__.lower() != "ism330dl":
             return
@@ -373,11 +373,11 @@ class SteamiConfig(object):
     # Microphone calibration
     # --------------------------------------------------
 
-    def set_microphone_calibration(self, offset=0.0):
+    def set_microphone_calibration(self, offset: float = 0.0) -> None:
         """Store the dB SPL offset of the IMP34DT05 microphone (key "mi")."""
         self._data["mi"] = {"o": float(offset)}
 
-    def get_microphone_calibration(self):
+    def get_microphone_calibration(self) -> dict[str, float] | None:
         """Return {"offset": dB}, or None when absent or without a numeric "o"."""
         mi = self._data.get("mi")
         o = mi.get("o") if isinstance(mi, dict) else None
@@ -385,11 +385,11 @@ class SteamiConfig(object):
             return None
         return {"offset": float(o)}
 
-    def clear_microphone_calibration(self):
+    def clear_microphone_calibration(self) -> None:
         """Remove the microphone calibration, if any."""
         self._data.pop("mi", None)
 
-    def apply_microphone_calibration(self, imp34dt05_instance):
+    def apply_microphone_calibration(self, imp34dt05_instance: "IMP34DT05") -> bool:
         """Set the stored offset as the level offset of an IMP34DT05 driver.
 
         Returns:
@@ -405,15 +405,15 @@ class SteamiConfig(object):
     # Boot counter
     # --------------------------------------------------
 
-    def set_boot_count(self, count):
+    def set_boot_count(self, count: int) -> None:
         """Store the number of times the board has booted."""
         self._data["bc"] = int(count)
 
-    def get_boot_count(self):
+    def get_boot_count(self) -> int | None:
         """Return the stored boot count, or None."""
         return self._data.get("bc")
 
-    def increment_boot_count(self):
+    def increment_boot_count(self) -> None:
         """Increment the stored boot count by 1."""
         count = self.get_boot_count()
         if count is None:

@@ -26,7 +26,7 @@ from daplink_bridge.const import (
 class DaplinkBridge(object):
     """Low-level I2C bridge to the STM32F103 DAPLink interface."""
 
-    def __init__(self, i2c, address=DAPLINK_BRIDGE_DEFAULT_ADDR):
+    def __init__(self, i2c: "I2C", address: int = DAPLINK_BRIDGE_DEFAULT_ADDR) -> None:
         self.i2c = i2c
         self.address = address
         self._buffer_1 = bytearray(1)
@@ -68,11 +68,11 @@ class DaplinkBridge(object):
     # Device identification
     # --------------------------------------------------
 
-    def device_id(self):
+    def device_id(self) -> int:
         """Read WHO_AM_I register. Expected: 0x4C."""
         return self._read_reg(CMD_WHO_AM_I)
 
-    def firmware_version(self):
+    def firmware_version(self) -> tuple[int, int] | None:
         """Return the DAPLink firmware version as (release, date), or None.
 
         release is the N of the YYYY-MM-DD.N release name and date is
@@ -88,7 +88,7 @@ class DaplinkBridge(object):
             self._version = result
         return self._version or None
 
-    def firmware_release_name(self):
+    def firmware_release_name(self) -> str | None:
         """Return the DAPLink release name 'YYYY-MM-DD.N', 'dev', or None.
 
         'dev' is a local build (release 0). None has the meaning it has
@@ -134,7 +134,7 @@ class DaplinkBridge(object):
         """Read raw error register."""
         return self._read_reg(REG_ERROR)
 
-    def read_error(self):
+    def read_error(self) -> int:
         """Read the error register, which clears it.
 
         Return the raw byte: test it with ERROR_BAD_PARAM and
@@ -143,7 +143,7 @@ class DaplinkBridge(object):
         """
         return self._error()
 
-    def busy(self):
+    def busy(self) -> bool:
         """Return True if bridge is busy."""
         return bool(self._status() & STATUS_BUSY)
 
@@ -166,7 +166,7 @@ class DaplinkBridge(object):
     # Config zone (1 KB persistent storage in F103 internal flash)
     # --------------------------------------------------
 
-    def has_config_zone(self):
+    def has_config_zone(self) -> bool:
         """Return True if the DAPLink firmware has the config zone.
 
         Firmwares without the zone lock up on the config commands, so
@@ -208,7 +208,7 @@ class DaplinkBridge(object):
             return None
         return err == 0
 
-    def clear_config(self):
+    def clear_config(self) -> None:
         """Erase the 1 KB config zone."""
         self._wait_busy()
         self._write_cmd(CMD_CLEAR_CONFIG)
@@ -218,7 +218,7 @@ class DaplinkBridge(object):
         if err:
             raise OSError("DAPLink config clear error: 0x{:02X}".format(err))
 
-    def write_config(self, data, offset=0):
+    def write_config(self, data: bytes | bytearray | memoryview | str, offset: int = 0) -> None:
         """Write data to the config zone at the given offset.
 
         Args:
@@ -254,7 +254,7 @@ class DaplinkBridge(object):
         if err:
             raise OSError("DAPLink config write error: 0x{:02X}".format(err))
 
-    def read_config(self):
+    def read_config(self) -> bytes:
         """Read config zone content.
 
         Returns:

@@ -23,7 +23,7 @@ _NAMES = {
 _products = {}  # device id -> product identifier, read once
 
 
-def devices():
+def devices() -> list[tuple[str, str]]:
     bus = get_bus()
     bus.poll()
     listing = []

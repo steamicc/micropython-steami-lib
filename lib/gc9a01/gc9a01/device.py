@@ -76,7 +76,7 @@ class GC9A01(object):
     in RAM. Creating the object touches no pin and no bus: call init().
     """
 
-    def __init__(self, spi, dc, cs, rst=None, width=WIDTH, height=HEIGHT):
+    def __init__(self, spi: "SPI", dc: "Pin", cs: "Pin", rst: "Pin | None" = None, width: int = WIDTH, height: int = HEIGHT) -> None:
         self.spi = spi
         self.dc = dc
         self.cs = cs
@@ -114,7 +114,7 @@ class GC9A01(object):
         self._write(cmd, data)
         self.cs.value(1)
 
-    def reset(self):
+    def reset(self) -> None:
         """Hardware reset: pulse the rst pin. ValueError without one.
 
         Without an rst pin, soft_reset() resets the panel instead. Either
@@ -130,7 +130,7 @@ class GC9A01(object):
         rst.value(1)
         sleep_ms(RESET_DELAY_MS)
 
-    def soft_reset(self):
+    def soft_reset(self) -> None:
         """Software reset: the SWRESET command, then its 120 ms wait.
 
         Leaves the panel asleep with its default registers: call init() again.
@@ -139,7 +139,7 @@ class GC9A01(object):
         self._command(SWRESET)
         sleep_ms(RESET_DELAY_MS)
 
-    def init(self):
+    def init(self) -> None:
         """Reset and set up the panel, send a cleared frame, then DISPON.
 
         The reset is reset() with an rst pin, else soft_reset(). The panel
@@ -166,20 +166,20 @@ class GC9A01(object):
         self._command(DISPON)
         sleep_ms(DISPON_DELAY_MS)
 
-    def power_off(self):
+    def power_off(self) -> None:
         self._begin()
         self._command(DISPOFF)
         self._command(SLPIN)
         # SLPOUT must not follow SLPIN within 120 ms
         sleep_ms(SLEEP_DELAY_MS)
 
-    def power_on(self):
+    def power_on(self) -> None:
         self._begin()
         self._command(SLPOUT)
         sleep_ms(SLEEP_DELAY_MS)
         self._command(DISPON)
 
-    def invert(self, invert):
+    def invert(self, invert: bool) -> None:
         """Show the colours inverted (True) or as drawn (False).
 
         Same commands as GC9A01::invert() of the Arduino driver: the V1c
@@ -190,7 +190,7 @@ class GC9A01(object):
         self._begin()
         self._command(INVOFF if invert else INVON)
 
-    def rotate(self, rotate):
+    def rotate(self, rotate: bool) -> None:
         """Turn the picture by 180 degrees (True) or back (False), then show().
 
         Same MADCTL values as GC9A01::rotate() of the Arduino driver:
@@ -203,11 +203,11 @@ class GC9A01(object):
         self._command(MADCTL, bytes((ORIENT_ROTATED if rotate else ORIENT_NORMAL,)))
         self.show()
 
-    def show(self):
+    def show(self) -> None:
         """Send the whole frame, converted to RGB565 strip by strip."""
         self.show_rows(0, self.height)
 
-    def show_rows(self, y, h):
+    def show_rows(self, y: int, h: int) -> None:
         """Send only the rows y .. y + h - 1 (clipped to the panel), strip by strip."""
         y0 = max(0, y)
         y1 = min(self.height, y + h)
@@ -250,25 +250,25 @@ class GC9A01(object):
 
     # ----- drawing (colours are palette indexes 0-15) -----
 
-    def fill(self, i):
+    def fill(self, i: int) -> None:
         self.framebuf.fill(i)
 
-    def pixel(self, x, y, i=None):
+    def pixel(self, x: int, y: int, i: int | None = None) -> int | None:
         if i is None:
             return self.framebuf.pixel(x, y)
         self.framebuf.pixel(x, y, i)
         return None
 
-    def fill_rect(self, x, y, w, h, i):
+    def fill_rect(self, x: int, y: int, w: int, h: int, i: int) -> None:
         self.framebuf.fill_rect(x, y, w, h, i)
 
-    def rect(self, x, y, w, h, i):
+    def rect(self, x: int, y: int, w: int, h: int, i: int) -> None:
         self.framebuf.rect(x, y, w, h, i)
 
-    def line(self, x1, y1, x2, y2, i):
+    def line(self, x1: int, y1: int, x2: int, y2: int, i: int) -> None:
         self.framebuf.line(x1, y1, x2, y2, i)
 
-    def scroll(self, dx, dy):
+    def scroll(self, dx: int, dy: int) -> None:
         """Move the frame by dx, dy pixels; the freed rows and columns become 0.
 
         As GC9A01::scroll() of the Arduino driver, the area left behind is
@@ -289,10 +289,10 @@ class GC9A01(object):
         elif dx < 0:
             fb.fill_rect(width + dx, 0, -dx, height, 0)
 
-    def text(self, s, x, y, i):
+    def text(self, s: str, x: int, y: int, i: int) -> None:
         self.framebuf.text(s, x, y, i)
 
-    def blit(self, fb, x, y, key=-1, palette=None):
+    def blit(self, fb: "BlitSource", x: int, y: int, key: int = -1, palette: "BlitSource | None" = None) -> None:
         """Copy fb (a FrameBuffer or a (buf, w, h, fmt[, stride]) tuple) at x, y.
 
         With a palette, each source pixel value is looked up in it first:

@@ -35,7 +35,7 @@ class Pad(Handle):
 
     _NOUN = "pad expander"
 
-    def __init__(self, pad):
+    def __init__(self, pad: "PadNumber") -> None:
         if pad not in _PADS:
             raise ValueError(
                 "unknown pad {!r}: use PAD_P24, PAD_P25, PAD_P28 or PAD_P29".format(pad)
@@ -44,7 +44,7 @@ class Pad(Handle):
         self._pad = pad
         self._output = False  # set the direction at the next write
 
-    def set_input(self, pullup=True):
+    def set_input(self, pullup: bool = True) -> None:
         """Make the pad an input, with the pull-up of the expander or without it.
 
         Calls begin() on first use; does nothing when unavailable.
@@ -58,16 +58,16 @@ class Pad(Handle):
         )
         self._output = False
 
-    def set_output(self):
+    def set_output(self) -> None:
         """Make the pad an output, released (1) until write(0)."""
         self._output = False  # set the direction again, after the latch
         self.write(1)
 
-    def read(self):
+    def read(self) -> int:
         """Level of the pad, 0 or 1; 0 when unavailable."""
         return self._read(0, "get_level", self._pad)
 
-    def write(self, value):
+    def write(self, value: int) -> None:
         """Drive the pad to 0 (sinks current) or release it (1).
 
         A pad that is an input becomes an output first: the level is written

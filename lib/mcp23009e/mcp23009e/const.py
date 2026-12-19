@@ -81,7 +81,7 @@ class MCP23009Config:
     Classe pour gérer le registre IOCON (I/O Configuration) du MCP23009E
     """
 
-    def __init__(self, reg=0x00):
+    def __init__(self, reg: int = 0x00) -> None:
         """
         Initialise la configuration IOCON
 
@@ -91,65 +91,65 @@ class MCP23009Config:
         self.reg = reg & 0b00100111  # Masque pour ne garder que les bits valides
 
     # SEQOP - Sequential Operation
-    def set_seqop(self):
+    def set_seqop(self) -> "MCP23009Config":
         """Active SEQOP : l'adresse du pointeur ne s'incrémente pas"""
         self.reg |= 0x20
         return self
 
-    def clear_seqop(self):
+    def clear_seqop(self) -> "MCP23009Config":
         """Désactive SEQOP : l'adresse du pointeur s'incrémente"""
         self.reg &= ~0x20
         return self
 
-    def has_seqop(self):
+    def has_seqop(self) -> bool:
         """Vérifie si SEQOP est activé"""
         return (self.reg & 0x20) > 0
 
     # ODR - Open-Drain output
-    def set_odr(self):
+    def set_odr(self) -> "MCP23009Config":
         """Active ODR : sortie INT en drain ouvert"""
         self.reg |= 0x04
         return self
 
-    def clear_odr(self):
+    def clear_odr(self) -> "MCP23009Config":
         """Désactive ODR : sortie INT en active driver"""
         self.reg &= ~0x04
         return self
 
-    def has_odr(self):
+    def has_odr(self) -> bool:
         """Vérifie si ODR est activé"""
         return (self.reg & 0x04) > 0
 
     # INTPOL - INT Polarity
-    def set_intpol(self):
+    def set_intpol(self) -> "MCP23009Config":
         """Configure la polarité INT à Active-High"""
         self.reg |= 0x02
         return self
 
-    def clear_intpol(self):
+    def clear_intpol(self) -> "MCP23009Config":
         """Configure la polarité INT à Active-Low"""
         self.reg &= ~0x02
         return self
 
-    def has_intpol(self):
+    def has_intpol(self) -> bool:
         """Vérifie si INTPOL est configuré à Active-High"""
         return (self.reg & 0x02) > 0
 
     # INTCC - Interrupt Clearing Control
-    def set_intcc(self):
+    def set_intcc(self) -> "MCP23009Config":
         """Active INTCC : lecture de INTCAP efface l'interruption"""
         self.reg |= 0x01
         return self
 
-    def clear_intcc(self):
+    def clear_intcc(self) -> "MCP23009Config":
         """Désactive INTCC : lecture de GPIO efface l'interruption"""
         self.reg &= ~0x01
         return self
 
-    def has_intcc(self):
+    def has_intcc(self) -> bool:
         """Vérifie si INTCC est activé"""
         return (self.reg & 0x01) > 0
 
-    def get_register_value(self):
+    def get_register_value(self) -> int:
         """Retourne la valeur du registre"""
         return self.reg

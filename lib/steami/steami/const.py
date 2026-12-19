@@ -177,7 +177,7 @@ _ROUTES = {
 }
 
 
-def route(release, function):
+def route(release: "ReleaseName", function: "FunctionName") -> "tuple[ChipName, ...]":
     """Return the chips that can serve a function on a release, in order."""
     column = 1 if release == Release.V1C else 2 if release == Release.UNKNOWN else 0
     return _ROUTES[function][column]
@@ -195,7 +195,7 @@ PROBES = (
 _RELEASE_OF_DIGIT = {1: Release.V1A, 2: Release.V1B, 3: Release.V1C}
 
 
-def decode_revision(rev):
+def decode_revision(rev: int | None) -> "tuple[ReleaseName, bool] | None":
     """Decode a board revision code into (release, is_prototype), or None.
 
     Valid codes are 100..999 with generation 1 and release digit 1, 2 or 3

@@ -43,7 +43,7 @@ class MCP23009Pin:
     IRQ_LOW_LEVEL = 3
     IRQ_HIGH_LEVEL = 4
 
-    def __init__(self, mcp, pin_number, mode=-1, pull=-1, value=None):
+    def __init__(self, mcp: "MCP23009E", pin_number: int, mode: "Mcp23009PinMode" = -1, pull: "Mcp23009PinPull" = -1, value: int | None = None) -> None:
         """
         Initialise une pin virtuelle du MCP23009E
 
@@ -69,7 +69,7 @@ class MCP23009Pin:
         if mode != -1:
             self.init(mode, pull, value)
 
-    def init(self, mode=-1, pull=-1, value=None):
+    def init(self, mode: "Mcp23009PinMode" = -1, pull: "Mcp23009PinPull" = -1, value: int | None = None) -> None:
         """
         (Re)configure la pin
 
@@ -94,7 +94,7 @@ class MCP23009Pin:
         if value is not None and self._mode == self.OUT:
             self.value(value)
 
-    def value(self, x=None):
+    def value(self, x: int | None = None) -> int | None:
         """
         Obtient ou définit la valeur de la pin
 
@@ -113,26 +113,26 @@ class MCP23009Pin:
             level = MCP23009_LOGIC_HIGH if x else MCP23009_LOGIC_LOW
             self._mcp.set_level(self._pin_number, level)
 
-    def __call__(self, x=None):
+    def __call__(self, x: int | None = None) -> int | None:
         """
         Permet d'utiliser pin() comme pin.value()
         Compatible avec l'API Pin de MicroPython
         """
         return self.value(x)
 
-    def on(self):
+    def on(self) -> None:
         """Met la pin à l'état haut (1)"""
         self.value(1)
 
-    def off(self):
+    def off(self) -> None:
         """Met la pin à l'état bas (0)"""
         self.value(0)
 
-    def toggle(self):
+    def toggle(self) -> None:
         """Inverse l'état de la pin"""
         self.value(1 - self.value())
 
-    def irq(self, handler=None, trigger=IRQ_FALLING | IRQ_RISING, hard=False):
+    def irq(self, handler: "Mcp23009PinCallback | None" = None, trigger: "Mcp23009PinTrigger" = IRQ_FALLING | IRQ_RISING, hard: bool = False) -> "MCP23009Pin":
         """
         Configure une interruption sur la pin
 
@@ -199,7 +199,7 @@ class MCP23009Pin:
 
         return self
 
-    def irq_level(self):
+    def irq_level(self) -> int | None:
         """
         Niveau de la pin pour l'événement en cours de traitement
 
@@ -215,7 +215,7 @@ class MCP23009Pin:
         """
         return self._irq_level
 
-    def mode(self, mode=None):
+    def mode(self, mode: "Mcp23009PinMode | None" = None) -> "Mcp23009PinMode | None":
         """
         Obtient ou définit le mode de la pin
 
@@ -230,7 +230,7 @@ class MCP23009Pin:
         else:
             self.init(mode=mode, pull=self._pull)
 
-    def pull(self, pull=None):
+    def pull(self, pull: "Mcp23009PinPull | None" = None) -> "Mcp23009PinPull | None":
         """
         Obtient ou définit la configuration du pull-up
 
@@ -245,12 +245,12 @@ class MCP23009Pin:
         else:
             self.init(mode=self._mode, pull=pull)
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Représentation textuelle de la pin"""
         mode_str = "OUT" if self._mode == self.OUT else "IN"
         pull_str = " PULL_UP" if self._pull == self.PULL_UP else ""
         return f"MCP23009Pin({self._pin_number}, {mode_str}{pull_str})"
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         """Représentation pour le REPL"""
         return self.__str__()

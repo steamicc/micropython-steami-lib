@@ -64,7 +64,7 @@ class CurrentMeasureType(object):
     STBY = 1  # Standby Current
     MAX = 2  # Max Current
 
-    def __init__(self, value):
+    def __init__(self, value: int) -> None:
         self.value = value
 
 
@@ -80,7 +80,7 @@ class CapacityMeasureType(object):
     FULL_UF = 7  # Full Capacity Unfiltered
     DESIGN = 8  # Design Capacity
 
-    def __init__(self, value):
+    def __init__(self, value: int) -> None:
         self.value = value
 
 
@@ -89,7 +89,7 @@ class SocMeasureType(object):
     FILTERED = 0  # State of Charge Filtered (DEFAULT)
     UNFILTERED = 1  # State of Charge Unfiltered
 
-    def __init__(self, value):
+    def __init__(self, value: int) -> None:
         self.value = value
 
 
@@ -98,7 +98,7 @@ class SohMeasureType(object):
     PERCENT = 0  # State of Health Percentage (DEFAULT)
     SOH_STAT = 1  # State of Health Status Bits
 
-    def __init__(self, value):
+    def __init__(self, value: int) -> None:
         self.value = value
 
 
@@ -107,7 +107,7 @@ class TempMeasureType(object):
     BATTERY = 0  # Battery Temperature (DEFAULT)
     INTERNAL_TEMP = 1  # Internal IC Temperature
 
-    def __init__(self, value):
+    def __init__(self, value: int) -> None:
         self.value = value
 
 
@@ -116,7 +116,7 @@ class GpoutFunctionType(object):
     SOC_INT = 0  # Set GPOUT to SOC_INT functionality
     BAT_LOW = 1  # Set GPOUT to BAT_LOW functionality
 
-    def __init__(self, value):
+    def __init__(self, value: int) -> None:
         self.value = value
 
 
@@ -126,11 +126,11 @@ class BQ27441(object):
 
     def __init__(
         self,
-        i2c,
-        capacity_mAh=LIPO_BATTERY_CAPACITY,  # noqa: N803
-        address=BQ27441_I2C_ADDRESS,
-        gpout_pin=None,
-    ):
+        i2c: "I2C",
+        capacity_mAh: int = LIPO_BATTERY_CAPACITY,  # noqa: N803
+        address: int = BQ27441_I2C_ADDRESS,
+        gpout_pin: "Pin | str | None" = None,
+    ) -> None:
         self.address = address
         self.i2c = i2c
         self.gpout = None
@@ -151,15 +151,15 @@ class BQ27441(object):
         self.configure_gpout_input()
         self.power_on()
 
-    def configure_gpout_input(self):
+    def configure_gpout_input(self) -> None:
             if self.gpout_pin:
                 self.gpout = Pin(self.gpout_pin, mode=Pin.IN, pull=Pin.PULL_UP)
 
-    def configure_gpout_output(self):
+    def configure_gpout_output(self) -> None:
         if self.gpout_pin:
             self.gpout = Pin(self.gpout_pin, mode=Pin.OUT)
 
-    def power_on(self):
+    def power_on(self) -> None:
         """Wake up fuel gauge ic if in shutdown mode"""
         self.disable_shutdown_mode()
         sleep_ms(10)
@@ -168,22 +168,22 @@ class BQ27441(object):
         except Exception:
             raise
 
-    def power_off(self):
+    def power_off(self) -> None:
         """Put fuel gauge ic in shutdown mode by sending shutdown i2c cmd"""
         self.enter_shutdown_mode()
 
-    def enable_shutdown_mode(self):
+    def enable_shutdown_mode(self) -> None:
         """send i2c shutdown mode enable cmd"""
         self.execute_control_word(BQ27441_CONTROL_SHUTDOWN_ENABLE)
         self._shutdown_en = True
 
-    def enter_shutdown_mode(self):
+    def enter_shutdown_mode(self) -> None:
         """Enter shutdown mode"""
         self.configure_gpout_input()
         self.enable_shutdown_mode()
         self.execute_control_word(BQ27441_CONTROL_SHUTDOWN)
 
-    def disable_shutdown_mode(self):
+    def disable_shutdown_mode(self) -> None:
         if self.gpout_pin:
             self.configure_gpout_output()
             # toggle gpout to exit shutdown mode
@@ -193,12 +193,12 @@ class BQ27441(object):
             sleep_ms(10)
         self._shutdown_en = False
 
-    def is_valid_device(self):
+    def is_valid_device(self) -> bool:
         """Checks if device id returned matches bq27441"""
         return self.device_id() == BQ27441_DEVICE_ID
 
     # Configures the design capacity of the connected battery.
-    def set_capacity(self, capacity):
+    def set_capacity(self, capacity: int) -> bool:
         # Write to STATE subclass(82) of BQ27441 extended memory.
         # Offset 0x0A(10) Design capacity is a 2 - byte piece of data - MSB first
         cap_msb = capacity >> 8
@@ -208,7 +208,7 @@ class BQ27441(object):
 
     # Battery Characteristic Functions
 
-    def current_average(self):
+    def current_average(self) -> int:
         """Return average current"""
         try:
             result = self.current(CurrentMeasureType.AVG)
@@ -216,29 +216,29 @@ class BQ27441(object):
         except Exception:
             raise
 
-    def capacity_full(self):
+    def capacity_full(self) -> int:
         """Return full capacity (mAh)"""
         return self.capacity(CapacityMeasureType.FULL)
 
-    def capacity_remaining(self):
+    def capacity_remaining(self) -> int:
         """Return remaining capacity (mAh)"""
         return self.capacity(CapacityMeasureType.REMAIN)
 
-    def state_of_charge(self):
+    def state_of_charge(self) -> int:
         """Return remaining charge %"""
         return self.soc(SocMeasureType.FILTERED)
 
-    def state_of_health(self):
+    def state_of_health(self) -> int:
         """Return state of health %"""
         return self.soh(SohMeasureType.PERCENT)
 
     # Reads and returns the battery voltage
-    def voltage_mv(self):
+    def voltage_mv(self) -> int:
         """Return current voltage"""
         return self.read_word(BQ27441_COMMAND_VOLTAGE)
 
     # Reads and returns the specified current measurement
-    def current(self, current_measure_type):
+    def current(self, current_measure_type: "Bq27441CurrentType") -> int:
         current = 0
         if current_measure_type == CurrentMeasureType.AVG:
             current = self.read_word(BQ27441_COMMAND_AVG_CURRENT)
@@ -252,7 +252,7 @@ class BQ27441(object):
         return current
 
     # Reads and returns the specified capacity measurement
-    def capacity(self, capacity_measure_type):
+    def capacity(self, capacity_measure_type: "Bq27441CapacityType") -> int:
         capacity = 0
         if capacity_measure_type == CapacityMeasureType.REMAIN:
             return self.read_word(BQ27441_COMMAND_REM_CAPACITY)
@@ -277,11 +277,11 @@ class BQ27441(object):
 
     # Reads and returns measured average power
 
-    def power(self):
+    def power(self) -> int:
         return self.read_word(BQ27441_COMMAND_AVG_POWER)
 
     # Reads and returns specified state of charge measurement
-    def soc(self, soc_measure_type=SocMeasureType.FILTERED):
+    def soc(self, soc_measure_type: "Bq27441SocType" = SocMeasureType.FILTERED) -> int:
         soc_ret = 0
         if soc_measure_type == SocMeasureType.FILTERED:
             soc_ret = self.read_word(BQ27441_COMMAND_SOC)
@@ -291,7 +291,7 @@ class BQ27441(object):
         return soc_ret
 
     # Reads and returns specified state of health measurement
-    def soh(self, soh_measure_type=SohMeasureType.PERCENT):
+    def soh(self, soh_measure_type: "Bq27441SohType" = SohMeasureType.PERCENT) -> int:
         soh_raw = self.read_word(BQ27441_COMMAND_SOH)
         soh_status = soh_raw >> 8
         soh_percent = soh_raw & 0x00FF
@@ -309,24 +309,24 @@ class BQ27441(object):
         else:
             raise ValueError("Unsupported TempMeasureType: {!r}".format(temp_measure_type))
 
-    def temperature(self, temp_measure_type=TempMeasureType.BATTERY):
+    def temperature(self, temp_measure_type: "Bq27441TemperatureType" = TempMeasureType.BATTERY) -> float:
         return self._read_temperature_dk(temp_measure_type) / 10.0 - 273.15
 
-    def temperature_k(self, temp_measure_type=TempMeasureType.BATTERY):
+    def temperature_k(self, temp_measure_type: "Bq27441TemperatureType" = TempMeasureType.BATTERY) -> float:
         return self._read_temperature_dk(temp_measure_type) / 10.0
 
-    def temperature_dk(self, temp_measure_type=TempMeasureType.BATTERY):
+    def temperature_dk(self, temp_measure_type: "Bq27441TemperatureType" = TempMeasureType.BATTERY) -> int:
         return self._read_temperature_dk(temp_measure_type)
 
     # GPOUT Control Functions
 
     # Get GPOUT polarity setting(active - high or active - low)
-    def gpout_polarity(self):
+    def gpout_polarity(self) -> int:
         op_config_register = self.op_config()
         return op_config_register & BQ27441_OPCONFIG_GPIOPOL
 
     # Set GPOUT polarity to active - high or active - low
-    def set_gpout_polarity(self, active_high):
+    def set_gpout_polarity(self, active_high: bool) -> bool:
         old_op_config = self.op_config()
 
         # Check to see if we need to update op_config:
@@ -343,12 +343,12 @@ class BQ27441(object):
         return self.write_op_config(new_op_config)
 
     # Get GPOUT function (BAT_LOW or SOC_INT)
-    def gpout_function(self):
+    def gpout_function(self) -> int:
         op_config_register = self.op_config()
         return op_config_register & BQ27441_OPCONFIG_BATLOWEN
 
     # Set GPOUT function to BAT_LOW or SOC_INT
-    def set_gpout_function(self, gpout_function):
+    def set_gpout_function(self, gpout_function: "Bq27441GpoutFunction") -> bool:
         old_op_config = self.op_config()
         # Check to see if we need to update op_config:
         if (gpout_function and (old_op_config & BQ27441_OPCONFIG_BATLOWEN)) or (
@@ -366,68 +366,68 @@ class BQ27441(object):
         return self.write_op_config(new_op_config)
 
     # Get SOC1_Set Threshold - threshold to set the alert flag
-    def soc1_set_threshold(self):
+    def soc1_set_threshold(self) -> int:
         return self.read_extended_data(BQ27441_ID_DISCHARGE, 0)
 
     # Get SOC1_Clear Threshold - threshold to clear the alert flag
-    def soc1_clear_threshold(self):
+    def soc1_clear_threshold(self) -> int:
         return self.read_extended_data(BQ27441_ID_DISCHARGE, 1)
 
     # Set the SOC1 set and clear thresholds to a percentage
-    def set_soc1_thresholds(self, set_soc, clear_soc):
+    def set_soc1_thresholds(self, set_soc: int, clear_soc: int) -> bool:
         thresholds = [0, 0]
         thresholds[0] = constrain(set_soc, 0, 100)
         thresholds[1] = constrain(clear_soc, 0, 100)
         return self.write_extended_data(BQ27441_ID_DISCHARGE, 0, thresholds, 2)
 
     # Get SOCF_Set Threshold - threshold to set the alert flag
-    def socf_set_threshold(self):
+    def socf_set_threshold(self) -> int:
         return self.read_extended_data(BQ27441_ID_DISCHARGE, 2)
 
     # Get SOCF_Clear Threshold - threshold to clear the alert flag
-    def socf_clear_threshold(self):
+    def socf_clear_threshold(self) -> int:
         return self.read_extended_data(BQ27441_ID_DISCHARGE, 3)
 
     # Set the SOCF set and clear thresholds to a percentage
-    def set_socf_thresholds(self, set_socf, clear_socf):
+    def set_socf_thresholds(self, set_socf: int, clear_socf: int) -> bool:
         thresholds = [0, 0]
         thresholds[0] = constrain(set_socf, 0, 100)
         thresholds[1] = constrain(clear_socf, 0, 100)
         return self.write_extended_data(BQ27441_ID_DISCHARGE, 2, thresholds, 2)
 
     # Check if the SOC1 flag is set
-    def soc_flag(self):
+    def soc_flag(self) -> int:
         flag_state = self.flags()
         return flag_state & BQ27441_FLAG_SOC1
 
     # Check if the SOCF flag is set
-    def socf_flag(self):
+    def socf_flag(self) -> int:
         flag_state = self.flags()
         return flag_state & BQ27441_FLAG_SOCF
 
     # Get the SOC_INT interval delta
-    def soci_delta(self):
+    def soci_delta(self) -> int:
         return self.read_extended_data(BQ27441_ID_STATE, 26)
 
     # Set the SOC_INT interval delta to a value between 1 and 100
-    def set_soci_delta(self, delta):
+    def set_soci_delta(self, delta: int) -> bool:
         soci = [constrain(delta, 0, 100)]
         return self.write_extended_data(BQ27441_ID_STATE, 26, soci, 1)
 
     # Pulse the GPOUT pin - must be in SOC_INT mode
-    def pulse_gpout(self):
+    def pulse_gpout(self) -> bool:
         return self.execute_control_word(BQ27441_CONTROL_PULSE_SOC_INT)
 
     # Read the device ID - should be 0x0421
-    def device_id(self):
+    def device_id(self) -> int:
         return self.read_control_word(BQ27441_CONTROL_DEVICE_TYPE)
 
-    def get_time_ms(self):
+    def get_time_ms(self) -> int:
         return ticks_ms()
 
     # Enter configuration mode - set user_control if calling from user code
     # and you want control over when to exit_config
-    def enter_config(self, user_control):
+    def enter_config(self, user_control: bool) -> bool:
         # Refresh the seal flag on every call: a gauge unsealed since a
         # previous enter_config() must not be sealed again by exit_config().
         self._seal_flag = bool(self.sealed())
@@ -453,7 +453,7 @@ class BQ27441(object):
 
     # Exit configuration mode with the option to perform a resimulation.
     # Leaving CFGUPDATE always ends the user session.
-    def exit_config(self, resim=True):
+    def exit_config(self, resim: bool = True) -> bool:
         self._user_config_control = False
         # There are two methods for exiting config mode:
         # 1. Execute the EXIT_CFGUPDATE command
@@ -488,7 +488,7 @@ class BQ27441(object):
             return self.execute_control_word(BQ27441_CONTROL_EXIT_CFGUPDATE)
 
     # Read the flags() command
-    def flags(self):
+    def flags(self) -> int:
         return self.read_word(BQ27441_COMMAND_FLAGS)
 
     # Read the CONTROL_STATUS subcommand of control()
@@ -497,16 +497,16 @@ class BQ27441(object):
 
     # Private Functions
     # Check if the BQ27441 - G1A is sealed or not.
-    def sealed(self):
+    def sealed(self) -> int:
         stat = self._control_status()
         return stat & BQ27441_STATUS_SS
 
     # Seal the BQ27441 - G1A
-    def seal(self):
+    def seal(self) -> int:
         return self.read_control_word(BQ27441_CONTROL_SEALED)
 
     # UNseal the BQ27441 - G1A
-    def unseal(self):
+    def unseal(self) -> int | bool:
         # To unseal the BQ27441, write the key to
         # the control command.Then immediately write the same key to control again.
         if self.read_control_word(BQ27441_UNSEAL_KEY):
@@ -515,11 +515,11 @@ class BQ27441(object):
         return False
 
     # Read the 16-bit op_config register from extended data
-    def op_config(self):
+    def op_config(self) -> int:
         return self.read_word(BQ27441_EXTENDED_OPCONFIG)
 
     # Write the 16-bit op_config register in extended data
-    def write_op_config(self, value):
+    def write_op_config(self, value: int) -> bool:
         op_config_msb = value >> 8
         op_config_lsb = value & 0x00FF
         op_config_data = [op_config_msb, op_config_lsb]
@@ -528,20 +528,20 @@ class BQ27441(object):
         return self.write_extended_data(BQ27441_ID_REGISTERS, 0, op_config_data, 2)
 
     # Full reset of the BQ27441-G1A
-    def reset(self):
+    def reset(self) -> bool:
         return self.execute_control_word(BQ27441_CONTROL_RESET)
 
     # Soft reset (resimulation) of the BQ27441-G1A
-    def soft_reset(self):
+    def soft_reset(self) -> bool:
         return self.execute_control_word(BQ27441_CONTROL_SOFT_RESET)
 
     # Read a 16-bit command word from the BQ27441-G1A, default fmt = little-endian int16
-    def read_word(self, sub_address, fmt="<h"):
+    def read_word(self, sub_address: int, fmt: str = "<h") -> int:
         data = bytes(self._read_reg(sub_address, 2))
         return struct.unpack(fmt, data)[0]
 
     # Read a 16 - bit subcommand() from the BQ27441-G1A's control()
-    def read_control_word(self, function):
+    def read_control_word(self, function: int) -> int:
         sub_command_msb = function >> 8
         sub_command_lsb = function & 0x00FF
         command = [sub_command_lsb, sub_command_msb]
@@ -553,7 +553,7 @@ class BQ27441(object):
         return False
 
     # Execute a subcommand() from the BQ27441-G1A's control()
-    def execute_control_word(self, function):
+    def execute_control_word(self, function: int) -> bool:
         sub_command_msb = function >> 8
         sub_command_lsb = function & 0x00FF
         command = [sub_command_lsb, sub_command_msb]
@@ -561,39 +561,39 @@ class BQ27441(object):
 
     # Extended Data Cmds
     # Issue a block_data_control() command to enable block data access
-    def block_data_control(self):
+    def block_data_control(self) -> bool:
         enable_byte = [0x00]
         return self._write_reg(BQ27441_EXTENDED_CONTROL, enable_byte, 1)
 
     # Issue a block_data_class() command to set the data class to be accessed
-    def block_data_class(self, _id):
+    def block_data_class(self, _id: int) -> bool:
         _id = [_id]
         return self._write_reg(BQ27441_EXTENDED_DATACLASS, _id, 1)
 
     # Issue a block_data_offset() command to set the data block to be accessed
-    def block_data_offset(self, offset):
+    def block_data_offset(self, offset: int) -> bool:
         offset = [offset]
         return self._write_reg(BQ27441_EXTENDED_DATABLOCK, offset, 1)
 
     # Read the current checksum using block_data_checksum()
-    def block_data_checksum(self):
+    def block_data_checksum(self) -> list[int]:
         csum = self._read_reg(BQ27441_EXTENDED_CHECKSUM, 1)
         return csum
 
     # Use BlockData() to read a byte from the loaded extended data
-    def read_block_data(self, offset):
+    def read_block_data(self, offset: int) -> int:
         address = offset + BQ27441_EXTENDED_BLOCKDATA
         return self._read_reg(address, 1)[0]
 
     # Use BlockData() to write a byte to an offset of the loaded data
-    def write_block_data(self, offset, data):
+    def write_block_data(self, offset: int, data: int) -> bool:
         address = offset + BQ27441_EXTENDED_BLOCKDATA
         data = [data]
         return self._write_reg(address, data, 1)
 
     # Read all 32 bytes of the loaded extended data and compute a
     # checksum based on the values.
-    def compute_block_checksum(self):
+    def compute_block_checksum(self) -> int:
         data = self._read_reg(BQ27441_EXTENDED_BLOCKDATA, 32)
         csum = 0
         for i in range(32):
@@ -603,12 +603,12 @@ class BQ27441(object):
         return csum
 
     # Use the block_data_checksum command to write a checksum value
-    def write_block_checksum(self, csum):
+    def write_block_checksum(self, csum: int) -> bool:
         csum = [csum]
         return self._write_reg(BQ27441_EXTENDED_CHECKSUM, csum, 1)
 
     # Read a byte from extended data specifying a class ID and position offset
-    def read_extended_data(self, class_id, offset):
+    def read_extended_data(self, class_id: int, offset: int) -> int:
         # Without CONFIG UPDATE the gauge ignores the block access.
         if not self._user_config_control and not self.enter_config(False):
             return 0
@@ -633,7 +633,7 @@ class BQ27441(object):
     # Write a specified number of bytes to extended data specifying a
     # class ID, position offset.
 
-    def write_extended_data(self, class_id, offset, data, length):
+    def write_extended_data(self, class_id: int, offset: int, data: list[int] | tuple[int, ...] | bytes | bytearray, length: int) -> bool:
         # The write must fit in one 32-byte BlockData window: past it, a
         # byte would land in BlockDataCheckSum (0x60).
         if length > 32 or (offset % 32) + length > 32:
@@ -679,7 +679,7 @@ class BQ27441(object):
         return True
 
 
-def constrain(x, a, b):
+def constrain(x: int, a: int, b: int) -> int:
     if x < a:
         return a
     elif b < x:

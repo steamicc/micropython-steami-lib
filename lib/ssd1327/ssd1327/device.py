@@ -29,7 +29,7 @@ from ssd1327.const import (
 
 
 class SSD1327(object):
-    def __init__(self, width=128, height=128):
+    def __init__(self, width: int = 128, height: int = 128) -> None:
         self.width = width
         self.height = height
         self.buffer = bytearray(self.width * self.height // 2)
@@ -52,7 +52,7 @@ class SSD1327(object):
         self.power_on()
         self.init_display()
 
-    def init_display(self):
+    def init_display(self) -> None:
         for cmd in (
             SET_COMMAND_LOCK,
             0x12,  # Unlock
@@ -105,21 +105,21 @@ class SSD1327(object):
         self.fill(0)
         self.write_data(self.buffer)
 
-    def power_off(self):
+    def power_off(self) -> None:
         self.write_cmd(SET_FN_SELECT_A)
         self.write_cmd(0x00)  # Disable internal VDD regulator, to save power
         self.write_cmd(SET_DISP)
 
-    def power_on(self):
+    def power_on(self) -> None:
         self.write_cmd(SET_FN_SELECT_A)
         self.write_cmd(0x01)  # Enable internal VDD regulator
         self.write_cmd(SET_DISP | 0x01)
 
-    def contrast(self, contrast):
+    def contrast(self, contrast: int) -> None:
         self.write_cmd(SET_CONTRAST)
         self.write_cmd(contrast)  # 0-255
 
-    def rotate(self, rotate):
+    def rotate(self, rotate: bool) -> None:
         self.power_off()
         self.write_cmd(SET_DISP_OFFSET)
         self.write_cmd(self.height if rotate else self.offset)
@@ -127,12 +127,12 @@ class SSD1327(object):
         self.write_cmd(0x42 if rotate else 0x51)
         self.power_on()
 
-    def invert(self, invert):
+    def invert(self, invert: bool) -> None:
         self.write_cmd(
             SET_DISP_MODE | (invert & 1) << 1 | (invert & 1)
         )  # 0xA4=Normal, 0xA7=Inverted
 
-    def show(self):
+    def show(self) -> None:
         self.write_cmd(SET_COL_ADDR)
         self.write_cmd(self.col_addr[0])
         self.write_cmd(self.col_addr[1])
@@ -141,7 +141,7 @@ class SSD1327(object):
         self.write_cmd(self.row_addr[1])
         self.write_data(self.buffer)
 
-    def show_rows(self, y, h):
+    def show_rows(self, y: int, h: int) -> None:
         """Send only the rows y .. y + h - 1 of the frame (clipped to the panel)."""
         y0 = max(0, y)
         y1 = min(self.height, y + h)
@@ -156,7 +156,7 @@ class SSD1327(object):
         self.write_cmd(self.row_addr[0] + y1 - 1)
         self.write_data(memoryview(self.buffer)[y0 * stride : y1 * stride])
 
-    def lookup(self, data):
+    def lookup(self, data: list[int] | tuple[int, ...] | bytes | bytearray) -> None:
         # Load a custom greyscale table: 15 pulse widths for levels 1 to 15
         # (level 0 has none), in increasing order.
         if len(data) != 15:
@@ -165,55 +165,55 @@ class SSD1327(object):
         for value in data:
             self.write_cmd(value)
 
-    def linear_lookup(self):
+    def linear_lookup(self) -> None:
         # Go back to the default linear greyscale table.
         self.write_cmd(SET_GRAYSCALE_LINEAR)
 
-    def fill(self, col):
+    def fill(self, col: int) -> None:
         self.framebuf.fill(col)
 
-    def pixel(self, x, y, col):
+    def pixel(self, x: int, y: int, col: int) -> None:
         self.framebuf.pixel(x, y, col)
 
-    def line(self, x1, y1, x2, y2, col):
+    def line(self, x1: int, y1: int, x2: int, y2: int, col: int) -> None:
         self.framebuf.line(x1, y1, x2, y2, col)
 
-    def scroll(self, dx, dy):
+    def scroll(self, dx: int, dy: int) -> None:
         self.framebuf.scroll(dx, dy)
         # software scroll
 
-    def text(self, string, x, y, col=15):
+    def text(self, string: str, x: int, y: int, col: int = 15) -> None:
         self.framebuf.text(string, x, y, col)
 
-    def fill_rect(self, x, y, w, h, col):
+    def fill_rect(self, x: int, y: int, w: int, h: int, col: int) -> None:
         self.framebuf.fill_rect(x, y, w, h, col)
 
-    def write_cmd(self):
+    def write_cmd(self) -> None:
         raise NotImplementedError
 
-    def write_data(self):
+    def write_data(self) -> None:
         raise NotImplementedError
 
 
 class SSD1327_I2C(SSD1327):
-    def __init__(self, width, height, i2c, address=0x3C):
+    def __init__(self, width: int, height: int, i2c: "I2C", address: int = 0x3C) -> None:
         self.i2c = i2c
         self.address = address
         self.cmd_arr = bytearray([REG_CMD, 0])  # Co=1, D/C#=0
         self.data_list = [bytes((REG_DATA,)), None]
         super().__init__(width, height)
 
-    def write_cmd(self, cmd):
+    def write_cmd(self, cmd: int) -> None:
         self.cmd_arr[1] = cmd
         self.i2c.writeto(self.address, self.cmd_arr)
 
-    def write_data(self, data_buf):
+    def write_data(self, data_buf: bytes | bytearray | memoryview) -> None:
         self.data_list[1] = data_buf
         self.i2c.writevto(self.address, self.data_list)
 
 
 class SSD1327_SPI(SSD1327):
-    def __init__(self, width, height, spi, dc, res, cs):
+    def __init__(self, width: int, height: int, spi: "SPI", dc: "Pin", res: "Pin", cs: "Pin") -> None:
         self.rate = 10000000
         dc.init(dc.OUT, value=0)
         res.init(res.OUT, value=1)
@@ -225,12 +225,12 @@ class SSD1327_SPI(SSD1327):
         self.reset()
         super().__init__(width, height)
 
-    def reset(self):
+    def reset(self) -> None:
         self.res.value(False)
         sleep_us(500)
         self.res.value(True)
 
-    def write_cmd(self, cmd):
+    def write_cmd(self, cmd: int) -> None:
         self.spi.init(baudrate=self.rate, polarity=0, phase=0)
         self.cs.value(True)
         self.dc.value(False)
@@ -238,7 +238,7 @@ class SSD1327_SPI(SSD1327):
         self.spi.write(bytearray([cmd]))
         self.cs.value(True)
 
-    def write_data(self, buf):
+    def write_data(self, buf: bytes | bytearray | memoryview) -> None:
         self.spi.init(baudrate=self.rate, polarity=0, phase=0)
         self.cs.value(True)
         self.dc.value(True)
@@ -248,10 +248,10 @@ class SSD1327_SPI(SSD1327):
 
 
 class WS_OLED_128X128_SPI(SSD1327_SPI):
-    def __init__(self, spi, dc, res, cs):
+    def __init__(self, spi: "SPI", dc: "Pin", res: "Pin", cs: "Pin") -> None:
         super().__init__(128, 128, spi, dc, res, cs)
 
 
 class WS_OLED_128X128_I2C(SSD1327_I2C):
-    def __init__(self, i2c, address=0x3C):
+    def __init__(self, i2c: "I2C", address: int = 0x3C) -> None:
         super().__init__(128, 128, i2c, address)

@@ -15,10 +15,10 @@ class Proximity(_Ranging):
     _NOUN = "distance sensor"
     _FALLBACK = "read() will return 0."
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(Function.PROXIMITY)
 
-    def read(self):
+    def read(self) -> int:
         """Proximity from 0 to 255: 255 minus the distance in millimetres.
 
         About 255 at contact, 155 at 100 mm, 0 at 255 mm and beyond. 0 also when no
@@ -30,7 +30,7 @@ class Proximity(_Ranging):
             return 0
         return max(0, _RANGE_MM - mm)
 
-    def is_near(self, threshold_mm=100):
+    def is_near(self, threshold_mm: float = 100) -> bool:
         """True when a target is seen closer than threshold_mm millimetres.
 
         False when no target is seen or when the sensor is unavailable.

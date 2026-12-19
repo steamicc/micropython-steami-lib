@@ -29,7 +29,7 @@ _glyphs = {}  # (offset, row mask) of a glyph, keyed by (face height << 16) | or
 # characters outside ASCII and EXTRA are not keys (see glyph()), so it stays bounded
 
 
-def code(ch):
+def code(ch: str) -> int:
     """Font code of a character: ASCII 32..126, EXTRA 127..159, else '?'."""
     o = ord(ch)
     if 32 <= o <= 126:
@@ -41,7 +41,7 @@ def code(ch):
     return 63
 
 
-def fold8(s):
+def fold8(s: str) -> str:
     """s with each character of EXTRA folded to its FOLD8 byte.
 
     Every other character (ASCII, control characters, "\\x7f", non-ASCII
@@ -62,7 +62,7 @@ def fold8(s):
     return "".join(out)
 
 
-def face(s, ink, f):
+def face(s: str, ink: int, f: int) -> "tuple[FontFace, int] | None":
     """(face, n) that draws s with ink at glyph factor f, or None.
 
     LABEL is the 6x12 face whatever f. A VALUE text made only of value
@@ -95,7 +95,7 @@ def face(s, ink, f):
     return None
 
 
-def offset(fc, ch):
+def offset(fc: "FontFace", ch: str) -> int:
     """Byte offset of the glyph of ch in fc's data.
 
     For a value set, ch must be one of its key characters.
@@ -105,12 +105,12 @@ def offset(fc, ch):
     return i * fc[1] * ((fc[0] + 7) // 8)
 
 
-def advance(ink, f):
+def advance(ink: int, f: int) -> int:
     """Pen advance of one character on 240: 6 for LABEL, else 4f."""
     return 6 if ink == LABEL else 4 * f
 
 
-def widths(s, ink, f):
+def widths(s: str, ink: int, f: int) -> list[int]:
     """Prefix widths of s: item i is the width of s's first i + 1 characters.
 
     For VALUE, '.' and ':' advance half.
@@ -125,7 +125,7 @@ def widths(s, ink, f):
     return out
 
 
-def width(s, n, ink, f):
+def width(s: str, n: int, ink: int, f: int) -> int:
     """Width of the first n characters of s."""
     a = advance(ink, f)
     narrow = a // 2 if ink == VALUE else a
@@ -137,7 +137,7 @@ def width(s, n, ink, f):
     return x
 
 
-def glyph(fc, ch):
+def glyph(fc: "FontFace", ch: str) -> tuple[int, int]:
     """(offset, row mask) of ch's glyph in face fc, cached per face height.
 
     Bit r of the mask is set when the glyph inks row r. Faces have distinct
@@ -165,7 +165,7 @@ def glyph(fc, ch):
     return e
 
 
-def masks(fc, s):
+def masks(fc: "FontFace", s: str) -> list[int]:
     """Prefix ink masks of s in face fc: bit r is set when a glyph inks row r."""
     hk = fc[1] << 16
     cache = _glyphs
@@ -180,7 +180,7 @@ def masks(fc, s):
     return out
 
 
-def ink_rows(m):
+def ink_rows(m: int) -> tuple[int, int]:
     """(lowest, highest) set bit of the mask m, which must not be 0."""
     a = 0
     while not m >> a & 1:
@@ -191,7 +191,7 @@ def ink_rows(m):
     return a, b
 
 
-def draw_runs(fr, fc, glyphs, n, bold, c):
+def draw_runs(fr: "FillRect", fc: "FontFace", glyphs: list[tuple[int, int, int]] | tuple[tuple[int, int, int], ...], n: int, bold: int, c: "ScreenColor") -> None:
     """Draw glyphs of fc at replication n with one fr(x, y, w, h, c) per run.
 
     glyphs is an iterable of (offset, x, y). A run is a row's span of set

@@ -234,7 +234,7 @@ class Buttons(Handle):
     _HINT = "The A, B and MENU buttons still work."
     _FALLBACK = "the D-PAD will read as released."
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(Function.BUTTONS)
         self._pins = None
         self._primed = False
@@ -249,7 +249,7 @@ class Buttons(Handle):
         self._dpad_down = 0
         self._dpad_up = 0
 
-    def begin(self):
+    def begin(self) -> bool:
         """Set the pins and their IRQs up and find the D-pad expander.
 
         True when it answered. A, B and MENU work whatever the answer.
@@ -267,21 +267,21 @@ class Buttons(Handle):
             self._watch_dpad(0x0F)
         return ok
 
-    def is_pressed(self, name):
+    def is_pressed(self, name: "ButtonName") -> bool:
         """True while the button is held (debounced)."""
         bit = 1 << _index(name)
         self._sample()
         return (self._state & bit) != 0
 
-    def was_pressed(self, name):
+    def was_pressed(self, name: "ButtonName") -> bool:
         """True once per press, since the last time it was asked."""
         return self._take(name, 0)
 
-    def was_released(self, name):
+    def was_released(self, name: "ButtonName") -> bool:
         """True once per release, since the last time it was asked."""
         return self._take(name, 1)
 
-    def get_presses(self, name):
+    def get_presses(self, name: "ButtonName") -> int:
         """The presses since the last get_presses() for that button, then 0.
 
         The first call counts the presses since the first call after begin():
@@ -298,7 +298,7 @@ class Buttons(Handle):
         enable_irq(irq)
         return n
 
-    def wait_for_press(self, timeout_ms=None):
+    def wait_for_press(self, timeout_ms: float | None = None) -> "ButtonName | None":
         """Wait for a new press and return the name of the button.
 
         Returns None after timeout_ms; with None, waits forever. Presses made

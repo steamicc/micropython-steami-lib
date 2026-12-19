@@ -45,6 +45,29 @@ the text "..." is an UNKNOWN default: the parameter is optional but has no
 meaningful default value (absent, or "keep the current value"). For the
 "micropython" modules, null means the C code requires the argument, and no
 required positional parameter follows an optional one.
+
+Types are optional keys, read from the annotations of lib/ and from
+typings/__builtins__.pyi, where the library's own type names are declared. A
+module ("lib" only), a class or an instance may have:
+
+    "types": {"<function, method, property or __init__>": {
+        "parametres": {"<name, without stars>": <type>, ...},
+        "retour": <type>}}
+
+A type is the list of its alternatives: ["ButtonName", "None"]. Each one is the
+text of a Python type, one of PYTHON_TYPES below, alone or with its items ("int",
+"memoryview", "tuple[int, int, int]"), a class of this file with its module
+("steami.Vector", always a dot), or a name of the top-level "types". A reader
+ignores a text it does not know:
+
+    "types": {"<Name>": {"valeurs": [["Led.RED", "steami"], ["'CENTER'", null]],
+                         "autres": <type>}}
+
+"valeurs" are the texts a program writes, in the order to show them, each with
+the module its first name is imported from (null for a literal); "autres" is the
+other accepted types, possibly empty. An unknown type is a missing key, never a
+partial list: a callback, or a class that no module exports. Constants that
+only a submodule has (bq27441.const) are left out of "valeurs".
 """
 
 import argparse
@@ -60,6 +83,14 @@ FORMAT = 1
 # Public attributes set in __init__ that a class means to expose (documented in
 # lib/steami_screen/README.md); the others (self.i2c, self.address...) are internals.
 EXPOSED_ATTRIBUTES = {"Screen": ("width", "height")}
+
+# The library's own type names, declared in one place that stays off the board.
+TYPES_FILE = Path(__file__).resolve().parent.parent / "typings" / "__builtins__.pyi"
+
+PYTHON_TYPES = {
+    "bool", "bytearray", "bytes", "complex", "dict", "float", "frozenset",
+    "int", "list", "memoryview", "range", "set", "str", "tuple",
+}  # fmt: skip
 
 LAZY_TABLES = ("_SUBMODULES", "_MODULES")
 PROPERTY_PARTS = ("setter", "getter", "deleter")
@@ -85,6 +116,28 @@ def _decorator_names(node):
         elif isinstance(decorator, ast.Attribute):
             names.add(decorator.attr)
     return names
+
+
+def _is_method_with_self(function):
+    return "staticmethod" not in _decorator_names(function)
+
+
+def _annotations(function, drop_first):
+    """{"parametres": {name: annotation node}, "retour": node or None} of a function."""
+    args = function.args
+    positional = args.posonlyargs + args.args
+    every = positional[1:] if drop_first else positional
+    every = every + args.kwonlyargs + [a for a in (args.vararg, args.kwarg) if a]
+    viper = "viper" in _decorator_names(function)
+
+    def kept(note):
+        # ptr8 in a viper function is an instruction to the compiler, not a type.
+        return note is not None and (not viper or getattr(note, "id", None) in PYTHON_TYPES)
+
+    return {
+        "parametres": {a.arg: a.annotation for a in every if kept(a.annotation)},
+        "retour": function.returns if kept(function.returns) else None,
+    }
 
 
 def _params(function, drop_first):
@@ -160,6 +213,18 @@ def _exposed_attributes(class_name, init):
     }
 
 
+def _exposed_annotations(class_name, init):
+    """{attribute: annotation} of the exposed `self.x: int = ...` of __init__."""
+    wanted = EXPOSED_ATTRIBUTES.get(class_name, ())
+    return {
+        node.target.attr: node.annotation
+        for node in ast.walk(init)
+        if isinstance(node, ast.AnnAssign)
+        and isinstance(node.target, ast.Attribute)
+        and node.target.attr in wanted
+    }
+
+
 def _namedtuple_fields(call):
     fields = call.args[1]
     if isinstance(fields, ast.Constant) and isinstance(fields.value, str):
@@ -227,12 +292,71 @@ def _overloads(tree, name):
     ]
 
 
+class Types:
+    """The type names declared in typings/__builtins__.pyi."""
+
+    def __init__(self, path=TYPES_FILE):
+        self.path = path
+        self.aliases = {}  # name -> expression
+        self.imports = {}  # name -> module it comes from (Pin -> machine)
+        self.classes = {}  # name -> class: protocols, and <Name>Fields of a namedtuple
+        for node in _parse(path).body if path.is_file() else []:
+            if isinstance(node, ast.ImportFrom):
+                if node.module not in ("typing", "collections.abc"):
+                    self.imports.update({a.asname or a.name: node.module for a in node.names})
+            elif isinstance(node, ast.ClassDef):
+                self.classes[node.name] = node
+            else:
+                self.aliases.update(dict.fromkeys(_targets(node), node.value))
+
+    def names(self):
+        """Every name an annotation can use."""
+        fields = {n for n in self.classes if n.endswith("Fields")}
+        return set(self.aliases) | set(self.imports) | (set(self.classes) - fields)
+
+    def fields(self, name):
+        """{field: annotation} of the namedtuple called name."""
+        node = self.classes.get(f"{name}Fields")
+        body = node.body if node else []
+        return {m.target.id: m.annotation for m in body if isinstance(m, ast.AnnAssign)}
+
+
+def _unquoted(node):
+    """The expression of an annotation, written in quotes or not."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return ast.parse(node.value, mode="eval").body
+    return node
+
+
+def _union(node):
+    """The alternatives of X | Y | Z, in order."""
+    node = _unquoted(node)
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
+        return _union(node.left) + _union(node.right)
+    return [node]
+
+
+def _arguments(node):
+    """The items between the brackets of a generic."""
+    return node.slice.elts if isinstance(node.slice, ast.Tuple) else [node.slice]
+
+
+def _generic(node):
+    """The name before the brackets (tuple, Literal, Annotated), or None."""
+    if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name):
+        return node.value.id
+    return None
+
+
 class Resolver:
     """Finds what a name stands for, across the imports inside lib/."""
 
-    def __init__(self, library):
+    def __init__(self, library, types=None):
         self.library = library
         self.trees = {}
+        self.types = types or Types()
+        self.cited = {}  # type name -> its entry in the top-level "types"
+        self._owners = None
 
     def tree(self, path):
         if path not in self.trees:
@@ -289,14 +413,211 @@ class Resolver:
     def describe_class(self, node, path):
         """{'init', 'methodes', 'proprietes', 'constantes'} of a class, bases flattened."""
         members = {"init": None, "methodes": {}, "proprietes": set(), "constantes": set()}
-        for cls_node, _ in self._mro(node, path):
+        members["types"] = {}
+        for cls_node, cls_path in self._mro(node, path):
             self._collect(cls_node, members)
+            self._collect_types(cls_node, cls_path, members)
+        shown = {"__init__", *members["methodes"], *members["proprietes"]}
+        types = {n: t for n, t in members["types"].items() if n in shown and t}
         return {
             "init": members["init"] or [],
             "methodes": dict(sorted(members["methodes"].items())),
             "proprietes": sorted(members["proprietes"]),
             "constantes": sorted(members["constantes"]),
+            **({"types": types} if types else {}),
         }
+
+    def owners(self):
+        """(file, class) -> the modules a program can import this class from."""
+        if self._owners is None:
+            self._owners = {}
+            for module in sorted(self.library.roots):
+                path = self.library.files[module]
+                for name in self.exported(path):
+                    kind, node, where = self.definition(path, name)
+                    if kind == "class":
+                        self._owners.setdefault((where, node.name), []).append((module, name))
+                    elif kind == "namedtuple":
+                        self._owners.setdefault((where, name), []).append((module, name))
+        return self._owners
+
+    def _class_text(self, path, name):
+        """ "steami.Vector" for a class name used in the file at path, or None.
+
+        None: a class that no module exports, or that is not in lib/. Raises
+        when the name means nothing.
+        """
+        resolved = self.resolve(path, name)
+        if resolved is None and name in self.types.imports:
+            module = self.types.imports[name]
+            if module not in self.library.files:
+                table = _table().MODULES.get(module, {})
+                return f"{module}.{name}" if name in table.get("classes", {}) else None
+            path = self.library.files[module]
+            resolved = self.resolve(path, name)
+        if resolved is None:
+            if name in self.types.classes or name == "object":
+                return None
+            raise ExtractError(f"{path}: the type {name} is declared nowhere")
+        kind, node, where = resolved
+        known = self.owners().get((where, node.name if kind == "class" else name), [])
+        if not known:
+            return None
+        # The package of the file first, when several modules export the class.
+        own = [o for o in known if o[0] in (path.parent.name, path.stem)]
+        return ".".join((own or known)[0])
+
+    def type_texts(self, path, annotation):
+        """The alternatives of an annotation of the file at path, or None when unknown."""
+        texts = []
+        for node in _union(annotation):
+            text = self._type_text(path, node)
+            if text is None:
+                return None
+            if text not in texts:
+                texts.append(text)
+        return texts
+
+    def _type_text(self, path, node):
+        if isinstance(node, ast.Constant) and node.value is None:
+            return "None"
+        if isinstance(node, ast.Name):
+            if node.id in PYTHON_TYPES:
+                return node.id
+            if node.id in self.types.aliases and (
+                path == self.types.path or self.resolve(path, node.id) is None
+            ):
+                return node.id if self._cite(node.id) else None
+            return self._class_text(path, node.id)
+        if _generic(node) in self.types.imports:
+            return self._type_text(path, node.value)  # array[int]
+        if _generic(node) in PYTHON_TYPES:
+            items = []
+            for item in _arguments(node):
+                if isinstance(item, ast.Constant) and item.value is Ellipsis:
+                    items.append("...")
+                    continue
+                inner = self.type_texts(path, item)
+                if inner is None or len(inner) > 1:
+                    return node.value.id  # a union inside: the container alone is true
+                items += inner
+            return f"{node.value.id}[{', '.join(items)}]"
+        raise ExtractError(f"{path}: cannot describe the type {ast.unparse(node)}")
+
+    def _cite(self, name):
+        """Describe the declared type name once; False when there is nothing to say."""
+        if name not in self.cited:
+            self.cited[name] = None  # a type that contains itself would never end
+            self.cited[name] = self._describe_type(name)
+        return self.cited[name] is not None
+
+    def _describe_type(self, name):
+        """{"valeurs", "autres"} of a declared type name, or None (a callback)."""
+        values = []
+        others = []
+        for part in _union(self.types.aliases[name]):
+            node, *named = _arguments(part) if _generic(part) == "Annotated" else [part]
+            literals = []
+            for item in _union(node):
+                if _generic(item) == "Literal":
+                    literals += [ast.literal_eval(a) for a in _arguments(item)]
+                    continue
+                text = None
+                if _generic(item) in {None, *PYTHON_TYPES, *self.types.imports}:
+                    text = self._type_text(self.types.path, item)
+                if text is None:
+                    return None
+                others.append(text)
+            if named:
+                shown = self._named_values(name, [n.value for n in named], literals)
+            else:
+                shown = [[repr(v), None] for v in literals]
+            if not shown:  # constants of a submodule only: their Python type
+                others += sorted({type(v).__name__ for v in literals})
+            values += shown
+        return {"valeurs": values, "autres": list(dict.fromkeys(others))}
+
+    def _named_values(self, type_name, dotted_names, literals):
+        """[[text, module], ...] of the names of a type; checks each name and its value."""
+        values = []
+        found = []
+        for dotted in dotted_names:
+            module, rest = self._split(type_name, dotted)
+            path = self.library.files[module]
+            first = rest[0]
+            found.append(self._constant(type_name, dotted, path, rest))
+            if module in self.library.roots and first in self.exported(path):
+                values.append([".".join(rest), module])
+        if literals and (len(found) != len(literals) or any(v not in found for v in literals)):
+            raise ExtractError(f"type {type_name}: the values {literals} are not {found}")
+        return values
+
+    def _constant(self, type_name, dotted, path, names):
+        """The value of NAME or Class.NAME: (255, 0, 0), const(2), or another constant."""
+        kind, node, where = self.definition(path, names[0])
+        if kind == "class" and len(names) == 2:
+            node = next((n for n in node.body if names[1] in _targets(n)), None)
+        elif len(names) != 1:
+            node = None
+        value = getattr(node, "value", None)
+        if value is None:
+            raise ExtractError(f"type {type_name}: {dotted} is not a constant")
+        if isinstance(value, ast.Call) and getattr(value.func, "id", None) == "const":
+            value = value.args[0]
+        if isinstance(value, (ast.Name, ast.Attribute)):
+            return self._constant(type_name, dotted, where, ast.unparse(value).split("."))
+        return ast.literal_eval(value)
+
+    def _split(self, type_name, dotted):
+        """(module, [names]): the longest module that starts the dotted name."""
+        parts = dotted.split(".")
+        for end in range(len(parts) - 1, 0, -1):
+            module = ".".join(parts[:end])
+            if module in self.library.files:
+                return module, parts[end:]
+        raise ExtractError(f"type {type_name}: {dotted} is in no module of lib/")
+
+    def function_types(self, path, annotations):
+        """The "types" entry of one function, {} when nothing is known."""
+        params = {
+            name: texts
+            for name, node in annotations["parametres"].items()
+            if (texts := self.type_texts(path, node))
+        }
+        entry = {"parametres": params} if params else {}
+        if annotations["retour"] is not None:
+            result = self.type_texts(path, annotations["retour"])
+            if result:
+                entry["retour"] = result
+        return entry
+
+    def types_of_function(self, path, name):
+        """The "types" entry of a public function of a module."""
+        _, nodes, where = self.definition(path, name)
+        entries = [self.function_types(where, _annotations(n, drop_first=False)) for n in nodes]
+        return max(entries, key=lambda e: len(e.get("parametres", {})))
+
+    def _collect_types(self, node, path, members):
+        """Add the types of what the class node defines and the subclasses did not."""
+        found = {}
+        for member in node.body:
+            if isinstance(member, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                if _decorator_names(member) & {"setter", "deleter"}:
+                    continue
+                if not _public(member.name) and member.name != "__init__":
+                    continue
+                notes = _annotations(member, drop_first=_is_method_with_self(member))
+                if member.name == "__init__":
+                    notes["retour"] = None
+                    for name, note in _exposed_annotations(node.name, member).items():
+                        found[name] = self.function_types(path, {"parametres": {}, "retour": note})
+                found[member.name] = self.function_types(path, notes)
+            else:
+                value = getattr(member, "value", None)
+                if isinstance(value, ast.Name) and value.id in found:
+                    found.update(dict.fromkeys(_targets(member), found[value.id]))
+        for name, entry in found.items():
+            members["types"].setdefault(name, entry)
 
     def _mro(self, node, path, _seen=None):
         seen = set() if _seen is None else _seen
@@ -360,8 +681,8 @@ class Resolver:
         members["proprietes"] |= {p for p in properties if p not in taken}
         members["constantes"] |= {c for c in constants if c not in taken | properties}
 
-    def describe(self, path, name):
-        """('classes'|'fonctions'|'constantes', value) for a public name of a module."""
+    def definition(self, path, name):
+        """(kind, nodes, defining path) of a public name of a module, lazy table included."""
         resolved = self.resolve(path, name)
         if resolved is None:
             table = self.lazy_table(path)
@@ -371,16 +692,29 @@ class Resolver:
                 resolved = self.resolve(target, name) if target else None
         if resolved is None:
             raise ExtractError(f"{path}: cannot find the definition of {name}")
-        kind, node, where = resolved
+        return resolved
+
+    def describe(self, path, name):
+        """('classes'|'fonctions'|'constantes', value) for a public name of a module."""
+        kind, node, where = self.definition(path, name)
         if kind == "class":
             return "classes", self.describe_class(node, where)
         if kind == "namedtuple":
             fields = _namedtuple_fields(node.value)
+            notes = self.types.fields(name)
+            if notes and list(notes) != fields:
+                raise ExtractError(f"type {name}Fields: {list(notes)} are not {fields}")
+            known = self.function_types(where, {"parametres": notes, "retour": None})
+            params = known.get("parametres", {})
+            types = {n: {"retour": t} for n, t in params.items()}
+            if params:
+                types["__init__"] = known
             return "classes", {
                 "init": [[f, None] for f in fields],
                 "methodes": {},
                 "proprietes": sorted(fields),
                 "constantes": [],
+                **({"types": types} if types else {}),
             }
         if kind == "function":
             return "fonctions", _most_complete([_params(f, drop_first=False) for f in node])
@@ -390,6 +724,7 @@ class Resolver:
             if made is not None and made[0] == "class":
                 instance = self.describe_class(made[1], made[2])
                 del instance["init"]
+                instance.get("types", {}).pop("__init__", None)
                 return "instances", instance
         return "constantes", name
 
@@ -412,6 +747,9 @@ def _module_from_names(resolver, path, names, source):
             module["constantes"].append(value)
         else:
             module[section][name] = value
+    types = {name: resolver.types_of_function(path, name) for name in module["fonctions"]}
+    if any(types.values()):
+        module["types"] = {name: entry for name, entry in types.items() if entry}
     module["constantes"].sort()
     return module
 
@@ -481,10 +819,10 @@ def problems_of_signatures(modules):
     return problems
 
 
-def extraire(dossier_lib, version):
+def extraire(dossier_lib, version, types=TYPES_FILE):
     """The description of the public API: dict ready for json.dumps."""
     library = Library(dossier_lib)
-    resolver = Resolver(library)
+    resolver = Resolver(library, Types(types))
     modules = {}
     for name in sorted(library.roots):
         path = library.files[name]
@@ -494,7 +832,11 @@ def extraire(dossier_lib, version):
         modules[name] = _module_from_names(resolver, path, names, "lib")
     for name, content in _table().MODULES.items():
         modules[name] = _micropython_module(content)
-    return {"format": FORMAT, "version": version, "modules": dict(sorted(modules.items()))}
+    api = {"format": FORMAT, "version": version, "modules": dict(sorted(modules.items()))}
+    cited = {name: entry for name, entry in sorted(resolver.cited.items()) if entry}
+    if cited:
+        api["types"] = cited
+    return api
 
 
 def serialiser(api):

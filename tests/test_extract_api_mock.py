@@ -61,17 +61,23 @@ def _submodules():
 
 def test_every_key_is_always_present_mock(api):
     for info in api["modules"].values():
-        assert set(info) == {"source", "classes", "fonctions", "constantes", "instances"}
+        assert set(info) - {"types"} == {
+            "source",
+            "classes",
+            "fonctions",
+            "constantes",
+            "instances",
+        }
         for content in info["classes"].values():
-            assert set(content) == {"init", "methodes", "proprietes", "constantes"}
+            assert set(content) - {"types"} == {"init", "methodes", "proprietes", "constantes"}
         for content in info["instances"].values():
-            assert set(content) == {"methodes", "proprietes", "constantes"}
+            assert set(content) - {"types"} == {"methodes", "proprietes", "constantes"}
 
 
 def test_document_header_mock(api):
     assert api["format"] == 1
     assert api["version"] == "v9.9.9"
-    assert set(api) == {"format", "version", "modules"}
+    assert set(api) == {"format", "version", "modules", "types"}
 
 
 def test_distance_has_its_own_and_the_handle_methods_mock(api):
@@ -598,3 +604,228 @@ def test_firmware_build_needed_knows_the_api_files_mock():
     spec.loader.exec_module(module)
     assert module.build_needed(["scripts/micropython_api.py"])
     assert module.build_needed(["scripts/extract_api.py"])
+
+
+def _blocks(api):
+    """(where, block) of each part of the file that can have types."""
+    for module, info in api["modules"].items():
+        yield module, info
+        for section in ("classes", "instances"):
+            for name, content in info[section].items():
+                yield f"{module}.{name}", content
+
+
+def _shown_types(api):
+    """(where, name, entry) of each "types" entry."""
+    for where, block in _blocks(api):
+        for name, entry in block.get("types", {}).items():
+            yield where, name, entry
+
+
+def _alternatives(api):
+    for where, name, entry in _shown_types(api):
+        for texts in [*entry.get("parametres", {}).values(), entry.get("retour", [])]:
+            for text in texts:
+                yield f"{where}.{name}", text
+    for name, entry in api["types"].items():
+        for text in entry["autres"]:
+            yield name, text
+
+
+def test_led_types_mock(api):
+    types = api["modules"]["steami"]["classes"]["Led"]["types"]
+    assert types["on"] == {"parametres": {"color": ["LedColor"]}, "retour": ["None"]}
+    assert types["off"]["parametres"] == {"color": ["LedColor", "None"]}
+    assert api["types"]["LedColor"] == {
+        "valeurs": [["Led.RED", "steami"], ["Led.GREEN", "steami"], ["Led.BLUE", "steami"]],
+        "autres": [],
+    }
+
+
+def test_types_name_what_the_block_has_mock(api):
+    for where, block in _blocks(api):
+        names = {"__init__", *block.get("methodes", block.get("fonctions", ()))}
+        names |= set(block.get("proprietes", ()))
+        assert set(block.get("types", {})) <= names, where
+        for name, entry in block.get("types", {}).items():
+            signature = block.get("methodes", block.get("fonctions", {})).get(name)
+            if name == "__init__":
+                signature = block["init"]
+            known = {p[0].lstrip("*") for p in signature or []}
+            assert set(entry) <= {"parametres", "retour"}, (where, name)
+            assert set(entry.get("parametres", {})) <= known, (where, name)
+
+
+def test_a_none_default_is_in_the_type_mock(api):
+    for where, block in _blocks(api):
+        lists = {**block.get("methodes", {}), **block.get("fonctions", {})}
+        lists["__init__"] = block.get("init", [])
+        for name, params in lists.items():
+            known = block.get("types", {}).get(name, {}).get("parametres", {})
+            for param in params:
+                if param[1] == "None" and param[0] in known:
+                    assert "None" in known[param[0]], (where, name, param[0])
+
+
+def test_each_type_text_is_known_mock(api):
+    classes = {f"{m}.{c}" for m, info in api["modules"].items() for c in info["classes"]}
+    for where, text in _alternatives(api):
+        assert "|" not in text and "Optional" not in text, (where, text)
+        node = ast.parse(text, mode="eval").body
+        for part in ast.walk(node):
+            if isinstance(part, ast.Attribute):
+                assert ast.unparse(part) in classes, (where, text)
+        owners = {id(p.value) for p in ast.walk(node) if isinstance(p, ast.Attribute)}
+        for part in ast.walk(node):
+            if isinstance(part, ast.Name) and id(part) not in owners:
+                assert part.id in extract_api.PYTHON_TYPES | set(api["types"]), (where, text)
+
+
+def test_values_can_be_imported_mock(api):
+    for name, entry in api["types"].items():
+        assert entry["valeurs"] or entry["autres"], name
+        for text, module in entry["valeurs"]:
+            if module is None:
+                ast.literal_eval(text)
+                continue
+            info = api["modules"][module]
+            first, _, member = text.partition(".")
+            if member:
+                assert member in info["classes"][first]["constantes"], (name, text)
+            else:
+                assert first in info["constantes"], (name, text)
+
+
+TYPES_STUB = """
+from typing import Annotated, Callable, Literal, NamedTuple, TypeAlias
+
+from machine import Pin as Pin
+
+Side: TypeAlias = Annotated[Literal["L", "R"], "chip.Side.LEFT", "chip.Side.RIGHT"]
+Slot: TypeAlias = Literal[0] | Annotated[Literal["L"], "chip.Side.LEFT"]
+Gain: TypeAlias = Annotated[Literal[1, 4], "chip.const.GAIN_1", "chip.const.GAIN_4"]
+Spot: TypeAlias = Literal["N", "S"] | tuple[int, int]
+Callback: TypeAlias = Callable[[int], object]
+
+class PointFields(NamedTuple):
+    x: float
+    y: float
+"""
+
+TYPED_CHIP = """
+from collections import namedtuple
+from chip.const import GAIN_1
+
+Point = namedtuple("Point", ("x", "y"))
+
+class _Hidden(object):
+    pass
+
+class Base(object):
+    LEFT = "L"
+
+class Side:
+    LEFT = Base.LEFT
+    RIGHT = "R"
+
+class Old(object):
+    def old(self, n: int = 0) -> float: ...
+
+class Chip(Old):
+    def __init__(self, pin: "Pin | None" = None) -> None: ...
+    def side(self, side: "Side_ | None" = None, *rest: int) -> "Point": ...
+    def gain(self, gain: "Gain", at: "Spot") -> "list[Spot | None]": ...
+    def call(self, f: "Callback", n: int, s: "Slot" = 0) -> "_Hidden": ...
+    def bare(self, n): ...
+    @property
+    def width(self) -> int: ...
+    @staticmethod
+    def make() -> "Chip": ...
+    again = side
+
+def whole(a: "tuple[Chip, int]") -> bytes: ...
+"""
+
+
+@pytest.fixture
+def typed_chip(tmp_path):
+    """A small typed library: function(stub, source) -> its API."""
+
+    def build(stub=TYPES_STUB, source=TYPED_CHIP):
+        package = tmp_path / "lib" / "chip" / "chip"
+        package.mkdir(parents=True)
+        (package / "__init__.py").write_text(source.replace("Side_", "SideName"))
+        (package / "const.py").write_text(
+            "from micropython import const\nGAIN_1 = const(1)\nGAIN_4 = const(4)\n"
+        )
+        types = tmp_path / "types.pyi"
+        types.write_text(stub.replace("Side: Type", "SideName: Type"))
+        return extract_api.extraire(tmp_path / "lib", "v1", types)
+
+    return build
+
+
+def test_types_of_a_class_mock(typed_chip):
+    api = typed_chip()
+    chip = api["modules"]["chip"]
+    types = chip["classes"]["Chip"]["types"]
+    assert types["__init__"] == {"parametres": {"pin": ["machine.Pin", "None"]}}
+    assert types["side"] == {
+        "parametres": {"side": ["SideName", "None"], "rest": ["int"]},
+        "retour": ["chip.Point"],
+    }
+    assert types["again"] == types["side"]
+    assert types["old"] == {"parametres": {"n": ["int"]}, "retour": ["float"]}
+    # a union inside a container: the container alone
+    assert types["gain"] == {"parametres": {"gain": ["Gain"], "at": ["Spot"]}, "retour": ["list"]}
+    # a callback and a private class are unknown: no key
+    assert types["call"] == {"parametres": {"n": ["int"], "s": ["Slot"]}}
+    assert "bare" not in types
+    assert types["width"] == {"retour": ["int"]}
+    assert types["make"] == {"retour": ["chip.Chip"]}
+    assert chip["types"]["whole"] == {
+        "parametres": {"a": ["tuple[chip.Chip, int]"]},
+        "retour": ["bytes"],
+    }
+    assert chip["classes"]["Point"]["types"] == {
+        "__init__": {"parametres": {"x": ["float"], "y": ["float"]}},
+        "x": {"retour": ["float"]},
+        "y": {"retour": ["float"]},
+    }
+
+
+def test_declared_types_mock(typed_chip):
+    assert typed_chip()["types"] == {
+        "SideName": {"valeurs": [["Side.LEFT", "chip"], ["Side.RIGHT", "chip"]], "autres": []},
+        "Spot": {"valeurs": [["'N'", None], ["'S'", None]], "autres": ["tuple[int, int]"]},
+        "Slot": {"valeurs": [["0", None], ["Side.LEFT", "chip"]], "autres": []},
+        # its constants are in chip.const, which no program finds in this file
+        "Gain": {"valeurs": [], "autres": ["int"]},
+    }
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "message"),
+    [
+        ("chip.Side.LEFT", "chip.Side.TOP", "Side.TOP"),
+        ("chip.const.GAIN_4", "chip.const.GAIN_9", "GAIN_9"),
+        ('["L", "R"]', '["L", "X"]', "values"),
+        ('["L", "R"]', '["L"]', "values"),
+        ("    y: float\n", "", "PointFields"),
+    ],
+)
+def test_a_wrong_declaration_fails_mock(typed_chip, old, new, message):
+    assert old in TYPES_STUB
+    with pytest.raises(extract_api.ExtractError, match=message):
+        typed_chip(stub=TYPES_STUB.replace(old, new))
+
+
+def test_an_undeclared_type_fails_mock(typed_chip):
+    with pytest.raises(extract_api.ExtractError, match="Gian"):
+        typed_chip(source=TYPED_CHIP.replace('"Gain"', '"Gian"'))
+
+
+def test_without_annotations_no_types_mock(typed_chip):
+    api = typed_chip(source="class Chip(object):\n    def on(self, n): ...\n")
+    assert "types" not in api
+    assert "types" not in api["modules"]["chip"]["classes"]["Chip"]

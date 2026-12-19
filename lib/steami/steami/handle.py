@@ -71,12 +71,12 @@ class Handle(object):
     _HINT = "Check the board or try another one."
     _FALLBACK = ""
 
-    def __init__(self, function):
+    def __init__(self, function: "FunctionName | None") -> None:
         self._function = function
         self._chip = None
         self._status = Status.NOT_STARTED
 
-    def begin(self):
+    def begin(self) -> bool:
         """Find the chip of the function. True when one answered.
 
         Idempotent: once tried, returns the same answer without bus traffic.
@@ -102,19 +102,19 @@ class Handle(object):
         self._report_not_answering(release, candidates)
         return False
 
-    def is_available(self):
+    def is_available(self) -> bool:
         return self._status == Status.OK
 
-    def status(self):
+    def status(self) -> "StatusName":
         """Return the state of the function (Status.*)."""
         return self._status
 
-    def error(self):
+    def error(self) -> str:
         """Return "" when OK, "not started", "not on this board", "no answer",
         "no memory" or "unknown board"."""
         return _ERRORS.get(self._status, "unknown board")
 
-    def chip(self):
+    def chip(self) -> "ChipInUse":
         """Return the name of the chip in use, "" when none."""
         return self._chip or ""
 

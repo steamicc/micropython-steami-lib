@@ -43,10 +43,10 @@ class _Board(object):
     Use the shared instance ``Steami``. Creating it touches no hardware.
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.end()
 
-    def end(self):
+    def end(self) -> None:
         """Stop the microphone, then forget the release, drivers and messages already sent."""
         # The C module of the microphone keeps running on its own (or keeps
         # its buffers after a failed restart, cached as None): stop it.
@@ -84,15 +84,15 @@ class _Board(object):
     # Messages
     # --------------------------------------------------
 
-    def set_logger(self, fn):
+    def set_logger(self, fn: "LogCallback | None") -> None:
         """Send messages to fn(line), or nowhere with None. Default: print."""
         self._logger = fn
 
-    def last_error(self):
+    def last_error(self) -> str:
         """Return the last message, even when it was not printed."""
         return self._last_error
 
-    def report(self, who, code, detail):
+    def report(self, who: str, code: str, detail: str) -> None:
         """Report "[STeaMi] <who>: <detail> (<code>)", once per (who, code)."""
         line = "[STeaMi] {}: {} ({})".format(who, detail, code)
         self._last_error = line
@@ -110,7 +110,7 @@ class _Board(object):
     # Shared resources
     # --------------------------------------------------
 
-    def i2c(self):
+    def i2c(self) -> "I2C":
         """Return the internal I2C bus, created on first call."""
         if self._i2c is None:
             from machine import I2C
@@ -118,7 +118,7 @@ class _Board(object):
             self._i2c = I2C("I2CINT")
         return self._i2c
 
-    def config(self):
+    def config(self) -> "SteamiConfig | None":
         """Return the SteamiConfig of the board, or None without a config zone."""
         self._load_config()
         return self._config
@@ -149,7 +149,7 @@ class _Board(object):
     # Chips
     # --------------------------------------------------
 
-    def claim(self, chip):
+    def claim(self, chip: "ChipName") -> "StatusName":
         """Create the shared driver of a chip once; return Status.OK or NOT_RESPONDING.
 
         The answer is kept: a chip that did not answer is not tried again
@@ -201,41 +201,41 @@ class _Board(object):
         self.claim(chip)
         return self._drivers[chip]
 
-    def bme280(self):
+    def bme280(self) -> "BME280 | None":
         return self._driver(Chip.BME280)
 
-    def wsen_hids(self):
+    def wsen_hids(self) -> "WSEN_HIDS | None":
         return self._driver(Chip.WSEN_HIDS)
 
-    def wsen_pads(self):
+    def wsen_pads(self) -> "WSEN_PADS | None":
         return self._driver(Chip.WSEN_PADS)
 
-    def apds9960(self):
+    def apds9960(self) -> "uAPDS9960 | None":
         return self._driver(Chip.APDS9960)
 
-    def vl53l1x(self):
+    def vl53l1x(self) -> "VL53L1X | None":
         return self._driver(Chip.VL53L1X)
 
-    def ism330dl(self):
+    def ism330dl(self) -> "ISM330DL | None":
         return self._driver(Chip.ISM330DL)
 
-    def lis2mdl(self):
+    def lis2mdl(self) -> "LIS2MDL | None":
         return self._driver(Chip.LIS2MDL)
 
-    def bq27441(self):
+    def bq27441(self) -> "BQ27441 | None":
         return self._driver(Chip.BQ27441)
 
-    def mcp23009e(self):
+    def mcp23009e(self) -> "MCP23009E | None":
         return self._driver(Chip.MCP23009E)
 
-    def daplink_bridge(self):
+    def daplink_bridge(self) -> "DaplinkBridge | None":
         """Return the shared DaplinkBridge, or None when it does not answer.
 
         The same driver reads the config zone.
         """
         return self._driver(Chip.DAPLINK)
 
-    def daplink_flash(self):
+    def daplink_flash(self) -> "DaplinkFlash | None":
         """Return the shared DaplinkFlash (the file of the USB drive), or None.
 
         None when the DAPLink bridge does not answer.
@@ -249,7 +249,7 @@ class _Board(object):
             self._flash = DaplinkFlash(bridge)
         return self._flash
 
-    def imp34dt05(self):
+    def imp34dt05(self) -> "IMP34DT05 | None":
         """Return the started microphone driver, or None when no sound comes in.
 
         Starts the driver again when it was stopped (Microphone.end(), its
@@ -264,7 +264,7 @@ class _Board(object):
             self.calibrate(Chip.IMP34DT05)
         return driver
 
-    def display(self):
+    def display(self) -> "GC9A01Display | SSD1327Display | None":
         """Return the shared screen adapter of steami_screen, or None.
 
         Built on first call: SSD1327 on V1a/V1b, GC9A01 on V1c. None on an
@@ -310,7 +310,7 @@ class _Board(object):
         self._display_status = Status.OK
         return display
 
-    def has(self, function):
+    def has(self, function: "FunctionName") -> bool:
         """Return True when this release has a chip for the function."""
         return len(route(self.release(), function)) > 0
 
@@ -318,11 +318,11 @@ class _Board(object):
     # Calibration
     # --------------------------------------------------
 
-    def calibrated(self, chip):
+    def calibrated(self, chip: "ChipName") -> bool:
         """Return True when a stored calibration was applied to the chip."""
         return chip in self._calibration_applied
 
-    def calibrate(self, chip):
+    def calibrate(self, chip: "ChipName") -> bool:
         """Apply the stored calibration to a chip, once. Return True if applied."""
         if self.claim(chip) != Status.OK:
             return False
@@ -391,7 +391,7 @@ class _Board(object):
     # Diagnostics
     # --------------------------------------------------
 
-    def print_info(self):
+    def print_info(self) -> None:
         """Send the board line, one line per chip of this release, then the screen.
 
         The screen line is "<chip> screen <state>", as in Arduino: "not
@@ -426,7 +426,7 @@ class _Board(object):
     # Release
     # --------------------------------------------------
 
-    def begin(self, release=None):
+    def begin(self, release: "ForcedRelease | None" = None) -> "ReleaseName":
         """Detect the release once and return it.
 
         With "V1a", "V1b" or "V1c", skip detection (no I2C traffic); this
@@ -455,39 +455,39 @@ class _Board(object):
         self._log_banner()
         return self._release
 
-    def release(self):
+    def release(self) -> "ReleaseName":
         """Return the release (Release.*), detecting it on first use."""
         return self.begin()
 
-    def release_name(self):
+    def release_name(self) -> str:
         """Return the release as a text, "unknown" when not found."""
         return self.release() or "unknown"
 
-    def origin(self):
+    def origin(self) -> "OriginName":
         """Return how the release was found (Origin.*)."""
         self.begin()
         return self._origin
 
-    def revision(self):
+    def revision(self) -> int | None:
         """Return the revision code read from the board config, or None."""
         self.begin()
         return self._revision
 
-    def is_prototype(self):
+    def is_prototype(self) -> bool:
         """Return True when the board config says this is a prototype."""
         self.begin()
         info = decode_revision(self._revision)
         return info is not None and info[1]
 
-    def schematic_index(self):
+    def schematic_index(self) -> int | None:
         """Return the units digit of a valid revision (0 is a prototype), or None."""
         self.begin()
         return None if decode_revision(self._revision) is None else self._revision % 10
 
-    def is_v1c(self):
+    def is_v1c(self) -> bool:
         return self.release() == Release.V1C
 
-    def is_v1ab(self):
+    def is_v1ab(self) -> bool:
         return self.release() in (Release.V1A, Release.V1B, Release.V1AB)
 
     def _detect_from_config(self):

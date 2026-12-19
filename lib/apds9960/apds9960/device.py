@@ -104,7 +104,7 @@ from apds9960.exceptions import APDS9960InvalidDevId, APDS9960InvalidMode
 
 class APDS9960(object):
     class GestureData:
-        def __init__(self):
+        def __init__(self) -> None:
             self.u_data = [0] * 32
             self.d_data = [0] * 32
             self.l_data = [0] * 32
@@ -114,7 +114,7 @@ class APDS9960(object):
             self.in_threshold = 0
             self.out_threshold = 0
 
-    def __init__(self, i2c, address=APDS9960_I2C_ADDR, valid_id=APDS9960_DEV_ID):
+    def __init__(self, i2c: "I2C", address: int = APDS9960_I2C_ADDR, valid_id: list[int] | tuple[int, ...] = APDS9960_DEV_ID) -> None:
         # I2C stuff
         self.address = address
         self.i2c = i2c
@@ -177,20 +177,20 @@ class APDS9960(object):
         self._write_reg(APDS9960_REG_GCONF3, APDS9960_DEFAULT_GCONF3)
         self.set_gesture_int_enable(APDS9960_DEFAULT_GIEN)
 
-    def device_id(self):
+    def device_id(self) -> int:
         return self.dev_id
 
     def _status(self):
         return self._read_reg(APDS9960_REG_STATUS)
 
-    def data_ready(self):
+    def data_ready(self) -> bool:
         s = self._status()
         return bool((s & APDS9960_BIT_AVALID) and (s & APDS9960_BIT_PVALID))
 
-    def get_mode(self):
+    def get_mode(self) -> int:
         return self._read_reg(APDS9960_REG_ENABLE)
 
-    def set_mode(self, mode, enable=True):
+    def set_mode(self, mode: "Apds9960Mode", enable: bool = True) -> None:
         # read ENABLE register
         reg_val = self.get_mode()
 
@@ -210,19 +210,19 @@ class APDS9960(object):
         self._write_reg(APDS9960_REG_ENABLE, reg_val)
 
     # start the light (R/G/B/Ambient) sensor
-    def enable_light_sensor(self, interrupts=True):
+    def enable_light_sensor(self, interrupts: bool = True) -> None:
         self.set_ambient_light_gain(APDS9960_DEFAULT_AGAIN)
         self.set_ambient_light_int_enable(interrupts)
         self.power_on()
         self.set_mode(APDS9960_MODE_AMBIENT_LIGHT, True)
 
     # stop the light sensor
-    def disable_light_sensor(self):
+    def disable_light_sensor(self) -> None:
         self.set_ambient_light_int_enable(False)
         self.set_mode(APDS9960_MODE_AMBIENT_LIGHT, False)
 
     # start the proximity sensor
-    def enable_proximity_sensor(self, interrupts=True):
+    def enable_proximity_sensor(self, interrupts: bool = True) -> None:
         self.set_proximity_gain(APDS9960_DEFAULT_PGAIN)
         self.set_led_drive(APDS9960_DEFAULT_LDRIVE)
         self.set_proximity_int_enable(interrupts)
@@ -230,12 +230,12 @@ class APDS9960(object):
         self.set_mode(APDS9960_MODE_PROXIMITY, True)
 
     # stop the proximity sensor
-    def disable_proximity_sensor(self):
+    def disable_proximity_sensor(self) -> None:
         self.set_proximity_int_enable(False)
         self.set_mode(APDS9960_MODE_PROXIMITY, False)
 
     # start the gesture recognition engine
-    def enable_gesture_sensor(self, interrupts=True):
+    def enable_gesture_sensor(self, interrupts: bool = True) -> None:
         self.reset_gesture_parameters()
         self._write_reg(APDS9960_REG_WTIME, 0xFF)
         self._write_reg(APDS9960_REG_PPULSE, APDS9960_DEFAULT_GESTURE_PPULSE)
@@ -248,14 +248,14 @@ class APDS9960(object):
         self.set_mode(APDS9960_MODE_GESTURE, True)
 
     # stop the gesture recognition engine
-    def disable_gesture_sensor(self):
+    def disable_gesture_sensor(self) -> None:
         self.reset_gesture_parameters()
         self.set_gesture_int_enable(False)
         self.set_gesture_mode(False)
         self.set_mode(APDS9960_MODE_GESTURE, False)
 
     # check if there is a gesture available
-    def is_gesture_available(self):
+    def is_gesture_available(self) -> bool:
         val = self._read_reg(APDS9960_REG_GSTATUS)
 
         # shift and mask out GVALID bit
@@ -264,7 +264,7 @@ class APDS9960(object):
         return val == APDS9960_BIT_GVALID
 
     # processes a gesture event and returns best guessed gesture
-    def gesture(self):
+    def gesture(self) -> "Apds9960Direction":
         fifo_level = 0
         fifo_data = []
 
@@ -314,10 +314,10 @@ class APDS9960(object):
         return motion
 
     # turn the APDS-9960 on
-    def power_on(self):
+    def power_on(self) -> None:
         self.set_mode(APDS9960_MODE_POWER, True)
 
-    def power_off(self):
+    def power_off(self) -> None:
         # turn the APDS-9960 off
         self.set_mode(APDS9960_MODE_POWER, False)
 
@@ -325,10 +325,10 @@ class APDS9960(object):
     # ambient light and color sensor controls
     # *******************************************************************************
 
-    def light_ready(self):
+    def light_ready(self) -> bool:
         return bool(self._status() & APDS9960_BIT_AVALID)
 
-    def proximity_ready(self):
+    def proximity_ready(self) -> bool:
         return bool(self._status() & APDS9960_BIT_PVALID)
 
     def _ensure_light_enabled(self):
@@ -352,7 +352,7 @@ class APDS9960(object):
             raise OSError("APDS9960 proximity data ready timeout")
 
     # reads the ambient (clear) light level as a 16-bit value
-    def ambient_light(self):
+    def ambient_light(self) -> int:
         self._ensure_light_enabled()
         # read value from clear channel, low byte register
         low = self._read_reg(APDS9960_REG_CDATAL)
@@ -363,7 +363,7 @@ class APDS9960(object):
         return low + (high << 8)
 
     # reads the red light level as a 16-bit value
-    def red_light(self):
+    def red_light(self) -> int:
         self._ensure_light_enabled()
         # read value from red channel, low byte register
         low = self._read_reg(APDS9960_REG_RDATAL)
@@ -374,7 +374,7 @@ class APDS9960(object):
         return low + (high << 8)
 
     # reads the green light level as a 16-bit value
-    def green_light(self):
+    def green_light(self) -> int:
         self._ensure_light_enabled()
         # read value from green channel, low byte register
         low = self._read_reg(APDS9960_REG_GDATAL)
@@ -385,7 +385,7 @@ class APDS9960(object):
         return low + (high << 8)
 
     # reads the blue light level as a 16-bit value
-    def blue_light(self):
+    def blue_light(self) -> int:
         self._ensure_light_enabled()
         # read value from blue channel, low byte register
         low = self._read_reg(APDS9960_REG_BDATAL)
@@ -400,7 +400,7 @@ class APDS9960(object):
     # *******************************************************************************
 
     # reads the proximity level as an 8-bit value
-    def proximity(self):
+    def proximity(self) -> int:
         self._ensure_proximity_enabled()
         return self._read_reg(APDS9960_REG_PDATA)
 
@@ -409,7 +409,7 @@ class APDS9960(object):
     # *******************************************************************************
 
     # resets all the parameters in the gesture data member
-    def reset_gesture_parameters(self):
+    def reset_gesture_parameters(self) -> None:
         self.gesture_data_.index = 0
         self.gesture_data_.total_gestures = 0
 
@@ -425,7 +425,7 @@ class APDS9960(object):
         self.gesture_state_ = 0
         self.gesture_motion_ = APDS9960_DIR_NONE
 
-    def process_gesture_data(self):
+    def process_gesture_data(self) -> bool:
         """Processes the raw gesture data to determine swipe direction
 
         Returns:
@@ -541,7 +541,7 @@ class APDS9960(object):
 
         return False
 
-    def decode_gesture(self):
+    def decode_gesture(self) -> bool:
         """Determines swipe direction or near/far state."""
 
         # return if near or far event is detected
@@ -591,23 +591,23 @@ class APDS9960(object):
     # Getters and setters for register values
     # *******************************************************************************
 
-    def get_prox_int_low_thresh(self):
+    def get_prox_int_low_thresh(self) -> int:
         """Returns the lower threshold for proximity detection"""
         return self._read_reg(APDS9960_REG_PILT)
 
-    def set_prox_int_low_thresh(self, threshold):
+    def set_prox_int_low_thresh(self, threshold: int) -> None:
         """Sets the lower threshold for proximity detection."""
         self._write_reg(APDS9960_REG_PILT, threshold)
 
-    def get_prox_int_high_thresh(self):
+    def get_prox_int_high_thresh(self) -> int:
         """Returns the high threshold for proximity detection."""
         return self._read_reg(APDS9960_REG_PIHT)
 
-    def set_prox_int_high_thresh(self, threshold):
+    def set_prox_int_high_thresh(self, threshold: int) -> None:
         """Sets the high threshold for proximity detection."""
         self._write_reg(APDS9960_REG_PIHT, threshold)
 
-    def get_led_drive(self):
+    def get_led_drive(self) -> "Apds9960LedDrive":
         """Returns LED drive strength for proximity and ALS.
 
         Value    LED Current
@@ -624,7 +624,7 @@ class APDS9960(object):
         # shift and mask out LED drive bits
         return (val >> 6) & 0b00000011
 
-    def set_led_drive(self, drive):
+    def set_led_drive(self, drive: "Apds9960LedDrive") -> None:
         """Sets LED drive strength for proximity and ALS.
 
         Value    LED Current
@@ -646,7 +646,7 @@ class APDS9960(object):
 
         self._write_reg(APDS9960_REG_CONTROL, val)
 
-    def get_proximity_gain(self):
+    def get_proximity_gain(self) -> "Apds9960ProximityGain":
         """Returns receiver gain for proximity detection.
 
         Value    Gain
@@ -663,7 +663,7 @@ class APDS9960(object):
         # shift and mask out PGAIN bits
         return (val >> 2) & 0b00000011
 
-    def set_proximity_gain(self, gain):
+    def set_proximity_gain(self, gain: "Apds9960ProximityGain") -> None:
         """Sets receiver gain for proximity detection.
 
         Value    Gain
@@ -685,7 +685,7 @@ class APDS9960(object):
 
         self._write_reg(APDS9960_REG_CONTROL, val)
 
-    def get_ambient_light_gain(self):
+    def get_ambient_light_gain(self) -> "Apds9960AmbientLightGain":
         """Returns receiver gain for the ambient light sensor (ALS).
 
         Value    Gain
@@ -702,7 +702,7 @@ class APDS9960(object):
         # shift and mask out AGAIN bits
         return val & 0b00000011
 
-    def set_ambient_light_gain(self, drive):
+    def set_ambient_light_gain(self, drive: "Apds9960AmbientLightGain") -> None:
         """Sets the receiver gain for the ambient light sensor (ALS).
 
         Value    Gain
@@ -723,7 +723,7 @@ class APDS9960(object):
 
         self._write_reg(APDS9960_REG_CONTROL, val)
 
-    def get_led_boost(self):
+    def get_led_boost(self) -> "Apds9960LedBoost":
         """Get the current LED boost value.
 
         Value    Gain
@@ -740,7 +740,7 @@ class APDS9960(object):
         # shift and mask out LED_BOOST bits
         return (val >> 4) & 0b00000011
 
-    def set_led_boost(self, boost):
+    def set_led_boost(self, boost: "Apds9960LedBoost") -> None:
         """Sets the LED current boost value.
 
         Value    Gain
@@ -762,7 +762,7 @@ class APDS9960(object):
 
         self._write_reg(APDS9960_REG_CONFIG2, val)
 
-    def get_prox_gain_comp_enable(self):
+    def get_prox_gain_comp_enable(self) -> bool:
         """Gets proximity gain compensation enable.
 
         Returns:
@@ -774,7 +774,7 @@ class APDS9960(object):
         val = (val >> 5) & 0b00000001
         return val == 1
 
-    def set_prox_gain_comp_enable(self, enable):
+    def set_prox_gain_comp_enable(self, enable: bool) -> None:
         """Sets the proximity gain compensation enable.
 
         Args:
@@ -789,7 +789,7 @@ class APDS9960(object):
 
         self._write_reg(APDS9960_REG_CONFIG3, val)
 
-    def get_prox_photo_mask(self):
+    def get_prox_photo_mask(self) -> int:
         """Gets the current mask for enabled/disabled proximity photodiodes.
 
         Bit    Photodiode
@@ -808,7 +808,7 @@ class APDS9960(object):
         # mask out photodiode enable mask bits
         return val & 0b00001111
 
-    def set_prox_photo_mask(self, mask):
+    def set_prox_photo_mask(self, mask: int) -> None:
         """Sets the mask for enabling/disabling proximity photodiodes.
 
         Bit    Photodiode
@@ -831,7 +831,7 @@ class APDS9960(object):
 
         self._write_reg(APDS9960_REG_CONFIG3, val)
 
-    def get_gesture_enter_thresh(self):
+    def get_gesture_enter_thresh(self) -> int:
         """Gets the entry proximity threshold for gesture sensing.
 
         Returns:
@@ -839,7 +839,7 @@ class APDS9960(object):
         """
         return self._read_reg(APDS9960_REG_GPENTH)
 
-    def set_gesture_enter_thresh(self, threshold):
+    def set_gesture_enter_thresh(self, threshold: int) -> None:
         """Sets the entry proximity threshold for gesture sensing.
 
         Args:
@@ -847,7 +847,7 @@ class APDS9960(object):
         """
         self._write_reg(APDS9960_REG_GPENTH, threshold)
 
-    def get_gesture_exit_thresh(self):
+    def get_gesture_exit_thresh(self) -> int:
         """Gets the exit proximity threshold for gesture sensing.
 
         Returns:
@@ -855,7 +855,7 @@ class APDS9960(object):
         """
         return self._read_reg(APDS9960_REG_GEXTH)
 
-    def set_gesture_exit_thresh(self, threshold):
+    def set_gesture_exit_thresh(self, threshold: int) -> None:
         """Sets the exit proximity threshold for gesture sensing.
 
         Args:
@@ -863,7 +863,7 @@ class APDS9960(object):
         """
         self._write_reg(APDS9960_REG_GEXTH, threshold)
 
-    def get_gesture_gain(self):
+    def get_gesture_gain(self) -> "Apds9960GestureGain":
         """Gets the gain of the photodiode during gesture mode.
 
         Value    Gain
@@ -880,7 +880,7 @@ class APDS9960(object):
         # shift and mask out GGAIN bits
         return (val >> 5) & 0b00000011
 
-    def set_gesture_gain(self, gain):
+    def set_gesture_gain(self, gain: "Apds9960GestureGain") -> None:
         """Sets the gain of the photodiode during gesture mode.
 
         Value    Gain
@@ -902,7 +902,7 @@ class APDS9960(object):
 
         self._write_reg(APDS9960_REG_GCONF2, val)
 
-    def get_gesture_led_drive(self):
+    def get_gesture_led_drive(self) -> "Apds9960LedDrive":
         """Gets the drive current of the LED during gesture mode.
 
         Value    LED Current
@@ -919,7 +919,7 @@ class APDS9960(object):
         # shift and mask out LED drive bits
         return (val >> 3) & 0b00000011
 
-    def set_gesture_led_drive(self, drive):
+    def set_gesture_led_drive(self, drive: "Apds9960LedDrive") -> None:
         """Sets LED drive strength for gesture mode.
 
         Value    LED Current
@@ -941,7 +941,7 @@ class APDS9960(object):
 
         self._write_reg(APDS9960_REG_GCONF2, val)
 
-    def get_gesture_wait_time(self):
+    def get_gesture_wait_time(self) -> "Apds9960GestureWaitTime":
         """Gets the time in low power mode between gesture detections.
 
         Value    Wait time
@@ -962,7 +962,7 @@ class APDS9960(object):
         # shift and mask out GWTIME bits
         return val & 0b00000111
 
-    def set_gesture_wait_time(self, time):
+    def set_gesture_wait_time(self, time: "Apds9960GestureWaitTime") -> None:
         """Sets the time in low power mode between gesture detections.
 
         Value    Wait time
@@ -987,7 +987,7 @@ class APDS9960(object):
 
         self._write_reg(APDS9960_REG_GCONF2, val)
 
-    def get_light_int_low_threshold(self):
+    def get_light_int_low_threshold(self) -> int:
         """Gets the low threshold for ambient light interrupts.
 
         Returns:
@@ -997,7 +997,7 @@ class APDS9960(object):
             self._read_reg(APDS9960_REG_AILTH) << 8
         )
 
-    def set_light_int_low_threshold(self, threshold):
+    def set_light_int_low_threshold(self, threshold: int) -> None:
         """Sets the low threshold for ambient light interrupts.
 
         Args:
@@ -1007,7 +1007,7 @@ class APDS9960(object):
         self._write_reg(APDS9960_REG_AILTL, threshold & 0x00FF)
         self._write_reg(APDS9960_REG_AILTH, (threshold & 0xFF00) >> 8)
 
-    def get_light_int_high_threshold(self):
+    def get_light_int_high_threshold(self) -> int:
         """Gets the high threshold for ambient light interrupts.
 
         Returns:
@@ -1017,7 +1017,7 @@ class APDS9960(object):
             self._read_reg(APDS9960_REG_AIHTH) << 8
         )
 
-    def set_light_int_high_threshold(self, threshold):
+    def set_light_int_high_threshold(self, threshold: int) -> None:
         """Sets the high threshold for ambient light interrupts.
 
         Args:
@@ -1027,7 +1027,7 @@ class APDS9960(object):
         self._write_reg(APDS9960_REG_AIHTL, threshold & 0x00FF)
         self._write_reg(APDS9960_REG_AIHTH, (threshold & 0xFF00) >> 8)
 
-    def get_proximity_int_low_threshold(self):
+    def get_proximity_int_low_threshold(self) -> int:
         """Gets the low threshold for proximity interrupts.
 
         Returns:
@@ -1035,7 +1035,7 @@ class APDS9960(object):
         """
         return self._read_reg(APDS9960_REG_PILT)
 
-    def set_proximity_int_low_threshold(self, threshold):
+    def set_proximity_int_low_threshold(self, threshold: int) -> None:
         """Sets the low threshold for proximity interrupts.
 
         Args:
@@ -1043,7 +1043,7 @@ class APDS9960(object):
         """
         self._write_reg(APDS9960_REG_PILT, threshold)
 
-    def get_proximity_int_high_threshold(self):
+    def get_proximity_int_high_threshold(self) -> int:
         """Gets the high threshold for proximity interrupts.
 
         Returns:
@@ -1051,7 +1051,7 @@ class APDS9960(object):
         """
         return self._read_reg(APDS9960_REG_PIHT)
 
-    def set_proximity_int_high_threshold(self, threshold):
+    def set_proximity_int_high_threshold(self, threshold: int) -> None:
         """Sets the high threshold for proximity interrupts.
 
         Args:
@@ -1059,7 +1059,7 @@ class APDS9960(object):
         """
         self._write_reg(APDS9960_REG_PIHT, threshold)
 
-    def get_ambient_light_int_enable(self):
+    def get_ambient_light_int_enable(self) -> bool:
         """Gets if ambient light interrupts are enabled or not.
 
         Returns:
@@ -1068,7 +1068,7 @@ class APDS9960(object):
         val = self._read_reg(APDS9960_REG_ENABLE)
         return (val >> 4) & 0b00000001 == 1
 
-    def set_ambient_light_int_enable(self, enable):
+    def set_ambient_light_int_enable(self, enable: bool) -> None:
         """Turns ambient light interrupts on or off.
 
         Args:
@@ -1083,7 +1083,7 @@ class APDS9960(object):
 
         self._write_reg(APDS9960_REG_ENABLE, val)
 
-    def get_proximity_int_enable(self):
+    def get_proximity_int_enable(self) -> bool:
         """Gets if proximity interrupts are enabled or not.
 
         Returns:
@@ -1092,7 +1092,7 @@ class APDS9960(object):
         val = self._read_reg(APDS9960_REG_ENABLE)
         return (val >> 5) & 0b00000001 == 1
 
-    def set_proximity_int_enable(self, enable):
+    def set_proximity_int_enable(self, enable: bool) -> None:
         """Turns proximity interrupts on or off.
 
         Args:
@@ -1107,7 +1107,7 @@ class APDS9960(object):
 
         self._write_reg(APDS9960_REG_ENABLE, val)
 
-    def get_gesture_int_enable(self):
+    def get_gesture_int_enable(self) -> bool:
         """Gets if gesture interrupts are enabled or not.
 
         Returns:
@@ -1116,7 +1116,7 @@ class APDS9960(object):
         val = self._read_reg(APDS9960_REG_GCONF4)
         return (val >> 1) & 0b00000001 == 1
 
-    def set_gesture_int_enable(self, enable):
+    def set_gesture_int_enable(self, enable: bool) -> None:
         """Turns gesture-related interrupts on or off.
 
         Args:
@@ -1131,15 +1131,15 @@ class APDS9960(object):
 
         self._write_reg(APDS9960_REG_GCONF4, val)
 
-    def clear_ambient_light_int(self):
+    def clear_ambient_light_int(self) -> None:
         """Clears the ambient light interrupt."""
         self._read_reg(APDS9960_REG_AICLEAR)
 
-    def clear_proximity_int(self):
+    def clear_proximity_int(self) -> None:
         """Clears the proximity interrupt."""
         self._read_reg(APDS9960_REG_PICLEAR)
 
-    def get_gesture_mode(self):
+    def get_gesture_mode(self) -> bool:
         """Tells if the gesture state machine is currently running.
 
         Returns:
@@ -1148,7 +1148,7 @@ class APDS9960(object):
         val = self._read_reg(APDS9960_REG_GCONF4)
         return val & 0b00000001 == 1
 
-    def set_gesture_mode(self, enable):
+    def set_gesture_mode(self, enable: bool) -> None:
         """Enables or disables gesture mode.
 
         Args:

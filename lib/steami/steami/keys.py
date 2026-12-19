@@ -7,7 +7,7 @@ The text is parsed by hand: nothing is evaluated.
 _DIGITS = "0123456789"
 
 
-def key_from_text(text):
+def key_from_text(text: str) -> tuple[int, int]:
     """The key (n, e) of "(n, e)", "(n,e)", "[n, e]" or "n e", as two ints.
 
     Raises ValueError for anything else: other text, other than two

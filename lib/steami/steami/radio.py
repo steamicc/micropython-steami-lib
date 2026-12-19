@@ -193,7 +193,7 @@ class Radio(Handle):
     a program uses Radio or aioble, not both, and one Radio object.
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         Handle.__init__(self, None)  # no chip route: the radio is in the MCU
         self._ble = None
         self._mac = b""
@@ -221,7 +221,7 @@ class Radio(Handle):
         self._act_timer = None  # the pending draw or clear of the received icon
         self._rx_shown = False  # the received icon is on the screen
 
-    def begin(self):
+    def begin(self) -> bool:
         """Activate the radio. True when it runs. Idempotent."""
         if self._status != Status.NOT_STARTED:
             return self._status == Status.OK
@@ -244,7 +244,7 @@ class Radio(Handle):
         self._status = Status.OK
         return True
 
-    def name(self):
+    def name(self) -> str:
         """Default name: "STeaMi-" and the last two bytes of the address, "" without radio."""
         if not self.begin():
             return ""
@@ -254,7 +254,7 @@ class Radio(Handle):
     # Sending
     # --------------------------------------------------
 
-    def advertise(self, name=None, value=None, size=2):
+    def advertise(self, name: str | None = None, value: float | str | None = None, size: "RadioValueSize" = 2) -> None:
         """Advertise name (default name()) and value, until stop_advertising().
 
         value: an int (size=2: int16, -32768 to 32767; size=1: int8, -128
@@ -280,7 +280,7 @@ class Radio(Handle):
             self._start()
         # Listening: the next advertising phase sends it.
 
-    def set_interval(self, ms=_INTERVAL_MS):
+    def set_interval(self, ms: int = _INTERVAL_MS) -> None:
         """Time between two advertisements, 20 ms at least (default 100 ms)."""
         if ms < _INTERVAL_MIN_MS:
             raise ValueError("interval of {} ms, 20 ms at least".format(ms))
@@ -288,7 +288,7 @@ class Radio(Handle):
         if self._phase == _ADVERTISING:
             self._send()
 
-    def stop_advertising(self):
+    def stop_advertising(self) -> None:
         """Stop advertising; listening goes on."""
         self._frame = None
         if self._phase == _ADVERTISING:
@@ -297,14 +297,14 @@ class Radio(Handle):
                 self._quiet()
                 self._start()
 
-    def set_group(self, group):
+    def set_group(self, group: int) -> None:
         """Group of the messages sent and received, 0 to 255 (default 0)."""
         if not isinstance(group, int) or not 0 <= group <= 255:
             raise ValueError("group is {}, 0 to 255 expected".format(group))
         self._group = group
         self._auto_listen()
 
-    def send(self, text):
+    def send(self, text: str) -> None:
         """Send a text of 128 bytes of UTF-8 at most, blocking until it is out.
 
         The kit's message: the radio listens first (it starts by itself, unless
@@ -316,7 +316,7 @@ class Radio(Handle):
         """
         self._post(radio_msg.KIND_STRING, None, text)
 
-    def send_value(self, name, value):
+    def send_value(self, name: str, value: float | str) -> None:
         """Send a name and a value (int, float or text), blocking, as send().
 
         The name, a NUL byte and the value as text must fit in 128 bytes.
@@ -333,7 +333,7 @@ class Radio(Handle):
             raise ValueError("value must be an int, a float or a text")
         self._post(kind, name, value)
 
-    def show_activity(self, screen, on=True):
+    def show_activity(self, screen: "Screen", on: bool = True) -> None:
         """Show the radio activity in a band at the top of screen (off by default).
 
         screen is a steami_screen Screen (or any object with its line(),
@@ -348,7 +348,7 @@ class Radio(Handle):
         self._rx_clear_now()  # an icon still shown goes from the old screen
         self._screen = screen if on else None
 
-    def sending(self):
+    def sending(self) -> bool:
         """True while send() or send_value() runs (seen from a callback)."""
         return self._sending
 
@@ -356,7 +356,7 @@ class Radio(Handle):
     # Receiving
     # --------------------------------------------------
 
-    def receive(self):
+    def receive(self) -> "tuple[RadioMessageKind, str | None, int | float | str, str] | None":
         """The oldest message heard, as (kind, name, value, sender), or None.
 
         kind is 0 for a text (name None), 1 for an int, 2 for a float, 3 for
@@ -369,7 +369,7 @@ class Radio(Handle):
         self._kick()
         return self._queue.pop(0) if self._queue else None
 
-    def sniff(self, on=True):
+    def sniff(self, on: bool = True) -> None:
         """Raw listening for kit message frames of every group (on=True), or normal mode.
 
         While sniffing, the radio only listens (no advertising; advertise(),
@@ -399,7 +399,7 @@ class Radio(Handle):
             self._timer_cancel()
             self._start()
 
-    def receive_frame(self):
+    def receive_frame(self) -> tuple[bytes, int] | None:
         """The oldest raw kit frame heard in sniff mode, as (data, rssi), or None.
 
         data is the raw manufacturer data bytes (starting with the 0x03 marker
@@ -410,7 +410,7 @@ class Radio(Handle):
         self._kick()
         return self._frames.pop(0) if self._frames else None
 
-    def listen(self, on=True):
+    def listen(self, on: bool = True) -> None:
         """Listen in the background (on=True), or stop at the end of the running scan."""
         if not self.begin():
             return
@@ -425,7 +425,7 @@ class Radio(Handle):
         elif self._phase == _ADVERTISING and self._timer is None:
             self._arm(self._advertise_ms())
 
-    def scan(self, duration_ms):
+    def scan(self, duration_ms: int) -> int:
         """Listen for duration_ms, blocking; return the number of devices heard.
 
         Empties the table first, pauses advertising and listening, then
@@ -456,7 +456,7 @@ class Radio(Handle):
             self._hold = False
             self._start()
 
-    def devices(self, prefix=""):
+    def devices(self, prefix: str = "") -> list[str]:
         """Names heard within set_max_age(), strongest signal first, starting with prefix.
 
         A device without a name is listed by its address ("c0:01:02:03:04:05").
@@ -472,17 +472,17 @@ class Radio(Handle):
         found.sort(key=lambda f: -f[0])
         return [n for _, n in found if n.startswith(prefix)]
 
-    def rssi(self, name):
+    def rssi(self, name: str) -> int | None:
         """Signal strength (dBm) of the last frame of name, None when silent for max_age."""
         device = self._find(name)
         return None if device is None else device[_RSSI]
 
-    def value(self, name):
+    def value(self, name: str) -> int | str | None:
         """Value of the last frame of name: int, text, or None (none, unknown, or silent)."""
         device = self._find(name)
         return None if device is None else _decode(device[_DATA])
 
-    def received(self, name):
+    def received(self, name: str) -> bool:
         """True when a frame of name came since the previous call, as Buttons.was_pressed()."""
         self._kick()
         new = False
@@ -492,11 +492,11 @@ class Radio(Handle):
                 new = True
         return new
 
-    def set_max_age(self, ms=_MAX_AGE_MS):
+    def set_max_age(self, ms: float = _MAX_AGE_MS) -> None:
         """Age after which a silent board is forgotten by rssi(), value() and devices()."""
         self._max_age = ms
 
-    def end(self):
+    def end(self) -> None:
         """Stop advertising and listening, give ble.irq back. The radio stays active."""
         if self._ble is None:
             return

@@ -5,7 +5,7 @@ from jacdac import NAN, Module, Service
 class LightLevelService(Service):
     CLASS = 0x17DC9A1C
 
-    def light_level(self):
+    def light_level(self) -> float:
         reply = self.get(0x101)  # reading, u0.16
         if reply is None or len(reply) < 2:
             return NAN
@@ -16,5 +16,5 @@ class LightSensor(Module):
     _SERVICES = (LightLevelService,)
     _NAME = "Light sensor"
 
-    def light_level(self):
+    def light_level(self) -> float:
         return self._services[0].light_level() if self._bind() else NAN
