@@ -9,7 +9,7 @@ PRESSED = 0.5  # pressure from which the button counts as held
 class ButtonService(Service):
     CLASS = 0x1473A263
 
-    def pressure(self):
+    def pressure(self) -> float:
         reply = self.get(0x101)  # pressure, u0.16: 0 or 1 on the kit buttons
         if reply is None or len(reply) < 2:
             return NAN
@@ -46,26 +46,26 @@ class _Presses:
             self._released = True
 
     @classmethod
-    def choose(cls, text, timeout_ms=None):
+    def choose(cls, text: str, timeout_ms: int | None = None) -> "KeycapButton | RotaryButton":
         """Wait for a gesture on a free module of the kind, and bind to it."""
         from jacdac_choose import choose
 
         return choose(cls, text, timeout_ms)
 
-    def is_pressed(self):
+    def is_pressed(self) -> bool:
         return self._bind() and self._services[self._BUTTON].pressure() >= PRESSED
 
-    def was_pressed(self):
+    def was_pressed(self) -> bool:
         self._bind()
         pressed, self._pressed = self._pressed, False
         return pressed
 
-    def was_released(self):
+    def was_released(self) -> bool:
         self._bind()
         released, self._released = self._released, False
         return released
 
-    def get_presses(self):
+    def get_presses(self) -> int:
         self._bind()
         presses, self._presses = self._presses, 0
         return presses

@@ -83,32 +83,32 @@ class Screen:
     CHAR_W = STEAMI_CHAR_W
     CHAR_H = STEAMI_CHAR_H
 
-    def __init__(self, display, width=None, height=None):
+    def __init__(self, display: "ScreenBackend", width: int | None = None, height: int | None = None) -> None:
         self._d = display
-        self.width = width or getattr(display, "width", STEAMI_DEFAULT_WIDTH)
-        self.height = height or getattr(display, "height", STEAMI_DEFAULT_HEIGHT)
+        self.width: int = width or getattr(display, "width", STEAMI_DEFAULT_WIDTH)
+        self.height: int = height or getattr(display, "height", STEAMI_DEFAULT_HEIGHT)
 
     # --- Adaptive properties ---
 
     @property
-    def center(self):
+    def center(self) -> tuple[int, int]:
         return (self.width // 2, self.height // 2)
 
     @property
-    def radius(self):
+    def radius(self) -> int:
         return min(self.width, self.height) // 2
 
     @property
-    def max_chars(self):
+    def max_chars(self) -> int:
         """Characters of text that fit the width: 16 on 128 px, 30 on 240 px."""
         k = self.k
         return self.width // (8 if k == 1 else 4 * k)
 
-    def text_height(self, scale=1):
+    def text_height(self, scale: int = 1) -> int:
         """Cell height of text(s, (x, y), c, scale): 8 x scale on 128, 16 x scale on 240."""
         return (8 if self.k == 1 else 16) * max(scale, 1)
 
-    def text_width(self, text, scale=1):
+    def text_width(self, text: str, scale: int = 1) -> int:
         """Width of text(s, (x, y), c, scale): 8 x scale per character, as Arduino's textWidth().
 
         Characters, not UTF-8 bytes; a scale below 1 counts as 1.
@@ -116,11 +116,11 @@ class Screen:
         return self._tw(text, TEXT, max(scale, 1) * self.k)
 
     @property
-    def k(self):
+    def k(self) -> int:
         """Glyph and stroke factor: 1 on 128 px, 2 on 240 px."""
         return max(1, (self.width + 64) // 128)
 
-    def u(self, v):
+    def u(self, v: float) -> int:
         """Map v, in 128 px units, to real pixels (truncated toward zero)."""
         return int(v * self.width / 128)
 
@@ -282,11 +282,11 @@ class Screen:
 
     # --- Level 1: Widgets ---
 
-    def title(self, text, color=GRAY):
+    def title(self, text: str, color: "ScreenColor" = GRAY) -> None:
         """Draw title text at the top (N)."""
         self.text(text, "N", color)
 
-    def value(self, val, unit=None, at="CENTER", label=None, color=WHITE, scale=2, y_offset=0):
+    def value(self, val: float | str, unit: str | None = None, at: "CardinalPosition" = "CENTER", label: str | None = None, color: "ScreenColor" = WHITE, scale: int = 2, y_offset: int = 0) -> None:
         """Draw a large value, optionally with unit below and label above.
 
         A float that is NaN, infinite or not below 1e9 in magnitude shows "--".
@@ -423,7 +423,7 @@ class Screen:
                     ly, fit = t, ft
         return ly, fit
 
-    def subtitle(self, *lines, color=DARK):
+    def subtitle(self, *lines: str, color: "ScreenColor" = DARK) -> None:
         """Draw subtitle text at the bottom (S). Accepts multiple lines."""
         if not lines:
             return
@@ -476,7 +476,7 @@ class Screen:
             else:
                 self._txt(line, cx - len(line) * 4, y, color, 1, "draw_small_text")
 
-    def bar(self, val, max_val=100, y_offset=0, color=LIGHT):
+    def bar(self, val: float, max_val: float = 100, y_offset: float = 0, color: "ScreenColor" = LIGHT) -> None:
         """Draw a horizontal progress bar below center.
 
         A bar moved far from the centre by y_offset is cut to the circle on
@@ -534,7 +534,7 @@ class Screen:
         level = min(rgb_to_gray4(bg) + STEAMI_MIN_CONTRAST, 15)
         return fg if rgb_to_gray4(fg) >= level else (level * 17,) * 3
 
-    def gauge(self, val, min_val=0, max_val=100, color=LIGHT, arc_width=None):
+    def gauge(self, val: float, min_val: float = 0, max_val: float = 100, color: "ScreenColor" = LIGHT, arc_width: int | None = None) -> None:
         """Draw a circular arc gauge (270 deg, gap at bottom).
 
         The arc is drawn close to the screen border. Call gauge() before
@@ -589,7 +589,7 @@ class Screen:
             else:
                 self._txt(t, px - len(t) * 4, py, GRAY, 1, "draw_small_text")
 
-    def graph(self, data, min_val=0, max_val=100, color=LIGHT):
+    def graph(self, data: list[float] | tuple[float, ...], min_val: float = 0, max_val: float = 100, color: "ScreenColor" = LIGHT) -> None:
         """Draw a scrolling line graph with the current value above.
 
         The current value is the integer part of the last point, or "--"
@@ -687,7 +687,7 @@ class Screen:
                 self._sline(prev_px, prev_py, px, py, color)
             prev_px, prev_py = px, py
 
-    def menu(self, items, selected=0, color=WHITE):
+    def menu(self, items: list[str] | tuple[str, ...], selected: int = 0, color: "ScreenColor" = WHITE) -> None:
         """Draw a scrollable list menu."""
         k = self.k
         u = self.u
@@ -720,7 +720,7 @@ class Screen:
             else:
                 self._text8(text, x, iy, c, 1, "text")
 
-    def compass(self, heading, color=LIGHT):
+    def compass(self, heading: float, color: "ScreenColor" = LIGHT) -> None:
         """Draw a compass with a rotating needle (none for a NaN or infinite heading)."""
         k = self.k
         u = self.u
@@ -780,7 +780,7 @@ class Screen:
             self._fill_triangle(sx, sy, cx - px, cy - py, cx + px, cy + py, DARK)
         self._fill_circle(cx, cy, u(3), GRAY)
 
-    def watch(self, hours, minutes, seconds=0, color=LIGHT):
+    def watch(self, hours: float, minutes: float, seconds: float = 0, color: "ScreenColor" = LIGHT) -> None:
         """Draw an analog watch face; a hand whose angle is NaN or infinite is not drawn."""
         k = self.k
         u = self.u
@@ -835,7 +835,7 @@ class Screen:
             self._sline(cx, cy, sx, sy, GRAY)
         self._fill_circle(cx, cy, u(3), GRAY)
 
-    def face(self, expression, compact=False, color=(255, 255, 0)):
+    def face(self, expression: "Face", compact: bool = False, color: "ScreenColor" = (255, 255, 0)) -> None:
         """Draw a pixel-art face expression (8x8 bitmap scaled up).
 
         The default color is the yellow of the idle eyes (steami/_boot.py).
@@ -865,7 +865,7 @@ class Screen:
 
     # --- Level 2: Cardinal text & shapes ---
 
-    def text(self, text, at="CENTER", color=WHITE, scale=1):
+    def text(self, text: str, at: "Position" = "CENTER", color: "ScreenColor" = WHITE, scale: int = 1) -> None:
         """Draw text at a cardinal position or explicit (x,y).
 
         At a cardinal position the glyphs are scaled by k (Spleen 8x16 x scale
@@ -902,7 +902,7 @@ class Screen:
                 return
         self._txt(text, x, y, color, scale)
 
-    def scroll(self, text, delay_ms=80, color=None):
+    def scroll(self, text: str, delay_ms: int = 80, color: "ScreenColor | None" = None) -> None:
         """Scroll one line of text from right to left across the middle of the screen.
 
         Like the micro:bit's display.scroll(): blocking, it returns once the
@@ -945,22 +945,22 @@ class Screen:
             if i < frames:
                 sleep_ms(delay_ms)
 
-    def line(self, x1, y1, x2, y2, color=WHITE):
+    def line(self, x1: int, y1: int, x2: int, y2: int, color: "ScreenColor" = WHITE) -> None:
         self._line(x1, y1, x2, y2, color)
 
-    def circle(self, x, y, r, color=WHITE, fill=False):
+    def circle(self, x: int, y: int, r: int, color: "ScreenColor" = WHITE, fill: bool = False) -> None:
         if fill:
             self._fill_circle(x, y, r, color)
         else:
             self._draw_circle(x, y, r, color)
 
-    def rect(self, x, y, w, h, color=WHITE, fill=False):
+    def rect(self, x: int, y: int, w: int, h: int, color: "ScreenColor" = WHITE, fill: bool = False) -> None:
         if fill:
             self._fill_rect(x, y, w, h, color)
         else:
             self._rect(x, y, w, h, color)
 
-    def triangle(self, x0, y0, x1, y1, x2, y2, color=WHITE, fill=False):
+    def triangle(self, x0: int, y0: int, x1: int, y1: int, x2: int, y2: int, color: "ScreenColor" = WHITE, fill: bool = False) -> None:
         """Draw a triangle: its three sides, or filled when fill is True.
 
         As Arduino's triangle(): the outline is the three line()s, the
@@ -973,7 +973,7 @@ class Screen:
             self._line(x1, y1, x2, y2, color)
             self._line(x2, y2, x0, y0, color)
 
-    def arc(self, cx, cy, r, start_deg, sweep_deg, color=WHITE, width=1):
+    def arc(self, cx: int, cy: int, r: int, start_deg: float, sweep_deg: float, color: "ScreenColor" = WHITE, width: int = 1) -> None:
         """Draw a ring of outer radius r and radial thickness width, as Arduino's arc().
 
         Angles are in degrees, 0 at noon (12 o'clock), growing clockwise;
@@ -986,15 +986,15 @@ class Screen:
         # The ring is drawn by _arc_rows, with 0 at 3 o'clock: 90 degrees earlier.
         self._arc_rows(cx, cy, r, max(0, r - width + 1), start_deg - 90, sweep_deg, color)
 
-    def pixel(self, x, y, color=WHITE):
+    def pixel(self, x: int, y: int, color: "ScreenColor" = WHITE) -> None:
         self._d.pixel(x, y, color)
 
     # --- Control ---
 
-    def clear(self, color=BLACK):
+    def clear(self, color: "ScreenColor" = BLACK) -> None:
         self._d.fill(color)
 
-    def show(self):
+    def show(self) -> None:
         self._d.show()
 
     # --- Internal drawing helpers ---

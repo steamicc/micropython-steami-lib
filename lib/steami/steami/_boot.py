@@ -300,7 +300,7 @@ def _draw_ssd1327(spi, dc, cs, rst):
     write_cmd(SET_DISP | 0x01)
 
 
-def show_idle_eyes(i2c=None, spi=None, dc=None, cs=None, rst=None):
+def show_idle_eyes(i2c: "I2C | None" = None, spi: "SPI | None" = None, dc: "Pin | None" = None, cs: "Pin | None" = None, rst: "Pin | None" = None) -> bool:
     """Display the STeaMi idle eyes on the board screen; return True on success."""
     try:
         if i2c is None:

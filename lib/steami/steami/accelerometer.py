@@ -17,10 +17,10 @@ class Accelerometer(Handle):
     _HINT = "Check the board or try another one."
     _FALLBACK = "read() will return NAN."
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(Function.ACCELEROMETER)
 
-    def begin(self):
+    def begin(self) -> bool:
         """Find the chip and set the +-8 g range at 104 Hz on it. True when it answered.
 
         The range is set on the shared ISM330DL, so is_shaken() can see more
@@ -38,39 +38,39 @@ class Accelerometer(Handle):
             sleep_ms(ACCEL_SETTLE_MS)
         return ok
 
-    def read(self):
+    def read(self) -> "Vector":
         """Vector(x, y, z) in g, calibration offset included; all nan when unavailable.
 
         Calls begin() on first use.
         """
         return self._read(_ABSENT, lambda driver: Vector(*driver.acceleration_g()))
 
-    def x(self):
+    def x(self) -> float:
         return self.read().x
 
-    def y(self):
+    def y(self) -> float:
         return self.read().y
 
-    def z(self):
+    def z(self) -> float:
         return self.read().z
 
-    def strength(self):
+    def strength(self) -> float:
         """Norm of read() in g; nan when unavailable."""
         x, y, z = self.read()
         return math.sqrt(x * x + y * y + z * z)
 
-    def is_shaken(self, threshold_g=2):
+    def is_shaken(self, threshold_g: float = 2) -> bool:
         """True when strength() is above threshold_g."""
         return self.strength() > threshold_g
 
-    def is_falling(self, threshold_g=0.3):
+    def is_falling(self, threshold_g: float = 0.3) -> bool:
         """True when strength() is below threshold_g: free fall, where it nears 0 g.
 
         Computed from strength(), as is_shaken(); False when unavailable.
         """
         return self.strength() < threshold_g
 
-    def orientation(self):
+    def orientation(self) -> "BoardOrientation":
         """Which face of the board points down, as a text; "" when unavailable.
 
         "SCREEN_UP", "SCREEN_DOWN", "TOP_EDGE_DOWN", "BOTTOM_EDGE_DOWN",

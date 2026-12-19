@@ -29,15 +29,15 @@ class Humidity(Handle):
 
     _NOUN = "humidity sensor"
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(Function.HUMIDITY)
         self._temperature = None
 
-    def read(self):
+    def read(self) -> float:
         """Relative humidity in %; nan when unavailable. Calls begin() on first use."""
         return self._read(NAN, "humidity")
 
-    def dew_point(self):
+    def dew_point(self) -> float:
         """Dew point in degrees Celsius, from read() and the board temperature.
 
         nan when either is unavailable. Magnus formula, as

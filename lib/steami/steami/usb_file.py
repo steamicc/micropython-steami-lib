@@ -63,7 +63,7 @@ class UsbFile(Handle):
     _NOUN = "bridge"
     _HINT = "Check the board or update its DAPLink firmware."
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(Function.USB_FILE)
 
     def _driver(self):
@@ -72,7 +72,7 @@ class UsbFile(Handle):
             return None
         return Steami.daplink_flash()
 
-    def set_name(self, name, ext="CSV"):
+    def set_name(self, name: str, ext: str = "CSV") -> bool:
         """Name the file, in 8.3 form: up to 8 then 3 characters, upper-cased.
 
         Writes the name to the flash of the DAPLink chip; the content is kept.
@@ -80,18 +80,18 @@ class UsbFile(Handle):
         """
         return self._read(False, _call, "set_filename", name, ext)
 
-    def write_line(self, text):
+    def write_line(self, text: str) -> bool:
         """Append text and a newline to the file (about 6 ms per byte)."""
         return self._read(False, _call, "write_line", text)
 
-    def is_empty(self):
+    def is_empty(self) -> bool:
         """True when the file holds nothing, False otherwise or without bridge.
 
         Reads the start of the file: useful to write a header only once.
         """
         return self._read(False, _is_empty)
 
-    def clear(self):
+    def clear(self) -> bool:
         """Erase the content of the file (the whole flash); the config zone is kept.
 
         Waits for the end of the erase (the DAPLink chip erases 64 KB at a

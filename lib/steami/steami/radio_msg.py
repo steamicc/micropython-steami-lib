@@ -34,7 +34,7 @@ _HEADER = const(7)
 _TICKS_MASK = const(0x3FFFFFFF)  # time.ticks_ms() wraps at 2**30
 
 
-def encode(group, sender, msgid, kind, body):
+def encode(group: int, sender: int, msgid: int, kind: "RadioMessageKind", body: bytes | bytearray) -> list[bytes]:
     """Return the manufacturer data of each frame of a message (list of bytes)."""
     for label, v in (("group", group), ("sender", sender), ("msgid", msgid), ("kind", kind)):
         if not isinstance(v, int):
@@ -61,7 +61,7 @@ def encode(group, sender, msgid, kind, body):
     ]
 
 
-def body_of(kind, name, value):
+def body_of(kind: "RadioMessageKind", name: str | None, value: float | str) -> bytes:
     """Return the body of a message: the text, or name, NUL and value as text.
 
     Raises ValueError for a name that is not a text without NUL, a value of
@@ -93,7 +93,7 @@ def body_of(kind, name, value):
     return name.encode() + b"\x00" + text.encode()
 
 
-def parse_body(kind, body):
+def parse_body(kind: int, body: bytes | bytearray) -> tuple[str | None, int | float | str] | None:
     """Return (None, text) for a string, (name, value) for the other kinds.
 
     The body comes from the air, so a malformed one (no NUL, invalid UTF-8,
@@ -127,12 +127,12 @@ class Reassembler(object):
     forgotten after max_age_ms.
     """
 
-    def __init__(self, max_age_ms=10000):
+    def __init__(self, max_age_ms: float = 10000) -> None:
         self._max_age = max_age_ms
         self._open = {}  # (sender, msgid) -> [start, group, kind, total, parts, count]
         self._done = {}  # (sender, msgid) -> time of completion
 
-    def reset(self):
+    def reset(self) -> None:
         """Forget incomplete messages and recent completions."""
         self._open.clear()
         self._done.clear()
@@ -146,7 +146,7 @@ class Reassembler(object):
         for k in old:
             del table[k]
 
-    def feed(self, data, now_ms):
+    def feed(self, data: bytes | bytearray | memoryview, now_ms: int) -> "tuple[int, int, int, RadioMessageKind, bytes] | None":
         """Take a frame; return (group, sender, msgid, kind, body) when a message completes."""
         self._forget(self._open, now_ms, True)
         self._forget(self._done, now_ms, False)

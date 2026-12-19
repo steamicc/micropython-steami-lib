@@ -35,13 +35,13 @@ class LIS2MDL(object):
 
     def __init__(
         self,
-        i2c,
-        address=LIS2MDL_I2C_ADDR,
-        odr_hz=10,
-        temp_comp=True,
-        low_power=False,
-        drdy_enable=False,
-    ):
+        i2c: "I2C",
+        address: int = LIS2MDL_I2C_ADDR,
+        odr_hz: "Lis2mdlOdr" = 10,
+        temp_comp: bool = True,
+        low_power: bool = False,
+        drdy_enable: bool = False,
+    ) -> None:
         # Initialize the LIS2MDL sensor with the given I2C interface and settings.
         self.i2c = i2c
         self.address = address
@@ -75,28 +75,28 @@ class LIS2MDL(object):
     ##
 
     # --- Modes / frequency (CFG_REG_A: 0x60) ---
-    def set_mode(self, mode: str):
+    def set_mode(self, mode: "Lis2mdlMode") -> None:
         # MD1..MD0: 00=continuous, 01=single, 11=idle
         md = {"continuous": 0b00, "single": 0b01, "idle": 0b11}.get(mode, 0b00)
         reg = self._read_reg(LIS2MDL_CFG_REG_A)
         reg = (reg & ~0b11) | md
         self._write_reg(LIS2MDL_CFG_REG_A, reg)
 
-    def set_odr(self, hz: int):
+    def set_odr(self, hz: "Lis2mdlOdr") -> None:
         # ODR1..0: 00=10Hz, 01=20Hz, 10=50Hz, 11=100Hz
         odr_bits = {10: 0b00, 20: 0b01, 50: 0b10, 100: 0b11}.get(hz, 0b00)
         reg = self._read_reg(LIS2MDL_CFG_REG_A)
         reg = (reg & ~(0b11 << 2)) | (odr_bits << 2)
         self._write_reg(LIS2MDL_CFG_REG_A, reg)
 
-    def set_continuous(self, hz=10):
+    def set_continuous(self, hz: "Lis2mdlOdr" = 10) -> None:
         self.set_odr(hz)
         self.set_mode("continuous")
 
-    def trigger_one_shot(self):
+    def trigger_one_shot(self) -> None:
         self.set_mode("single")
 
-    def read_one_shot(self):
+    def read_one_shot(self) -> tuple[int, int, int]:
         self.trigger_one_shot()
         for _ in range(50):
             if self.data_ready():
@@ -104,7 +104,7 @@ class LIS2MDL(object):
             sleep_ms(2)
         raise OSError("LIS2MDL one-shot data ready timeout")
 
-    def set_low_power(self, enabled: bool):
+    def set_low_power(self, enabled: bool) -> None:
         # LP bit (bit4) : 0=High-Res, 1=Low-Power
         reg = self._read_reg(LIS2MDL_CFG_REG_A)
         if enabled:
@@ -114,7 +114,7 @@ class LIS2MDL(object):
         self._write_reg(LIS2MDL_CFG_REG_A, reg)
 
     # --- Filters / offset cancellation (CFG_REG_B: 0x61) ---
-    def set_low_pass(self, enabled: bool):
+    def set_low_pass(self, enabled: bool) -> None:
         # LPF (bit0)
         reg = self._read_reg(LIS2MDL_CFG_REG_B)
         if enabled:
@@ -123,7 +123,7 @@ class LIS2MDL(object):
             reg &= ~(1 << 0)
         self._write_reg(LIS2MDL_CFG_REG_B, reg)
 
-    def set_offset_cancellation(self, enabled: bool, oneshot: bool = False):
+    def set_offset_cancellation(self, enabled: bool, oneshot: bool = False) -> None:
         # OFF_CANC (bit1), OFF_CANC_ONE_SHOT (bit4)
         reg = self._read_reg(LIS2MDL_CFG_REG_B)
         if enabled:
@@ -137,7 +137,7 @@ class LIS2MDL(object):
         self._write_reg(LIS2MDL_CFG_REG_B, reg)
 
     # --- Interface options / BDU (CFG_REG_C: 0x62) ---
-    def set_bdu(self, enable=True):
+    def set_bdu(self, enable: bool = True) -> None:
         # BDU (bit4)
         reg = self._read_reg(LIS2MDL_CFG_REG_C)
         if enable:
@@ -146,7 +146,7 @@ class LIS2MDL(object):
             reg &= ~(1 << 4)
         self._write_reg(LIS2MDL_CFG_REG_C, reg)
 
-    def set_endianness(self, big_endian: bool):
+    def set_endianness(self, big_endian: bool) -> None:
         # BLE (bit3)
         reg = self._read_reg(LIS2MDL_CFG_REG_C)
         if big_endian:
@@ -155,7 +155,7 @@ class LIS2MDL(object):
             reg &= ~(1 << 3)
         self._write_reg(LIS2MDL_CFG_REG_C, reg)
 
-    def use_spi_4wire(self, enable: bool):
+    def use_spi_4wire(self, enable: bool) -> None:
         # 4WSPI (bit2)
         reg = self._read_reg(LIS2MDL_CFG_REG_C)
         if enable:
@@ -168,10 +168,10 @@ class LIS2MDL(object):
     _heading_offset_deg = 0.0  # user setting: align your physical 0°
     _declination_deg = 0.0  # true north vs magnetic north
 
-    def set_heading_offset(self, deg: float):
+    def set_heading_offset(self, deg: float) -> None:
         self._heading_offset_deg = float(deg)
 
-    def set_declination(self, deg: float):
+    def set_declination(self, deg: float) -> None:
         self._declination_deg = float(deg)
 
     # (heading_flat_only uses atan2(-x, y) on the calibrated X/Y, then adds offsets)
@@ -186,7 +186,7 @@ class LIS2MDL(object):
         self._write_reg(reg_l, value & 0xFF)
         self._write_reg(reg_l + 1, (value >> 8) & 0xFF)
 
-    def set_hw_offsets(self, x: int, y: int, z: int):
+    def set_hw_offsets(self, x: int, y: int, z: int) -> None:
         # writes to OFFSET_X/Y/Z_REG_L/H
         self._write_16(LIS2MDL_OFFSET_X_REG_L, x)
         self._write_16(LIS2MDL_OFFSET_Y_REG_L, y)
@@ -206,7 +206,7 @@ class LIS2MDL(object):
                 sleep_ms(2)
             raise OSError("LIS2MDL data ready timeout")
 
-    def magnetic_field_raw(self):
+    def magnetic_field_raw(self) -> tuple[int, int, int]:
         """Reads the raw magnetic field (LSB). Same as magnetic_field(), but more explicit."""
         return self.magnetic_field()  # (x,y,z) int16 LSB
 
@@ -231,7 +231,7 @@ class LIS2MDL(object):
 
     _MAG_LSB_TO_uT = 0.15  # 1.5 mG/LSB ≈ 0.15 µT/LSB
 
-    def magnetic_field_ut(self):
+    def magnetic_field_ut(self) -> tuple[float, float, float]:
         """Reads the magnetic field in µT, uncalibrated (simple conversion from LSB)."""
         x, y, z = self.magnetic_field()
         return (
@@ -240,7 +240,7 @@ class LIS2MDL(object):
             z * self._MAG_LSB_TO_uT,
         )
 
-    def calibrated_field(self):
+    def calibrated_field(self) -> tuple[float, float, float]:
         """Reads the calibrated field (offset/scale per axis), normalized (unitless, ~circle in XY)."""
         x, y, z = self.magnetic_field()
         x = (x - self.x_off) / self.x_scale
@@ -258,7 +258,7 @@ class LIS2MDL(object):
         # Convert an unsigned 16-bit value to a signed 16-bit value.
         return v - 0x10000 if v & 0x8000 else v
 
-    def magnetic_field(self):
+    def magnetic_field(self) -> tuple[int, int, int]:
         # Read the raw magnetic field data (X, Y, Z) from the sensor.
         self._ensure_data()
         buf = self.i2c.readfrom_mem(self.address, LIS2MDL_OUTX_L_REG | 0x80, 6)
@@ -289,7 +289,7 @@ class LIS2MDL(object):
         factory = self._temp_base_offset + self.read_temperature_raw() / LIS2MDL_TEMP_SENSITIVITY
         return self._temp_gain * factory + self._temp_offset
 
-    def set_temp_offset(self, offset_c):
+    def set_temp_offset(self, offset_c: float) -> None:
         """Set a temperature offset in °C (gain remains 1.0).
 
         Args:
@@ -298,7 +298,7 @@ class LIS2MDL(object):
         self._temp_gain = 1.0
         self._temp_offset = float(offset_c)
 
-    def calibrate_temperature(self, ref_low, measured_low, ref_high, measured_high):
+    def calibrate_temperature(self, ref_low: float, measured_low: float, ref_high: float, measured_high: float) -> None:
         """Two-point calibration from reference measurements.
 
         Computes gain and offset so that the sensor reading is adjusted
@@ -329,14 +329,14 @@ class LIS2MDL(object):
         v = (hi << 8) | lo
         return v - 0x10000 if (v & 0x8000) else v
 
-    def read_hw_offsets(self):
+    def read_hw_offsets(self) -> tuple[int, int, int]:
         """Reads the hardware offsets (OFFSET_* registers)."""
         ox = self._read_16(LIS2MDL_OFFSET_X_REG_L)
         oy = self._read_16(LIS2MDL_OFFSET_Y_REG_L)
         oz = self._read_16(LIS2MDL_OFFSET_Z_REG_L)
         return (ox, oy, oz)
 
-    def read_calibration(self):
+    def read_calibration(self) -> tuple[float, float, float, float, float, float]:
         # Return the current calibration offsets and scales.
         return (
             self.x_off,
@@ -353,7 +353,7 @@ class LIS2MDL(object):
         """Dump of consecutive registers (useful for debugging)."""
         return self.i2c.readfrom_mem(self.address, start_addr, length)
 
-    def read_all(self) -> dict:
+    def read_all(self) -> dict[str, tuple[float, float, float] | float]:
         """Grouped reading useful for debug & logs."""
         raw = self.magnetic_field_raw()
         mag_ut = self.magnetic_field_ut()
@@ -366,7 +366,7 @@ class LIS2MDL(object):
     #  --- CALIBRATIONS ---
     ##
 
-    def set_calibrate_step(self, xoff, yoff, zoff, xscale, yscale, zscale):
+    def set_calibrate_step(self, xoff: float, yoff: float, zoff: float, xscale: float, yscale: float, zscale: float) -> None:
         # Set the calibration offsets and scales manually.
         self.x_off = xoff
         self.y_off = yoff
@@ -375,7 +375,7 @@ class LIS2MDL(object):
         self.y_scale = yscale
         self.z_scale = zscale
 
-    def calibrate_minmax_2d(self, samples=300, delay_ms=20):
+    def calibrate_minmax_2d(self, samples: int = 300, delay_ms: int = 20) -> None:
         """
         MIN/MAX calibration while flat (XY only).
         Slowly rotate the board FLAT during acquisition.
@@ -405,7 +405,7 @@ class LIS2MDL(object):
         self.x_scale = avg if self.x_scale != 0 else 1.0
         self.y_scale = avg if self.y_scale != 0 else 1.0
 
-    def calibrate_minmax_3d(self, samples=600, delay_ms=20):
+    def calibrate_minmax_3d(self, samples: int = 600, delay_ms: int = 20) -> None:
         """
         MIN/MAX calibration on 3 axes (rotate the board in ALL directions).
         Updates offsets + scales for X, Y, Z.
@@ -435,7 +435,7 @@ class LIS2MDL(object):
         self.y_scale = (ymax - ymin) / 2.0 or 1.0
         self.z_scale = (zmax - zmin) / 2.0 or 1.0
 
-    def calibrate_apply(self, x, y, z):
+    def calibrate_apply(self, x: float, y: float, z: float) -> tuple[float, float, float]:
         """
         Applies the current calibration (offset + scale per axis).
         Returns normalized ~unitless values.
@@ -445,7 +445,7 @@ class LIS2MDL(object):
         zc = (z - self.z_off) / (self.z_scale or 1.0)
         return xc, yc, zc
 
-    def calibrate_quality(self, samples_check=200, delay_ms=10):
+    def calibrate_quality(self, samples_check: int = 200, delay_ms: int = 10) -> dict[str, tuple[float, float] | float]:
         """
         Evaluates the quality of the current calibration over a short sample.
         Returns a dict with useful metrics: center (mean), anisotropy, XY radius dispersion.
@@ -494,12 +494,12 @@ class LIS2MDL(object):
             "anisotropy_xy": aniso_xy,  # ideal ≈ 1.0
         }
 
-    def calibrate_reset(self):
+    def calibrate_reset(self) -> None:
         """Resets to a 'neutral' calibration (useful before re-calibrating)."""
         self.x_off = self.y_off = self.z_off = 0.0
         self.x_scale = self.y_scale = self.z_scale = 1.0
 
-    def calibrate_step(self):
+    def calibrate_step(self) -> None:
         # Simple alias to calibrate_minmax_3d
         return self.calibrate_minmax_3d()
 
@@ -510,7 +510,7 @@ class LIS2MDL(object):
     # SteamiConfig.MIN_MAGNETOMETER_RANGE_LSB.
     MIN_CALIBRATION_RANGE_LSB = 200
 
-    def unturned_axis(self, flat=False):
+    def unturned_axis(self, flat: bool = False) -> "Lis2mdlAxis | None":
         """Return the first axis the board was not turned enough on, or None.
 
         ``"X"``, ``"Y"`` or ``"Z"`` when the range of that axis (2 x scale, in
@@ -534,7 +534,7 @@ class LIS2MDL(object):
     _hf_cos = None
     _hf_sin = None
 
-    def set_heading_filter(self, alpha: float):
+    def set_heading_filter(self, alpha: float) -> None:
         """
         alpha=0 -> no filtering. 0.1..0.3 = light/medium smoothing.
         Filter by averaging cos/sin to avoid artifacts at 0/360°.
@@ -576,7 +576,7 @@ class LIS2MDL(object):
         ang = math.degrees(math.atan2(self._hf_sin, self._hf_cos))
         return self._normalize_deg(ang)
 
-    def heading_from_vectors(self, x, y, z, calibrated=True):
+    def heading_from_vectors(self, x: float, y: float, z: float, calibrated: bool = True) -> float:
         """
         Computes the flat heading (0..360°, never 360), clockwise from north.
         Board flat, screen up: the top edge of the screen (the edge with the
@@ -595,7 +595,7 @@ class LIS2MDL(object):
         ang = self._apply_heading_offsets(ang)
         return self._filter_heading(ang)
 
-    def heading_flat_only(self):
+    def heading_flat_only(self) -> float:
         """
         Reads the sensor and returns the angle (0..360°) assuming the board is FLAT.
         Uses XY (no tilt compensation).
@@ -611,7 +611,7 @@ class LIS2MDL(object):
     # tilted heading was off by 40 to 55 degrees in roll.
     _MAG_Z_SIGN = -1
 
-    def heading_from_vectors_tilt(self, x, y, z, ax, ay, az, calibrated=True):
+    def heading_from_vectors_tilt(self, x: float, y: float, z: float, ax: float, ay: float, az: float, calibrated: bool = True) -> float:
         """
         Tilt-compensated heading (0..360°, never 360), clockwise from north,
         of the top of the screen. x, y, z: LIS2MDL field; ax, ay, az: ISM330DL
@@ -636,7 +636,7 @@ class LIS2MDL(object):
         ang = self._apply_heading_offsets(ang)
         return self._filter_heading(ang)
 
-    def heading_with_tilt_compensation(self, read_accel):
+    def heading_with_tilt_compensation(self, read_accel: "Lis2mdlReadAccel") -> float:
         """
         Reads the field and read_accel() -> (ax, ay, az) in g on the ISM330DL
         axes, and returns heading_from_vectors_tilt().
@@ -645,7 +645,7 @@ class LIS2MDL(object):
         ax, ay, az = read_accel()
         return self.heading_from_vectors_tilt(x, y, z, ax, ay, az)
 
-    def direction_label(self, angle=None):
+    def direction_label(self, angle: float | None = None) -> "Lis2mdlDirection":
         """Returns N/NE/E/... ; if angle=None, reads heading_flat_only().
 
         Sectors are centred on the points: "N" covers [337.5, 22.5).
@@ -660,26 +660,26 @@ class LIS2MDL(object):
     # --- Power/reset functions ---
     ##
 
-    def get_mode(self) -> str:
+    def get_mode(self) -> "Lis2mdlMode":
         """Returns the current mode from MD1..0 (CFG_REG_A)."""
         r = self._read_reg(LIS2MDL_CFG_REG_A)
         md = r & 0b11
         return {0b00: "continuous", 0b01: "single", 0b11: "idle"}.get(md, "idle")
 
-    def power_off(self):
+    def power_off(self) -> None:
         """Switches to IDLE mode (low power)."""
         r = self._read_reg(LIS2MDL_CFG_REG_A)
         r = (r & ~0b11) | 0b11  # MD1..0 = 11
         self._write_reg(LIS2MDL_CFG_REG_A, r)
 
-    def power_on(self, mode: str = "continuous"):
+    def power_on(self, mode: "Lis2mdlPowerOnMode" = "continuous") -> None:
         """Power on the sensor: 'continuous' (default) or 'single'."""
         md = {"continuous": 0b00, "single": 0b01}.get(mode, 0b00)
         r = self._read_reg(LIS2MDL_CFG_REG_A)
         r = (r & ~0b11) | md
         self._write_reg(LIS2MDL_CFG_REG_A, r)
 
-    def soft_reset(self, wait_ms: int = 10):
+    def soft_reset(self, wait_ms: int = 10) -> None:
         """
         SOFT_RST (bit5) in CFG_REG_A.
         The bit auto-clears; after reset, the sensor returns to default values (idle mode expected).
@@ -689,7 +689,7 @@ class LIS2MDL(object):
         self._write_reg(LIS2MDL_CFG_REG_A, r)
         sleep_ms(wait_ms)
 
-    def reboot(self, wait_ms: int = 10):
+    def reboot(self, wait_ms: int = 10) -> None:
         """
         REBOOT (bit6) in CFG_REG_A: reload internal registers.
         The bit auto-clears.

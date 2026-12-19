@@ -17,14 +17,14 @@ from daplink_flash.const import (
 class DaplinkFlash(object):
     """High-level flash file operations via the DAPLink bridge."""
 
-    def __init__(self, bridge):
+    def __init__(self, bridge: "DaplinkBridge") -> None:
         self._bridge = bridge
 
     # --------------------------------------------------
     # Filename management
     # --------------------------------------------------
 
-    def set_filename(self, name, ext):
+    def set_filename(self, name: str, ext: str) -> None:
         """Set 8.3 filename. name: max 8 chars, ext: max 3 chars."""
         self._bridge._wait_busy()
         n = name.upper().encode("ascii")[:FILENAME_LEN]
@@ -32,7 +32,7 @@ class DaplinkFlash(object):
         padded = n + b" " * (FILENAME_LEN - len(n)) + e + b" " * (EXT_LEN - len(e))
         self._bridge._write_reg(CMD_SET_FILENAME, padded)
 
-    def get_filename(self):
+    def get_filename(self) -> tuple[str, str]:
         """Read current filename. Returns (name, ext) tuple, stripped."""
         self._bridge._wait_busy()
         raw = self._bridge._read_reg(CMD_GET_FILENAME, FILENAME_LEN + EXT_LEN)
@@ -44,12 +44,12 @@ class DaplinkFlash(object):
     # Flash operations
     # --------------------------------------------------
 
-    def clear_flash(self):
+    def clear_flash(self) -> None:
         """Erase entire flash memory."""
         self._bridge._wait_busy()
         self._bridge._write_cmd(CMD_CLEAR_FLASH)
 
-    def write(self, data):
+    def write(self, data: bytes | bytearray | memoryview | str) -> int:
         """Append data to current file. data: bytes or str.
 
         Returns the number of bytes written.
@@ -75,7 +75,7 @@ class DaplinkFlash(object):
             raise OSError("DAPLink Flash write error: 0x{:02X}".format(err))
         return length
 
-    def write_line(self, text):
+    def write_line(self, text: str) -> int:
         """Append text + newline to current file."""
         return self.write(text + "\n")
 
@@ -83,7 +83,7 @@ class DaplinkFlash(object):
     # Read operations
     # --------------------------------------------------
 
-    def read_sector(self, sector):
+    def read_sector(self, sector: int) -> bytes:
         """Read a 256-byte sector from flash.
 
         Args:
@@ -97,7 +97,7 @@ class DaplinkFlash(object):
         sleep_ms(200)
         return self._bridge._readfrom(SECTOR_SIZE)
 
-    def read(self, length=None):
+    def read(self, length: int | None = None) -> bytes:
         """Read file content from flash.
 
         Args:

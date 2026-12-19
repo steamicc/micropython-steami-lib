@@ -9,7 +9,7 @@ class _Ranging(Handle):
     when unavailable or when no target is seen.
     """
 
-    def begin(self):
+    def begin(self) -> bool:
         """Find the sensor and start ranging. True when it answered."""
         if self._status != Status.NOT_STARTED:
             return super().begin()
@@ -32,17 +32,17 @@ class Distance(_Ranging):
     _NOUN = "distance sensor"
     _FALLBACK = "read() will return -1."
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(Function.DISTANCE)
 
-    def read(self):
+    def read(self) -> int:
         """Distance in millimetres; -1 when unavailable or when no target is seen.
 
         Calls begin() on first use.
         """
         return self._mm()
 
-    def cm(self):
+    def cm(self) -> float:
         """Distance in centimetres; nan when read() gives -1."""
         mm = self.read()
         return NAN if mm < 0 else mm / 10.0

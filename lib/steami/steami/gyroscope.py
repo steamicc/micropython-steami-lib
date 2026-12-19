@@ -13,18 +13,18 @@ class Gyroscope(Handle):
     _NOUN = "gyroscope"
     _FALLBACK = "read() will return NAN."
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(Function.GYROSCOPE)
 
-    def read(self):
+    def read(self) -> "Vector":
         """Vector(x, y, z) in dps; all nan when unavailable. Calls begin() on first use."""
         return self._read(_ABSENT, lambda driver: Vector(*driver.gyroscope_dps()))
 
-    def x(self):
+    def x(self) -> float:
         return self.read().x
 
-    def y(self):
+    def y(self) -> float:
         return self.read().y
 
-    def z(self):
+    def z(self) -> float:
         return self.read().z

@@ -89,13 +89,13 @@ class WSEN_HIDS(object):
 
     def __init__(
         self,
-        i2c,
-        address=WSEN_HIDS_I2C_ADDRESS,
-        check_device=True,
-        enable_bdu=True,
-        avg_t=AVG_T_DEFAULT,
-        avg_h=AVG_H_DEFAULT,
-    ):
+        i2c: "I2C",
+        address: int = WSEN_HIDS_I2C_ADDRESS,
+        check_device: bool = True,
+        enable_bdu: bool = True,
+        avg_t: "WsenHidsAverage" = AVG_T_DEFAULT,
+        avg_h: "WsenHidsAverage" = AVG_H_DEFAULT,
+    ) -> None:
         self.i2c = i2c
         self.address = address
 
@@ -180,10 +180,10 @@ class WSEN_HIDS(object):
     # Identification / calibration
     # -------------------------------------------------------------------------
 
-    def device_id(self):
+    def device_id(self) -> int:
         return self._read_reg(REG_DEVICE_ID)
 
-    def check_device(self):
+    def check_device(self) -> bool:
         device_id = self.device_id()
         if device_id != WSEN_HIDS_DEVICE_ID:
             raise WSENHIDSDeviceIDError(
@@ -218,12 +218,12 @@ class WSEN_HIDS(object):
     # Configuration
     # -------------------------------------------------------------------------
 
-    def enable_bdu(self, enabled=True):
+    def enable_bdu(self, enabled: bool = True) -> None:
         self._bdu = enabled
         value = CTRL_1_BDU if enabled else 0
         self._update_reg(REG_CTRL_1, CTRL_1_BDU, value)
 
-    def set_average(self, avg_t=AVG_T_DEFAULT, avg_h=AVG_H_DEFAULT):
+    def set_average(self, avg_t: "WsenHidsAverage" = AVG_T_DEFAULT, avg_h: "WsenHidsAverage" = AVG_H_DEFAULT) -> None:
         self._avg_t = avg_t
         self._avg_h = avg_h
         avg_t &= 0x07
@@ -231,13 +231,13 @@ class WSEN_HIDS(object):
         value = (avg_t << 3) | avg_h
         self._write_reg(REG_AV_CONF, value)
 
-    def set_one_shot_mode(self):
+    def set_one_shot_mode(self) -> None:
         ctrl1 = self._read_reg(REG_CTRL_1)
         ctrl1 |= CTRL_1_PD          # sensor active
         ctrl1 &= ~CTRL_1_ODR_MASK   # ODR = 00 => one-shot
         self._write_reg(REG_CTRL_1, ctrl1)
 
-    def set_continuous(self, odr=ODR_1_HZ):
+    def set_continuous(self, odr: "WsenHidsRate" = ODR_1_HZ) -> None:
         if odr not in (ODR_1_HZ, ODR_7_HZ, ODR_12_5_HZ):
             raise ValueError("Invalid ODR for continuous mode")
 
@@ -247,12 +247,12 @@ class WSEN_HIDS(object):
         ctrl1 |= odr
         self._write_reg(REG_CTRL_1, ctrl1)
 
-    def power_off(self):
+    def power_off(self) -> None:
         ctrl1 = self._read_reg(REG_CTRL_1)
         ctrl1 &= ~CTRL_1_PD
         self._write_reg(REG_CTRL_1, ctrl1)
 
-    def power_on(self):
+    def power_on(self) -> None:
         ctrl1 = self._read_reg(REG_CTRL_1)
         ctrl1 |= CTRL_1_PD
         self._write_reg(REG_CTRL_1, ctrl1)
@@ -261,11 +261,11 @@ class WSEN_HIDS(object):
             self.enable_bdu(True)
         self._read_calibration()
 
-    def enable_heater(self, enabled=True):
+    def enable_heater(self, enabled: bool = True) -> None:
         value = CTRL_2_HEATER if enabled else 0
         self._update_reg(REG_CTRL_2, CTRL_2_HEATER, value)
 
-    def reboot(self):
+    def reboot(self) -> None:
         self._update_reg(REG_CTRL_2, CTRL_2_BOOT, CTRL_2_BOOT)
         sleep_ms(self.DEFAULT_BOOT_TIME_MS)
         self._read_calibration()
@@ -277,13 +277,13 @@ class WSEN_HIDS(object):
     def _status(self):
         return self._read_reg(REG_STATUS)
 
-    def humidity_ready(self):
+    def humidity_ready(self) -> bool:
         return bool(self._status() & STATUS_H_DA)
 
-    def temperature_ready(self):
+    def temperature_ready(self) -> bool:
         return bool(self._status() & STATUS_T_DA)
 
-    def data_ready(self):
+    def data_ready(self) -> bool:
         status = self._status()
         return bool((status & STATUS_H_DA) and (status & STATUS_T_DA))
 
@@ -335,7 +335,7 @@ class WSEN_HIDS(object):
     # Calibration
     # -------------------------------------------------------------------------
 
-    def set_temp_offset(self, offset_c):
+    def set_temp_offset(self, offset_c: float) -> None:
         """Set a temperature offset in °C (gain remains 1.0).
 
         Args:
@@ -344,7 +344,7 @@ class WSEN_HIDS(object):
         self._temp_gain = 1.0
         self._temp_offset = float(offset_c)
 
-    def calibrate_temperature(self, ref_low, measured_low, ref_high, measured_high):
+    def calibrate_temperature(self, ref_low: float, measured_low: float, ref_high: float, measured_high: float) -> None:
         """Two-point calibration from reference measurements.
 
         Computes gain and offset so that the sensor reading is adjusted
@@ -400,7 +400,7 @@ class WSEN_HIDS(object):
     def _convert(self, h_raw, t_raw):
         return self._convert_humidity(h_raw), self._convert_temperature(t_raw)
 
-    def read(self):
+    def read(self) -> tuple[float, float]:
         """Return (humidity, temperature).
 
         In continuous mode, the last sample is read. Otherwise (power-down
@@ -410,13 +410,13 @@ class WSEN_HIDS(object):
             return self._convert(*self._read_raw_humidity_temperature())
         return self._convert(*self._acquire(self.DEFAULT_ONE_SHOT_TIMEOUT_MS))
 
-    def humidity(self):
+    def humidity(self) -> float:
         return self.read()[0]
 
-    def temperature(self):
+    def temperature(self) -> float:
         return self.read()[1]
 
-    def trigger_one_shot(self):
+    def trigger_one_shot(self) -> None:
         """Start a conversion with CTRL_2.ONE_SHOT, without waiting.
 
         On the STeaMi V1a/V1b this conversion does not run (#425): use
@@ -425,7 +425,7 @@ class WSEN_HIDS(object):
         self.set_one_shot_mode()
         self._update_reg(REG_CTRL_2, CTRL_2_ONE_SHOT, CTRL_2_ONE_SHOT)
 
-    def read_one_shot(self, timeout_ms=DEFAULT_ONE_SHOT_TIMEOUT_MS):
+    def read_one_shot(self, timeout_ms: int = DEFAULT_ONE_SHOT_TIMEOUT_MS) -> tuple[float, float]:
         """Take a single measurement and return (humidity, temperature).
 
         The sensor is woken up in continuous mode for one sample, then put

@@ -43,7 +43,7 @@ _SUBMODULES = {
 }
 
 
-def __getattr__(name):
+def __getattr__(name: str) -> "LazyName":
     module = _SUBMODULES.get(name)
     if module is None:
         raise AttributeError(name)

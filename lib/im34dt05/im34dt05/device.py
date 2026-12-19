@@ -20,7 +20,7 @@ from im34dt05.const import (
 NAN = float("nan")
 
 
-def compute_rms(buf):
+def compute_rms(buf: "array[int] | memoryview | list[int]") -> float:
     """RMS of the samples of buf (0 when buf is empty)."""
     n = len(buf)
     if n == 0:
@@ -31,7 +31,7 @@ def compute_rms(buf):
     return math.sqrt(total / n)
 
 
-def rms_to_dbfs(rms):
+def rms_to_dbfs(rms: float) -> float:
     """20 * log10(sqrt(2) * rms / 32768): a full-scale sine reads 0 dBFS.
 
     Never below -120 (-120 when rms <= 0); nan when rms is nan.
@@ -44,7 +44,7 @@ def rms_to_dbfs(rms):
     return dbfs if dbfs > LEVEL_FLOOR_DBFS else float(LEVEL_FLOOR_DBFS)
 
 
-def db_spl_from_dbfs(dbfs, volume, offset=0):
+def db_spl_from_dbfs(dbfs: float, volume: int, offset: float = 0) -> float:
     """Sound pressure level from a dBFS level, the volume and an offset in dB.
 
     Uses the datasheet sensitivity (-26 dBFS at 94 dB SPL) and the gain
@@ -74,7 +74,7 @@ def _collect_on_memory_error(fn, *args):
 
 if hasattr(_m, "dominant"):
 
-    def compute_dominant_frequency(buf, fs=SAMPLE_RATE):
+    def compute_dominant_frequency(buf: "array[int] | memoryview", fs: float = SAMPLE_RATE) -> float:
         """Frequency of the strongest component of buf (array('h'), FFT).
 
         The 4 KB work array goes on the C stack. Only a call made with too
@@ -111,12 +111,12 @@ class IMP34DT05:
     applied at each start. Each object keeps its own level_ready() flag.
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         self._seq = 0  # seq of the last level window read
 
     # --- Lifecycle -------------------------------------------------------
 
-    def begin(self, sample_rate=SAMPLE_RATE):
+    def begin(self, sample_rate: int = SAMPLE_RATE) -> bool:
         """Start the microphone and wait for its first samples (about 46 ms).
 
         True when the stream runs. False on another sample rate or when no
@@ -137,11 +137,11 @@ class IMP34DT05:
             self._seq = 0  # the module restarts its seq at 0
         return True
 
-    def end(self):
+    def end(self) -> None:
         """Stop the microphone and free SAI1, its DMA channel and the buffers."""
         _m.stop()
 
-    def power_on(self):
+    def power_on(self) -> None:
         """Restart the PDM clock after power_off(), keeping the buffers."""
         if not _m.running():
             try:
@@ -150,15 +150,15 @@ class IMP34DT05:
                 return
             self._seq = 0
 
-    def power_off(self):
+    def power_off(self) -> None:
         """Stop the PDM clock (the microphone sleeps), keeping the buffers."""
         _m.power(False)
 
-    def is_running(self):
+    def is_running(self) -> bool:
         """True between begin() / power_on() and end() / power_off()."""
         return _m.running()
 
-    def is_alive(self):
+    def is_alive(self) -> bool:
         """True when a block came in the last 50 ms.
 
         False while is_running() stays True after machine.freq() or a
@@ -166,19 +166,19 @@ class IMP34DT05:
         """
         return _m.alive()
 
-    def sample_rate(self):
+    def sample_rate(self) -> int:
         return SAMPLE_RATE
 
     # --- Samples ---------------------------------------------------------
 
-    def available(self):
+    def available(self) -> int:
         """Samples waiting to be read (at most 1024, 64 ms)."""
         return _m.available()
 
-    def data_ready(self):
+    def data_ready(self) -> bool:
         return _m.available() > 0
 
-    def readinto(self, buf, block=False):
+    def readinto(self, buf: "array[int] | memoryview", block: bool = False) -> int:
         """Copy waiting samples into buf (array('h')), oldest first.
 
         Returns how many were copied. block=True waits until buf is full.
@@ -188,21 +188,21 @@ class IMP34DT05:
         except OSError:
             return 0
 
-    def clear(self):
+    def clear(self) -> None:
         """Drop the waiting samples."""
         _m.clear()
 
-    def overruns(self):
+    def overruns(self) -> int:
         """Samples lost because the buffer was full."""
         return _m.overruns()
 
-    def dropped(self):
+    def dropped(self) -> int:
         """DMA turns missed because the interrupt came too late (not overruns())."""
         return _m.dropped()
 
     # --- Volume ----------------------------------------------------------
 
-    def set_volume(self, v):
+    def set_volume(self, v: int) -> bool:
         """Digital gain 2 * v, v from 0 (mute) to 6; False when out of range.
 
         Works stopped too: kept and applied at the next start. While the
@@ -215,26 +215,26 @@ class IMP34DT05:
         _m.set_volume(v)
         return True
 
-    def volume(self):
+    def volume(self) -> int:
         return _m.volume()
 
     # --- Sound level -----------------------------------------------------
 
-    def set_level_window_ms(self, ms):
+    def set_level_window_ms(self, ms: float) -> None:
         """Length of the level window, clamped to 1 .. 4000 ms (default 100)."""
         ms = min(max(int(ms), LEVEL_WINDOW_MIN_MS), LEVEL_WINDOW_MAX_MS)
         _Settings.window = ms
         _m.set_window(ms * SAMPLES_PER_MS)
 
-    def level_window_ms(self):
+    def level_window_ms(self) -> int:
         return _Settings.window
 
-    def level_ready(self):
+    def level_ready(self) -> bool:
         """True when a window completed since the last level reading."""
         seq = _m.level()[2]
         return seq != 0 and seq != self._seq
 
-    def level(self):
+    def level(self) -> tuple[float, int, float, float]:
         """(rms, peak, dbfs, db_spl) of the last completed window.
 
         (nan, 0, nan, nan) before the first one, and once the stream is
@@ -249,29 +249,29 @@ class IMP34DT05:
         dbfs = rms_to_dbfs(rms)
         return rms, peak, dbfs, db_spl_from_dbfs(dbfs, volume, _Settings.offset)
 
-    def rms(self):
+    def rms(self) -> float:
         return self.level()[0]
 
-    def peak(self):
+    def peak(self) -> int:
         return self.level()[1]
 
-    def level_dbfs(self):
+    def level_dbfs(self) -> float:
         return self.level()[2]
 
-    def level_db_spl(self):
+    def level_db_spl(self) -> float:
         """Estimated dB SPL, plus set_level_offset(); nan at volume 0."""
         return self.level()[3]
 
-    def set_level_offset(self, db):
+    def set_level_offset(self, db: float) -> None:
         """dB added by level_db_spl() (calibration against a sound meter)."""
         _Settings.offset = float(db)
 
-    def level_offset(self):
+    def level_offset(self) -> float:
         return _Settings.offset
 
     # --- Frequency -------------------------------------------------------
 
-    def dominant_frequency_hz(self):
+    def dominant_frequency_hz(self) -> float:
         """Frequency of the strongest component of 512 new samples, in Hz.
 
         Blocks about 35 ms and clears the waiting samples. nan when stopped
@@ -279,7 +279,7 @@ class IMP34DT05:
         """
         return self.frequency_level()[0]
 
-    def frequency_level(self):
+    def frequency_level(self) -> tuple[float, float]:
         """(hz, mean_square) of the 512 samples of dominant_frequency_hz().
 
         The FFT arrays (about 5 KB) go on the C stack. Only a call made with
@@ -295,7 +295,7 @@ class IMP34DT05:
 
     # --- Microphone slot -------------------------------------------------
 
-    def set_slot(self, s):
+    def set_slot(self, s: "Im34dt05Slot") -> bool:
         """Force the slot (0 or 1) at once, or SLOT_AUTO: found by the next begin().
 
         False for any other value.
@@ -305,16 +305,16 @@ class IMP34DT05:
         _Settings.slot = s
         return _m.set_slot(s)
 
-    def slot(self):
+    def slot(self) -> int:
         return _m.slot()
 
     # --- Conversion cost (firmware built with IM34DT05_DIAG) -------------
 
     if hasattr(_m, "stats"):
 
-        def conversion_stats(self):
+        def conversion_stats(self) -> tuple[int, int, int]:
             """(blocks, average cycles, max cycles) of the block handler."""
             return _m.stats()
 
-        def reset_conversion_stats(self):
+        def reset_conversion_stats(self) -> None:
             _m.reset_stats()

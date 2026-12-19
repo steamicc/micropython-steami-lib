@@ -39,7 +39,7 @@ except (ImportError, ValueError) as error:
         # A .mpy file built for another firmware: the plain-Python versions run.
         _say("Jacdac", "native code not loadable, update the firmware for speed", "J03")
 
-    def crc16(buf, start, end):
+    def crc16(buf: bytes | bytearray, start: int, end: int) -> int:
         c = 0xFFFF
         for i in range(start, end):
             c ^= buf[i] << 8
@@ -47,7 +47,7 @@ except (ImportError, ValueError) as error:
                 c = ((c << 1) ^ 0x1021) & 0xFFFF if c & 0x8000 else (c << 1) & 0xFFFF
         return c
 
-    def frame_end(buf, start, n):
+    def frame_end(buf: bytes | bytearray, start: int, n: int) -> int:
         if start + 12 > n:
             return -1
         size = buf[start + 2]
@@ -59,7 +59,7 @@ except (ImportError, ValueError) as error:
         return end
 
 
-def pack_frame(device_id, flags, service_index, command, payload=b""):
+def pack_frame(device_id: bytes, flags: int, service_index: int, command: int, payload: bytes | bytearray = b"") -> bytes:
     n = len(payload)
     packet = bytearray(4 + n + (-n) % 4)
     packet[0] = n
@@ -78,7 +78,7 @@ def pack_frame(device_id, flags, service_index, command, payload=b""):
     return bytes(frame)
 
 
-def iter_packets(buf, start, end):
+def iter_packets(buf: bytes | bytearray, start: int, end: int) -> "JacdacPackets":
     flags = buf[start + 3]
     device_id = bytes(buf[start + 4 : start + 12])
     p = start + 12
@@ -95,7 +95,7 @@ def iter_packets(buf, start, end):
 
 
 class Device:
-    def __init__(self, device_id):
+    def __init__(self, device_id: bytes) -> None:
         self.id = device_id
         self.services = ()
         self.restarts = 0
@@ -103,7 +103,7 @@ class Device:
         self.raw = b""  # last announce payload
         self.mute = False  # a get or set got no answer since the last announce
 
-    def index_of(self, service_class):
+    def index_of(self, service_class: int) -> int:
         for i, c in enumerate(self.services):
             if c == service_class:
                 return i + 1
@@ -111,7 +111,7 @@ class Device:
 
 
 class Bus:
-    def __init__(self, uart, tx, tx_complete):
+    def __init__(self, uart: "UART", tx: "Pin", tx_complete: "JacdacTxComplete") -> None:
         self._uart = uart
         self._tx = tx
         self._tx_complete = tx_complete
@@ -156,14 +156,14 @@ class Bus:
         finally:
             enable_irq(state)
 
-    def send(self, device_id, service_index, command, payload=b"", flags=CMD_FLAG):
+    def send(self, device_id: bytes, service_index: int, command: int, payload: bytes | bytearray = b"", flags: int = CMD_FLAG) -> None:
         self._write(pack_frame(device_id, flags, service_index, command, payload))
 
-    def broadcast(self, service_class, command, payload=b""):
+    def broadcast(self, service_class: int, command: int, payload: bytes | bytearray = b"") -> None:
         device_id = bytes((service_class >> s) & 0xFF for s in (0, 8, 16, 24)) + _MARK
         self._write(pack_frame(device_id, CMD_FLAG | CLASS_FLAG, BROADCAST, command, payload))
 
-    def command(self, device, service_index, command, payload=b""):
+    def command(self, device: "Device", service_index: int, command: int, payload: bytes | bytearray = b"") -> None:
         self.send(device.id, service_index, command, payload)
 
     def _wait(self, timeout_ms, done):
@@ -175,7 +175,7 @@ class Bus:
             sleep_ms(1)
         return False
 
-    def get(self, device, service_index, reg, timeout_ms=30, retries=2):
+    def get(self, device: "Device", service_index: int, reg: int, timeout_ms: int = 30, retries: int = 2) -> bytes | None:
         # Board frames make KittenBot modules restart, more with the rate: a
         # reading loop reuses a reply younger than _FRESH_MS.
         key = (device.id, service_index, reg)
@@ -195,7 +195,7 @@ class Bus:
         finally:
             self._wanted = None
 
-    def set(self, device, service_index, reg, payload, timeout_ms=30, retries=2):
+    def set(self, device: "Device", service_index: int, reg: int, payload: bytes | bytearray, timeout_ms: int = 30, retries: int = 2) -> bool:
         self._kept.pop((device.id, service_index, reg), None)  # the value changes
         frame = pack_frame(device.id, CMD_FLAG | ACK_FLAG, service_index, SET | reg, payload)
         self._ack = (device.id, frame[0] | frame[1] << 8)
@@ -210,14 +210,14 @@ class Bus:
         finally:
             self._ack = None
 
-    def subscribe(self, device_id, service_index, handler):
+    def subscribe(self, device_id: bytes, service_index: int, handler: "JacdacEventCallback") -> None:
         self._handlers[(device_id, service_index)] = handler
 
-    def unsubscribe(self, device_id, service_index):
+    def unsubscribe(self, device_id: bytes, service_index: int) -> None:
         self._handlers.pop((device_id, service_index), None)
         self._counters.pop((device_id, service_index), None)
 
-    def start(self):
+    def start(self) -> None:
         self.broadcast(CONTROL, 0x0000)
         t0 = ticks_ms()
         while ticks_diff(ticks_ms(), t0) < DISCOVERY_MS:
@@ -225,7 +225,7 @@ class Bus:
             sleep_ms(5)
 
     # -- receiving
-    def poll(self):
+    def poll(self) -> None:
         if self._busy:  # the background callback ran inside a foreground poll
             return
         self._busy = True
@@ -311,11 +311,11 @@ class Bus:
                 return
             del self._devices[device_id]  # its holder keeps it: plugged back, it is its again
 
-    def devices(self):
+    def devices(self) -> "list[Device]":
         return sorted(self._devices.values(), key=lambda d: d.id)
 
     # -- binding modules
-    def claim(self, module):
+    def claim(self, module: "Module") -> "Device | None":
         """The device `module` is bound to, a free one of its kind, or None."""
         key = (type(module), module._number)
         current = module._device
@@ -339,12 +339,12 @@ class Bus:
             self._holders[pick.id] = key
         return pick
 
-    def release(self, module):
+    def release(self, module: "Module") -> None:
         device = module._device
         if device is not None and self._holders.get(device.id) == (type(module), module._number):
             del self._holders[device.id]
 
-    def ignored(self, module):
+    def ignored(self, module: "Module") -> int:
         """How many modules of the kind of `module` no object holds."""
         return sum(
             1 for d in self._devices.values() if module._match(d) and d.id not in self._holders
@@ -354,7 +354,7 @@ class Bus:
 _bus = None
 
 
-def get_bus():
+def get_bus() -> "Bus":
     global _bus
     if _bus is None:
         from machine import UART, mem32
@@ -387,18 +387,18 @@ def _start_background(bus):
 class Service:
     CLASS = 0
 
-    def __init__(self, bus, device, index):
+    def __init__(self, bus: "Bus", device: "Device", index: int) -> None:
         self._bus = bus
         self._device = device
         self._index = index
 
-    def get(self, reg):
+    def get(self, reg: int) -> bytes | None:
         return self._bus.get(self._device, self._index, reg)
 
-    def set(self, reg, payload):
+    def set(self, reg: int, payload: bytes | bytearray) -> bool:
         return self._bus.set(self._device, self._index, reg, payload)
 
-    def command(self, command, payload=b""):
+    def command(self, command: int, payload: bytes | bytearray = b"") -> None:
         self._bus.command(self._device, self._index, command, payload)
 
 
@@ -407,7 +407,7 @@ class Module:
     _EXCLUDES = ()
     _NAME = "module"
 
-    def __init__(self, number=0):
+    def __init__(self, number: int = 0) -> None:
         self._number = number
         self._device = None
         self._configured = False
@@ -466,18 +466,18 @@ class Module:
     def _unbound(self):
         pass
 
-    def is_connected(self):
+    def is_connected(self) -> bool:
         return self._bind()
 
-    def device_id(self):
+    def device_id(self) -> str | None:
         return self._device.id.hex() if self._bind() else None
 
-    def identify(self):
+    def identify(self) -> None:
         if self._bind():
             get_bus().command(self._device, CONTROL, 0x81)
 
 
-def has_nan(*values):
+def has_nan(*values: float | tuple | list) -> bool:
     for value in values:
         if isinstance(value, (tuple, list)):
             if has_nan(*value):
@@ -498,7 +498,7 @@ _MODULES = {
 }
 
 
-def __getattr__(name):
+def __getattr__(name: str) -> "LazyName":
     module = _MODULES.get(name)
     if module is None:
         raise AttributeError(name)

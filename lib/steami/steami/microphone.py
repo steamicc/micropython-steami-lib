@@ -52,13 +52,13 @@ class Microphone(Handle):
     _NOUN = "microphone"
     _FALLBACK = "read() will return NAN."
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(Function.MICROPHONE)
         self._mic = None
         self._offset = 0.0
         self._wait_first = False
 
-    def begin(self):
+    def begin(self) -> bool:
         """Start the microphone (about 46 ms). True when its stream runs.
 
         Idempotent while it runs; starts it again after end(), Steami.end()
@@ -91,7 +91,7 @@ class Microphone(Handle):
         self._wait_first = True
         return True
 
-    def end(self):
+    def end(self) -> None:
         """Stop the microphone and free SAI1, its DMA channel and the buffers.
 
         Also after a restart that failed (E10), which keeps the buffers of
@@ -147,7 +147,7 @@ class Microphone(Handle):
         self._wait_first = False
         return level
 
-    def read(self):
+    def read(self) -> float:
         """dB SPL of the last completed window, offset included; nan when unavailable.
 
         The first call after begin() waits for the first window (at most
@@ -155,19 +155,19 @@ class Microphone(Handle):
         """
         return self._level()[3] + self._offset
 
-    def dbfs(self):
+    def dbfs(self) -> float:
         """dBFS of the last completed window (not below -120); nan when unavailable."""
         return self._level()[2]
 
-    def peak(self):
+    def peak(self) -> int:
         """Largest absolute sample of the last completed window (0 to 32768); 0 when unavailable."""
         return self._level()[1]
 
-    def is_loud(self, threshold_db=70):
+    def is_loud(self, threshold_db: float = 70) -> bool:
         """True when read() is above threshold_db."""
         return self.read() > threshold_db
 
-    def level_ready(self):
+    def level_ready(self) -> bool:
         """True when a window completed since the last level reading, by any object.
 
         Does not clear the flag: read(), dbfs(), peak() and is_loud() do.
@@ -175,7 +175,7 @@ class Microphone(Handle):
         mic = self._driver()
         return mic is not None and mic.is_running() and mic.level_ready()
 
-    def set_window(self, ms):
+    def set_window(self, ms: float) -> None:
         """Length of the level window, 1 to 4000 ms (default 100).
 
         Does not start the microphone: kept and applied at each start.
@@ -184,18 +184,18 @@ class Microphone(Handle):
         if not _failed():
             self._settings().set_level_window_ms(ms)
 
-    def window(self):
+    def window(self) -> int:
         """Length of the level window in ms; does not start the microphone."""
         return self._settings().level_window_ms()
 
-    def set_offset(self, db):
+    def set_offset(self, db: float) -> None:
         """Add db to every read() of this object; the shared driver is not changed."""
         self._offset = float(db)
 
-    def offset(self):
+    def offset(self) -> float:
         return self._offset
 
-    def set_volume(self, v):
+    def set_volume(self, v: int) -> bool:
         """Digital gain 2 * v, v from 0 (mute) to 6 (default 5).
 
         Does not start the microphone: kept and applied at each start.
@@ -209,11 +209,11 @@ class Microphone(Handle):
             return False
         return self._settings().set_volume(v)
 
-    def volume(self):
+    def volume(self) -> int:
         """Digital gain setting (0 to 6); does not start the microphone."""
         return self._settings().volume()
 
-    def frequency(self, min_db=50):
+    def frequency(self, min_db: float = 50) -> float:
         """Frequency of the strongest component of 512 new samples, in Hz (blocks about 35 ms).
 
         nan when unavailable, at volume 0, or when the level of these
@@ -232,7 +232,7 @@ class Microphone(Handle):
         )
         return hz if db >= min_db else NAN
 
-    def readinto(self, buf):
+    def readinto(self, buf: "array[int]") -> int:
         """Fill buf (array('h')) with new samples, blocking len(buf) / 16 ms.
 
         Drops the waiting samples first. Returns how many were copied; 0

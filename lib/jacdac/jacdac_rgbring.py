@@ -23,16 +23,16 @@ def _rgb(color):
 class LedService(Service):
     CLASS = 0x1609D4F0
 
-    def set_pixels(self, data):
+    def set_pixels(self, data: bytes | bytearray) -> bool:
         return self.set(0x02, data)
 
-    def set_brightness(self, value):
+    def set_brightness(self, value: int) -> bool:
         return self.set(0x01, bytes((value,)))
 
-    def set_max_power(self, milliamps):
+    def set_max_power(self, milliamps: int) -> bool:
         return self.set(0x07, bytes((milliamps & 0xFF, milliamps >> 8)))
 
-    def num_pixels(self):
+    def num_pixels(self) -> int:
         reply = self.get(0x182)
         return reply[0] | reply[1] << 8 if reply and len(reply) >= 2 else 0
 
@@ -41,7 +41,7 @@ class RgbRing(Module):
     _SERVICES = (LedService,)
     _NAME = "RGB ring"
 
-    def __init__(self, number=0):
+    def __init__(self, number: int = 0) -> None:
         super().__init__(number)
         self._brightness = DEFAULT_BRIGHTNESS
         self._count = 0
@@ -79,20 +79,20 @@ class RgbRing(Module):
         self._apply_share()
         return True
 
-    def num_pixels(self):
+    def num_pixels(self) -> int:
         return self._count if self._ready() else 0
 
-    def fill(self, color):
+    def fill(self, color: tuple[float, float, float] | list[float]) -> None:
         rgb = _rgb(color)
         if rgb is None or not self._ready():
             return
         self._buffer = bytearray(rgb * self._count)
         self._services[0].set_pixels(self._buffer)
 
-    def clear(self):
+    def clear(self) -> None:
         self.fill((0, 0, 0))
 
-    def set_pixel(self, i, color):
+    def set_pixel(self, i: float, color: tuple[float, float, float] | list[float]) -> None:
         rgb = _rgb(color)
         if rgb is None or has_nan(i) or not self._ready():
             return
@@ -100,11 +100,11 @@ class RgbRing(Module):
         if 0 <= i < self._count:
             self._buffer[3 * i : 3 * i + 3] = rgb
 
-    def show(self):
+    def show(self) -> None:
         if self._ready():
             self._services[0].set_pixels(self._buffer)
 
-    def set_brightness(self, percent):
+    def set_brightness(self, percent: float) -> None:
         if has_nan(percent):
             return
         self._brightness = _byte(min(100, max(0, percent)) * 255 / 100)

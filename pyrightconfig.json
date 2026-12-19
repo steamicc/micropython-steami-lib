@@ -1,5 +1,5 @@
 {
-    "pythonVersion": "3.7",
+    "pythonVersion": "3.10",
     "pythonPlatform": "All",
     "typeCheckingMode": "basic",
     "venvPath": ".",
@@ -13,10 +13,13 @@
         "lib/gc9a01",
         "lib/im34dt05",
         "lib/ism330dl",
+        "lib/jacdac",
         "lib/lis2mdl",
         "lib/mcp23009e",
         "lib/ssd1327",
+        "lib/steami",
         "lib/steami_config",
+        "lib/steami_screen",
         "lib/vl53l1x",
         "lib/wsen-hids",
         "lib/wsen-pads"

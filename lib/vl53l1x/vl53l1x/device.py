@@ -123,7 +123,7 @@ VL53L1X_DEFAULT_CONFIGURATION = bytes(
 
 
 class VL53L1X(object):
-    def __init__(self, i2c, address=VL53L1X_I2C_DEFAULT_ADDR):
+    def __init__(self, i2c: "I2C", address: int = VL53L1X_I2C_DEFAULT_ADDR) -> None:
         self.i2c = i2c
         self.address = address
         self._range_status = 255
@@ -158,28 +158,28 @@ class VL53L1X(object):
         data = self.i2c.readfrom_mem(self.address, reg, 2, addrsize=16)
         return (data[0] << 8) + data[1]
 
-    def device_id(self):
+    def device_id(self) -> int:
         return self._read_reg16(REG_MODEL_ID)
 
-    def reset(self):
+    def reset(self) -> None:
         self._write_reg(REG_SOFT_RESET, SOFT_RESET_ASSERT)
         machine.lightsleep(100)
         self._write_reg(REG_SOFT_RESET, SOFT_RESET_RELEASE)
 
-    def power_off(self):
+    def power_off(self) -> None:
         self._write_reg(REG_SOFT_RESET, SOFT_RESET_ASSERT)
 
-    def power_on(self):
+    def power_on(self) -> None:
         self._write_reg(REG_SOFT_RESET, SOFT_RESET_RELEASE)
         machine.lightsleep(1)
 
-    def start_ranging(self):
+    def start_ranging(self) -> None:
         self._write_reg(REG_SYSTEM_START, RANGING_START)
 
-    def stop_ranging(self):
+    def stop_ranging(self) -> None:
         self._write_reg(REG_SYSTEM_START, RANGING_STOP)
 
-    def data_ready(self):
+    def data_ready(self) -> bool:
         polarity = self._read_reg(REG_GPIO_HV_MUX_CTRL) & GPIO_HV_MUX_CTRL_POLARITY
         ready_val = 1 if polarity == 0 else 0
         return (self._read_reg(REG_GPIO_TIO_HV_STATUS) & GPIO_TIO_HV_STATUS_DATA_READY) == ready_val
@@ -196,7 +196,7 @@ class VL53L1X(object):
                 machine.lightsleep(10)
             raise OSError("VL53L1X data ready timeout")
 
-    def distance_mm(self):
+    def distance_mm(self) -> int:
         """Distance in millimetres, or 0 when the measure is not valid (see range_status())."""
         self._range_status = 255
         self._ensure_data()
@@ -214,7 +214,7 @@ class VL53L1X(object):
         self._clear_interrupt()
         return distance_mm if self._range_status == 0 else 0
 
-    def range_status(self):
+    def range_status(self) -> int:
         """Status of the last distance_mm(), as ST's driver numbers it.
 
         0 = valid, 1 = sigma failed, 2 = signal failed (no target or weak signal),
@@ -222,5 +222,5 @@ class VL53L1X(object):
         """
         return self._range_status
 
-    def read(self):
+    def read(self) -> int:
         return self.distance_mm()

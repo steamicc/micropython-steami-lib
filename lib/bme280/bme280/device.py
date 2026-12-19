@@ -36,7 +36,7 @@ from bme280.exceptions import BME280InvalidDevice, BME280NotFound
 class BME280(object):
     """MicroPython driver for the Bosch BME280 temperature, humidity, and pressure sensor."""
 
-    def __init__(self, i2c, address=BME280_I2C_DEFAULT_ADDR):
+    def __init__(self, i2c: "I2C", address: int = BME280_I2C_DEFAULT_ADDR) -> None:
         self.i2c = i2c
         self.address = address
         self.sea_level_pressure_hpa = 1013.25
@@ -130,17 +130,17 @@ class BME280(object):
             sleep_ms(5)
         raise OSError("BME280 NVM copy timeout")
 
-    def device_id(self):
+    def device_id(self) -> int:
         """Read chip ID register. Expected: 0x60."""
         return self._read_reg(REG_CHIP_ID)
 
-    def soft_reset(self):
+    def soft_reset(self) -> None:
         """Perform a soft reset. Device returns to power-on defaults."""
         self._write_reg(REG_SOFT_RESET, SOFT_RESET_CMD)
         sleep_ms(RESET_DELAY_MS)
         self._wait_boot()
 
-    def reset(self):
+    def reset(self) -> None:
         """Reset, re-read calibration, and reconfigure."""
         self.soft_reset()
         self._read_calibration()
@@ -150,17 +150,17 @@ class BME280(object):
     # Power and mode control
     # --------------------------------------------------
 
-    def power_off(self):
+    def power_off(self) -> None:
         """Enter sleep mode. Stops all measurements."""
         ctrl = self._read_reg(REG_CTRL_MEAS)
         self._write_reg(REG_CTRL_MEAS, ctrl & ~MODE_MASK)
 
-    def power_on(self):
+    def power_on(self) -> None:
         """Enter normal mode. Continuous measurements at configured standby rate."""
         ctrl = self._read_reg(REG_CTRL_MEAS)
         self._write_reg(REG_CTRL_MEAS, (ctrl & ~MODE_MASK) | MODE_NORMAL)
 
-    def set_continuous(self, standby=None):
+    def set_continuous(self, standby: "Bme280Standby | None" = None) -> None:
         """Start continuous measurements in normal mode.
 
         Args:
@@ -175,7 +175,7 @@ class BME280(object):
     # Sensor configuration
     # --------------------------------------------------
 
-    def set_oversampling(self, temperature=None, pressure=None, humidity=None):
+    def set_oversampling(self, temperature: "Bme280Oversampling | None" = None, pressure: "Bme280Oversampling | None" = None, humidity: "Bme280Oversampling | None" = None) -> None:
         """Configure oversampling for one or more channels.
 
         Args:
@@ -194,7 +194,7 @@ class BME280(object):
         # latched when ctrl_meas is written (datasheet section 5.4.3).
         self._write_reg(REG_CTRL_MEAS, ctrl)
 
-    def set_iir_filter(self, coefficient):
+    def set_iir_filter(self, coefficient: "Bme280Filter") -> None:
         """Configure the IIR filter coefficient.
 
         Args:
@@ -204,7 +204,7 @@ class BME280(object):
         config = (config & ~(0x07 << FILTER_SHIFT)) | (coefficient << FILTER_SHIFT)
         self._write_reg(REG_CONFIG, config)
 
-    def set_standby(self, standby):
+    def set_standby(self, standby: "Bme280Standby") -> None:
         """Configure the standby time for normal mode.
 
         Args:
@@ -214,7 +214,7 @@ class BME280(object):
         config = (config & ~(0x07 << STANDBY_SHIFT)) | (standby << STANDBY_SHIFT)
         self._write_reg(REG_CONFIG, config)
 
-    def measurement_time_ms(self):
+    def measurement_time_ms(self) -> int:
         """Return the maximum measurement time in milliseconds (int, rounded up).
 
         Computed from the current oversampling settings using the formula
@@ -242,19 +242,19 @@ class BME280(object):
         """Return the raw STATUS register value."""
         return self._read_reg(REG_STATUS)
 
-    def data_ready(self):
+    def data_ready(self) -> bool:
         """Return True when all measurements are available."""
         return not (self._status() & STATUS_MEASURING)
 
-    def temperature_ready(self):
+    def temperature_ready(self) -> bool:
         """Return True when temperature data is available."""
         return self.data_ready()
 
-    def pressure_ready(self):
+    def pressure_ready(self) -> bool:
         """Return True when pressure data is available."""
         return self.data_ready()
 
-    def humidity_ready(self):
+    def humidity_ready(self) -> bool:
         """Return True when humidity data is available."""
         return self.data_ready()
 
@@ -277,7 +277,7 @@ class BME280(object):
             self.trigger_one_shot()
             self._wait_measurement()
 
-    def trigger_one_shot(self):
+    def trigger_one_shot(self) -> None:
         """Trigger a single forced measurement. Poll data_ready() for completion."""
         ctrl = self._read_reg(REG_CTRL_MEAS)
         self._write_reg(REG_CTRL_MEAS, (ctrl & ~MODE_MASK) | MODE_FORCED)
@@ -372,7 +372,7 @@ class BME280(object):
     # Temperature calibration
     # --------------------------------------------------
 
-    def set_temp_offset(self, offset_c):
+    def set_temp_offset(self, offset_c: float) -> None:
         """Set a temperature offset in °C (gain remains 1.0).
 
         It replaces any two-point calibration: the gain goes back to 1.0.
@@ -383,7 +383,7 @@ class BME280(object):
         self._temp_gain = 1.0
         self._temp_offset = float(offset_c)
 
-    def calibrate_temperature(self, ref_low, measured_low, ref_high, measured_high):
+    def calibrate_temperature(self, ref_low: float, measured_low: float, ref_high: float, measured_high: float) -> None:
         """Two-point calibration from reference measurements.
 
         Computes gain and offset so that the sensor reading is adjusted
@@ -407,7 +407,7 @@ class BME280(object):
     # Public measurement methods
     # --------------------------------------------------
 
-    def temperature(self):
+    def temperature(self) -> float:
         """Return compensated temperature in °C (float).
 
         If the sensor is in sleep mode, a forced measurement is triggered
@@ -417,7 +417,7 @@ class BME280(object):
         raw_temp, _, _ = self._read_raw()
         return self._corrected_temperature(raw_temp)
 
-    def pressure_hpa(self):
+    def pressure_hpa(self) -> float:
         """Return compensated pressure in hPa (float).
 
         If the sensor is in sleep mode, a forced measurement is triggered
@@ -428,7 +428,7 @@ class BME280(object):
         self._compensate_temperature(raw_temp)
         return self._compensate_pressure(raw_press) / 25600.0
 
-    def humidity(self):
+    def humidity(self) -> float:
         """Return compensated relative humidity in %RH (float).
 
         If the sensor is in sleep mode, a forced measurement is triggered
@@ -439,7 +439,7 @@ class BME280(object):
         self._compensate_temperature(raw_temp)
         return self._compensate_humidity(raw_hum) / 1024.0
 
-    def read(self):
+    def read(self) -> tuple[float, float, float]:
         """Return (temperature_c, pressure_hpa, humidity_rh) tuple.
 
         If the sensor is in sleep mode, a forced measurement is triggered
@@ -452,7 +452,7 @@ class BME280(object):
         hum_rh = self._compensate_humidity(raw_hum) / 1024.0
         return temp_c, press_hpa, hum_rh
 
-    def read_one_shot(self):
+    def read_one_shot(self) -> tuple[float, float, float]:
         """Trigger a forced measurement, wait, and return (temp_c, press_hpa, hum_rh).
 
         Reads registers directly without calling _ensure_data() to avoid
@@ -466,7 +466,7 @@ class BME280(object):
         hum_rh = self._compensate_humidity(raw_hum) / 1024.0
         return temp_c, press_hpa, hum_rh
 
-    def altitude(self, sea_level_hpa=None, pressure_hpa=None):
+    def altitude(self, sea_level_hpa: float | None = None, pressure_hpa: float | None = None) -> float:
         """Return estimated altitude in meters (ICAO barometric formula).
 
         The first parameter is the sea-level pressure, as in Arduino
@@ -489,7 +489,7 @@ class BME280(object):
         p = self.pressure_hpa() if pressure_hpa is None else pressure_hpa
         return 44330.0 * (1.0 - (p / sea_level_hpa) ** 0.1903)
 
-    def dew_point(self):
+    def dew_point(self) -> float:
         """Return dew point temperature in degrees Celsius.
 
         Uses the Magnus formula (see :meth:`dew_point_from`) with the
@@ -500,7 +500,7 @@ class BME280(object):
         return BME280.dew_point_from(t, rh)
 
     @staticmethod
-    def dew_point_from(temperature_c, humidity_pct):
+    def dew_point_from(temperature_c: float, humidity_pct: float) -> float:
         """Return the dew point in degrees Celsius from values already read.
 
         Magnus formula (Alduchov & Eskridge, 1996), as Arduino

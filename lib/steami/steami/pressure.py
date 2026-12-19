@@ -12,14 +12,14 @@ class Pressure(Handle):
 
     _NOUN = "pressure sensor"
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(Function.PRESSURE)
 
-    def read(self):
+    def read(self) -> float:
         """Pressure in hPa; nan when unavailable. Calls begin() on first use."""
         return self._read(NAN, "pressure_hpa")
 
-    def altitude(self, sea_level_hpa=1013.25):
+    def altitude(self, sea_level_hpa: float = 1013.25) -> float:
         """Altitude in metres from read() and the sea-level pressure; nan when unavailable.
 
         The same formula on every release, as the BME280 driver.

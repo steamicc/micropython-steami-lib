@@ -31,14 +31,14 @@ def _expire(t):
         no_tone()
 
 
-def no_tone():
+def no_tone() -> None:
     """Silence the buzzer and cancel a pending timed stop."""
     _cancel()
     if _channel is not None:
         _channel.pulse_width_percent(0)
 
 
-def tone(frequency, duration_ms=0):
+def tone(frequency: float, duration_ms: int = 0) -> None:
     """Play a square wave of frequency Hz on the buzzer.
 
     With duration_ms > 0, the tone stops by itself after that time, without

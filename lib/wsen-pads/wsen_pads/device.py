@@ -56,7 +56,7 @@ class WSEN_PADS(object):
     - soft reset and reboot
     """
 
-    def __init__(self, i2c, address=WSEN_PADS_I2C_DEFAULT_ADDR):
+    def __init__(self, i2c: "I2C", address: int = WSEN_PADS_I2C_DEFAULT_ADDR) -> None:
         """
         Create a WSEN-PADS device instance.
 
@@ -189,7 +189,7 @@ class WSEN_PADS(object):
     # Identification and status
     # ---------------------------------------------------------------------
 
-    def device_id(self):
+    def device_id(self) -> int:
         """Return the value of the DEVICE_ID register."""
         return self._read_reg(REG_DEVICE_ID)
 
@@ -197,15 +197,15 @@ class WSEN_PADS(object):
         """Return the raw STATUS register value."""
         return self._read_reg(REG_STATUS)
 
-    def pressure_ready(self):
+    def pressure_ready(self) -> bool:
         """Return True when new pressure data is available."""
         return bool(self._status() & STATUS_P_DA)
 
-    def temperature_ready(self):
+    def temperature_ready(self) -> bool:
         """Return True when new temperature data is available."""
         return bool(self._status() & STATUS_T_DA)
 
-    def data_ready(self):
+    def data_ready(self) -> bool:
         """
         Return True when both pressure and temperature data are available.
 
@@ -218,15 +218,15 @@ class WSEN_PADS(object):
     # Power and reset control
     # ---------------------------------------------------------------------
 
-    def power_off(self):
+    def power_off(self) -> None:
         """Put the device in power-down mode by setting ODR = 000."""
         self._update_reg(REG_CTRL_1, CTRL1_ODR_MASK, ODR_POWER_DOWN << CTRL1_ODR_SHIFT)
 
-    def power_on(self, odr=ODR_1_HZ):
+    def power_on(self, odr: "WsenPadsRate" = ODR_1_HZ) -> None:
         """Resume continuous measurement at the given ODR."""
         self.set_continuous(odr=odr)
 
-    def soft_reset(self):
+    def soft_reset(self) -> None:
         """
         Trigger a software reset.
 
@@ -238,7 +238,7 @@ class WSEN_PADS(object):
         # Re-apply the minimal driver configuration after reset.
         self._configure_default()
 
-    def reboot(self):
+    def reboot(self) -> None:
         """
         Trigger a reboot of the internal memory content.
 
@@ -269,7 +269,7 @@ class WSEN_PADS(object):
                 sleep_ms(2)
             raise WSENPADSTimeout("WSEN-PADS data ready timeout")
 
-    def pressure_raw(self):
+    def pressure_raw(self) -> int:
         """
         Read and return raw pressure as a signed 24-bit integer.
 
@@ -281,7 +281,7 @@ class WSEN_PADS(object):
         raw = (data[2] << 16) | (data[1] << 8) | data[0]
         return self._to_signed24(raw)
 
-    def temperature_raw(self):
+    def temperature_raw(self) -> int:
         """
         Read and return raw temperature as a signed 16-bit integer.
 
@@ -297,32 +297,32 @@ class WSEN_PADS(object):
     # Converted data reading
     # ---------------------------------------------------------------------
 
-    def pressure_hpa(self):
+    def pressure_hpa(self) -> float:
         """
         Read and return pressure in hPa.
         """
         return self.pressure_raw() * PRESSURE_HPA_PER_DIGIT
 
-    def pressure_pa(self):
+    def pressure_pa(self) -> float:
         """
         Read and return pressure in Pa.
         """
         return self.pressure_raw() * PRESSURE_PA_PER_DIGIT
 
-    def pressure_kpa(self):
+    def pressure_kpa(self) -> float:
         """
         Read and return pressure in kPa.
         """
         return self.pressure_raw() * PRESSURE_KPA_PER_DIGIT
 
-    def temperature(self):
+    def temperature(self) -> float:
         """
         Read and return temperature in degrees Celsius.
         """
         factory = self.temperature_raw() * TEMPERATURE_C_PER_DIGIT
         return self._temp_gain * factory + self._temp_offset
 
-    def read(self):
+    def read(self) -> tuple[float, float]:
         """
         Read and return both pressure and temperature.
 
@@ -343,7 +343,7 @@ class WSEN_PADS(object):
     # One-shot mode
     # ---------------------------------------------------------------------
 
-    def trigger_one_shot(self, low_noise=False):
+    def trigger_one_shot(self, low_noise: bool = False) -> None:
         """
         Trigger a single conversion.
 
@@ -370,7 +370,7 @@ class WSEN_PADS(object):
         else:
             sleep_ms(ONE_SHOT_LOW_POWER_DELAY_MS)
 
-    def read_one_shot(self, low_noise=False):
+    def read_one_shot(self, low_noise: bool = False) -> tuple[float, float]:
         """
         Trigger one conversion and return converted pressure and temperature.
 
@@ -385,11 +385,11 @@ class WSEN_PADS(object):
 
     def set_continuous(
         self,
-        odr=ODR_1_HZ,
-        low_noise=False,
-        low_pass=False,
-        low_pass_strong=False,
-    ):
+        odr: "WsenPadsRate" = ODR_1_HZ,
+        low_noise: bool = False,
+        low_pass: bool = False,
+        low_pass_strong: bool = False,
+    ) -> None:
         """
         Configure continuous measurement mode.
 
@@ -443,7 +443,7 @@ class WSEN_PADS(object):
     # Optional helper methods
     # ---------------------------------------------------------------------
 
-    def enable_low_pass(self, strong=False):
+    def enable_low_pass(self, strong: bool = False) -> None:
         """
         Enable the optional LPF2 pressure filter.
 
@@ -457,7 +457,7 @@ class WSEN_PADS(object):
             current &= ~CTRL1_LPFP_CFG
         self._write_reg(REG_CTRL_1, current)
 
-    def disable_low_pass(self):
+    def disable_low_pass(self) -> None:
         """Disable the optional LPF2 pressure filter."""
         current = self._read_reg(REG_CTRL_1)
         current &= ~(CTRL1_EN_LPFP | CTRL1_LPFP_CFG)
@@ -467,7 +467,7 @@ class WSEN_PADS(object):
     # Temperature calibration
     # ---------------------------------------------------------------------
 
-    def set_temp_offset(self, offset_c):
+    def set_temp_offset(self, offset_c: float) -> None:
         """Set a temperature offset in °C (gain remains 1.0).
 
         Args:
@@ -476,7 +476,7 @@ class WSEN_PADS(object):
         self._temp_gain = 1.0
         self._temp_offset = float(offset_c)
 
-    def calibrate_temperature(self, ref_low, measured_low, ref_high, measured_high):
+    def calibrate_temperature(self, ref_low: float, measured_low: float, ref_high: float, measured_high: float) -> None:
         """Two-point calibration from reference measurements.
 
         Computes gain and offset so that the sensor reading is adjusted

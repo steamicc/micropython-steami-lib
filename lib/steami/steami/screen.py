@@ -23,10 +23,10 @@ class _Off(object):
 
     width = height = 128  # the default size of steami_screen
 
-    def __getattr__(self, name):
+    def __getattr__(self, name: str) -> "DisplayCall":
         return _nothing
 
-    def native_fill(self, color):
+    def native_fill(self, color: "ScreenColor") -> "tuple[DisplayCall, ScreenColor]":
         # The one call whose result is used (Screen.arc() rows): a fill that
         # does nothing, and the colour unchanged.
         return _nothing, color
@@ -42,19 +42,19 @@ class Screen(Handle, _Screen):
     size (E31) or 128 (E30).
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         # steami_screen.Screen.__init__ needs the display, so begin() calls it
         # once the display exists: creating a Screen touches no hardware.
         Handle.__init__(self, Function.SCREEN)
 
-    def __getattr__(self, name):
+    def __getattr__(self, name: str) -> "LazyName":
         # _d, width and height are set by begin(): the first use starts the screen.
         if name in ("_d", "width", "height"):
             self.begin()
             return getattr(self, name)
         raise AttributeError(name)
 
-    def begin(self):
+    def begin(self) -> bool:
         """Start the screen. True when it is ready. Idempotent."""
         if self._status == Status.NOT_STARTED:
             d = Steami.display()
@@ -73,6 +73,6 @@ class Screen(Handle, _Screen):
             self._status = status
         return self._status == Status.OK
 
-    def error(self):
+    def error(self) -> str:
         """Return "" when OK, "not started", "unknown board" or "no memory"."""
         return "" if self._status == Status.OK else self._status

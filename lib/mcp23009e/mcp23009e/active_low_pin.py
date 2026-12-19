@@ -45,7 +45,7 @@ class MCP23009ActiveLowPin:
     IRQ_FALLING = MCP23009Pin.IRQ_FALLING
     IRQ_RISING = MCP23009Pin.IRQ_RISING
 
-    def __init__(self, mcp, pin_number, mode=None, pull=-1, value=None):
+    def __init__(self, mcp: "MCP23009E", pin_number: int, mode: "Mcp23009PinMode | None" = None, pull: "Mcp23009PinPull" = -1, value: int | None = None) -> None:
         """
         Initialise une pin active-low
 
@@ -70,7 +70,7 @@ class MCP23009ActiveLowPin:
             # Par défaut, éteindre (GPIO HIGH)
             self._pin.value(1)
 
-    def init(self, mode=-1, pull=-1, value=None):
+    def init(self, mode: "Mcp23009PinMode" = -1, pull: "Mcp23009PinPull" = -1, value: int | None = None) -> None:
         """
         (Re)configure la pin
 
@@ -86,7 +86,7 @@ class MCP23009ActiveLowPin:
         if value is not None:
             self.value(value)
 
-    def value(self, x=None):
+    def value(self, x: int | None = None) -> int | None:
         """
         Obtient ou définit la valeur logique de la pin (avec inversion)
 
@@ -104,26 +104,26 @@ class MCP23009ActiveLowPin:
             # Écriture : inverser avant d'écrire
             self._pin.value(1 - x)
 
-    def __call__(self, x=None):
+    def __call__(self, x: int | None = None) -> int | None:
         """
         Permet d'utiliser pin() comme pin.value()
         Compatible avec l'API Pin de MicroPython
         """
         return self.value(x)
 
-    def on(self):
+    def on(self) -> None:
         """Active la sortie (GPIO LOW pour active-low)"""
         self._pin.value(0)
 
-    def off(self):
+    def off(self) -> None:
         """Désactive la sortie (GPIO HIGH pour active-low)"""
         self._pin.value(1)
 
-    def toggle(self):
+    def toggle(self) -> None:
         """Inverse l'état de la pin"""
         self._pin.toggle()
 
-    def irq(self, handler=None, trigger=IRQ_FALLING | IRQ_RISING, hard=False):
+    def irq(self, handler: "Mcp23009ActiveLowPinCallback | None" = None, trigger: "Mcp23009PinTrigger" = IRQ_FALLING | IRQ_RISING, hard: bool = False) -> "MCP23009ActiveLowPin":
         """
         Configure une interruption sur la pin
 
@@ -167,7 +167,7 @@ class MCP23009ActiveLowPin:
 
         return self
 
-    def irq_level(self):
+    def irq_level(self) -> int | None:
         """
         Niveau logique de l'événement en cours de traitement (inversé)
 
@@ -184,7 +184,7 @@ class MCP23009ActiveLowPin:
             return None
         return 1 - level
 
-    def mode(self, mode=None):
+    def mode(self, mode: "Mcp23009PinMode | None" = None) -> "Mcp23009PinMode | None":
         """
         Obtient ou définit le mode de la pin
 
@@ -196,7 +196,7 @@ class MCP23009ActiveLowPin:
         """
         return self._pin.mode(mode)
 
-    def pull(self, pull=None):
+    def pull(self, pull: "Mcp23009PinPull | None" = None) -> "Mcp23009PinPull | None":
         """
         Obtient ou définit la configuration du pull-up
 
@@ -209,16 +209,16 @@ class MCP23009ActiveLowPin:
         return self._pin.pull(pull)
 
     @property
-    def pin_number(self):
+    def pin_number(self) -> int:
         """Retourne le numéro du GPIO"""
         return self._pin._pin_number
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Représentation textuelle de la pin"""
         mode_str = "OUT" if self._pin._mode == self.OUT else "IN"
         pull_str = " PULL_UP" if self._pin._pull == self.PULL_UP else ""
         return f"MCP23009ActiveLowPin({self.pin_number}, {mode_str}{pull_str})"
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         """Représentation pour le REPL"""
         return self.__str__()

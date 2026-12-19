@@ -15,12 +15,12 @@ class Compass(Handle):
     _NOUN = "compass"
     _FALLBACK = "heading() will return NAN."
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(Function.COMPASS)
         self._declination = None
         self._accelerometer = None
 
-    def begin(self):
+    def begin(self) -> bool:
         """Find the chip and apply the declination set before. True when it answered."""
         if self._status != Status.NOT_STARTED:
             return super().begin()
@@ -29,14 +29,14 @@ class Compass(Handle):
             self._read(None, "set_declination", self._declination)
         return ok
 
-    def heading(self):
+    def heading(self) -> float:
         """Degrees clockwise from north in [0, 360), screen up and flat; nan when unavailable.
 
         Calls begin() on first use.
         """
         return self._read(NAN, "heading_flat_only")
 
-    def heading_tilt_compensated(self):
+    def heading_tilt_compensated(self) -> float:
         """As heading(), but corrected with the accelerometer when the board is tilted.
 
         Equals heading() when flat; nan when either sensor is unavailable.
@@ -53,14 +53,14 @@ class Compass(Handle):
         a = self._accelerometer.read()
         return self._read(NAN, "heading_with_tilt_compensation", lambda: a)
 
-    def direction(self):
+    def direction(self) -> "CompassDirection":
         """ "N", "NE", "E"... for heading(); "" when unavailable."""
         angle = self.heading()
         if math.isnan(angle):
             return ""
         return self._read("", "direction_label", angle)
 
-    def calibrate(self, seconds=12, save=False):
+    def calibrate(self, seconds: float = 12, save: bool = False) -> bool:
         """Min/max calibration: turn the board in every direction meanwhile.
 
         Blocks for `seconds`. The result stays in the driver until the next
@@ -74,7 +74,7 @@ class Compass(Handle):
         """
         return self._read(False, calibrate_and_save if save else calibrate_minmax, seconds)
 
-    def set_declination(self, deg):
+    def set_declination(self, deg: float) -> None:
         """Magnetic declination in degrees, added to the heading. May be called before begin()."""
         self._declination = deg
         if self._status == Status.OK:

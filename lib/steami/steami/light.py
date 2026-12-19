@@ -13,10 +13,10 @@ class Light(Handle):
     _NOUN = "light sensor"
     _FALLBACK = "read() will return 0."
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(Function.LIGHT)
 
-    def read(self):
+    def read(self) -> int:
         """Raw count of the clear channel; 0 when unavailable.
 
         Calls begin() on first use.

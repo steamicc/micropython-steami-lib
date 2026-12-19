@@ -38,10 +38,10 @@ class Gesture(Handle):
     _NOUN = "gesture sensor"
     _FALLBACK = "read() will return NONE."
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(Function.GESTURE)
 
-    def begin(self):
+    def begin(self) -> bool:
         """Find the chip and turn its gesture engine on. True when it answered."""
         if self._status != Status.NOT_STARTED:
             return super().begin()
@@ -50,7 +50,7 @@ class Gesture(Handle):
             self._read(None, "enable_gesture_sensor", False)
         return ok
 
-    def read(self, timeout_ms=0):
+    def read(self, timeout_ms: float = 0) -> "GestureName":
         """The gesture in progress (Gesture.UP, ...).
 
         Stops retrying after timeout_ms; one decode can take longer while a
@@ -64,6 +64,6 @@ class Gesture(Handle):
         return self._read(Gesture.NONE, _gesture, timeout_ms)
 
     @staticmethod
-    def name(direction):
+    def name(direction: str) -> "GestureName":
         """The text of a direction: "NONE", "LEFT", "RIGHT", "UP", "DOWN", "NEAR" or "FAR"."""
         return direction if direction in _DIRECTIONS else Gesture.NONE

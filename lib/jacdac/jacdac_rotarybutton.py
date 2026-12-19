@@ -7,7 +7,7 @@ from jacdac_keycapbutton import ButtonService, _Presses
 class RotaryEncoderService(Service):
     CLASS = 0x10FA29C9
 
-    def position(self):
+    def position(self) -> float:
         reply = self.get(0x101)  # position, i32 clicks
         if reply is None or len(reply) < 4:
             return NAN
@@ -20,5 +20,5 @@ class RotaryButton(_Presses, Module):
     _BUTTON = 1
     _NAME = "Rotary button"
 
-    def position(self):
+    def position(self) -> float:
         return self._services[0].position() if self._bind() else NAN

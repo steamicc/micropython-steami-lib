@@ -57,7 +57,7 @@ _GYRO_SETTLE_MS = (0, 260, 186, 128, 99, 140, 145, 155, 300)
 class ISM330DL(object):
     """MicroPython driver for the ISM330DL 6-axis IMU."""
 
-    def __init__(self, i2c, address=ISM330DL_I2C_DEFAULT_ADDR):
+    def __init__(self, i2c: "I2C", address: int = ISM330DL_I2C_DEFAULT_ADDR) -> None:
         self.i2c = i2c
         self.address = address
         self._buffer_1 = bytearray(1)
@@ -133,10 +133,10 @@ class ISM330DL(object):
     # Device check
     # --------------------------------------------------
 
-    def device_id(self):
+    def device_id(self) -> int:
         return self._read_u8(REG_WHO_AM_I)
 
-    def check_device(self):
+    def check_device(self) -> None:
         if self.device_id() != ISM330DL_WHO_AM_I_VALUE:
             raise ISM330DLNotFound("ISM330DL not detected")
 
@@ -144,7 +144,7 @@ class ISM330DL(object):
     # Soft reset
     # --------------------------------------------------
 
-    def soft_reset(self):
+    def soft_reset(self) -> None:
         self._write_u8(REG_CTRL3_C, CTRL3_C_SW_RESET)
         self._gyro_on = False  # the reset puts the gyroscope in power-down
         sleep_ms(50)
@@ -154,7 +154,7 @@ class ISM330DL(object):
     # Configuration
     # --------------------------------------------------
 
-    def configure_accel(self, odr, scale):
+    def configure_accel(self, odr: "Ism330dlAccelOdr", scale: "Ism330dlAccelScale") -> None:
         if odr not in ACCEL_ODR_VALUES:
             raise ISM330DLConfigError("Invalid accel ODR")
         if scale not in ACCEL_FS_BITS:
@@ -165,7 +165,7 @@ class ISM330DL(object):
         value = (odr << 4) | (ACCEL_FS_BITS[scale] << 2)
         self._write_u8(REG_CTRL1_XL, value)
 
-    def configure_gyro(self, odr, scale):
+    def configure_gyro(self, odr: "Ism330dlGyroOdr", scale: "Ism330dlGyroScale") -> None:
         if odr not in GYRO_ODR_VALUES:
             raise ISM330DLConfigError("Invalid gyro ODR")
         if scale == GYRO_FS_125DPS:
@@ -211,15 +211,15 @@ class ISM330DL(object):
     # Raw readings
     # --------------------------------------------------
 
-    def acceleration_raw(self):
+    def acceleration_raw(self) -> tuple[int, int, int]:
         self._ensure_data()
         return self._read_vector(REG_OUTX_L_XL)
 
-    def gyroscope_raw(self):
+    def gyroscope_raw(self) -> tuple[int, int, int]:
         self._ensure_data()
         return self._read_vector(REG_OUTX_L_G)
 
-    def temperature_raw(self):
+    def temperature_raw(self) -> int:
         self._ensure_data()
         return self._read_i16(REG_OUT_TEMP_L)
 
@@ -227,7 +227,7 @@ class ISM330DL(object):
     # Converted readings
     # --------------------------------------------------
 
-    def acceleration_g(self):
+    def acceleration_g(self) -> tuple[float, float, float]:
         sens = ACCEL_SENSITIVITY_MG[self._accel_scale]
         raw = self.acceleration_raw()
         values = tuple((v * sens) / 1000.0 for v in raw)
@@ -238,13 +238,13 @@ class ISM330DL(object):
             values[2] - self._accel_offset_z,
         )
 
-    def set_accel_offset(self, ox=0.0, oy=0.0, oz=0.0):
+    def set_accel_offset(self, ox: float = 0.0, oy: float = 0.0, oz: float = 0.0) -> None:
         """Set accelerometer bias offsets in g."""
         self._accel_offset_x = float(ox)
         self._accel_offset_y = float(oy)
         self._accel_offset_z = float(oz)
 
-    def get_accel_offset(self):
+    def get_accel_offset(self) -> tuple[float, float, float]:
         """Return accelerometer bias offsets in g."""
         return (
             self._accel_offset_x,
@@ -252,29 +252,29 @@ class ISM330DL(object):
             self._accel_offset_z,
         )
 
-    def acceleration_ms2(self):
+    def acceleration_ms2(self) -> tuple[float, float, float]:
         g = self.acceleration_g()
         return tuple(v * STANDARD_GRAVITY for v in g)
 
-    def gyroscope_dps(self):
+    def gyroscope_dps(self) -> tuple[float, float, float]:
         sens = GYRO_SENSITIVITY_MDPS[self._gyro_scale]
         raw = self.gyroscope_raw()
         return tuple((v * sens) / 1000.0 for v in raw)
 
-    def gyroscope_rads(self):
+    def gyroscope_rads(self) -> tuple[float, float, float]:
         dps = self.gyroscope_dps()
         return tuple(v * pi / 180.0 for v in dps)
 
-    def temperature(self):
+    def temperature(self) -> float:
         factory = TEMP_OFFSET + self.temperature_raw() / TEMP_SENSITIVITY
         return self._temp_gain * factory + self._temp_offset
 
-    def set_temp_offset(self, offset_c):
+    def set_temp_offset(self, offset_c: float) -> None:
         """Set a temperature offset in °C (gain remains 1.0)."""
         self._temp_gain = 1.0
         self._temp_offset = float(offset_c)
 
-    def calibrate_temperature(self, ref_low, measured_low, ref_high, measured_high):
+    def calibrate_temperature(self, ref_low: float, measured_low: float, ref_high: float, measured_high: float) -> None:
         """Two-point calibration from reference measurements.
 
         Args:
@@ -289,7 +289,7 @@ class ISM330DL(object):
         self._temp_gain = float(ref_high - ref_low) / delta
         self._temp_offset = float(ref_low) - self._temp_gain * float(measured_low)
 
-    def orientation(self):
+    def orientation(self) -> "Ism330dlOrientation":
         ax, ay, az = self.acceleration_g()
         threshold = 0.75
 
@@ -307,7 +307,7 @@ class ISM330DL(object):
             return "LEFT_EDGE_DOWN"
         return "MOVING"
 
-    def motion(self):
+    def motion(self) -> "tuple[Ism330dlMotion, float]":
         gx, gy, gz = self.gyroscope_dps()
         threshold = 10
 
@@ -337,16 +337,16 @@ class ISM330DL(object):
     def _status(self):
         return self._read_u8(REG_STATUS_REG)
 
-    def accel_ready(self):
+    def accel_ready(self) -> bool:
         return bool(self._status() & STATUS_XLDA)
 
-    def gyro_ready(self):
+    def gyro_ready(self) -> bool:
         return bool(self._status() & STATUS_GDA)
 
-    def temperature_ready(self):
+    def temperature_ready(self) -> bool:
         return bool(self._status() & STATUS_TDA)
 
-    def data_ready(self):
+    def data_ready(self) -> bool:
         s = self._status()
         return bool((s & STATUS_XLDA) and (s & STATUS_GDA) and (s & STATUS_TDA))
 
@@ -354,11 +354,11 @@ class ISM330DL(object):
     # Power
     # --------------------------------------------------
 
-    def power_off(self):
+    def power_off(self) -> None:
         self._write_u8(REG_CTRL1_XL, 0)
         self._write_u8(REG_CTRL2_G, 0)
         self._gyro_on = False
 
-    def power_on(self):
+    def power_on(self) -> None:
         self.configure_accel(self._accel_odr, self._accel_scale)
         self.configure_gyro(self._gyro_odr, self._gyro_scale)

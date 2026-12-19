@@ -43,7 +43,7 @@ def _moved(bus, device, first):
     return False
 
 
-def choose(cls, text, timeout_ms=None):
+def choose(cls: "JacdacModuleClass", text: str, timeout_ms: int | None = None) -> "Module":
     bus = get_bus()
     print(text)  # noqa: T201 (the sentence the program gives)
     number = _numbers.get(cls, 0) - 1
