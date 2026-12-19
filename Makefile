@@ -116,6 +116,11 @@ jacdac-mpy: ## Build lib/jacdac as .mpy files with the firmware's mpy-cross (VER
 	$(PYTHON) scripts/build_jacdac_mpy.py --mpy-cross $(MPY_CROSS) --src lib/jacdac \
 		--out $(BUILD_DIR)/jacdac-mpy --version $(or $(VERSION),dev)
 
+.PHONY: api
+api: ## Describe the public API as JSON for the online editor (VERSION=vX.Y.Z)
+	$(PYTHON) scripts/extract_api.py --lib lib \
+		--out $(BUILD_DIR)/api/steami-api-$(or $(VERSION),dev).json --version $(or $(VERSION),dev)
+
 $(MPY_DIR):
 	@echo "Cloning micropython-steami into $(CURDIR)/$(MPY_DIR)..."
 	@mkdir -p $(dir $(CURDIR)/$(MPY_DIR))
