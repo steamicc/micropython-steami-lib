@@ -45,6 +45,12 @@ def _names(api):
         for cls, content in info["classes"].items():
             yield cls
             yield from content["constantes"]
+            yield from content["proprietes"]
+            yield from content["methodes"]
+        for name, content in info["instances"].items():
+            yield name
+            yield from content["constantes"]
+            yield from content["proprietes"]
             yield from content["methodes"]
 
 
@@ -54,6 +60,15 @@ def _submodules():
         if isinstance(node, ast.Assign) and node.targets[0].id == "_SUBMODULES":
             return ast.literal_eval(node.value)
     raise AssertionError("no _SUBMODULES in steami/__init__.py")
+
+
+def test_every_key_is_always_present_mock(api):
+    for info in api["modules"].values():
+        assert set(info) == {"source", "classes", "fonctions", "constantes", "instances"}
+        for content in info["classes"].values():
+            assert set(content) == {"init", "methodes", "proprietes", "constantes"}
+        for content in info["instances"].values():
+            assert set(content) == {"methodes", "proprietes", "constantes"}
 
 
 def test_document_header_mock(api):
@@ -82,13 +97,30 @@ def test_screen_text_signature_mock(api):
     assert "begin" in screen["methodes"] and "circle" in screen["methodes"]
 
 
-def test_properties_and_class_constants_are_constants_mock(api):
+def test_class_constants_and_properties_are_apart_mock(api):
     classes = api["modules"]["steami"]["classes"]
-    assert {"RED", "GREEN", "BLUE"} <= set(classes["Led"]["constantes"])
+    assert classes["Led"]["constantes"] == ["BLUE", "GREEN", "RED"]
+    assert classes["Led"]["proprietes"] == []
     assert "on" in classes["Led"]["methodes"]
     screen = api["modules"]["steami_screen"]["classes"]["Screen"]
-    assert {"center", "radius", "CHAR_W"} <= set(screen["constantes"])
-    assert "center" not in screen["methodes"]
+    assert screen["constantes"] == ["CHAR_H", "CHAR_W"]
+    assert screen["proprietes"] == ["center", "height", "k", "max_chars", "radius", "width"]
+    assert not {"center", "width"} & set(screen["methodes"])
+    # the function classes of steami expose no attribute: Screen only inherits its two
+    for name, cls in classes.items():
+        if name != "Screen":
+            assert cls["proprietes"] == [] or name == "Vector", name
+    assert classes["Screen"]["proprietes"] == screen["proprietes"]
+    assert classes["Vector"]["proprietes"] == ["x", "y", "z"]
+
+
+def test_the_shared_instance_is_an_instance_not_a_class_mock(api):
+    steami = api["modules"]["steami"]
+    assert "Steami" not in steami["classes"]
+    board = steami["instances"]["Steami"]
+    assert {"begin", "has", "release", "i2c"} <= set(board["methodes"])
+    assert set(steami["instances"]) == {"Steami"}
+    assert all(not m["instances"] for n, m in api["modules"].items() if n != "steami")
 
 
 def test_static_and_class_methods_drop_no_real_parameter_mock(api):
@@ -111,7 +143,12 @@ def test_functions_and_constants_of_the_lazy_table_mock(api):
 
 def test_every_submodules_name_is_in_the_result_mock(api):
     steami = api["modules"]["steami"]
-    present = set(steami["classes"]) | set(steami["fonctions"]) | set(steami["constantes"])
+    present = (
+        set(steami["classes"])
+        | set(steami["fonctions"])
+        | set(steami["constantes"])
+        | set(steami["instances"])
+    )
     assert set(_submodules()) == present
 
 
@@ -149,20 +186,60 @@ def test_stub_modules_are_the_closed_list_mock(api):
     stubs = {name for name, info in api["modules"].items() if info["source"] == "stubs"}
     assert stubs == {"time", "random", "math", "machine", "struct", "gc", "sys"}
     assert api["modules"]["time"]["fonctions"]["sleep_ms"] == [["ms", None]]
-    assert "pack" in api["modules"]["struct"]["fonctions"]
-    assert "exit" in api["modules"]["sys"]["fonctions"]
     assert "randint" in api["modules"]["random"]["fonctions"]
     assert "collect" in api["modules"]["gc"]["fonctions"]
     assert "sqrt" in api["modules"]["math"]["fonctions"]
 
 
-def test_machine_has_only_the_listed_classes_mock(api):
+def test_every_listed_stub_name_is_in_the_result_and_nothing_else_mock(api):
+    for name, wanted in extract_api.STUB_API.items():
+        module = api["modules"][name]
+        assert sorted(module["fonctions"]) == sorted(wanted.get("fonctions", ()))
+        assert module["constantes"] == sorted(wanted.get("constantes", ()))
+        assert sorted(module["classes"]) == sorted(wanted.get("classes", ()))
+        for cls, members in wanted.get("classes", {}).items():
+            content = module["classes"][cls]
+            shown = [*content["methodes"], *content["proprietes"], *content["constantes"]]
+            assert sorted(shown) == sorted(members), cls
+
+
+def test_names_the_firmware_does_not_have_are_left_out_mock(api):
+    # MICROPY_PY_SYS_ATEXIT is 0 and TRACEBACKLIMIT needs the EVERYTHING ROM level
+    sys_module = api["modules"]["sys"]
+    assert "atexit" not in sys_module["fonctions"]
+    assert "tracebacklimit" not in sys_module["constantes"]
+    assert {"argv", "path", "stdout", "version_info"} <= set(sys_module["constantes"])
+    assert set(sys_module["fonctions"]) == {"exit", "print_exception"}
+    assert set(api["modules"]["struct"]["fonctions"]) == {
+        "calcsize",
+        "pack",
+        "pack_into",
+        "unpack",
+        "unpack_from",
+    }
+    classes = api["modules"]["machine"]["classes"]
+    # stubs generated on a STM32F405 board
+    assert not {"drive", "DRIVE_0", "PULL_HOLD", "AF9_CAN1"} & {
+        *classes["Pin"]["methodes"],
+        *classes["Pin"]["constantes"],
+    }
+    assert not {"read", "width", "atten"} & set(classes["ADC"]["methodes"])
+    assert not {"alarm", "memory"} & set(classes["RTC"]["methodes"])
+    assert not {"IRQ_BREAK", "INV_TX"} & set(classes["UART"]["constantes"])
+
+
+def test_machine_has_its_classes_functions_and_constants_mock(api):
     machine = api["modules"]["machine"]
     assert set(machine["classes"]) == {"Pin", "ADC", "I2C", "SPI", "UART", "Timer", "RTC"}
-    assert machine["fonctions"] == {} and machine["constantes"] == []
+    assert {"reset", "reset_cause", "freq", "unique_id", "lightsleep", "deepsleep", "idle"} <= set(
+        machine["fonctions"]
+    )
+    assert {"disable_irq", "enable_irq", "time_pulse_us"} <= set(machine["fonctions"])
+    assert "HARD_RESET" in machine["constantes"] and "PWRON_RESET" in machine["constantes"]
     pin = machine["classes"]["Pin"]
-    assert {"IN", "OUT"} <= set(pin["constantes"])
-    assert {"value", "on", "off"} <= set(pin["methodes"])
+    assert {"IN", "OUT", "PULL_UP", "AF4_I2C1"} <= set(pin["constantes"])
+    assert {"value", "on", "off", "irq"} <= set(pin["methodes"])
+    assert machine["classes"]["SPI"]["constantes"] == ["LSB", "MSB"]
 
 
 def test_overloads_give_the_most_complete_signature_mock(api):
@@ -180,6 +257,11 @@ def test_no_positional_marker_and_star_names_keep_their_star_mock(api):
         for params in everything:
             assert all(name not in ("/", "*", "**") for name, _ in params)
     assert ["*v", None] in api["modules"]["struct"]["fonctions"]["pack"]
+
+
+def test_an_unknown_stub_default_is_the_text_three_dots_mock(api):
+    assert ["sample_ns", "..."] in api["modules"]["machine"]["classes"]["ADC"]["init"]
+    assert 'default that is\nthe text "..." is an UNKNOWN default' in extract_api.__doc__
 
 
 def test_unparsed_text_of_defaults_mock(api):
@@ -243,7 +325,30 @@ def test_extraction_of_a_small_library_mock(tmp_path):
     assert chip == {
         "init": [["bus", None]],
         "methodes": {"ping": [["loud", "True"]]},
-        "constantes": ["KIND", "size"],
+        "proprietes": ["size"],
+        "constantes": ["KIND"],
+    }
+    assert result["instances"] == {}
+
+
+def test_an_object_made_at_import_time_is_an_instance_mock(tmp_path):
+    lib = tmp_path / "lib"
+    package = lib / "demo" / "demo"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text("from demo.board import Board\n__all__ = ['Board']\n")
+    (package / "board.py").write_text(
+        "class _Board:\n    RATE = 1\n\n    def begin(self, release=None):\n        pass\n\n"
+        "    @property\n    def name(self):\n        return 'x'\n\n\nBoard = _Board()\n",
+        encoding="utf-8",
+    )
+    result = extract_api.extraire(lib, extract_api.stubs_dir(), "dev")["modules"]["demo"]
+    assert result["classes"] == {}
+    assert result["instances"] == {
+        "Board": {
+            "methodes": {"begin": [["release", "None"]]},
+            "proprietes": ["name"],
+            "constantes": ["RATE"],
+        }
     }
 
 
