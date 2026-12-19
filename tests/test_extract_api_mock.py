@@ -290,7 +290,7 @@ def test_a_required_parameter_after_an_optional_one_is_reported_mock():
     assert "m.f: b" in extract_api.problems_of_signatures(modules)[0]
 
 
-def test_no_positional_marker_and_star_names_keep_their_star_mock(api):
+def test_no_positional_marker_and_star_names_keep_their_star(api):
     for info in api["modules"].values():
         everything = list(info["fonctions"].values())
         for content in info["classes"].values():
@@ -540,7 +540,7 @@ def test_keyword_only_parameters_have_a_third_item_mock(api):
     assert _by_name(machine["I2C"]["methodes"]["readfrom_mem"])["addrsize"][2] is True
 
 
-def test_keyword_only_parameters_of_the_library_are_marked_mock(api):
+def test_keyword_only_parameters_of_the_library_are_marked(api):
     subtitle = api["modules"]["steami_screen"]["classes"]["Screen"]["methodes"]["subtitle"]
     assert subtitle == [["*lines", None], ["color", "DARK", True]]
 
