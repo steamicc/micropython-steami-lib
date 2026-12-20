@@ -3,8 +3,9 @@
 V1a and V1b only. A V1c has no gesture sensor: begin() returns False and the
 library prints one message ending in (E20).
 
-Move a hand above the sensor: LEFT, RIGHT, UP, DOWN, NEAR or FAR. Nothing is
-printed while there is no gesture. begin() turns the gesture engine on, and
+Sweep a hand above the sensor: LEFT, RIGHT, UP or DOWN. Nothing is printed
+while there is no gesture. NEAR and FAR need about twelve steady batches, 30 ms
+apart: more than read(200) reads, so they do not show here. begin() turns the gesture engine on, and
 while it tracks a hand the light and colour readings freeze.
 """
 
