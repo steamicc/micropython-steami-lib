@@ -121,6 +121,11 @@ api: ## Describe the public API as JSON for the online editor (VERSION=vX.Y.Z)
 	$(PYTHON) scripts/extract_api.py --lib lib \
 		--out $(BUILD_DIR)/api/steami-api-$(or $(VERSION),dev).json --version $(or $(VERSION),dev)
 
+.PHONY: lib-sources
+lib-sources: ## Zip the Python sources of lib/ as the board's /lib for the online editor (VERSION=vX.Y.Z)
+	$(PYTHON) scripts/build_lib_sources_zip.py --lib lib \
+		--out $(BUILD_DIR)/lib-sources/steami-lib-sources-$(or $(VERSION),dev).zip
+
 $(MPY_DIR):
 	@echo "Cloning micropython-steami into $(CURDIR)/$(MPY_DIR)..."
 	@mkdir -p $(dir $(CURDIR)/$(MPY_DIR))
