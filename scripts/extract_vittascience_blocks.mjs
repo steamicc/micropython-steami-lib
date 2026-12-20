@@ -19,8 +19,13 @@ for (const url of [page, devtools]) {
 
 async function extract() {
   const blockPattern = /^(display|io|sensors|communication)_steami_/;
+  // Block types only: a toolbox also names its categories, by strings under keys such as
+  // subCategoryId or toolboxitemid (communication_steami_radio looks like a block type).
   function collect(value) {
-    return typeof value === 'string' ? [value] : Object.values(value ?? {}).flatMap(collect);
+    if (typeof value === 'string') return [value];
+    return Object.entries(value ?? {})
+      .filter(([key]) => !/id$/i.test(key))
+      .flatMap(([, child]) => collect(child));
   }
   function blockTypes(toolbox) {
     return [...new Set(collect(toolbox).filter(type => blockPattern.test(type)))].sort();
@@ -29,7 +34,8 @@ async function extract() {
   const ready = () => typeof Blockly !== 'undefined' && Blockly.getMainWorkspace()?.getAllBlocks &&
     typeof TOOLBOX_VITTASCIENCE_CONTENT !== 'undefined' &&
     typeof TOOLBOX_SCRATCH_CONTENT !== 'undefined' &&
-    Blockly.Blocks.sensors_steami_microphoneLevel;
+    (Blockly.Blocks.sensors_steami_microphoneLevel || Blockly.Blocks.sensors_steami_getSoundLevel) &&
+    (Blockly.Blocks.display_steami_show || Blockly.Blocks.display_steami_refreshScreen);
   const deadline = Date.now() + 40000;
   while (!ready() && Date.now() < deadline) {
     await new Promise(resolve => setTimeout(resolve, 200));
@@ -38,8 +44,17 @@ async function extract() {
 
   const vitta = blockTypes(TOOLBOX_VITTASCIENCE_CONTENT);
   const scratch = blockTypes(TOOLBOX_SCRATCH_CONTENT);
-  if (!vitta.length || JSON.stringify(vitta) !== JSON.stringify(scratch)) {
-    throw new Error('STeaMi blocks differ between toolboxes: ' + JSON.stringify({vitta, scratch}));
+  // The golden covers the blocks of both toolboxes. A block found in one toolbox only is
+  // logged (the Vittascience toolbox of the beta has more blocks than the Scratch one).
+  const blocks = [...new Set([...vitta, ...scratch])].sort();
+  if (!blocks.length) throw new Error('No STeaMi block in the toolboxes');
+  const notes = [];
+  const single = {
+    vittascienceOnly: vitta.filter(type => !scratch.includes(type)),
+    scratchOnly: scratch.filter(type => !vitta.includes(type)),
+  };
+  if (single.vittascienceOnly.length || single.scratchOnly.length) {
+    notes.push('STeaMi blocks found in a single toolbox: ' + JSON.stringify(single));
   }
 
   const workspace = new Blockly.Workspace();
@@ -59,7 +74,7 @@ async function extract() {
 
   try {
     const extractions = {};
-    for (const type of vitta) {
+    for (const type of blocks) {
       const block = workspace.newBlock(type);
       extractions[type] = combinations(block).map(fields => {
         for (const [name, value] of Object.entries(fields)) block.setFieldValue(value, name);
@@ -71,13 +86,18 @@ async function extract() {
       });
       block.dispose();
     }
-    const mic = workspace.newBlock('sensors_steami_microphoneLevel');
-    const screen = workspace.newBlock('display_steami_show');
+    // The names of the editor before the Vittascience beta, then the beta's.
+    const mic = Blockly.Blocks.sensors_steami_microphoneLevel
+      ? workspace.newBlock('sensors_steami_microphoneLevel')
+      : workspace.newBlock('sensors_steami_getSoundLevel');
+    if (mic.getField('METHOD')) mic.setFieldValue('read', 'METHOD'); // the beta's block picks read()
+    const screen = workspace.newBlock(
+      Blockly.Blocks.display_steami_show ? 'display_steami_show' : 'display_steami_refreshScreen');
     Blockly.Python.init(workspace);
     const reading = Blockly.Python.blockToCode(mic)[0];
     const show = Blockly.Python.blockToCode(screen);
     const combined = Blockly.Python.finish('result = ' + reading + '\n' + show).trim() + '\n';
-    return {visible: vitta.length, extractions, combined};
+    return {result: {visible: blocks.length, extractions, combined}, notes};
   } finally {
     workspace.dispose();
   }
@@ -123,7 +143,8 @@ try {
     });
   });
   if (!result) throw new Error('Chrome returned no extraction');
-  console.log(JSON.stringify({interfaces_commit: commit, ...result}, null, 2));
+  for (const note of result.notes) console.error(note);
+  console.log(JSON.stringify({interfaces_commit: commit, ...result.result}, null, 2));
 } finally {
   ws.close();
   await fetch(new URL('/json/close/' + tab.id, devtools), {signal: AbortSignal.timeout(5000)});

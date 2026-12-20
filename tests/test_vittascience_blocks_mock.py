@@ -2,9 +2,11 @@
 
 import importlib
 import json
+import signal
 import sys
 import time
 import types
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -82,6 +84,29 @@ def golden(request, tmp_path):
         json.dumps({**extracts, "visible": len(renamed), "extractions": renamed}), encoding="utf-8"
     )
     return path
+
+
+PROGRAM_TIMEOUT_S = 10
+
+
+@contextmanager
+def time_limit(case):
+    """Fail the test when a program runs longer than PROGRAM_TIMEOUT_S, instead of looping forever.
+
+    A block that waits for an event nobody simulates (a press, a gesture) loops in Python
+    and fills the memory; the fake clock cannot interrupt it, a real timer can.
+    """
+
+    def expired(signum, frame):
+        pytest.fail(f"{case}: the program did not return within {PROGRAM_TIMEOUT_S} s")
+
+    previous = signal.signal(signal.SIGALRM, expired)
+    signal.setitimer(signal.ITIMER_REAL, PROGRAM_TIMEOUT_S)
+    try:
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
 
 
 class ConfigFlashBridge(FakeFlashBridge):
@@ -181,12 +206,27 @@ def test_mock_vittascience_steami_blocks(steami, screen_env, mic, monkeypatch, r
             fresh_air()
             namespace = {}
             case = f"{release}: {golden_block} {variant['fields']}"
+            python = variant["python"]
+            if block == "io_steami_waitForPress":
+                # wait_for_press() returns on a new press edge. The simulated press of
+                # io_steami_waitForButton left A held: a press on a button already down is no
+                # edge, so release it first, then press and release again.
+                rig.release("A")
+                rig.at(100, lambda: rig.press("A"))
+                rig.at(150, lambda: rig.release("A"))
+            if block == "io_steami_getTicksDiff":
+                python = python.replace("ticks_diff(None, None)", "ticks_diff(10, 4)")
             try:
-                exec(compile(variant["python"], case, "exec"), namespace)
+                with time_limit(case):
+                    exec(compile(python, case, "exec"), namespace)
             except Exception as error:
                 raise AssertionError(case) from error
+            if block == "io_steami_waitForPress":
+                rig.later.clear()
             if block == "io_steami_waitForButton":
                 rig.later.clear()
+            if block == "io_steami_getTicksDiff":
+                assert namespace["result"] == 6, case
             if block in checked_results:
                 assert namespace["result"] == checked_results[block], case
             if block == "io_steami_hasFunction":
