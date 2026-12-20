@@ -1,6 +1,8 @@
 from steami.board import Steami
 from steami.const import (
     ADDRESS,
+    DRIVERS,
+    E_DRIVER_MISSING,
     E_NOT_ANSWERING,
     E_NOT_ON_THIS_BOARD,
     E_RELEASE_CONTRADICTED,
@@ -37,7 +39,7 @@ class Handle(object):
     """Common part of the function classes, as Arduino SteamiHandle.
 
     Finds the chip that serves a function on this release, claims its shared
-    driver, applies its calibration, and reports E10, E11 or E20 once.
+    driver, applies its calibration, and reports E10, E11, E20 or E21 once.
     Creating a handle touches no hardware.
 
     For subclasses:
@@ -159,6 +161,17 @@ class Handle(object):
         )
 
     def _report_not_answering(self, release, candidates):
+        # On an unknown release the fallback stays silent: the missing driver
+        # may be the one of a chip that this board does not have.
+        if release != Release.UNKNOWN:
+            for chip in candidates:
+                if chip in Steami._not_installed:
+                    self._report(
+                        E_DRIVER_MISSING,
+                        "the driver {} is not on this board. Send the program from "
+                        "https://python.steami.cc to install it.".format(DRIVERS[chip][0]),
+                    )
+                    return
         first = candidates[0]
         address = ADDRESS.get(first)  # None for the microphone, which is not on I2C
         # E11 only when the release decides which chip serves the function: a
