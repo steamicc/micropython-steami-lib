@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.75.6](https://github.com/steamicc/micropython-steami-lib/compare/v0.75.5...v0.75.6) (2026-12-20)
+
+### Bug Fixes
+
+* **wsen-pads:** Use low_noise in read_one_shot(). ([#803](https://github.com/steamicc/micropython-steami-lib/issues/803)) ([51429e4](https://github.com/steamicc/micropython-steami-lib/commit/51429e461053c4e3a49be9c0ad893eb5815953f5))
+
 ## [0.75.5](https://github.com/steamicc/micropython-steami-lib/compare/v0.75.4...v0.75.5) (2026-12-20)
 
 ### Bug Fixes
