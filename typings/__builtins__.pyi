@@ -33,6 +33,7 @@ from machine import I2C as I2C
 from machine import SPI as SPI
 from machine import UART as UART
 from machine import Pin as Pin
+from machine import Signal as Signal
 from mcp23009e import MCP23009E as MCP23009E
 from mcp23009e import MCP23009ActiveLowPin as MCP23009ActiveLowPin
 from mcp23009e import MCP23009Pin as MCP23009Pin
@@ -44,6 +45,39 @@ from steami_screen import SSD1327Display as SSD1327Display
 from vl53l1x import VL53L1X as VL53L1X
 from wsen_hids import WSEN_HIDS as WSEN_HIDS
 from wsen_pads import WSEN_PADS as WSEN_PADS
+
+# --- machine, for the table of scripts/micropython_api.py ---
+# The older names of the same values (OUT_PP, PULL_NONE: None...) are left out.
+PinMode: TypeAlias = Annotated[
+    int,
+    "machine.Pin.OUT",
+    "machine.Pin.IN",
+    "machine.Pin.OPEN_DRAIN",
+    "machine.Pin.ANALOG",
+    "machine.Pin.ALT",
+    "machine.Pin.ALT_OPEN_DRAIN",
+]
+PinPull: TypeAlias = Annotated[int, "machine.Pin.PULL_UP", "machine.Pin.PULL_DOWN"]
+# The int is the two edges: IRQ_FALLING | IRQ_RISING.
+PinTrigger: TypeAlias = Annotated[int, "machine.Pin.IRQ_FALLING", "machine.Pin.IRQ_RISING"]
+# The int is the number of another channel.
+AdcChannel: TypeAlias = Annotated[
+    int, "machine.ADC.CORE_TEMP", "machine.ADC.CORE_VREF", "machine.ADC.VREF"
+]
+TimerMode: TypeAlias = Annotated[int, "machine.Timer.PERIODIC", "machine.Timer.ONE_SHOT"]
+SpiFirstBit: TypeAlias = Annotated[int, "machine.SPI.MSB", "machine.SPI.LSB"]
+SoftSpiFirstBit: TypeAlias = Annotated[int, "machine.SoftSPI.MSB", "machine.SoftSPI.LSB"]
+# The int is 0, none, or the two: RTS | CTS.
+UartFlow: TypeAlias = Annotated[int, "machine.UART.RTS", "machine.UART.CTS"]
+UartTrigger: TypeAlias = Annotated[int, "machine.UART.IRQ_RX", "machine.UART.IRQ_RXIDLE"]
+ResetCause: TypeAlias = Annotated[
+    int,
+    "machine.PWRON_RESET",
+    "machine.HARD_RESET",
+    "machine.WDT_RESET",
+    "machine.DEEPSLEEP_RESET",
+    "machine.SOFT_RESET",
+]
 
 # --- steami ---
 LedColor: TypeAlias = Annotated[
