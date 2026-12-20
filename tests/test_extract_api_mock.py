@@ -77,7 +77,7 @@ def test_every_key_is_always_present_mock(api):
 def test_document_header_mock(api):
     assert api["format"] == 1
     assert api["version"] == "v9.9.9"
-    assert set(api) == {"format", "version", "modules", "types"}
+    assert set(api) == {"format", "version", "modules", "sous_modules", "types"}
 
 
 def test_distance_has_its_own_and_the_handle_methods_mock(api):
@@ -183,6 +183,38 @@ def test_packages_expose_what_they_export_mock(api):
     assert "rgb_to_gray4" in screen["fonctions"] and "_int_text" not in screen["fonctions"]
     # only in a firmware built with IM34DT05_DIAG: not in the release firmware
     assert "compute_dominant_frequency" not in api["modules"]["im34dt05"]["fonctions"]
+
+
+def test_const_submodules_are_apart_mock(api):
+    found = api["sous_modules"]
+    assert {"FILTER_16", "OSRS_X2", "STANDBY_1000_MS"} <= set(found["bme280.const"]["constantes"])
+    assert "ODR_10_HZ" in found["wsen_pads.const"]["constantes"]
+    assert {"MCP23009_BTN_UP", "MCP23009_I2C_ADDR"} <= set(found["mcp23009e.const"]["constantes"])
+    assert "DAPLINK_BRIDGE_WHO_AM_I_VAL" in found["daplink_bridge.const"]["constantes"]
+    for name, info in found.items():
+        package, last = name.split(".")
+        assert last == "const" and package in api["modules"], name
+        assert set(info) - {"types"} == set(api["modules"][package]) - {"types"}, name
+        assert not [n for n in info["constantes"] if n.startswith("_") or n == "const"], name
+    # a reader of the first format asks "modules" for what a program can import
+    assert not [name for name in api["modules"] if "." in name]
+
+
+def test_the_const_of_a_package_with_a_lazy_table_is_internal_mock(api):
+    assert "steami.const" not in api["sous_modules"]
+
+
+def test_only_const_submodules_with_a_public_name_are_described_mock(tmp_path):
+    for chip, constants in (("one", "REG_ID = const(1)\n_B = 2\n"), ("two", "_B = 2\n")):
+        package = tmp_path / "lib" / chip / chip
+        package.mkdir(parents=True)
+        (package / "__init__.py").write_text("from .device import Chip\n", encoding="utf-8")
+        (package / "device.py").write_text("class Chip:\n    pass\n", encoding="utf-8")
+        text = "from micropython import const\n\n" + constants
+        (package / "const.py").write_text(text, encoding="utf-8")
+    found = extract_api.extraire(tmp_path / "lib", "dev")["sous_modules"]
+    assert list(found) == ["one.const"]
+    assert found["one.const"]["constantes"] == ["REG_ID"]
 
 
 def test_micropython_modules_are_the_closed_list_mock(api):
