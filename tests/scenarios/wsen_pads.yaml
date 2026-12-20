@@ -308,6 +308,68 @@ tests:
     mode: [mock]
 
   # ---------------------------------------------------------------------------
+  # One-shot
+  # ---------------------------------------------------------------------------
+
+  - name: "read_one_shot low-noise sets LOW_NOISE_EN"
+    action: script
+    script: |
+      dev.read_one_shot(low_noise=True)
+      # LOW_NOISE_EN is set when ONE_SHOT starts the conversion
+      starts = [d[0] for reg, d in i2c.get_write_log() if reg == 0x11 and d[0] & 0x01]
+      result = len(starts) == 1 and (starts[0] & 0x02) == 0x02
+    expect_true: true
+    mode: [mock]
+
+  - name: "read_one_shot default clears LOW_NOISE_EN"
+    action: script
+    script: |
+      dev.set_continuous(odr=0x03, low_noise=True)
+      i2c.clear_write_log()
+      dev.read_one_shot()
+      starts = [d[0] for reg, d in i2c.get_write_log() if reg == 0x11 and d[0] & 0x01]
+      result = len(starts) == 1 and (starts[0] & 0x02) == 0x00
+    expect_true: true
+    mode: [mock]
+
+  - name: "read_one_shot waits longer in low-noise mode"
+    action: script
+    script: |
+      import wsen_pads.device as device
+
+      original = device.sleep_ms
+      delays = []
+      device.sleep_ms = delays.append
+      try:
+          dev.read_one_shot(low_noise=True)
+          dev.read_one_shot(low_noise=False)
+      finally:
+          device.sleep_ms = original
+      result = delays == [15, 5]
+    expect_true: true
+    mode: [mock]
+
+  - name: "read_one_shot low-noise returns pressure and temperature"
+    action: script
+    script: |
+      dev.set_temp_offset(-2.0)
+      pressure, temp = dev.read_one_shot(low_noise=True)
+      result = abs(pressure - 1013.25) < 0.01 and abs(temp - 23.0) < 0.01
+    expect_true: true
+    mode: [mock]
+
+  - name: "read_one_shot converts once from continuous mode"
+    action: script
+    script: |
+      dev.set_continuous(odr=0x03)
+      i2c.clear_write_log()
+      dev.read_one_shot()
+      starts = [d[0] for reg, d in i2c.get_write_log() if reg == 0x11 and d[0] & 0x01]
+      result = len(starts) == 1 and (i2c._registers[0x10][0] & 0x70) == 0x00
+    expect_true: true
+    mode: [mock]
+
+  # ---------------------------------------------------------------------------
   # Reset / reboot
   # ---------------------------------------------------------------------------
 
