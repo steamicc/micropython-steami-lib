@@ -335,12 +335,14 @@ class WSEN_PADS(object):
         """
         Read and return both pressure and temperature.
 
-        A one-shot conversion is triggered to ensure fresh data.
+        If the sensor is in power-down mode, a one-shot conversion is
+        triggered automatically before reading. In continuous mode, the
+        current data is returned and the mode is kept.
 
         Returns:
             tuple: (pressure_hpa, temperature_c)
         """
-        self.trigger_one_shot()
+        self._ensure_data()
         return self._read_converted()
 
     # ---------------------------------------------------------------------

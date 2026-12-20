@@ -121,7 +121,7 @@ sensor = WSEN_PADS(i2c, address=0x5C)
 
 #### Read pressure and temperature together
 
-`read()` triggers a one-shot conversion internally. In continuous mode, prefer using `pressure_hpa()` and `temperature()` to avoid interrupting measurements.
+If the sensor is in power-down mode, `read()` triggers a one-shot conversion first. In continuous mode, it returns the current data and keeps the mode, as `pressure_hpa()` and `temperature()` do.
 
 ```python
 sensor.read()
