@@ -478,12 +478,12 @@ def test_the_pull_request_workflow_builds_the_api_and_checks_the_version_mock():
     data = yaml.safe_load((WORKFLOWS / "firmware.yml").read_text(encoding="utf-8"))
     steps = next(job["steps"] for job in data["jobs"].values() if "steps" in job)
     runs = [str(step.get("run", "")) for step in steps]
-    jacdac = next(i for i, run in enumerate(runs) if "make jacdac-mpy" in run)
+    library = next(i for i, run in enumerate(runs) if "make library-mpy" in run)
     api = next(i for i, run in enumerate(runs) if "make api" in run)
     check = next(
         i for i, run in enumerate(runs) if "--check-fork .build/micropython-steami" in run
     )
-    assert jacdac < api < check
+    assert library < api < check
     assert steps[api]["if"] == steps[check]["if"] == "steps.decide.outputs.build == 'true'"
     release = (WORKFLOWS / "release.yml").read_text(encoding="utf-8")
     assert "--check-fork" not in release

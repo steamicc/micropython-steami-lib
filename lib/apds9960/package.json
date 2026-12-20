@@ -1,0 +1,20 @@
+{
+  "urls": [
+    [
+      "apds9960/__init__.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/apds9960.__init__.mpy"
+    ],
+    [
+      "apds9960/const.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/apds9960.const.mpy"
+    ],
+    [
+      "apds9960/device.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/apds9960.device.mpy"
+    ],
+    [
+      "apds9960/exceptions.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/apds9960.exceptions.mpy"
+    ]
+  ]
+}

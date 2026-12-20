@@ -1,0 +1,20 @@
+{
+  "urls": [
+    [
+      "wsen_pads/__init__.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/wsen_pads.__init__.mpy"
+    ],
+    [
+      "wsen_pads/const.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/wsen_pads.const.mpy"
+    ],
+    [
+      "wsen_pads/device.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/wsen_pads.device.mpy"
+    ],
+    [
+      "wsen_pads/exceptions.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/wsen_pads.exceptions.mpy"
+    ]
+  ]
+}

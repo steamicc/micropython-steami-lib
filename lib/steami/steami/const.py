@@ -87,6 +87,7 @@ E_UNKNOWN_REVISION = "E02"
 E_NOT_ANSWERING = "E10"
 E_RELEASE_CONTRADICTED = "E11"
 E_NOT_ON_THIS_BOARD = "E20"
+E_DRIVER_MISSING = "E21"  # not in Arduino: a sketch holds its drivers
 E_SCREEN_UNKNOWN_BOARD = "E30"
 E_NO_MEMORY = "E31"
 
@@ -140,6 +141,10 @@ DRIVERS = {
     Chip.IMP34DT05: ("im34dt05", "IMP34DT05"),
     Chip.DAPLINK: ("daplink_bridge", "DaplinkBridge"),
 }
+
+# Chips of the V1a and V1b only: their drivers may be installed on the board
+# instead of being in the firmware, so they may be missing.
+INSTALLABLE = (Chip.WSEN_HIDS, Chip.WSEN_PADS, Chip.APDS9960)
 
 # Chips that can serve each function: (V1a/V1b, V1c, unknown release), as in
 # Arduino steamiRoute().

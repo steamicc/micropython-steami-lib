@@ -4,6 +4,7 @@ from steami.const import (
     DRIVERS,
     E_UNKNOWN_BOARD,
     E_UNKNOWN_REVISION,
+    INSTALLABLE,
     PROBES,
     Chip,
     Function,
@@ -70,6 +71,7 @@ class _Board(object):
         self._config_without_revision = False  # a zone was read, with no "rev"
         self._probed_chip = None
         self._drivers = {}  # chip -> driver, or None when it did not answer
+        self._not_installed = []  # chips whose driver is not on the board
         self._display = None
         self._display_chip = None
         self._display_status = Status.NOT_STARTED
@@ -165,7 +167,14 @@ class _Board(object):
     def _build(self, chip):
         module, name = DRIVERS[chip]
         try:
-            cls = getattr(__import__(module), name)
+            imported = __import__(module)
+        except ImportError:
+            if chip not in INSTALLABLE:
+                raise
+            self._not_installed.append(chip)  # the Handle reports it (E21)
+            return None
+        try:
+            cls = getattr(imported, name)
             if chip == Chip.MCP23009E:
                 from machine import Pin
 

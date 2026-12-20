@@ -744,6 +744,7 @@ Problems are reported with the same short coded lines as Arduino, each
 | E10 | A chip did not answer (the microphone: it sent no sound; the radio: it did not start) |
 | E11 | The release (forced or from the config) is contradicted by a chip that does not answer |
 | E20 | The function is not on this release |
+| E21 | The driver of a V1a/V1b sensor (`wsen_hids`, `wsen_pads`, `apds9960`) is not on the board |
 | E30 | Unknown board: the screen cannot be chosen |
 | E31 | Not enough RAM for the screen frame, the microphone buffers or the radio |
 
@@ -760,6 +761,7 @@ silences them, and `Steami.last_error()` returns the last one.
   the advice for a forced release is `Steami.begin("V1c")`.
 * `Steami.begin("V1c")` replaces the `#define STEAMI_BOARD_V1C` of Arduino: so
   there is no E03.
+* E21 has no Arduino equivalent: a sketch holds the drivers it uses.
 * Three-axis reads return a `Vector` namedtuple with fields `x`, `y`, `z`,
   instead of `SteamiVector`.
 * `Color.read()` returns a tuple, because Python has no output arguments.

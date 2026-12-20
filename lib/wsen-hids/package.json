@@ -1,0 +1,20 @@
+{
+  "urls": [
+    [
+      "wsen_hids/__init__.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/wsen_hids.__init__.mpy"
+    ],
+    [
+      "wsen_hids/const.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/wsen_hids.const.mpy"
+    ],
+    [
+      "wsen_hids/device.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/wsen_hids.device.mpy"
+    ],
+    [
+      "wsen_hids/exceptions.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/wsen_hids.exceptions.mpy"
+    ]
+  ]
+}

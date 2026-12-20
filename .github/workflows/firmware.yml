@@ -55,11 +55,12 @@ jobs:
         with:
           version: "v0.0.0"
 
-      # The Jacdac library ships as .mpy files compiled by this firmware's
-      # mpy-cross (built above): checks their arch and their size budget.
-      - name: "📚 Build the Jacdac .mpy files"
+      # The libraries with a package.json ship as .mpy files compiled by this
+      # firmware's mpy-cross (built above): checks their arch and, for Jacdac,
+      # their size budget.
+      - name: "📚 Build the library .mpy files"
         if: steps.decide.outputs.build == 'true'
-        run: make jacdac-mpy VERSION=v0.0.0
+        run: make library-mpy VERSION=v0.0.0
 
       # The public API file of a release: it must build on every pull request,
       # and its table of MicroPython names (scripts/micropython_api.py) must be

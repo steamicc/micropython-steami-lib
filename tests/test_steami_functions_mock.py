@@ -451,6 +451,88 @@ def test_mock_not_on_this_board_e20(steami):
     ]
 
 
+# --------------------------------------------------
+# Drivers that are not on the board (E21)
+# --------------------------------------------------
+
+
+@pytest.fixture
+def without_driver(steami, monkeypatch):
+    """Make some driver modules missing, as on a firmware that does not hold them."""
+
+    def remove(*names):
+        for name in names:
+            monkeypatch.setitem(sys.modules, name, None)  # import raises ImportError
+
+    return remove
+
+
+def not_installed(who, module):
+    return (
+        f"[STeaMi] {who}: the driver {module} is not on this board. Send the program from "
+        "https://python.steami.cc to install it. (E21)"
+    )
+
+
+@pytest.mark.parametrize(
+    ("cls", "module"),
+    [("Humidity", "wsen_hids"), ("Pressure", "wsen_pads"), ("Light", "apds9960")],
+)
+def test_mock_missing_driver_e21(steami, without_driver, cls, module):
+    without_driver(module)
+    s = board(steami, V1AB)
+    handle = steami[cls]()
+    assert handle.begin() is False
+    handle.read()
+    assert handle.status() == steami["const"].Status.NOT_RESPONDING
+    assert s.messages() == [not_installed(cls, module)]
+
+
+def test_mock_missing_driver_e21_on_a_forced_release(steami, without_driver):
+    without_driver("wsen_hids")
+    s = board(steami, V1AB)
+    s.steami.begin("V1b")
+    assert steami["Humidity"]().begin() is False
+    assert s.messages() == [not_installed("Humidity", "wsen_hids")]
+
+
+def test_mock_missing_driver_falls_back_silently(steami, without_driver):
+    without_driver("wsen_hids")
+    s = board(steami, V1AB)
+    temperature = steami["Temperature"]()
+    assert temperature.begin() is True
+    assert temperature.chip() == "WSEN-PADS"
+    assert s.messages() == []
+
+
+def test_mock_missing_drivers_on_an_unknown_release(steami, without_driver):
+    without_driver("wsen_hids", "wsen_pads")
+    s = unknown_release(steami, ("BME280",))
+    assert steami["Temperature"]().chip() == ""
+    assert steami["Temperature"]().begin() is True
+    s = unknown_release(steami)
+    assert steami["Temperature"]().begin() is False
+    assert len(s.messages()) == 2  # E01, then E10
+    assert s.messages()[-1].endswith("(E10)")
+
+
+def test_mock_missing_driver_is_tried_again_after_end(steami, without_driver, monkeypatch):
+    with monkeypatch.context():
+        without_driver("wsen_hids")
+        board(steami, V1AB)
+        assert steami["Humidity"]().begin() is False
+    monkeypatch.undo()
+    board(steami, V1AB)  # calls Steami.end()
+    assert steami["Humidity"]().begin() is True
+
+
+def test_mock_missing_common_driver_still_raises(steami, without_driver):
+    without_driver("vl53l1x")
+    board(steami)
+    with pytest.raises(ImportError):
+        steami["Distance"]().begin()
+
+
 def test_mock_driver_is_the_shared_one(steami):
     s = board(steami)
     temperature = steami["Temperature"]()

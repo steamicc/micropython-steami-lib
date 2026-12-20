@@ -105,16 +105,16 @@ build: lint test ## Build (lint + test)
 
 MPY_CROSS ?= $(MPY_DIR)/mpy-cross/build/mpy-cross
 
-.PHONY: jacdac-mpy
-jacdac-mpy: ## Build lib/jacdac as .mpy files with the firmware's mpy-cross (VERSION=vX.Y.Z)
+.PHONY: library-mpy
+library-mpy: ## Build the installable libraries (lib/*/package.json) as .mpy files with the firmware's mpy-cross (VERSION=vX.Y.Z)
 	@set -e
 	@if [ ! -d "$(MPY_DIR)/mpy-cross" ]; then \
 		mkdir -p $(dir $(CURDIR)/$(MPY_DIR)); \
 		git clone --depth 1 --branch $(MICROPYTHON_BRANCH) $(MICROPYTHON_REPO) $(CURDIR)/$(MPY_DIR); \
 	fi
 	$(MAKE) -C $(MPY_DIR)/mpy-cross
-	$(PYTHON) scripts/build_jacdac_mpy.py --mpy-cross $(MPY_CROSS) --src lib/jacdac \
-		--out $(BUILD_DIR)/jacdac-mpy --version $(or $(VERSION),dev)
+	$(PYTHON) scripts/build_library_mpy.py --mpy-cross $(MPY_CROSS) --lib lib \
+		--out $(BUILD_DIR)/library-mpy --version $(or $(VERSION),dev)
 
 .PHONY: api
 api: ## Describe the public API as JSON for the online editor (VERSION=vX.Y.Z)

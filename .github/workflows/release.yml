@@ -88,11 +88,12 @@ jobs:
         with:
           version: "v${{ needs.release.outputs.new-release-version }}"
 
-      # The Jacdac library is not frozen: its .mpy files, compiled by this
-      # firmware's mpy-cross, are attached one by one (lib/jacdac/package.json
-      # points mip to them) and zipped (for the Vittascience editor).
-      - name: Build the Jacdac .mpy files
-        run: make jacdac-mpy VERSION="v${{ needs.release.outputs.new-release-version }}"
+      # The libraries that a board can install: their .mpy files, compiled by
+      # this firmware's mpy-cross, are attached one by one (lib/*/package.json
+      # points mip to them). Those of Jacdac are also zipped (for the
+      # Vittascience editor).
+      - name: Build the library .mpy files
+        run: make library-mpy VERSION="v${{ needs.release.outputs.new-release-version }}"
 
       # The public API of this release, for the online editor: built from the
       # sources of the tag and scripts/micropython_api.py (standard library only).
@@ -113,10 +114,10 @@ jobs:
           BUILD_DIR=".build/micropython-steami/ports/stm32/build-STEAM32_WB55RG"
           cp "${BUILD_DIR}/firmware.hex" "steami-micropython-firmware-${VERSION}.hex"
           cp "${BUILD_DIR}/firmware.bin" "steami-micropython-firmware-${VERSION}.bin"
-          cp ".build/jacdac-mpy/jacdac-mpy-${VERSION}.zip" .
+          cp ".build/library-mpy/jacdac-mpy-${VERSION}.zip" .
           cp ".build/api/steami-api-${VERSION}.json" .
           cp ".build/lib-sources/steami-lib-sources-${VERSION}.zip" .
-          (cd .build/jacdac-mpy && sha256sum *.mpy) > mpy.sha256
+          (cd .build/library-mpy && sha256sum *.mpy) > mpy.sha256
           sha256sum "steami-micropython-firmware-${VERSION}.hex" \
             "steami-micropython-firmware-${VERSION}.bin" \
             "jacdac-mpy-${VERSION}.zip" \
@@ -129,7 +130,7 @@ jobs:
             "jacdac-mpy-${VERSION}.zip" \
             "steami-api-${VERSION}.json" \
             "steami-lib-sources-${VERSION}.zip" \
-            .build/jacdac-mpy/*.mpy \
+            .build/library-mpy/*.mpy \
             SHA256SUMS \
             --clobber
 
