@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.79.1](https://github.com/steamicc/micropython-steami-lib/compare/v0.79.0...v0.79.1) (2026-12-20)
+
+### Bug Fixes
+
+* **steami:** Round a decimal tone() duration down instead of raising. ([#819](https://github.com/steamicc/micropython-steami-lib/issues/819)) ([2628e3e](https://github.com/steamicc/micropython-steami-lib/commit/2628e3e10493e64f2dd684173417af6676f00abd)), closes [#813](https://github.com/steamicc/micropython-steami-lib/issues/813)
+
 # [0.79.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.78.0...v0.79.0) (2026-12-20)
 
 ### Features
