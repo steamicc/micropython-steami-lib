@@ -68,6 +68,9 @@ class JacdacEmulator:
         self._buffer = b""
         self._lines = deque()  # kept lines (READY / OK / ERR) not yet consumed
         self._recent = deque(maxlen=8)  # ignored lines, for error messages
+        # The `hello` answer of a flashed (Arduino) emulator, {} until start() and for the
+        # uploaded MicroPython emulator: a test skips what the emulator cannot do.
+        self.capabilities = {}
 
     # -- low level ----------------------------------------------------------------
 
@@ -137,6 +140,7 @@ class JacdacEmulator:
         self._recent.clear()
         self._buffer = b""
         self._lines.clear()
+        self.capabilities = {}
         self._transport = self._factory(self.port)
         self._raw_serial = self._transport.serial
         self._watchdog_fired = False
@@ -145,7 +149,9 @@ class JacdacEmulator:
             line = self._next_line("OK ", HELLO_TIMEOUT)
             if line is not None:
                 try:
-                    if json.loads(line[3:]).get("impl") == "arduino":
+                    hello = json.loads(line[3:])
+                    if hello.get("impl") == "arduino":
+                        self.capabilities = hello
                         return
                 except ValueError:
                     pass
@@ -197,6 +203,7 @@ class JacdacEmulator:
         """
         raw, self._raw_serial = self._raw_serial, None
         self._transport = None
+        self.capabilities = {}
         self._mounted = False
         try:
             if raw is not None:
@@ -279,3 +286,12 @@ class JacdacEmulator:
 
     def after(self, ms, line):
         self.command(f"after {ms} {line}")
+
+    def physical(self, *args):
+        """Control the physical-layer check (Arduino emulator only), or read its counters.
+
+        `physical("on")`, `physical("off")`, `physical("rx_ready", us)` and
+        `physical("panic_window", us)` answer `{}`; `physical()` answers the counters and
+        clears them.
+        """
+        return self.command(" ".join(("physical", *map(str, args))))

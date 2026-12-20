@@ -444,3 +444,48 @@ def test_scenario_run_fails_when_a_sync_never_comes():
     assert result is True and called == [1]
     with pytest.raises(AssertionError, match="never printed SYNC \\['late'\\]"):
         scenario_run(StreamingBridge(["SYNC go"]), "", {"go": lambda: None, "late": lambda: None})
+
+
+def physical_arduino_responder(serial, data):
+    if data == b"\nhello\n":
+        serial.incoming += b'OK {"protocol": 1, "impl": "arduino", "physical": true}\r\n'
+    elif data == b"physical on\n":
+        serial.incoming += b"OK {}\r\n"
+    elif data == b"physical\n":
+        serial.incoming += b'OK {"on": true, "frames": 3}\r\n'
+
+
+def test_start_keeps_the_capabilities_of_the_hello_answer():
+    t = FakeTransport(physical_arduino_responder)
+    client, _ = make_client([t])
+    assert client.capabilities == {}
+    client.start()
+    assert client.capabilities["physical"] is True
+    client.stop()
+
+
+def test_capabilities_are_empty_for_the_uploaded_emulator():
+    t = board_transport()
+    client, _ = make_client([t])
+    client.start()
+    assert not client.capabilities.get("physical")
+    client.stop()
+
+
+def test_capabilities_are_cleared_by_stop():
+    t = FakeTransport(physical_arduino_responder)
+    client, _ = make_client([t])
+    client.start()
+    client.stop()
+    assert client.capabilities == {}
+
+
+def test_physical_sends_its_arguments_and_returns_the_answer():
+    t = FakeTransport(physical_arduino_responder)
+    client, _ = make_client([t])
+    client.start()
+    assert client.physical("on") == {}
+    assert client.physical() == {"on": True, "frames": 3}
+    assert b"physical on\n" in t.serial.written
+    assert b"physical\n" in t.serial.written
+    client.stop()
