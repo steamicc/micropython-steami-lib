@@ -42,9 +42,13 @@ def tone(frequency: float, duration_ms: int = 0) -> None:
     """Play a square wave of frequency Hz on the buzzer.
 
     With duration_ms > 0, the tone stops by itself after that time, without
-    blocking. A frequency of 0 or less silences the buzzer.
+    blocking. A decimal duration (100 / 2, for example) is rounded down, as
+    Arduino does. A frequency of 0 or less silences the buzzer.
     """
     global _timer, _channel, _stop
+    # Convert before touching the buzzer: machine.Timer takes an integer
+    # period, and an error after pulse_width_percent() would leave it sounding.
+    duration_ms = int(duration_ms)
     if frequency <= 0:
         no_tone()
         return
