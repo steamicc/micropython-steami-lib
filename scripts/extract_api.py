@@ -46,9 +46,10 @@ meaningful default value (absent, or "keep the current value"). For the
 "micropython" modules, null means the C code requires the argument, and no
 required positional parameter follows an optional one.
 
-Types are optional keys, read from the annotations of lib/ and from
-typings/__builtins__.pyi, where the library's own type names are declared. A
-module ("lib" only), a class or an instance may have:
+Types are optional keys, read from the annotations of lib/, from the table TYPES
+of scripts/micropython_api.py for the "micropython" modules, and from
+typings/__builtins__.pyi, where the type names are declared. A module, a class
+or an instance may have:
 
     "types": {"<function, method, property or __init__>": {
         "parametres": {"<name, without stars>": <type>, ...},
@@ -72,6 +73,7 @@ only a submodule has (bq27441.const) are left out of "valeurs".
 
 import argparse
 import ast
+import functools
 import importlib.util
 import json
 import re
@@ -543,6 +545,10 @@ class Resolver:
         found = []
         for dotted in dotted_names:
             module, rest = self._split(type_name, dotted)
+            if module not in self.library.files:
+                self._check_micropython_constant(type_name, dotted, module, rest)
+                values.append([".".join(rest), module])
+                continue
             path = self.library.files[module]
             first = rest[0]
             found.append(self._constant(type_name, dotted, path, rest))
@@ -551,6 +557,15 @@ class Resolver:
         if literals and (len(found) != len(literals) or any(v not in found for v in literals)):
             raise ExtractError(f"type {type_name}: the values {literals} are not {found}")
         return values
+
+    @staticmethod
+    def _check_micropython_constant(type_name, dotted, module, names):
+        """Raise when the table has no constant NAME or Class.NAME; it gives no value."""
+        place = _table().MODULES[module]
+        for name in names[:-1]:
+            place = place.get("classes", {}).get(name, {})
+        if names[-1] not in place.get("constantes", ()):
+            raise ExtractError(f"type {type_name}: {dotted} is not a constant")
 
     def _constant(self, type_name, dotted, path, names):
         """The value of NAME or Class.NAME: (255, 0, 0), const(2), or another constant."""
@@ -573,9 +588,9 @@ class Resolver:
         parts = dotted.split(".")
         for end in range(len(parts) - 1, 0, -1):
             module = ".".join(parts[:end])
-            if module in self.library.files:
+            if module in self.library.files or module in _table().MODULES:
                 return module, parts[end:]
-        raise ExtractError(f"type {type_name}: {dotted} is in no module of lib/")
+        raise ExtractError(f"type {type_name}: {dotted} is in no module")
 
     def function_types(self, path, annotations):
         """The "types" entry of one function, {} when nothing is known."""
@@ -754,6 +769,7 @@ def _module_from_names(resolver, path, names, source):
     return module
 
 
+@functools.cache
 def _table():
     """scripts/micropython_api.py, loaded from beside this file."""
     path = Path(__file__).resolve().parent / "micropython_api.py"
@@ -782,16 +798,48 @@ def signature(text):
     return result
 
 
-def _micropython_module(table):
+def _micropython_types(resolver, where, signatures, texts):
+    """The "types" of the functions of a module or class of the table.
+
+    signatures: {name: signature}; texts: {name: "a: int -> int"}, with the same
+    names and the same parameters.
+    """
+    if set(signatures) != set(texts):
+        raise ExtractError(f"{where}: types of {sorted(set(signatures) ^ set(texts))}?")
+    types = {}
+    for name, text in texts.items():
+        params, arrow, result = (part.strip() for part in text.partition("->"))
+        if bool(arrow) == (name == "__init__"):
+            raise ExtractError(f"{where}.{name}: a result is for each function but __init__")
+        node = ast.parse(f"def f({params}){arrow}{result or ''}: ...").body[0]
+        notes = _annotations(node, drop_first=False)
+        wanted = [p[0].lstrip("*") for p in signatures[name]]
+        if list(notes["parametres"]) != wanted:
+            raise ExtractError(
+                f"{where}.{name}: types of {list(notes['parametres'])}, not {wanted}"
+            )
+        entry = resolver.function_types(resolver.types.path, notes)
+        if entry:
+            types[name] = entry
+    return {"types": types} if types else {}
+
+
+def _micropython_module(resolver, name, table, texts):
+    """A module of the table MODULES, with its texts of the table TYPES."""
     module = _empty("micropython")
     module["fonctions"] = {n: signature(t) for n, t in table.get("fonctions", {}).items()}
     module["constantes"] = sorted(table.get("constantes", ()))
-    for name, content in table.get("classes", {}).items():
-        module["classes"][name] = {
-            "init": signature(content["init"]),
-            "methodes": {n: signature(t) for n, t in sorted(content["methodes"].items())},
+    module.update(_micropython_types(resolver, name, module["fonctions"], texts["fonctions"]))
+    for cls, content in table.get("classes", {}).items():
+        init = signature(content["init"])
+        methods = {n: signature(t) for n, t in sorted(content["methodes"].items())}
+        signatures = {"__init__": init, **methods}
+        module["classes"][cls] = {
+            "init": init,
+            "methodes": methods,
             "proprietes": [],
             "constantes": sorted(content["constantes"]),
+            **_micropython_types(resolver, f"{name}.{cls}", signatures, texts["classes"][cls]),
         }
     return module
 
@@ -830,10 +878,14 @@ def extraire(dossier_lib, version, types=TYPES_FILE):
         if not names:
             raise ExtractError(f"{path}: module {name} has no public name")
         modules[name] = _module_from_names(resolver, path, names, "lib")
+    # The table always goes with the declared names of this repository.
+    tabled = resolver if types == TYPES_FILE else Resolver(library, Types())
     for name, content in _table().MODULES.items():
-        modules[name] = _micropython_module(content)
+        modules[name] = _micropython_module(tabled, name, content, _table().TYPES[name])
     api = {"format": FORMAT, "version": version, "modules": dict(sorted(modules.items()))}
-    cited = {name: entry for name, entry in sorted(resolver.cited.items()) if entry}
+    cited = {
+        name: entry for name, entry in sorted({**tabled.cited, **resolver.cited}.items()) if entry
+    }
     if cited:
         api["types"] = cited
     return api

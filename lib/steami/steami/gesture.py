@@ -64,6 +64,6 @@ class Gesture(Handle):
         return self._read(Gesture.NONE, _gesture, timeout_ms)
 
     @staticmethod
-    def name(direction: str) -> "GestureName":
+    def name(direction: "GestureName | str") -> "GestureName":
         """The text of a direction: "NONE", "LEFT", "RIGHT", "UP", "DOWN", "NEAR" or "FAR"."""
         return direction if direction in _DIRECTIONS else Gesture.NONE

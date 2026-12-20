@@ -696,6 +696,87 @@ def test_values_can_be_imported_mock(api):
                 assert first in info["constantes"], (name, text)
 
 
+def test_micropython_types_mock(api):
+    modules = api["modules"]
+    assert modules["random"]["types"]["randint"] == {
+        "parametres": {"a": ["int"], "b": ["int"]},
+        "retour": ["int"],
+    }
+    assert "retour" not in modules["random"]["types"]["choice"]  # any item: unknown
+    assert modules["time"]["types"]["localtime"]["retour"] == [
+        "tuple[int, int, int, int, int, int, int, int]"
+    ]
+    pin = modules["machine"]["classes"]["Pin"]["types"]
+    assert pin["__init__"]["parametres"]["id"] == ["machine.Pin", "str"]
+    assert pin["__init__"]["parametres"]["pull"] == ["PinPull", "None"]
+    assert pin["value"] == {"parametres": {"value": ["int", "bool"]}, "retour": ["int", "None"]}
+    assert "handler" not in pin["irq"]["parametres"]  # a callback: unknown
+    assert api["types"]["PinMode"]["valeurs"][:2] == [
+        ["Pin.OUT", "machine"],
+        ["Pin.IN", "machine"],
+    ]
+
+
+# What the API file does not say: any value, a callback, or an object with no name there.
+UNKNOWN_MICROPYTHON_TYPES = {
+    "machine.Pin.irq(handler)",
+    "machine.Pin.mapper ->",
+    "machine.Pin.mapper(fun)",
+    "machine.RTC.wakeup(callback)",
+    "machine.Timer.__init__(callback)",
+    "machine.Timer.init(callback)",
+    "machine.UART.irq ->",
+    "machine.UART.irq(handler)",
+    "random.choice ->",
+    "struct.pack(*v)",
+    "struct.pack_into(*v)",
+    "sys.exit(retval)",
+    "sys.print_exception(exc)",
+    "sys.print_exception(file)",
+}
+
+
+def test_micropython_functions_have_their_types_mock(api):
+    unknown = set()
+    for where, block in _blocks(api):
+        if api["modules"][where.split(".")[0]]["source"] != "micropython":
+            continue
+        lists = {**block.get("methodes", {}), **block.get("fonctions", {})}
+        if "init" in block:
+            lists["__init__"] = block["init"]
+        for name, params in lists.items():
+            entry = block.get("types", {}).get(name, {})
+            known = entry.get("parametres", {})
+            unknown |= {f"{where}.{name}({p[0]})" for p in params if p[0].lstrip("*") not in known}
+            if name != "__init__" and "retour" not in entry:
+                unknown.add(f"{where}.{name} ->")
+    assert unknown == UNKNOWN_MICROPYTHON_TYPES
+
+
+@pytest.mark.parametrize(
+    ("texts", "message"),
+    [
+        ({}, "types of"),
+        ({"f": "a: int, b: int -> int", "g": "-> int"}, "types of"),
+        ({"f": "a: int -> int"}, "not"),
+        ({"f": "b: int, a: int -> int"}, "not"),
+        ({"f": "a: int, b: int"}, "a result"),
+        ({"f": "a: int, b: Nothing -> int"}, "Nothing"),
+    ],
+)
+def test_the_table_types_follow_the_signatures_mock(texts, message):
+    resolver = extract_api.Resolver(extract_api.Library())
+    table = {"fonctions": {"f": "a, *, b=0"}}
+    with pytest.raises(extract_api.ExtractError, match=message):
+        extract_api._micropython_module(resolver, "m", table, {"fonctions": texts})
+
+
+def test_a_wrong_name_of_micropython_fails_mock():
+    for wrong in ("machine.Pin.UOT", "machine.Pni.OUT", "machine.OUT"):
+        with pytest.raises(extract_api.ExtractError, match="is not a constant"):
+            extract_api.Resolver(extract_api.Library())._named_values("T", [wrong], [])
+
+
 TYPES_STUB = """
 from typing import Annotated, Callable, Literal, NamedTuple, TypeAlias
 
@@ -794,8 +875,18 @@ def test_types_of_a_class_mock(typed_chip):
     }
 
 
+def _without_micropython(api):
+    """The declared types, without those of the table of MicroPython."""
+    return {
+        name: entry
+        for name, entry in api["types"].items()
+        if "machine" not in {module for _, module in entry["valeurs"]}
+    }
+
+
 def test_declared_types_mock(typed_chip):
-    assert typed_chip()["types"] == {
+    api = typed_chip()
+    assert _without_micropython(api) == {
         "SideName": {"valeurs": [["Side.LEFT", "chip"], ["Side.RIGHT", "chip"]], "autres": []},
         "Spot": {"valeurs": [["'N'", None], ["'S'", None]], "autres": ["tuple[int, int]"]},
         "Slot": {"valeurs": [["0", None], ["Side.LEFT", "chip"]], "autres": []},
@@ -827,5 +918,5 @@ def test_an_undeclared_type_fails_mock(typed_chip):
 
 def test_without_annotations_no_types_mock(typed_chip):
     api = typed_chip(source="class Chip(object):\n    def on(self, n): ...\n")
-    assert "types" not in api
+    assert _without_micropython(api) == {}
     assert "types" not in api["modules"]["chip"]["classes"]["Chip"]

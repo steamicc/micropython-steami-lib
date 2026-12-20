@@ -18,6 +18,14 @@ No required parameter follows an optional one. Parameter names are those of the
 MicroPython documentation, or of the C argument table when the documentation
 has none.
 
+TYPES, below MODULES, gives the types of the same functions: one text each,
+"name: type, name: type -> result" (no result for "__init__"), with every
+parameter of the signature. They were read in the same C sources, unchanged
+since: what the code does with an argument (mp_obj_get_int: int), and what it
+returns. "object" says that the type is not described: a callback, any value.
+A type is written as in lib/ (see "Type annotations" in CONTRIBUTING.md), and
+the modes of machine are declared in typings/__builtins__.pyi.
+
 When the firmware moves to another MicroPython or changes an option that
 one of these modules depends on, check this file again; the pull request
 workflow (firmware.yml) fails when VERSION differs from the fork's
@@ -348,6 +356,248 @@ MODULES = {
                     "wakeup": "timeout, callback=None",  # :870 (2..4: wakeup(None), wakeup(ms, callback))
                 },
                 "constantes": [],
+            },
+        },
+    },
+}
+
+# mp_get_buffer_raise(MP_BUFFER_READ) takes a str too, MP_BUFFER_WRITE does not.
+_READ = "bytes | bytearray | memoryview | str"
+_WRITE = "bytearray | memoryview"
+_PIN = "Pin | str"  # pin_find(), ports/stm32/pin.c:100: a Pin, or the name of one
+_INT_OR_NONE = "int | None"  # a getter that is also a setter: None when it sets
+_DATE = "tuple[int, int, int, int, int, int, int, int]"
+
+_I2C_TRANSFERS = {
+    "deinit": "-> None",
+    "readfrom": "addr: int, nbytes: int, stop: bool -> bytes",
+    "readfrom_into": f"addr: int, buf: {_WRITE}, stop: bool -> None",
+    "readfrom_mem": "addr: int, memaddr: int, nbytes: int, addrsize: int -> bytes",
+    "readfrom_mem_into": f"addr: int, memaddr: int, buf: {_WRITE}, addrsize: int -> None",
+    "scan": "-> list[int]",
+    "writeto": f"addr: int, buf: {_READ}, stop: bool -> int",
+    "writeto_mem": f"addr: int, memaddr: int, buf: {_READ}, addrsize: int -> None",
+    "writevto": "addr: int, vector: list | tuple, stop: bool -> int",
+}
+_SPI_TRANSFERS = {
+    "deinit": "-> None",
+    "read": "nbytes: int, write: int -> bytes",
+    "readinto": f"buf: {_WRITE}, write: int -> None",
+    "write": f"buf: {_READ} -> None",
+    "write_readinto": f"write_buf: {_READ}, read_buf: {_WRITE} -> None",
+}
+_UART_INIT = (
+    "baudrate: int, bits: int, parity: int | None, stop: int, flow: UartFlow, timeout: int, "
+    "timeout_char: int, rxbuf: int, read_buf_len: int"
+)
+_TIMER_INIT = (
+    "mode: TimerMode, callback: object, period: int, tick_hz: int, freq: float | None, hard: bool"
+)
+_PWM_INIT = "freq: int, duty_u16: int, duty_ns: int, invert: int"
+_SOFT_I2C_INIT = f"scl: {_PIN}, sda: {_PIN}, freq: int, timeout: int"
+
+TYPES = {
+    "time": {
+        "fonctions": {
+            "gmtime": f"secs: int | None -> {_DATE}",
+            "localtime": f"secs: int | None -> {_DATE}",
+            "mktime": "local_time: tuple | list -> int",
+            "sleep": "secs: float -> None",
+            "sleep_ms": "ms: int -> None",
+            "sleep_us": "us: int -> None",
+            "ticks_add": "ticks: int, delta: int -> int",
+            "ticks_cpu": "-> int",
+            "ticks_diff": "ticks1: int, ticks2: int -> int",
+            "ticks_ms": "-> int",
+            "ticks_us": "-> int",
+            "time": "-> int",
+            "time_ns": "-> int",
+        },
+    },
+    "random": {
+        "fonctions": {
+            # any object with a length and an index, and the item it holds
+            "choice": "sequence: list | tuple | str | range | bytes | bytearray -> object",
+            "getrandbits": "n: int -> int",
+            "randint": "a: int, b: int -> int",
+            "random": "-> float",
+            "randrange": "start: int, stop: int, step: int -> int",
+            "seed": "n: int | None -> None",
+            "uniform": "a: float, b: float -> float",
+        },
+    },
+    "math": {
+        "fonctions": {
+            **{
+                name: "x: float -> float"
+                for name in (
+                    "acos acosh asin asinh atan atanh cos cosh degrees erf erfc exp expm1 "
+                    "fabs gamma lgamma log10 log2 radians sin sinh sqrt tan tanh"
+                ).split()
+            },
+            **{name: "x: float -> int" for name in "ceil floor trunc".split()},
+            **{name: "x: float -> bool" for name in "isfinite isinf isnan".split()},
+            "atan2": "y: float, x: float -> float",
+            "copysign": "x: float, y: float -> float",
+            "factorial": "x: int -> int",
+            "fmod": "x: float, y: float -> float",
+            "frexp": "x: float -> tuple[float, int]",
+            "isclose": "a: float, b: float, rel_tol: float, abs_tol: float -> bool",
+            "ldexp": "x: float, exp: int -> float",
+            "log": "x: float, base: float -> float",
+            "modf": "x: float -> tuple[float, float]",
+            "pow": "x: float, y: float -> float",
+        },
+    },
+    "gc": {
+        "fonctions": {
+            "collect": "-> None",  # MICROPY_PY_GC_COLLECT_RETVAL is off
+            "disable": "-> None",
+            "enable": "-> None",
+            "isenabled": "-> bool",
+            "mem_alloc": "-> int",
+            "mem_free": "-> int",
+            "threshold": f"amount: int -> {_INT_OR_NONE}",
+        },
+    },
+    "struct": {
+        "fonctions": {
+            "calcsize": "fmt: str | bytes -> int",
+            "pack": "fmt: str | bytes, v: object -> bytes",
+            "pack_into": f"fmt: str | bytes, buffer: {_WRITE}, offset: int, v: object -> None",
+            "unpack": f"fmt: str | bytes, data: {_READ}, offset: int -> tuple",
+            "unpack_from": f"fmt: str | bytes, data: {_READ}, offset: int -> tuple",
+        },
+    },
+    "sys": {
+        "fonctions": {
+            "exit": "retval: object -> None",
+            "print_exception": "exc: object, file: object -> None",
+        },
+    },
+    "machine": {
+        "fonctions": {
+            "deepsleep": "time_ms: int -> None",
+            "disable_irq": "-> int",
+            "enable_irq": "state: int -> None",
+            "freq": (
+                "sysclk: int, hclk: int, pclk1: int, pclk2: int -> tuple[int, int, int, int] | None"
+            ),
+            "idle": "-> None",
+            "lightsleep": "time_ms: int -> None",
+            "reset": "-> None",
+            "reset_cause": "-> ResetCause",
+            "soft_reset": "-> None",
+            "time_pulse_us": f"pin: {_PIN}, pulse_level: int, timeout_us: int -> int",
+            "unique_id": "-> bytes",
+        },
+        "classes": {
+            "Pin": {
+                "__init__": (
+                    f"id: {_PIN}, mode: PinMode, pull: PinPull | None, af: int, "
+                    "value: int | bool, alt: int"
+                ),
+                "af": "-> int",
+                "af_list": "-> list",
+                "debug": "state: bool -> bool | None",
+                "dict": "dict: dict -> dict | None",
+                "gpio": "-> int",
+                "high": "-> None",
+                "init": (
+                    "mode: PinMode, pull: PinPull | None, af: int, value: int | bool, "
+                    "alt: int -> None"
+                ),
+                "irq": "handler: object, trigger: PinTrigger, hard: bool -> None",
+                "low": "-> None",
+                "mapper": "fun: object -> object",
+                "mode": "-> PinMode",
+                "name": "-> str",
+                "names": "-> list[str]",
+                "off": "-> None",
+                "on": "-> None",
+                "pin": "-> int",
+                "port": "-> int",
+                "pull": "-> PinPull",
+                "value": f"value: int | bool -> {_INT_OR_NONE}",
+            },
+            "ADC": {"__init__": f"pin: {_PIN} | AdcChannel", "read_u16": "-> int"},
+            # i2c_find_peripheral() and spi_find_index(): a number, or the name of a bus
+            "I2C": {"__init__": "id: int | str, freq: int, timeout: int", **_I2C_TRANSFERS},
+            "SPI": {
+                "__init__": (
+                    "id: int | str, baudrate: int, polarity: int, phase: int, bits: int, "
+                    "firstbit: SpiFirstBit"
+                ),
+                "init": (
+                    "baudrate: int, polarity: int, phase: int, bits: int, "
+                    "firstbit: SpiFirstBit -> None"
+                ),
+                **_SPI_TRANSFERS,
+            },
+            "UART": {
+                "__init__": f"id: int | str, {_UART_INIT}",
+                "any": "-> int",
+                "deinit": "-> None",
+                "flush": "-> None",
+                "init": f"{_UART_INIT} -> None",
+                "irq": "handler: object, trigger: UartTrigger, hard: bool -> object",
+                # None: nothing came before the timeout (py/stream.c)
+                "read": "nbytes: int -> bytes | None",
+                "readchar": "-> int",
+                "readinto": f"buf: {_WRITE}, nbytes: int -> {_INT_OR_NONE}",
+                "readline": "size: int -> bytes | None",
+                "sendbreak": "-> None",
+                "txdone": "-> bool",
+                "write": f"buf: {_READ} -> {_INT_OR_NONE}",
+                "writechar": "char: int -> None",
+            },
+            "Timer": {
+                "__init__": f"id: int, {_TIMER_INIT}",
+                "deinit": "-> None",
+                "init": f"{_TIMER_INIT} -> None",
+            },
+            "PWM": {
+                "__init__": f"dest: {_PIN}, {_PWM_INIT}",
+                "deinit": "-> None",
+                "duty_ns": f"value: int -> {_INT_OR_NONE}",
+                "duty_u16": f"value: int -> {_INT_OR_NONE}",
+                "freq": f"value: int -> {_INT_OR_NONE}",
+                "init": f"{_PWM_INIT} -> None",
+            },
+            "SoftI2C": {
+                "__init__": _SOFT_I2C_INIT,
+                "init": f"{_SOFT_I2C_INIT} -> None",
+                "readinto": f"buf: {_WRITE}, nack: bool -> None",
+                "start": "-> None",
+                "stop": "-> None",
+                "write": f"buf: {_READ} -> int",
+                **_I2C_TRANSFERS,
+            },
+            "SoftSPI": {
+                "__init__": (
+                    "baudrate: int, polarity: int, phase: int, bits: int, "
+                    f"firstbit: SoftSpiFirstBit, sck: {_PIN}, mosi: {_PIN}, miso: {_PIN}"
+                ),
+                "init": (
+                    "baudrate: int, polarity: int, phase: int, firstbit: SoftSpiFirstBit, "
+                    f"sck: {_PIN}, mosi: {_PIN}, miso: {_PIN} -> None"
+                ),
+                **_SPI_TRANSFERS,
+            },
+            "Signal": {
+                "__init__": f"pin: {_PIN} | Signal, invert: bool",
+                "off": "-> None",
+                "on": "-> None",
+                "value": f"x: int | bool -> {_INT_OR_NONE}",
+            },
+            "WDT": {"__init__": "id: int, timeout: int", "feed": "-> None"},
+            "RTC": {
+                "__init__": "",
+                "calibration": f"cal: int -> {_INT_OR_NONE}",
+                "datetime": f"datetimetuple: {_DATE} | list[int] -> {_DATE} | None",
+                "info": "-> int",
+                "init": "-> None",
+                "wakeup": "timeout: int | None, callback: object -> None",
             },
         },
     },
