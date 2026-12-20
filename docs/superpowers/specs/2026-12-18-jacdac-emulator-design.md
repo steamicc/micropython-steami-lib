@@ -139,7 +139,7 @@ A module is named by its device id, 16 hex digits. `plug` gives it.
 | Command | Effect | Answer |
 | --- | --- | --- |
 | `hello` | nothing | `{"protocol": 1, "impl": "micropython"}`; `{"protocol": 1, "impl": "arduino", "physical": true}` for the Arduino emulator (the client keeps it as `capabilities`; the MicroPython emulator has no `physical` key) |
-| `reset` | unplug and forget every module, clear the delayed actions | `{}` |
+| `reset` | unplug and forget every module, clear the delayed actions; the Arduino emulator also turns the physical check off and restores its settings | `{}` |
 | `plug <kind> [<id>]` | add a module and start announcing it (first announce at once); `<id>` defaults to a fixed id per kind and per order (first Keycap, second Keycap…), so runs are repeatable. `ERR id already plugged` when a module with that id is plugged (unplugged ones included) | `{"id": "<id>"}` |
 | `unplug <id>` | stop announcing and answering; the module keeps its state | `{}` |
 | `replug <id>` | announce and answer again, same restart counter | `{}` |
