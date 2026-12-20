@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.79.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.78.0...v0.79.0) (2026-12-20)
+
+### Features
+
+* **steami:** Attach the V1a/V1b drivers to the releases. ([#817](https://github.com/steamicc/micropython-steami-lib/issues/817)) ([a15e341](https://github.com/steamicc/micropython-steami-lib/commit/a15e341fef7c71bd904b3f3866e5e384451c1ef3))
+
 # [0.78.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.77.0...v0.78.0) (2026-12-20)
 
 ### Features
