@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.75.8](https://github.com/steamicc/micropython-steami-lib/compare/v0.75.7...v0.75.8) (2026-12-20)
+
+### Bug Fixes
+
+* **lis2mdl:** Reject an unknown mode or data rate. ([#804](https://github.com/steamicc/micropython-steami-lib/issues/804)) ([67db4b1](https://github.com/steamicc/micropython-steami-lib/commit/67db4b151343866d0e5171dafc3a58dc7f10973b))
+
 ## [0.75.7](https://github.com/steamicc/micropython-steami-lib/compare/v0.75.6...v0.75.7) (2026-12-20)
 
 ### Bug Fixes
