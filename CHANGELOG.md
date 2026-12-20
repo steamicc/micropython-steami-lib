@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.75.7](https://github.com/steamicc/micropython-steami-lib/compare/v0.75.6...v0.75.7) (2026-12-20)
+
+### Bug Fixes
+
+* **mcp23009e:** Remove the handler of an active-low pin on irq(None). ([#802](https://github.com/steamicc/micropython-steami-lib/issues/802)) ([dc0adec](https://github.com/steamicc/micropython-steami-lib/commit/dc0adec85b5550095d966b0864143388193cfa46))
+
 ## [0.75.6](https://github.com/steamicc/micropython-steami-lib/compare/v0.75.5...v0.75.6) (2026-12-20)
 
 ### Bug Fixes
