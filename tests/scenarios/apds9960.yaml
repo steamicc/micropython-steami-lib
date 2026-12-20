@@ -261,6 +261,120 @@ tests:
     expect_true: true
     mode: [mock]
 
+  # ----- Diagonal gestures: the stronger component wins -----
+
+  - name: "Up-right gesture, mostly up, is decoded as UP"
+    action: script
+    script: |
+      from apds9960.const import APDS9960_DIR_UP
+      dev.reset_gesture_parameters()
+      dev.gesture_ud_count_ = -1
+      dev.gesture_lr_count_ = 1
+      dev.gesture_ud_delta_ = -80
+      dev.gesture_lr_delta_ = 50
+      decoded = dev.decode_gesture()
+      result = decoded and dev.gesture_motion_ == APDS9960_DIR_UP
+    expect_true: true
+    mode: [mock]
+
+  - name: "Up-right gesture, mostly right, is decoded as RIGHT"
+    action: script
+    script: |
+      from apds9960.const import APDS9960_DIR_RIGHT
+      dev.reset_gesture_parameters()
+      dev.gesture_ud_count_ = -1
+      dev.gesture_lr_count_ = 1
+      dev.gesture_ud_delta_ = -50
+      dev.gesture_lr_delta_ = 80
+      decoded = dev.decode_gesture()
+      result = decoded and dev.gesture_motion_ == APDS9960_DIR_RIGHT
+    expect_true: true
+    mode: [mock]
+
+  - name: "Up-left gesture, mostly up, is decoded as UP"
+    action: script
+    script: |
+      from apds9960.const import APDS9960_DIR_UP
+      dev.reset_gesture_parameters()
+      dev.gesture_ud_count_ = -1
+      dev.gesture_lr_count_ = -1
+      dev.gesture_ud_delta_ = -80
+      dev.gesture_lr_delta_ = -50
+      decoded = dev.decode_gesture()
+      result = decoded and dev.gesture_motion_ == APDS9960_DIR_UP
+    expect_true: true
+    mode: [mock]
+
+  - name: "Up-left gesture, mostly left, is decoded as LEFT"
+    action: script
+    script: |
+      from apds9960.const import APDS9960_DIR_LEFT
+      dev.reset_gesture_parameters()
+      dev.gesture_ud_count_ = -1
+      dev.gesture_lr_count_ = -1
+      dev.gesture_ud_delta_ = -50
+      dev.gesture_lr_delta_ = -80
+      decoded = dev.decode_gesture()
+      result = decoded and dev.gesture_motion_ == APDS9960_DIR_LEFT
+    expect_true: true
+    mode: [mock]
+
+  - name: "Down-right gesture, mostly down, is decoded as DOWN"
+    action: script
+    script: |
+      from apds9960.const import APDS9960_DIR_DOWN
+      dev.reset_gesture_parameters()
+      dev.gesture_ud_count_ = 1
+      dev.gesture_lr_count_ = 1
+      dev.gesture_ud_delta_ = 80
+      dev.gesture_lr_delta_ = 50
+      decoded = dev.decode_gesture()
+      result = decoded and dev.gesture_motion_ == APDS9960_DIR_DOWN
+    expect_true: true
+    mode: [mock]
+
+  - name: "Down-right gesture, mostly right, is decoded as RIGHT"
+    action: script
+    script: |
+      from apds9960.const import APDS9960_DIR_RIGHT
+      dev.reset_gesture_parameters()
+      dev.gesture_ud_count_ = 1
+      dev.gesture_lr_count_ = 1
+      dev.gesture_ud_delta_ = 50
+      dev.gesture_lr_delta_ = 80
+      decoded = dev.decode_gesture()
+      result = decoded and dev.gesture_motion_ == APDS9960_DIR_RIGHT
+    expect_true: true
+    mode: [mock]
+
+  - name: "Down-left gesture, mostly down, is decoded as DOWN"
+    action: script
+    script: |
+      from apds9960.const import APDS9960_DIR_DOWN
+      dev.reset_gesture_parameters()
+      dev.gesture_ud_count_ = 1
+      dev.gesture_lr_count_ = -1
+      dev.gesture_ud_delta_ = 80
+      dev.gesture_lr_delta_ = -50
+      decoded = dev.decode_gesture()
+      result = decoded and dev.gesture_motion_ == APDS9960_DIR_DOWN
+    expect_true: true
+    mode: [mock]
+
+  - name: "Down-left gesture, mostly left, is decoded as LEFT"
+    action: script
+    script: |
+      from apds9960.const import APDS9960_DIR_LEFT
+      dev.reset_gesture_parameters()
+      dev.gesture_ud_count_ = 1
+      dev.gesture_lr_count_ = -1
+      dev.gesture_ud_delta_ = 50
+      dev.gesture_lr_delta_ = -80
+      decoded = dev.decode_gesture()
+      result = decoded and dev.gesture_motion_ == APDS9960_DIR_LEFT
+    expect_true: true
+    mode: [mock]
+
   # ----- Power on/off -----
 
   - name: "Power off clears PON bit"
