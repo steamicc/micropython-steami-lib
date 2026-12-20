@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.79.2](https://github.com/steamicc/micropython-steami-lib/compare/v0.79.1...v0.79.2) (2026-12-20)
+
+### Bug Fixes
+
+* **steami:** Bound Gesture.read() by its timeout like the Arduino library. ([#826](https://github.com/steamicc/micropython-steami-lib/issues/826)) ([92826e0](https://github.com/steamicc/micropython-steami-lib/commit/92826e001db5729f2bbb73139cb1973f0f85f91b)), closes [#825](https://github.com/steamicc/micropython-steami-lib/issues/825)
+
 ## [0.79.1](https://github.com/steamicc/micropython-steami-lib/compare/v0.79.0...v0.79.1) (2026-12-20)
 
 ### Bug Fixes
