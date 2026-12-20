@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.75.5](https://github.com/steamicc/micropython-steami-lib/compare/v0.75.4...v0.75.5) (2026-12-20)
+
+### Bug Fixes
+
+* **apds9960:** Decode an up-right gesture as RIGHT. ([#800](https://github.com/steamicc/micropython-steami-lib/issues/800)) ([3606aad](https://github.com/steamicc/micropython-steami-lib/commit/3606aadbf9b2e923f6c3e9de48fd5b628f32ce97))
+
 ## [0.75.4](https://github.com/steamicc/micropython-steami-lib/compare/v0.75.3...v0.75.4) (2026-12-20)
 
 ## [0.75.3](https://github.com/steamicc/micropython-steami-lib/compare/v0.75.2...v0.75.3) (2026-12-19)
