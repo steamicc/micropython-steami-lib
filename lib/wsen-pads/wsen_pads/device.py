@@ -258,16 +258,19 @@ class WSEN_PADS(object):
         """Return True if the sensor is in power-down mode (ODR = 000)."""
         return (self._read_reg(REG_CTRL_1) & CTRL1_ODR_MASK) == 0
 
+    def _convert_once(self, low_noise=False):
+        """Trigger a one-shot conversion and wait for its data."""
+        self.trigger_one_shot(low_noise)
+        for _ in range(50):
+            if self.data_ready():
+                return
+            sleep_ms(2)
+        raise WSENPADSTimeout("WSEN-PADS data ready timeout")
+
     def _ensure_data(self):
         """Trigger a one-shot conversion if the sensor is in power-down mode."""
         if self._is_power_down():
-            self.trigger_one_shot()
-            ready_mask = STATUS_P_DA | STATUS_T_DA
-            for _ in range(50):
-                if (self._read_reg(REG_STATUS) & ready_mask) == ready_mask:
-                    return
-                sleep_ms(2)
-            raise WSENPADSTimeout("WSEN-PADS data ready timeout")
+            self._convert_once()
 
     def pressure_raw(self) -> int:
         """
@@ -354,12 +357,19 @@ class WSEN_PADS(object):
         Trigger a single conversion.
 
         The device must be in power-down mode before setting ONE_SHOT.
-        The function blocks until the typical conversion time has elapsed.
+        The function blocks until the typical conversion time has elapsed;
+        data_ready() tells when the conversion is finished. A sample left
+        unread before the call is dropped.
 
         Parameters:
             low_noise: False for low-power mode, True for low-noise mode
         """
         self.power_off()
+
+        # Read the outputs to clear P_DA and T_DA, as the WSEN-HIDS driver
+        # does (to confirm on this chip): a sample left unread must not be
+        # taken for the new one.
+        self._read_converted()
 
         # LOW_NOISE_EN must only be changed while in power-down mode.
         if low_noise:
@@ -378,7 +388,8 @@ class WSEN_PADS(object):
 
     def read_one_shot(self, low_noise: bool = False) -> tuple[float, float]:
         """
-        Trigger one conversion and return converted pressure and temperature.
+        Trigger one conversion, wait for its data and return converted
+        pressure and temperature.
 
         Continuous mode is stopped: the sensor is left in power-down mode.
 
@@ -387,8 +398,11 @@ class WSEN_PADS(object):
 
         Returns:
             tuple: (pressure_hpa, temperature_c)
+
+        Raises:
+            WSENPADSTimeout: the conversion does not finish.
         """
-        self.trigger_one_shot(low_noise=low_noise)
+        self._convert_once(low_noise)
         return self._read_converted()
 
     # ---------------------------------------------------------------------
