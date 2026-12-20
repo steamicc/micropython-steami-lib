@@ -1018,6 +1018,26 @@ def test_active_low_irq_defaults_to_both_edges(drv, dev, chip):
     assert events == [("UP", 1, 1), ("UP", 0, 0)]
 
 
+@pytest.mark.parametrize("args", [(None,), ()], ids=["irq(None)", "irq()"])
+@pytest.mark.parametrize("cls_name", ["MCP23009Pin", "MCP23009ActiveLowPin"])
+def test_irq_none_removes_the_handler(drv, dev, chip, cls_name, args):
+    module = drv.pin if cls_name == "MCP23009Pin" else drv.active_low_pin
+    pin_cls = getattr(module, cls_name)
+    btn = pin_cls(dev, UP, pin_cls.IN, pin_cls.PULL_UP)
+    old, new = [], []
+    btn.irq(old.append)
+    assert btn.irq(*args) is btn
+    chip.press(UP)
+    dev.interrupt_event()
+    assert old == []
+    # A handler registered afterwards works, and gets this pin.
+    btn.irq(new.append)
+    chip.release(UP)
+    dev.interrupt_event()
+    assert old == []
+    assert new == [btn]
+
+
 def test_soft_reset_forgets_enabled_pins(drv, dev, chip):
     events = []
     up = dpad_pin(drv, dev, UP)

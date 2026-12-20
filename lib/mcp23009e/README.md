@@ -144,7 +144,8 @@ then clears a pending interrupt before it enables the pin. A change that
 happened before the registration does not call the new handler, even if
 its event is still queued. If another pin has a pending event at that
 moment, its handler is called during the registration, so the event is not
-lost. Calling `irq()` again replaces the previous handler and trigger.
+lost. Calling `irq()` again replaces the previous handler and trigger;
+`irq(None)` removes the handler.
 
 A library that shares the expander with the program follows its pins with
 `watch_changes(mask, callback)` (`Buttons` follows the D-pad with it):
