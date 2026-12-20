@@ -204,6 +204,8 @@ Optional low-noise conversion:
 sensor.trigger_one_shot(low_noise=True)
 ```
 
+`trigger_one_shot()` waits for the typical conversion time only: check `data_ready()` before reading. A sample left unread before the call is dropped.
+
 #### Read one-shot measurement
 
 ```python
@@ -216,7 +218,7 @@ Optional low-noise conversion, which takes longer (about 15 ms instead of 5 ms):
 sensor.read_one_shot(low_noise=True)
 ```
 
-`read_one_shot()` always starts a new conversion. In continuous mode, it stops this mode and leaves the sensor in power-down mode.
+`read_one_shot()` always starts a new conversion and waits until its data is ready. It raises `WSENPADSTimeout` if the data never comes. In continuous mode, it stops this mode and leaves the sensor in power-down mode.
 
 Returns:
 

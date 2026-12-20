@@ -455,3 +455,30 @@ tests:
           result = False
     expect_true: true
     mode: [mock]
+
+  - name: "read_one_shot waits for the data-ready bits"
+    action: script
+    script: |
+      # Nothing, then pressure only, then both
+      i2c.set_register_sequence(0x27, [[0x00], [0x01], [0x03]])
+      i2c.clear_read_log()
+      pressure, temp = dev.read_one_shot()
+      values_ok = abs(pressure - 1013.25) < 0.01 and abs(temp - 25.0) < 0.01
+      result = values_ok and i2c.get_read_log()[-5:] == [0x27, 0x27, 0x27, 0x28, 0x2B]
+    expect_true: true
+    mode: [mock]
+
+  - name: "read_one_shot raises WSENPADSTimeout when data never comes"
+    action: script
+    script: |
+      from wsen_pads.exceptions import WSENPADSTimeout
+
+      i2c._registers[0x27] = bytes([0x00])
+      try:
+          dev.read_one_shot()
+          result = False
+      except WSENPADSTimeout:
+          result = True
+      i2c._registers[0x27] = bytes([0x03])
+    expect_true: true
+    mode: [mock]
