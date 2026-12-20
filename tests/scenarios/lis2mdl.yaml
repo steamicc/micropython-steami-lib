@@ -664,6 +664,103 @@ tests:
     expect_true: true
     mode: [mock]
 
+  - name: "set_mode rejects an unknown mode without writing"
+    action: script
+    script: |
+      i2c.clear_write_log()
+      raised = 0
+      values = ("Idle", "", None, 0)
+      for value in values:
+          try:
+              dev.set_mode(value)
+          except ValueError:
+              raised += 1
+      result = raised == len(values) and i2c.get_write_log() == []
+    expect_true: true
+    mode: [mock]
+
+  - name: "set_odr rejects an unknown rate without writing"
+    action: script
+    script: |
+      i2c.clear_write_log()
+      raised = 0
+      values = (25, 0, -10, None, "10")
+      for value in values:
+          try:
+              dev.set_odr(value)
+          except ValueError:
+              raised += 1
+      result = raised == len(values) and i2c.get_write_log() == []
+    expect_true: true
+    mode: [mock]
+
+  - name: "the constructor rejects an unknown rate without writing"
+    action: script
+    script: |
+      i2c.clear_write_log()
+      raised = False
+      try:
+          type(dev)(i2c, odr_hz=25)
+      except ValueError:
+          raised = True
+      rejected = raised and i2c.get_write_log() == []
+      fast = type(dev)(i2c, odr_hz=100)
+      result = rejected and (fast._read_reg(0x60) >> 2) & 0b11 == 3
+    expect_true: true
+    mode: [mock]
+
+  - name: "set_continuous rejects an unknown rate without writing"
+    action: script
+    script: |
+      i2c.clear_write_log()
+      raised = 0
+      values = (25, 0, None)
+      for value in values:
+          try:
+              dev.set_continuous(value)
+          except ValueError:
+              raised += 1
+      result = raised == len(values) and i2c.get_write_log() == []
+    expect_true: true
+    mode: [mock]
+
+  - name: "power_on rejects an unknown mode without writing"
+    action: script
+    script: |
+      i2c.clear_write_log()
+      raised = 0
+      values = ("idle", "Single", None)
+      for value in values:
+          try:
+              dev.power_on(value)
+          except ValueError:
+              raised += 1
+      result = raised == len(values) and i2c.get_write_log() == []
+    expect_true: true
+    mode: [mock]
+
+  - name: "every valid mode and rate sets its bits in CFG_REG_A"
+    action: script
+    script: |
+      def cfg_a(call, value):
+          i2c.clear_write_log()
+          call(value)
+          ((reg, data),) = i2c.get_write_log()
+          return reg, data[0]
+      ok = True
+      for mode, bits in (("idle", 3), ("single", 1), ("continuous", 0)):
+          reg, data = cfg_a(dev.set_mode, mode)
+          ok = ok and reg == 0x60 and data & 0b11 == bits
+      for mode, bits in (("single", 1), ("continuous", 0)):
+          reg, data = cfg_a(dev.power_on, mode)
+          ok = ok and reg == 0x60 and data & 0b11 == bits
+      for hz, bits in ((100, 3), (50, 2), (20, 1), (10, 0)):
+          reg, data = cfg_a(dev.set_odr, hz)
+          ok = ok and reg == 0x60 and (data >> 2) & 0b11 == bits
+      result = ok
+    expect_true: true
+    mode: [mock]
+
   - name: "is_idle after power_off"
     action: script
     script: |

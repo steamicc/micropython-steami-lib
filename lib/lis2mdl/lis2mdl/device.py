@@ -43,6 +43,9 @@ class LIS2MDL(object):
         drdy_enable: bool = False,
     ) -> None:
         # Initialize the LIS2MDL sensor with the given I2C interface and settings.
+        odr_bits = {10: 0b00, 20: 0b01, 50: 0b10, 100: 0b11}.get(odr_hz)
+        if odr_bits is None:
+            raise ValueError("hz must be 10, 20, 50 or 100")
         self.i2c = i2c
         self.address = address
         self.writebuffer = bytearray(1)
@@ -57,7 +60,6 @@ class LIS2MDL(object):
         sleep_ms(10)  # Small delay for reset to complete
 
         # Configure the sensor's operating mode, output data rate, and other settings.
-        odr_bits = {10: 0b00, 20: 0b01, 50: 0b10, 100: 0b11}.get(odr_hz, 0b00)
         comp = 1 if temp_comp else 0
         lp = 1 if low_power else 0
         cfg_a = (comp << 7) | (lp << 4) | (odr_bits << 2) | 0b00
@@ -77,14 +79,18 @@ class LIS2MDL(object):
     # --- Modes / frequency (CFG_REG_A: 0x60) ---
     def set_mode(self, mode: "Lis2mdlMode") -> None:
         # MD1..MD0: 00=continuous, 01=single, 11=idle
-        md = {"continuous": 0b00, "single": 0b01, "idle": 0b11}.get(mode, 0b00)
+        md = {"continuous": 0b00, "single": 0b01, "idle": 0b11}.get(mode)
+        if md is None:
+            raise ValueError("invalid mode")
         reg = self._read_reg(LIS2MDL_CFG_REG_A)
         reg = (reg & ~0b11) | md
         self._write_reg(LIS2MDL_CFG_REG_A, reg)
 
     def set_odr(self, hz: "Lis2mdlOdr") -> None:
         # ODR1..0: 00=10Hz, 01=20Hz, 10=50Hz, 11=100Hz
-        odr_bits = {10: 0b00, 20: 0b01, 50: 0b10, 100: 0b11}.get(hz, 0b00)
+        odr_bits = {10: 0b00, 20: 0b01, 50: 0b10, 100: 0b11}.get(hz)
+        if odr_bits is None:
+            raise ValueError("hz must be 10, 20, 50 or 100")
         reg = self._read_reg(LIS2MDL_CFG_REG_A)
         reg = (reg & ~(0b11 << 2)) | (odr_bits << 2)
         self._write_reg(LIS2MDL_CFG_REG_A, reg)
@@ -674,7 +680,9 @@ class LIS2MDL(object):
 
     def power_on(self, mode: "Lis2mdlPowerOnMode" = "continuous") -> None:
         """Power on the sensor: 'continuous' (default) or 'single'."""
-        md = {"continuous": 0b00, "single": 0b01}.get(mode, 0b00)
+        md = {"continuous": 0b00, "single": 0b01}.get(mode)
+        if md is None:
+            raise ValueError("invalid mode")
         r = self._read_reg(LIS2MDL_CFG_REG_A)
         r = (r & ~0b11) | md
         self._write_reg(LIS2MDL_CFG_REG_A, r)
