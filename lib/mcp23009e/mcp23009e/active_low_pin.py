@@ -132,7 +132,8 @@ class MCP23009ActiveLowPin:
         - IRQ_RISING sur la pin logique = IRQ_FALLING sur le GPIO physique
 
         Args:
-            handler: Fonction appelée lors de l'interruption
+            handler: Fonction appelée lors de l'interruption, ou None pour
+                retirer le handler précédent
             trigger: Type de déclenchement (inversé automatiquement ; par
                 défaut les deux fronts)
             hard: Non utilisé (pour compatibilité)
@@ -156,14 +157,16 @@ class MCP23009ActiveLowPin:
             trigger = inverted_trigger
 
         # Wrapper pour inverser la valeur passée au handler
-        if handler is not None:
+        if handler is None:
+            wrapper = None
+        else:
             def wrapper(pin):
                 # Le handler reçoit cette instance (active-low)
                 # avec la valeur logique déjà inversée
                 handler(self)
 
-            # Enregistrer sur la pin sous-jacente
-            self._pin.irq(handler=wrapper, trigger=trigger, hard=hard)
+        # Enregistrer sur la pin sous-jacente (None retire le handler)
+        self._pin.irq(handler=wrapper, trigger=trigger, hard=hard)
 
         return self
 
