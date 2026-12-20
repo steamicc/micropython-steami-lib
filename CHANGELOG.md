@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.78.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.77.0...v0.78.0) (2026-12-20)
+
+### Features
+
+* **tooling:** Tell the settings of a const submodule in the API file. ([#812](https://github.com/steamicc/micropython-steami-lib/issues/812)) ([9957d37](https://github.com/steamicc/micropython-steami-lib/commit/9957d37ebfff572effb6959482615b27a57ba07a)), closes [#811](https://github.com/steamicc/micropython-steami-lib/issues/811)
+
 # [0.77.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.76.0...v0.77.0) (2026-12-20)
 
 ### Features
