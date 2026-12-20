@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.75.10](https://github.com/steamicc/micropython-steami-lib/compare/v0.75.9...v0.75.10) (2026-12-20)
+
+### Bug Fixes
+
+* **wsen-pads:** Wait for the conversion in read_one_shot(). ([#806](https://github.com/steamicc/micropython-steami-lib/issues/806)) ([3e8dc0d](https://github.com/steamicc/micropython-steami-lib/commit/3e8dc0d924b7df715d59264b34ada09b02c115da))
+
 ## [0.75.9](https://github.com/steamicc/micropython-steami-lib/compare/v0.75.8...v0.75.9) (2026-12-20)
 
 ### Bug Fixes
