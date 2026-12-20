@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.75.9](https://github.com/steamicc/micropython-steami-lib/compare/v0.75.8...v0.75.9) (2026-12-20)
+
+### Bug Fixes
+
+* **wsen-pads:** Keep the continuous mode in read(). ([#801](https://github.com/steamicc/micropython-steami-lib/issues/801)) ([23c75f9](https://github.com/steamicc/micropython-steami-lib/commit/23c75f99d422af27933d5e573175fad0a52944a5))
+
 ## [0.75.8](https://github.com/steamicc/micropython-steami-lib/compare/v0.75.7...v0.75.8) (2026-12-20)
 
 ### Bug Fixes
