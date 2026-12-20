@@ -9,12 +9,13 @@ _DIRECTIONS = ("NONE", "LEFT", "RIGHT", "UP", "DOWN", "NEAR", "FAR")
 
 def _gesture(driver, timeout_ms):
     start = ticks_ms()
-    index = driver.gesture()
+    index = driver.gesture(timeout_ms)
     # A pass can end on noise while the chip still holds data: go on, within the timeout.
-    while (
-        index == 0 and ticks_diff(ticks_ms(), start) < timeout_ms and driver.is_gesture_available()
-    ):
-        index = driver.gesture()
+    while index == 0 and driver.is_gesture_available():
+        left = timeout_ms - ticks_diff(ticks_ms(), start)
+        if left <= 0:
+            break
+        index = driver.gesture(left)
     return _DIRECTIONS[index] if 0 <= index < len(_DIRECTIONS) else Gesture.NONE
 
 
@@ -53,8 +54,8 @@ class Gesture(Handle):
     def read(self, timeout_ms: float = 0) -> "GestureName":
         """The gesture in progress (Gesture.UP, ...).
 
-        Stops retrying after timeout_ms; one decode can take longer while a
-        hand stays over the sensor.
+        Reads for at most timeout_ms (plus one 30 ms pause of the chip), even
+        while a hand stays over the sensor.
 
         Gesture.NONE when the sensor has not seen a gesture (it does not wait
         for one to start) or when unavailable. Call it on every loop turn; with

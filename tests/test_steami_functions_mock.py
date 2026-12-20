@@ -1609,7 +1609,7 @@ def test_mock_gesture_names_follow_the_driver_directions(steami):
     }
     assert gesture.begin() is True
     for direction, text in expected.items():
-        driver.gesture = lambda direction=direction: direction
+        driver.gesture = lambda timeout_ms=None, direction=direction: direction
         assert gesture.read() == text
 
 
@@ -1619,8 +1619,8 @@ def test_mock_gesture_default_timeout_reads_once(steami, apds_time):
     driver = s.steami.apds9960()
     calls = []
 
-    def noise():
-        calls.append(1)
+    def noise(timeout_ms=None):
+        calls.append(timeout_ms)
         apds_time[0] += 10
         return 0
 
@@ -1636,8 +1636,8 @@ def test_mock_gesture_timeout_bounds_the_retries(steami, apds_time):
     driver = s.steami.apds9960()
     calls = []
 
-    def noise():
-        calls.append(1)
+    def noise(timeout_ms=None):
+        calls.append(timeout_ms)
         apds_time[0] += 10
         return 0
 
@@ -1652,7 +1652,7 @@ def test_mock_gesture_retries_stop_when_the_chip_holds_no_more_data(steami, apds
     gesture = steami["Gesture"]()
     driver = s.steami.apds9960()
     calls = []
-    driver.gesture = lambda: calls.append(1) or 0
+    driver.gesture = lambda timeout_ms=None: calls.append(1) or 0
     driver.is_gesture_available = lambda: False
     assert gesture.read(1000) == "NONE"
     assert len(calls) == 1
@@ -1663,9 +1663,97 @@ def test_mock_gesture_retry_finds_the_gesture(steami, apds_time):
     gesture = steami["Gesture"]()
     driver = s.steami.apds9960()
     answers = [0, 0, 4]
-    driver.gesture = lambda: answers.pop(0)
+    driver.gesture = lambda timeout_ms=None: answers.pop(0)
     driver.is_gesture_available = lambda: True
     assert gesture.read(1000) == "DOWN"
+
+
+def test_mock_gesture_passes_the_time_left_to_the_driver(steami, apds_time):
+    s = board(steami, V1AB)
+    gesture = steami["Gesture"]()
+    driver = s.steami.apds9960()
+    limits = []
+
+    def noise(timeout_ms=None):
+        limits.append(timeout_ms)
+        apds_time[0] += 30
+        return 0
+
+    driver.gesture = noise
+    driver.is_gesture_available = lambda: True
+    assert gesture.read(100) == "NONE"
+    assert limits == [100, 70, 40, 10]  # each decode gets what is left of the timeout
+
+
+@pytest.fixture
+def apds_driver(steami):
+    """A V1a/V1b APDS-9960 driver whose clock advances by the 30 ms FIFO pauses."""
+    import apds9960.device
+
+    s = board(steami, V1AB)
+    driver = s.steami.apds9960()
+    clock = [0]
+    saved = (apds9960.device.sleep_ms, apds9960.device.ticks_ms, apds9960.device.ticks_diff)
+    apds9960.device.sleep_ms = lambda ms: clock.__setitem__(0, clock[0] + ms)
+    apds9960.device.ticks_ms = lambda: clock[0]
+    apds9960.device.ticks_diff = lambda a, b: a - b
+    yield driver, clock
+    apds9960.device.sleep_ms, apds9960.device.ticks_ms, apds9960.device.ticks_diff = saved
+
+
+def held_hand(driver):
+    """A hand that stays over the sensor: the chip always holds data, the FIFO is empty."""
+    batches = []
+    driver.get_mode = lambda: 0b01000001
+    driver.is_gesture_available = lambda: True
+    driver._read_reg = lambda reg: batches.append(reg) or 0
+    return batches
+
+
+def test_mock_apds9960_gesture_stops_at_its_timeout_with_a_hand_held(apds_driver):
+    driver, clock = apds_driver
+    batches = held_hand(driver)
+    assert driver.gesture(200) == 0
+    # As Arduino readGesture(200): 7 batches 30 ms apart, then the final pause.
+    assert len(batches) == 7
+    assert clock[0] == 240
+
+
+def test_mock_apds9960_gesture_zero_timeout_reads_one_batch(apds_driver):
+    driver, _clock = apds_driver
+    batches = held_hand(driver)
+    assert driver.gesture(0) == 0
+    assert len(batches) == 1
+
+
+def fill_batch(driver, first, last):
+    """Five datasets: `first` (u, d, l, r) then four times `last`."""
+    data = driver.gesture_data_
+    for i, (u, d, l, r) in enumerate([first] + [last] * 4):
+        data.u_data[i], data.d_data[i], data.l_data[i], data.r_data[i] = u, d, l, r
+    data.index = data.total_gestures = 5
+
+
+@pytest.mark.parametrize(
+    ("last", "expected"),
+    [
+        ((100, 100, 100, 100), "NEAR"),  # no change at all
+        ((110, 100, 100, 100), "FAR"),  # up-down changed a little, left-right not
+        ((110, 100, 110, 100), "FAR"),  # both changed a little
+    ],
+)
+def test_mock_apds9960_near_far_decision_matches_arduino(apds_driver, last, expected):
+    import apds9960.const as c
+
+    driver, _clock = apds_driver
+    driver.reset_gesture_parameters()
+    driver.gesture_near_count_ = 9 if expected == "NEAR" else 10
+    driver.gesture_far_count_ = 2 if expected == "NEAR" else 1
+    fill_batch(driver, (100, 100, 100, 100), last)
+    assert driver.process_gesture_data() is True
+    assert driver.decode_gesture() is True
+    motion = {c.APDS9960_DIR_NEAR: "NEAR", c.APDS9960_DIR_FAR: "FAR"}[driver.gesture_motion_]
+    assert motion == expected
 
 
 @pytest.mark.parametrize("cls", ["Light", "Color", "Gesture"])

@@ -1,4 +1,4 @@
-from time import sleep_ms
+from time import sleep_ms, ticks_diff, ticks_ms
 
 from apds9960.const import (
     APDS9960_BIT_AVALID,
@@ -263,8 +263,15 @@ class APDS9960(object):
 
         return val == APDS9960_BIT_GVALID
 
-    # processes a gesture event and returns best guessed gesture
-    def gesture(self) -> "Apds9960Direction":
+    def gesture(self, timeout_ms: "int | None" = None) -> "Apds9960Direction":
+        """Process a gesture event and return the best guessed direction.
+
+        Reads FIFO batches while the chip holds gesture data. With timeout_ms,
+        stops once it has been reached (checked after each batch pause, so 0
+        reads one batch); with None, goes on as long as a hand stays over the
+        sensor.
+        """
+        start = ticks_ms()
         fifo_level = 0
         fifo_data = []
 
@@ -304,6 +311,8 @@ class APDS9960(object):
 
             # wait some time to collect next batch of FIFO data
             sleep_ms(APDS9960_TIME_FIFO_PAUSE)
+            if timeout_ms is not None and ticks_diff(ticks_ms(), start) >= timeout_ms:
+                break
 
         # determine best guessed gesture and clean up
         sleep_ms(APDS9960_TIME_FIFO_PAUSE)
@@ -522,22 +531,17 @@ class APDS9960(object):
                     if self.gesture_near_count_ >= 10 and self.gesture_far_count_ >= 2:
                         if ud_delta == 0 and lr_delta == 0:
                             self.gesture_state_ = APDS9960_STATE_NEAR
-                        elif ud_delta != 0 and lr_delta != 0:
+                        else:
                             self.gesture_state_ = APDS9960_STATE_FAR
                         return True
-            else:
-                if (
-                    abs(ud_delta) < APDS9960_GESTURE_SENSITIVITY_2
-                    and abs(lr_delta) < APDS9960_GESTURE_SENSITIVITY_2
-                ):
-                    if ud_delta == 0 and lr_delta == 0:
-                        self.gesture_near_count_ += 1
-
-                    if self.gesture_near_count_ >= 10:
-                        self.gesture_ud_count_ = 0
-                        self.gesture_lr_count_ = 0
-                        self.gesture_ud_delta_ = 0
-                        self.gesture_lr_delta_ = 0
+            elif ud_delta == 0 and lr_delta == 0:
+                # a swipe already seen, then a still hand: forget the swipe
+                self.gesture_near_count_ += 1
+                if self.gesture_near_count_ >= 10:
+                    self.gesture_ud_count_ = 0
+                    self.gesture_lr_count_ = 0
+                    self.gesture_ud_delta_ = 0
+                    self.gesture_lr_delta_ = 0
 
         return False
 
