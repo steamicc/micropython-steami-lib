@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.76.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.75.10...v0.76.0) (2026-12-20)
+
+### Features
+
+* **tooling:** Attach the library sources zip to each release. ([#808](https://github.com/steamicc/micropython-steami-lib/issues/808)) ([aaf8654](https://github.com/steamicc/micropython-steami-lib/commit/aaf86540cc09f7cd05a9bcd4511d35bc211c5dab))
+
 ## [0.75.10](https://github.com/steamicc/micropython-steami-lib/compare/v0.75.9...v0.75.10) (2026-12-20)
 
 ### Bug Fixes
