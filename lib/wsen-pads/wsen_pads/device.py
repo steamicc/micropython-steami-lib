@@ -322,6 +322,15 @@ class WSEN_PADS(object):
         factory = self.temperature_raw() * TEMPERATURE_C_PER_DIGIT
         return self._temp_gain * factory + self._temp_offset
 
+    def _read_converted(self):
+        """Read the data registers and return (pressure_hpa, temperature_c)."""
+        p_data = self._read_block(REG_DATA_P_XL, 3)
+        p_raw = self._to_signed24((p_data[2] << 16) | (p_data[1] << 8) | p_data[0])
+        t_data = self._read_block(REG_DATA_T_L, 2)
+        t_raw = self._to_signed16((t_data[1] << 8) | t_data[0])
+        t_c = self._temp_gain * (t_raw * TEMPERATURE_C_PER_DIGIT) + self._temp_offset
+        return p_raw * PRESSURE_HPA_PER_DIGIT, t_c
+
     def read(self) -> tuple[float, float]:
         """
         Read and return both pressure and temperature.
@@ -332,12 +341,7 @@ class WSEN_PADS(object):
             tuple: (pressure_hpa, temperature_c)
         """
         self.trigger_one_shot()
-        p_data = self._read_block(REG_DATA_P_XL, 3)
-        p_raw = self._to_signed24((p_data[2] << 16) | (p_data[1] << 8) | p_data[0])
-        t_data = self._read_block(REG_DATA_T_L, 2)
-        t_raw = self._to_signed16((t_data[1] << 8) | t_data[0])
-        t_c = self._temp_gain * (t_raw * TEMPERATURE_C_PER_DIGIT) + self._temp_offset
-        return p_raw * PRESSURE_HPA_PER_DIGIT, t_c
+        return self._read_converted()
 
     # ---------------------------------------------------------------------
     # One-shot mode
@@ -374,10 +378,16 @@ class WSEN_PADS(object):
         """
         Trigger one conversion and return converted pressure and temperature.
 
+        Continuous mode is stopped: the sensor is left in power-down mode.
+
+        Parameters:
+            low_noise: False for low-power mode, True for low-noise mode
+
         Returns:
             tuple: (pressure_hpa, temperature_c)
         """
-        return self.read()
+        self.trigger_one_shot(low_noise=low_noise)
+        return self._read_converted()
 
     # ---------------------------------------------------------------------
     # Continuous mode

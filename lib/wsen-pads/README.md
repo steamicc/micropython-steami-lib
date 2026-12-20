@@ -210,6 +210,14 @@ sensor.trigger_one_shot(low_noise=True)
 sensor.read_one_shot()
 ```
 
+Optional low-noise conversion, which takes longer (about 15 ms instead of 5 ms):
+
+```python
+sensor.read_one_shot(low_noise=True)
+```
+
+`read_one_shot()` always starts a new conversion. In continuous mode, it stops this mode and leaves the sensor in power-down mode.
+
 Returns:
 
 ```python
