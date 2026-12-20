@@ -99,6 +99,11 @@ jobs:
       - name: Describe the public API
         run: make api VERSION="v${{ needs.release.outputs.new-release-version }}"
 
+      # The Python sources of lib/ (the board's /lib), for the simulator of the
+      # online editor: reproducible, so the sha256 depends on the commit only.
+      - name: Zip the library sources
+        run: make lib-sources VERSION="v${{ needs.release.outputs.new-release-version }}"
+
       - name: Attach MicroPython firmware to release
         env:
           GH_TOKEN: ${{ steps.generate_token.outputs.token }}
@@ -110,17 +115,20 @@ jobs:
           cp "${BUILD_DIR}/firmware.bin" "steami-micropython-firmware-${VERSION}.bin"
           cp ".build/jacdac-mpy/jacdac-mpy-${VERSION}.zip" .
           cp ".build/api/steami-api-${VERSION}.json" .
+          cp ".build/lib-sources/steami-lib-sources-${VERSION}.zip" .
           (cd .build/jacdac-mpy && sha256sum *.mpy) > mpy.sha256
           sha256sum "steami-micropython-firmware-${VERSION}.hex" \
             "steami-micropython-firmware-${VERSION}.bin" \
             "jacdac-mpy-${VERSION}.zip" \
-            "steami-api-${VERSION}.json" > SHA256SUMS
+            "steami-api-${VERSION}.json" \
+            "steami-lib-sources-${VERSION}.zip" > SHA256SUMS
           cat mpy.sha256 >> SHA256SUMS
           gh release upload "$VERSION" \
             "steami-micropython-firmware-${VERSION}.hex" \
             "steami-micropython-firmware-${VERSION}.bin" \
             "jacdac-mpy-${VERSION}.zip" \
             "steami-api-${VERSION}.json" \
+            "steami-lib-sources-${VERSION}.zip" \
             .build/jacdac-mpy/*.mpy \
             SHA256SUMS \
             --clobber
