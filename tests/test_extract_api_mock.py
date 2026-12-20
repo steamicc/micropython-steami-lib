@@ -194,10 +194,25 @@ def test_const_submodules_are_apart_mock(api):
     for name, info in found.items():
         package, last = name.split(".")
         assert last == "const" and package in api["modules"], name
-        assert set(info) - {"types"} == set(api["modules"][package]) - {"types"}, name
+        assert set(info) - {"types", "choix"} == set(api["modules"][package]) - {"types"}, name
         assert not [n for n in info["constantes"] if n.startswith("_") or n == "const"], name
     # a reader of the first format asks "modules" for what a program can import
     assert not [name for name in api["modules"] if "." in name]
+
+
+def test_the_choices_are_what_the_types_name_in_their_order_mock(api):
+    found = api["sous_modules"]
+    choices = found["bme280.const"]["choix"]
+    filters = ["FILTER_OFF", "FILTER_2", "FILTER_4", "FILTER_8", "FILTER_16"]
+    assert [n for n in choices if n.startswith("FILTER")] == filters
+    assert not {"BME280_CHIP_ID", "REG_CONFIG", "FILTER_SHIFT"} & set(choices)
+    # named through the class: WSEN_HIDS.AVG_2 = AVG_2
+    assert {"AVG_2", "ODR_7_HZ"} <= set(found["wsen_hids.const"]["choix"])
+    assert "choix" not in found["daplink_bridge.const"]
+    for name, info in found.items():
+        chosen = info.get("choix", [])
+        assert len(chosen) == len(set(chosen)), name
+        assert set(chosen) <= set(info["constantes"]), name
 
 
 def test_the_const_of_a_package_with_a_lazy_table_is_internal_mock(api):

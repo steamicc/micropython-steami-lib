@@ -74,7 +74,10 @@ only a submodule has (bq27441.const) are left out of "valeurs".
 package in the form of a module: {"bme280.const": {"source": "lib", ...}}, for
 "from bme280.const import OSRS_X2". They are apart because "modules" is what a
 program imports by its first name. The const of a package with a lazy table
-(steami) is internal: the table lists all that the package exposes.
+(steami) is internal: the table lists all that the package exposes. Its optional
+"choix" is the part of "constantes" that the types name as values, directly or
+through a class (WSEN_HIDS.AVG_2 = AVG_2), in the order of the types: what a
+program chooses, the rest being how the driver talks to its chip.
 """
 
 import argparse
@@ -364,6 +367,7 @@ class Resolver:
         self.trees = {}
         self.types = types or Types()
         self.cited = {}  # type name -> its entry in the top-level "types"
+        self.chosen = {}  # file -> {constant: None}: those that the cited types name, in order
         self._owners = None
 
     def tree(self, path):
@@ -583,6 +587,8 @@ class Resolver:
         value = getattr(node, "value", None)
         if value is None:
             raise ExtractError(f"type {type_name}: {dotted} is not a constant")
+        if len(names) == 1:
+            self.chosen.setdefault(where, {})[names[0]] = None
         if isinstance(value, ast.Call) and getattr(value.func, "id", None) == "const":
             value = value.args[0]
         if isinstance(value, (ast.Name, ast.Attribute)):
@@ -874,7 +880,10 @@ def problems_of_signatures(modules):
 
 
 def _const_submodules(resolver):
-    """{"bme280.const": module} of the packages whose const a program may import."""
+    """{"bme280.const": module} of the packages whose const a program may import.
+
+    Call it once the modules are described: their types tell the choices.
+    """
     files = resolver.library.files
     found = {}
     for name in sorted(files):
@@ -884,6 +893,9 @@ def _const_submodules(resolver):
         names = resolver.exported(files[name])
         if names:
             found[name] = _module_from_names(resolver, files[name], names, "lib")
+            choices = [n for n in resolver.chosen.get(files[name], ()) if n in names]
+            if choices:
+                found[name]["choix"] = choices
     return found
 
 
