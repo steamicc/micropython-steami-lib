@@ -24,6 +24,7 @@ and the script then waits a fixed time before it checks. A reading made after a 
 more than 50 ms, because `Bus.get` reuses a reply younger than 50 ms (micropython-steami-lib#785).
 """
 
+import json
 import time
 from pathlib import Path
 
@@ -615,3 +616,49 @@ def test_traffic_of_a_reading_loop_is_printed_hardware(emu, bridge):
     # No assertion on the rate: it depends on the fix of micropython-steami-lib#784.
     print(f"Traffic seen by the emulator during 20 position() calls ({knob}): {stats}")
     assert stats.get("gets", 0) > 0, f"the emulator saw no get: {stats}"
+
+
+def test_frame_shape_of_a_reading_loop_hardware(emu, bridge):
+    if not emu.capabilities.get("physical"):
+        pytest.skip("the emulator does not check the physical layer")
+    emu.plug("rotary")
+    before = {}
+    answer = {}
+    script = (
+        "from time import sleep_ms\n"
+        "from jacdac import RotaryButton\n"
+        "knob = RotaryButton()\n"
+        "knob.is_connected()\n"
+        "print('SYNC start')\n"
+        "sleep_ms(300)\n"
+        "for _ in range(20):\n"
+        "    knob.position()\n"
+        "    sleep_ms(60)\n"
+        "print('SYNC end')\n"
+        "sleep_ms(300)\n"
+        "result = True\n"
+    )
+    emu.physical("on")
+    try:
+        # Reading clears the counters. "start" reads what came before the loop (soft reset,
+        # imports, first announces): printed, and only `lost_samples` is asserted, a sampler
+        # fault whatever the traffic; the other counters of that part are outside the measured
+        # reading loop. "end" reads the 20 reads of the loop.
+        run(
+            bridge,
+            script,
+            {
+                "start": lambda: before.update(emu.physical()),
+                "end": lambda: answer.update(emu.physical()),
+            },
+        )
+    finally:
+        emu.physical("off")
+    # The out-of-spec counters and `last` are printed, not asserted: the frames of MicroPython
+    # sit outside the spec windows, as the KittenBot modules' do (micropython-steami-lib#784).
+    print(f"PHYSICAL start {json.dumps(before)}")
+    print(f"PHYSICAL {json.dumps(answer)}")
+    assert before.get("lost_samples") == 0, f"samples lost before the loop: {before}"
+    assert answer.get("frames", 0) > 0, f"the emulator measured no frame: {answer}"
+    for key in ("unmeasured", "lost_samples", "dropped", "would_panic"):
+        assert answer.get(key) == 0, f"{key} is not 0: {answer}"

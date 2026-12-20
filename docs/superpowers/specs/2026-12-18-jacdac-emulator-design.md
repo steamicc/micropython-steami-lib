@@ -138,8 +138,8 @@ A module is named by its device id, 16 hex digits. `plug` gives it.
 
 | Command | Effect | Answer |
 | --- | --- | --- |
-| `hello` | nothing | `{"protocol": 1, "impl": "micropython"}` (`"arduino"` in project 2) |
-| `reset` | unplug and forget every module, clear the delayed actions | `{}` |
+| `hello` | nothing | `{"protocol": 1, "impl": "micropython"}`; `{"protocol": 1, "impl": "arduino", "physical": true}` for the Arduino emulator (the client keeps it as `capabilities`; the MicroPython emulator has no `physical` key) |
+| `reset` | unplug and forget every module, clear the delayed actions; the Arduino emulator also turns the physical check off and restores its settings | `{}` |
 | `plug <kind> [<id>]` | add a module and start announcing it (first announce at once); `<id>` defaults to a fixed id per kind and per order (first Keycap, second Keycap…), so runs are repeatable. `ERR id already plugged` when a module with that id is plugged (unplugged ones included) | `{"id": "<id>"}` |
 | `unplug <id>` | stop announcing and answering; the module keeps its state | `{}` |
 | `replug <id>` | announce and answer again, same restart counter | `{}` |
@@ -152,6 +152,11 @@ A module is named by its device id, 16 hex digits. `plug` gives it.
 | `mute <id> get\|ack\|none` | stop answering gets, stop acking sets, or back to normal | `{}` |
 | `state <id>` | read back what the board did | see below |
 | `stats` | traffic seen since the last `stats`: `frames` counts the frames received with the command flag (what the board sent, not the emulator's own echo); `gets`, `sets` and `commands` count their packets; `bad_crc` counts runs of bytes that were not a whole frame | `{"frames": n, "gets": n, "sets": n, "commands": n, "bad_crc": n}` |
+| `physical on` | Arduino only: start checking the physical layer (sample the line, measure each frame, judge it as a module receiver would); counters cleared | `{}` |
+| `physical off` | Arduino only: stop the check | `{}` |
+| `physical rx_ready <us>` | Arduino only: the receiver's ready delay, 0-200 µs | `{}` |
+| `physical panic_window <us>` | Arduino only: the window of the panic judgement, 0-20 µs | `{}` |
+| `physical` | Arduino only: read the counters, then clear them | `{"on", "rx_ready_us", "panic_window_us", "frames", "unmeasured", "lost_samples", "dropped", "would_panic", "drop": {timeout, short, crc, size, uart}, "out_of_spec": {start_pulse, start_gap, byte_gap, end_gap, end_pulse, frame_gap}, "last": {start_pulse_us, start_gap_us, byte_gap_us, end_gap_us, end_pulse_us, frame_gap_us}}` (µs with two decimals, or `null`); see the Arduino design of the check |
 | `after <ms> <command>` | run `<command>` `<ms>` after now; the answer is for scheduling, the command's own answer is dropped | `{}` |
 
 Kinds: `keycap`, `rotary`, `slider`, `light`, `magnet`, `ring`.
