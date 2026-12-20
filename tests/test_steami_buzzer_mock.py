@@ -49,6 +49,9 @@ class FakeSoftTimer:
 
     def __init__(self, timer_id=-1, mode=PERIODIC, period=-1, callback=None):
         assert timer_id == -1
+        if not isinstance(period, int):
+            # As the firmware: period is an integer (extmod/machine_timer.c).
+            raise TypeError("can't convert float to int")
         self.mode = mode
         self.period = period
         self.callback = callback
@@ -154,6 +157,23 @@ def test_mock_tone_with_duration_stops_without_blocking(steami):
     assert stop.period == 200
     stop.fire()
     assert channel.duty == 0
+
+
+@pytest.mark.parametrize("duration", [100 / 2, 50.0, 50.9])
+def test_mock_tone_decimal_duration_is_rounded_down(steami, duration):
+    steami.tone(440, duration)
+    (stop,) = FakeSoftTimer.armed
+    assert stop.period == 50
+    assert type(stop.period) is int
+    _, channel = buzzer()
+    assert channel.duty == 50
+
+
+def test_mock_tone_bad_duration_raises_before_sounding(steami):
+    with pytest.raises(ValueError):
+        steami.tone(440, "long")
+    assert FakeTimer.created == []
+    assert FakeSoftTimer.armed == []
 
 
 def test_mock_new_tone_cancels_the_pending_stop(steami):

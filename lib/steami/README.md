@@ -453,8 +453,9 @@ no_tone()
 
 `tone(frequency, duration_ms=0)` and `no_tone()` mirror Arduino `tone()` and
 `noTone()`: a 50 % square wave on `SPEAKER` (PA11), Timer 1 channel 4, created
-on first call. A frequency of 0 or less silences the buzzer. The timed stop
-uses a one-shot soft `machine.Timer`.
+on first call. A frequency of 0 or less silences the buzzer. A decimal
+duration (`100 / 2`, for example) is rounded down, as Arduino does. The timed
+stop uses a one-shot soft `machine.Timer`.
 
 ### LED
 
