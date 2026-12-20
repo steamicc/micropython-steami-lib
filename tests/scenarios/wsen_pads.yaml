@@ -232,6 +232,35 @@ tests:
     expect_true: true
     mode: [mock]
 
+  - name: "read() keeps the continuous mode"
+    action: script
+    script: |
+      dev.set_continuous(odr=0x02)
+      i2c.clear_write_log()
+      pressure, temp = dev.read()
+      log = i2c.get_write_log()
+
+      odr_kept = (i2c._registers[0x10][0] & 0x70) == 0x20
+      one_shot = any(reg == 0x11 and data[0] & 0x01 for reg, data in log)
+      values_ok = abs(pressure - 1013.25) < 0.1 and abs(temp - 25.0) < 0.1
+      result = odr_kept and not one_shot and values_ok
+    expect_true: true
+    mode: [mock]
+
+  - name: "read() starts a one-shot conversion when powered down"
+    action: script
+    script: |
+      dev.power_off()
+      i2c.clear_write_log()
+      pressure, temp = dev.read()
+      log = i2c.get_write_log()
+
+      one_shot = any(reg == 0x11 and data[0] & 0x01 for reg, data in log)
+      values_ok = abs(pressure - 1013.25) < 0.1 and abs(temp - 25.0) < 0.1
+      result = one_shot and values_ok
+    expect_true: true
+    mode: [mock]
+
   # ---------------------------------------------------------------------------
   # Status helpers
   # ---------------------------------------------------------------------------
