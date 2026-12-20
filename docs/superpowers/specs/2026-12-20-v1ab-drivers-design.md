@@ -1,6 +1,6 @@
 # V1a/V1b drivers installed from the board revision — design
 
-Status: draft, 2026-12-20, to be approved. Issue: https://github.com/steamicc/micropython-steami-lib/issues/815.
+Status: approved by the maintainer, 2026-12-20. Issue: https://github.com/steamicc/micropython-steami-lib/issues/815.
 
 ## Intent
 
