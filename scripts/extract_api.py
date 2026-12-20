@@ -69,6 +69,12 @@ the module its first name is imported from (null for a literal); "autres" is the
 other accepted types, possibly empty. An unknown type is a missing key, never a
 partial list: a callback, or a class that no module exports. Constants that
 only a submodule has (bq27441.const) are left out of "valeurs".
+
+"sous_modules", next to "modules" and optional, gives the const module of each
+package in the form of a module: {"bme280.const": {"source": "lib", ...}}, for
+"from bme280.const import OSRS_X2". They are apart because "modules" is what a
+program imports by its first name. The const of a package with a lazy table
+(steami) is internal: the table lists all that the package exposes.
 """
 
 import argparse
@@ -867,6 +873,20 @@ def problems_of_signatures(modules):
     return problems
 
 
+def _const_submodules(resolver):
+    """{"bme280.const": module} of the packages whose const a program may import."""
+    files = resolver.library.files
+    found = {}
+    for name in sorted(files):
+        package, _, last = name.partition(".")
+        if last != "const" or resolver.lazy_table(files[package]):
+            continue
+        names = resolver.exported(files[name])
+        if names:
+            found[name] = _module_from_names(resolver, files[name], names, "lib")
+    return found
+
+
 def extraire(dossier_lib, version, types=TYPES_FILE):
     """The description of the public API: dict ready for json.dumps."""
     library = Library(dossier_lib)
@@ -878,11 +898,14 @@ def extraire(dossier_lib, version, types=TYPES_FILE):
         if not names:
             raise ExtractError(f"{path}: module {name} has no public name")
         modules[name] = _module_from_names(resolver, path, names, "lib")
+    submodules = _const_submodules(resolver)
     # The table always goes with the declared names of this repository.
     tabled = resolver if types == TYPES_FILE else Resolver(library, Types())
     for name, content in _table().MODULES.items():
         modules[name] = _micropython_module(tabled, name, content, _table().TYPES[name])
     api = {"format": FORMAT, "version": version, "modules": dict(sorted(modules.items()))}
+    if submodules:
+        api["sous_modules"] = submodules
     cited = {
         name: entry for name, entry in sorted({**tabled.cited, **resolver.cited}.items()) if entry
     }
