@@ -566,7 +566,7 @@ class APDS9960(object):
             if abs(self.gesture_ud_delta_) > abs(self.gesture_lr_delta_):
                 self.gesture_motion_ = APDS9960_DIR_UP
             else:
-                self.gesture_motion_ = APDS9960_DIR_DOWN
+                self.gesture_motion_ = APDS9960_DIR_RIGHT
         elif self.gesture_ud_count_ == 1 and self.gesture_lr_count_ == -1:
             if abs(self.gesture_ud_delta_) > abs(self.gesture_lr_delta_):
                 self.gesture_motion_ = APDS9960_DIR_DOWN
