@@ -43,6 +43,9 @@ class LIS2MDL(object):
         drdy_enable: bool = False,
     ) -> None:
         # Initialize the LIS2MDL sensor with the given I2C interface and settings.
+        odr_bits = {10: 0b00, 20: 0b01, 50: 0b10, 100: 0b11}.get(odr_hz)
+        if odr_bits is None:
+            raise ValueError("hz must be 10, 20, 50 or 100")
         self.i2c = i2c
         self.address = address
         self.writebuffer = bytearray(1)
@@ -57,7 +60,6 @@ class LIS2MDL(object):
         sleep_ms(10)  # Small delay for reset to complete
 
         # Configure the sensor's operating mode, output data rate, and other settings.
-        odr_bits = {10: 0b00, 20: 0b01, 50: 0b10, 100: 0b11}.get(odr_hz, 0b00)
         comp = 1 if temp_comp else 0
         lp = 1 if low_power else 0
         cfg_a = (comp << 7) | (lp << 4) | (odr_bits << 2) | 0b00

@@ -200,10 +200,10 @@ mag.set_odr(50)            # 50 Hz
 mag.set_low_power(True)    # Enable low-power mode
 ```
 
-`set_odr()` and `set_continuous()` accept 10, 20, 50 or 100 Hz, `set_mode()`
-accepts `"continuous"`, `"single"` or `"idle"`, and `power_on()` accepts
-`"continuous"` or `"single"`. Any other value raises `ValueError` and leaves
-the sensor unchanged.
+`set_odr()`, `set_continuous()` and the `odr_hz` argument of `LIS2MDL()` accept
+10, 20, 50 or 100 Hz, `set_mode()` accepts `"continuous"`, `"single"` or
+`"idle"`, and `power_on()` accepts `"continuous"` or `"single"`. Any other value
+raises `ValueError` and leaves the sensor unchanged.
 
 #### Enable digital low-pass filter
 

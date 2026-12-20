@@ -694,6 +694,21 @@ tests:
     expect_true: true
     mode: [mock]
 
+  - name: "the constructor rejects an unknown rate without writing"
+    action: script
+    script: |
+      i2c.clear_write_log()
+      raised = False
+      try:
+          type(dev)(i2c, odr_hz=25)
+      except ValueError:
+          raised = True
+      rejected = raised and i2c.get_write_log() == []
+      fast = type(dev)(i2c, odr_hz=100)
+      result = rejected and (fast._read_reg(0x60) >> 2) & 0b11 == 3
+    expect_true: true
+    mode: [mock]
+
   - name: "set_continuous rejects an unknown rate without writing"
     action: script
     script: |
