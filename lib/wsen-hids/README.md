@@ -6,6 +6,8 @@ The driver provides an easy-to-use API for reading **relative humidity** and **t
 
 The implementation is designed for **MicroPython** and integrates with the **STeaMi ecosystem**.
 
+> **Not in the firmware.** The STeaMi MicroPython firmware does not include this driver: only the V1a and V1b boards have this chip. On these boards, the tools (Python editor, wiki, Vittascience, board preparation) install its `.mpy` files from the release into `/flash/lib/`. Without them, `steami` reports E21 once and goes on.
+
 ## Features
 
 * I²C communication
