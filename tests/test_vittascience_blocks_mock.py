@@ -23,67 +23,17 @@ from tests.test_steami_screen_class_mock import screen_env  # noqa: F401
 EXTRACTS = Path(__file__).parent / "golden" / "vittascience-steami-blocks.json"
 
 
-# Block types this test names, as the Vittascience beta calls them (STEAMI_PROJECT_BLOCKS of its
-# steamiProjects.js). The golden of the editor uses the old or the new name, during the transition.
-RENAMED = {
-    "io_steami_waitForButton": "io_steami_getPressedButton",
-    "io_steami_release": "io_steami_getBoardInfo",
-    "sensors_steami_proximity": "sensors_steami_apds9960_readData",
-    "sensors_steami_light": "sensors_steami_apds9960_readData",
-    "sensors_steami_gesture": "sensors_steami_apds9960_readData",
-    "sensors_steami_color": "sensors_steami_getColor",
-}
-# Several old types share one new type: the beta tells them apart by a fixed field.
-RENAMED_FIELDS = {
-    "io_steami_release": {"INFO": "release_name()"},
-    "sensors_steami_proximity": {"DATA_TYPE": "proximity"},
-    "sensors_steami_light": {"DATA_TYPE": "ambientLight"},
-    "sensors_steami_gesture": {"DATA_TYPE": "gesture"},
-}
-# sensors_steami_isNear and io_steami_setBoardName have no entry in the
-# beta table: they are looked up under their current name only.
-
-
-def old_name(block, fields):
-    """The name this test knows a golden block by: an old type, whatever the golden calls it."""
-    candidates = [
-        old
-        for old, new in RENAMED.items()
-        if new == block and RENAMED_FIELDS.get(old, {}).items() <= fields.items()
-    ]
-    return candidates[0] if len(candidates) == 1 else block
-
-
-# The golden as the Vittascience beta names its blocks: old type -> (new type, fixed fields).
-# Written out by hand here, on purpose: it feeds the test with a golden of the beta.
-BETA_GOLDEN = {
-    "io_steami_waitForButton": ("io_steami_getPressedButton", {}),
-    "io_steami_release": ("io_steami_getBoardInfo", {"INFO": "release_name()"}),
-    "sensors_steami_proximity": ("sensors_steami_apds9960_readData", {"DATA_TYPE": "proximity"}),
-    "sensors_steami_light": ("sensors_steami_apds9960_readData", {"DATA_TYPE": "ambientLight"}),
-    "sensors_steami_gesture": ("sensors_steami_apds9960_readData", {"DATA_TYPE": "gesture"}),
-    "sensors_steami_color": ("sensors_steami_getColor", {}),
+# Blocks that share one type tell their variants apart by this field (the beta names them so).
+VARIANT_FIELD = {
+    "io_steami_getBoardInfo": "INFO",
+    "sensors_steami_apds9960_readData": "DATA_TYPE",
 }
 
 
-@pytest.fixture(params=["current", "beta"])
-def golden(request, tmp_path):
-    """The golden of the editor, as is, then with the block names of the beta."""
-    if request.param == "current":
-        return EXTRACTS
-    with EXTRACTS.open(encoding="utf-8") as source:
-        extracts = json.load(source)
-    renamed = {}
-    for block, variants in extracts["extractions"].items():
-        new_type, fixed = BETA_GOLDEN.get(block, (block, {}))
-        renamed.setdefault(new_type, []).extend(
-            {**variant, "fields": {**variant["fields"], **fixed}} for variant in variants
-        )
-    path = tmp_path / "beta.json"
-    path.write_text(
-        json.dumps({**extracts, "visible": len(renamed), "extractions": renamed}), encoding="utf-8"
-    )
-    return path
+def check_key(block, fields):
+    """The key of a golden variant in checked_results: its type, and its variant field if any."""
+    field = VARIANT_FIELD.get(block)
+    return (block, fields[field]) if field else (block, None)
 
 
 PROGRAM_TIMEOUT_S = 10
@@ -131,9 +81,9 @@ class ConfigFlashBridge(FakeFlashBridge):
 
 
 @pytest.mark.parametrize("release", ["V1a", "V1b", "V1c"])
-def test_mock_vittascience_steami_blocks(steami, screen_env, mic, monkeypatch, release, golden):  # noqa: F811 (imported fixtures)
+def test_mock_vittascience_steami_blocks(steami, screen_env, mic, monkeypatch, release):  # noqa: F811 (imported fixtures)
     """Run each program against the same chip mocks as the function API tests."""
-    with golden.open(encoding="utf-8") as source:
+    with EXTRACTS.open(encoding="utf-8") as source:
         extracts = json.load(source)
     raw_release = "V1c" if release == "V1c" else "V1a/V1b"
     rig = ButtonsRig(steami, monkeypatch, release=raw_release)
@@ -180,36 +130,43 @@ def test_mock_vittascience_steami_blocks(steami, screen_env, mic, monkeypatch, r
     fresh_air()
 
     assert rig.buttons.begin()
-    checked_results = {"io_steami_waitForButton": "A", "io_steami_release": release}
+    checked_results = {
+        ("io_steami_getPressedButton", None): "A",
+        ("io_steami_getBoardInfo", "release_name()"): release,
+    }
     if release == "V1c":
         checked_results.update(
-            sensors_steami_gesture="NONE",
-            sensors_steami_light=0,
-            sensors_steami_color=0,
+            {
+                ("sensors_steami_apds9960_readData", "gesture"): "NONE",
+                ("sensors_steami_apds9960_readData", "ambientLight"): 0,
+                ("sensors_steami_getColor", None): 0,
+            }
         )
 
     mm = steami["Distance"]().read()
-    checked_results["sensors_steami_proximity"] = max(0, 255 - mm) if mm >= 0 else 0
-    checked_results["sensors_steami_isNear"] = 0 <= mm < 100
+    checked_results[("sensors_steami_apds9960_readData", "proximity")] = (
+        max(0, 255 - mm) if mm >= 0 else 0
+    )
+    checked_results[("sensors_steami_isNear", None)] = 0 <= mm < 100
 
     def fail_wait():
         pytest.fail("wait_for_press() did not return after the simulated press")
 
     seen = set()
-    for golden_block, variants in extracts["extractions"].items():
+    for block, variants in extracts["extractions"].items():
         for variant in variants:
-            block = old_name(golden_block, variant["fields"])
-            seen.add(block)
-            if block == "io_steami_waitForButton":
+            key = check_key(block, variant["fields"])
+            seen.add(key)
+            if block == "io_steami_getPressedButton":
                 rig.at(100, lambda: rig.press("A"))
                 rig.at(1000, fail_wait)
             fresh_air()
             namespace = {}
-            case = f"{release}: {golden_block} {variant['fields']}"
+            case = f"{release}: {block} {variant['fields']}"
             python = variant["python"]
             if block == "io_steami_waitForPress":
                 # wait_for_press() returns on a new press edge. The simulated press of
-                # io_steami_waitForButton left A held: a press on a button already down is no
+                # io_steami_getPressedButton left A held: a press on a button already down is no
                 # edge, so release it first, then press and release again.
                 rig.release("A")
                 rig.at(100, lambda: rig.press("A"))
@@ -223,18 +180,18 @@ def test_mock_vittascience_steami_blocks(steami, screen_env, mic, monkeypatch, r
                 raise AssertionError(case) from error
             if block == "io_steami_waitForPress":
                 rig.later.clear()
-            if block == "io_steami_waitForButton":
+            if block == "io_steami_getPressedButton":
                 rig.later.clear()
             if block == "io_steami_getTicksDiff":
                 assert namespace["result"] == 6, case
-            if block in checked_results:
-                assert namespace["result"] == checked_results[block], case
+            if key in checked_results:
+                assert namespace["result"] == checked_results[key], case
             if block == "io_steami_hasFunction":
                 function = variant["fields"]["FUNCTION"].upper()
                 unsupported = release == "V1c" and function in {"LIGHT", "COLOR", "GESTURE"}
                 assert namespace["result"] is not unsupported, case
 
-    # A block that is only found under a name this test does not know would go unchecked.
+    # A checked block missing from the golden (renamed, removed) would go unchecked.
     assert set(checked_results) <= seen, set(checked_results) - seen
 
     if "io_steami_setBoardName" in extracts["extractions"]:
