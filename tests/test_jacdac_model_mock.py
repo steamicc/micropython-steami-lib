@@ -45,10 +45,28 @@ def test_event_counter_wraps_to_1():
     assert events[127][1] == 0x8000 | 1 << 8 | 1
 
 
+def test_announce_payload_is_the_one_of_the_kit_light_sensor():
+    module = make_module("light", ID)
+    for _ in range(14):
+        module.climb()
+    # Read on the kit A: status light, acks and broadcast supported, restart counter 15.
+    assert module.announce_payload() == bytes.fromhex("1f0300001c9adc17")
+
+
+def test_product_ids_are_those_of_the_kit_modules():
+    products = {"keycap": 926152985, "slider": 1054684252, "light": 1017391393}
+    products["magnet"] = 1018441315
+    for kind, product in products.items():
+        assert make_module(kind, ID).registers[(0, 0x181)] == struct.pack("<I", product), kind
+
+
 def test_make_module_ring_defaults():
     module = make_module("ring", ID)
     assert module.kind == "ring"
     assert module.registers[(1, 0x182)] == b"\x08\x00"
+    assert module.registers[(1, 0x001)] == b"\x64"  # brightness, u0.8
+    assert module.registers[(1, 0x007)] == b"\x4b\x00"  # max_power, 75 mA
+    assert module.registers[(1, 0x107)] == b"\x02"  # variant
     assert module.registers[(0, 0x181)] == struct.pack("<I", 924243657)
     assert len(module.registers[(1, 0x002)]) == 24
     other = make_module("ring", ID)

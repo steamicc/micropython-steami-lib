@@ -18,6 +18,7 @@ EVENT_COPIES = 3
 EVENT_SPACING_MS = 20
 CLICK_DOWN_MS = 50
 CLICK_PERIOD_MS = 100
+HOLD_MS = 500
 BUTTON_PRESSURE = 0x101
 NOT_VISIBLE = "restart not visible yet"
 NOTHING = ()  # what an idle call returns: shared, nothing allocated
@@ -63,6 +64,8 @@ class Slot:
         self.announced = 0  # restart counter of the last announce sent
         self.gets = 0
         self.dropped = 0
+        self.pressed_at = None  # when the button went down, None when it is up
+        self.next_hold = None
 
 
 def _percent(text, low):
@@ -87,6 +90,7 @@ class Emulator:
         self.events = []  # [due_ms, device_id, index, command, payload]
         self.delayed = []  # [due_ms, command line]
         self.next_announce = None  # earliest announce due, None when nothing announces
+        self.next_hold = None  # earliest hold event due, None when no button is down
         self.resets = 0  # counts `reset`, so that a delayed one is noticed by due()
         self.reset_stats()
 
@@ -157,10 +161,13 @@ class Emulator:
             or self.events
             or self.delayed
             or (upcoming is not None and now_ms - upcoming >= 0)
+            or (self.next_hold is not None and now_ms - self.next_hold >= 0)
         ):
             return NOTHING
         if self.delayed:
             self._run_delayed(now_ms)
+        if self.next_hold is not None and now_ms - self.next_hold >= 0:
+            self._send_holds(now_ms)
         out = self.answers
         self.answers = []
         upcoming = None
@@ -208,6 +215,22 @@ class Emulator:
         if self.resets == resets and later:
             self.delayed = later + self.delayed
 
+    def _send_holds(self, now_ms):
+        for slot in self.slots.values():
+            if slot.next_hold is not None and now_ms - slot.next_hold >= 0:
+                held = struct.pack("<I", slot.next_hold - slot.pressed_at)
+                self._send_event(slot, self._button_index(slot), 0x81, now_ms, held)
+                slot.next_hold += HOLD_MS
+        self._plan_holds()
+
+    def _plan_holds(self):
+        """Keep the earliest hold due, so that an idle due() has one time to compare."""
+        self.next_hold = None
+        for slot in self.slots.values():
+            when = slot.next_hold
+            if when is not None and (self.next_hold is None or when - self.next_hold < 0):
+                self.next_hold = when
+
     def _wake(self, when):
         """An announce is due at `when`: due() must not skip it."""
         if self.next_announce is None or when - self.next_announce < 0:
@@ -225,8 +248,8 @@ class Emulator:
         if len(args) < low or len(args) > high:
             raise ValueError("wrong number of arguments")
 
-    def _send_event(self, slot, index, code, now_ms):
-        packet = slot.model.event(index, code)
+    def _send_event(self, slot, index, code, now_ms, payload=b""):
+        packet = slot.model.event(index, code, payload)
         for copy in range(EVENT_COPIES):
             self.events.append(
                 [now_ms + copy * EVENT_SPACING_MS, slot.model.id, packet[0], packet[1], packet[2]]
@@ -243,7 +266,15 @@ class Emulator:
         index = self._button_index(slot)
         pressure = 65535 if down else 0
         slot.model.registers[(index, BUTTON_PRESSURE)] = struct.pack("<H", pressure)
-        self._send_event(slot, index, 0x01 if down else 0x02, now_ms)
+        if down:
+            slot.pressed_at = now_ms
+            slot.next_hold = now_ms + HOLD_MS
+            self._send_event(slot, index, 0x01, now_ms)
+        else:
+            held = 0 if slot.pressed_at is None else now_ms - slot.pressed_at
+            slot.pressed_at = slot.next_hold = None
+            self._send_event(slot, index, 0x02, now_ms, struct.pack("<I", held))
+        self._plan_holds()
 
     # Commands: each takes the words after the command name, returns a dict
 
@@ -257,6 +288,7 @@ class Emulator:
         self.events = []
         self.delayed = []
         self.next_announce = None
+        self.next_hold = None
         self.resets += 1
         return {}
 
@@ -304,6 +336,8 @@ class Emulator:
         model.restarts = 1
         model.counter = 0
         model.registers = make_module(slot.kind, model.id).registers
+        slot.pressed_at = slot.next_hold = None
+        self._plan_holds()
         slot.announced = 0
         slot.next_announce = now_ms
         self._wake(now_ms)

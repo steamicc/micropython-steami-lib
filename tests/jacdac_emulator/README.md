@@ -17,14 +17,18 @@ Design: `docs/superpowers/specs/2026-12-18-jacdac-emulator-design.md`.
 
 ## Limits
 
-- The emulator follows the **Jacdac specification**, not the KittenBot firmware. The real
-  modules restart under board traffic
+- The emulator follows the **Jacdac specification**, with the values read on a real kit A
+  (product ids, ring defaults, announce flags, button hold events), not the KittenBot
+  firmware. The real modules restart under board traffic
   ([micropython-steami-lib#784](https://github.com/steamicc/micropython-steami-lib/issues/784));
   the emulator does not.
 - A run on real modules (`tests/test_jacdac_hardware.py` and the bench protocol of #784)
   **stays required before each release of `lib/jacdac`**. The emulator suite does not
   replace it.
 - It does not run in CI (no runner has boards). It is run by hand on the bench.
+- Not measured on the kit: the number and spacing of the copies of an event (3 copies, 20 ms
+  apart here), the announce flags of the modules other than the Light Sensor, and the hold
+  events of the Rotary Button (taken from the Keycap Button).
 - It checks behaviour, not speed or the physical layer timing. Kit B modules (servo, relay,
   strip, power) are not emulated.
 

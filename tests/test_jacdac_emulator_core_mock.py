@@ -170,15 +170,89 @@ def test_press_and_release_set_pressure_and_send_event_copies():
     run(emu, "release " + ident, 2000)
     got = [p for t in range(2000, 2100, 5) for p in other(emu.due(t))]
     assert len(got) == 3
-    assert {p[1:] for p in got} == {(1, 0x8202, b"")}
+    assert {p[1:] for p in got} == {(1, 0x8202, struct.pack("<I", 1000))}  # how long it was down
     assert run(emu, "state " + ident)["registers"]["1:101"] == "0000"
+
+
+def button_events(emu, start, stop):
+    """(time, service index, code, payload, counter) of each event copy sent."""
+    got = []
+    for t in range(start, stop):
+        for _, index, command, payload in other(emu.due(t)):
+            got.append((t, index, command & 0xFF, payload, command >> 8 & 0x7F))
+    return got
+
+
+@pytest.mark.parametrize(("kind", "index"), [("keycap", 1), ("rotary", 2)])
+def test_held_button_sends_a_hold_every_500_ms(kind, index):
+    emu = Emulator()
+    ident = plug(emu, kind)
+    emu.due(0)
+    run(emu, "press " + ident, 1000)
+    got = button_events(emu, 1000, 2200)
+    run(emu, "release " + ident, 2200)
+    got += button_events(emu, 2200, 4000)
+    assert {event[1] for event in got} == {index}
+    assert [event[0] for event in got if event[2] == 0x81] == [1500, 1520, 1540, 2000, 2020, 2040]
+    # Each event has its own counter, shared by its copies; no hold after the release.
+    assert [event[2:] for event in got[::3]] == [
+        (0x01, b"", 1),
+        (0x81, bytes.fromhex("f4010000"), 2),
+        (0x81, bytes.fromhex("e8030000"), 3),
+        (0x02, struct.pack("<I", 1200), 4),
+    ]
+
+
+def test_click_is_too_short_for_a_hold_and_gives_its_duration():
+    emu = Emulator()
+    ident = plug(emu, "keycap")
+    emu.due(0)
+    run(emu, "click " + ident, 1000)
+    got = button_events(emu, 1000, 3000)
+    assert [event[2:4] for event in got[::3]] == [(0x01, b""), (0x02, struct.pack("<I", 50))]
+
+
+def test_two_held_buttons_keep_their_own_time():
+    emu = Emulator()
+    first, second = plug(emu, "keycap"), plug(emu, "keycap")
+    emu.due(0)
+    run(emu, "press " + first, 1000)
+    run(emu, "press " + second, 1200)
+    button_events(emu, 1000, 1300)  # the downs
+    got = button_events(emu, 1300, 1800)
+    assert [event[0] for event in got if event[2] == 0x81] == [1500, 1520, 1540, 1700, 1720, 1740]
+    run(emu, "release " + first, 1800)
+    got = button_events(emu, 1800, 2300)
+    assert [event[0] for event in got if event[2] == 0x81] == [2200, 2220, 2240]
+
+
+def test_release_without_a_press_has_a_zero_duration():
+    emu = Emulator()
+    ident = plug(emu, "keycap")
+    emu.due(0)
+    run(emu, "release " + ident, 1000)
+    assert button_events(emu, 1000, 1001) == [(1000, 1, 0x02, bytes(4), 1)]
+
+
+def test_restart_and_reset_end_a_hold():
+    emu = Emulator()
+    ident = plug(emu, "keycap")
+    emu.due(0)
+    emu.due(500)
+    run(emu, "press " + ident, 600)
+    button_events(emu, 600, 700)
+    run(emu, "restart " + ident, 700)
+    assert button_events(emu, 700, 2000) == []
+    run(emu, "press " + ident, 2000)
+    run(emu, "reset", 2001)
+    assert all(emu.due(t) is NOTHING for t in range(2001, 3000))
 
 
 def test_event_counter_wraps_after_127():
     emu = Emulator()
-    ident = plug(emu, "keycap")
+    ident = plug(emu, "magnet")  # no hold events between two gestures
     for n in range(128):
-        run(emu, "press " + ident, n * 1000)
+        run(emu, "magnet %s in" % ident, n * 1000)
         packets = emu.due(n * 1000 + 100)
         assert packets
     assert (packets[-1][2] >> 8) & 0x7F == 1
@@ -322,7 +396,7 @@ def test_restart_refused_until_a_counter_above_1_was_announced():
     assert len(packets) == 1 and packets[0][2] == 0x0000
     assert packets[0][3][0] & 0x0F == 1
     state = run(emu, "state " + ident)
-    assert state["registers"]["1:001"] == "0000"
+    assert state["registers"]["1:001"] == "64"
     assert state["restarts"] == 1  # the last counter announced: what the library saw
     assert emu.execute("restart " + ident, 530) == "ERR restart not visible yet"
 
