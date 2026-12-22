@@ -31,6 +31,7 @@ class EmulatorBus(Bus):
         super().__init__(uart, tx, tx_complete)
         self._emulator = emulator
         self.last_rx = ticks_ms()
+        self.now_ms = 0  # the emulator's clock, set by step(): not the ticks
         self._dirty = False
 
     def _write(self, frame):
@@ -68,7 +69,6 @@ class EmulatorBus(Bus):
         pending = -1  # first place where a frame may still be arriving
         dirty = self._dirty  # bytes other than 0x00 skipped since the last whole frame
         dirty_at_pending = False
-        now = ticks_ms()
         while i + 12 <= n:
             end = frame_end(buf, i, n)
             if end < 0:
@@ -87,7 +87,7 @@ class EmulatorBus(Bus):
                 bytes(buf[i + 4 : i + 12]),
                 [(p[2], p[3], p[4]) for p in iter_packets(buf, i, end)],
                 buf[i] | buf[i + 1] << 8,
-                now,
+                self.now_ms,
             )
             i = end
             pending = -1  # a whole frame after it: that start was noise
@@ -105,6 +105,7 @@ def step(bus, emulator, reader, data, now_ms):
     ticks of the bus. An idle turn allocates nothing and returns NOTHING.
     """
     out = None
+    bus.now_ms = now_ms
     try:
         bus.poll()
         if not bus._uart.any() and ticks_diff(ticks_ms(), bus.last_rx) >= QUIET_MS:

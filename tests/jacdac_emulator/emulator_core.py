@@ -10,10 +10,11 @@ import binascii
 import json
 import struct
 
-from jacdac_model import KINDS, make_module
+from jacdac_model import KINDS, READING, STREAMING_SAMPLES, make_module
 
 MAX_LOG = 32
-ANNOUNCE_MS = 500
+ANNOUNCE_MS = 523  # the kit modules: 522 to 524
+STREAM_MS = 102  # between two readings sent by a module, whatever streaming_interval says
 EVENT_COPIES = 3
 EVENT_SPACING_MS = 20
 CLICK_DOWN_MS = 50
@@ -66,6 +67,7 @@ class Slot:
         self.dropped = 0
         self.pressed_at = None  # when the button went down, None when it is up
         self.next_hold = None
+        self.streams = {}  # service index -> when its next reading is due
 
 
 def _percent(text, low):
@@ -91,6 +93,7 @@ class Emulator:
         self.delayed = []  # [due_ms, command line]
         self.next_announce = None  # earliest announce due, None when nothing announces
         self.next_hold = None  # earliest hold event due, None when no button is down
+        self.next_stream = None  # earliest reading due, None when no service streams
         self.resets = 0  # counts `reset`, so that a delayed one is noticed by due()
         self.reset_stats()
 
@@ -140,6 +143,8 @@ class Emulator:
                     slot.gets += 1
                 for answer in model.handle(flags, device_id, index, command, payload, crc):
                     self.answers.append((ident, answer[0], answer[1], answer[2]))
+                if addressed and command == 0x2000 | STREAMING_SAMPLES:
+                    self._stream(slot, index, now_ms)
         for slot in self.slots.values():
             self._trim(slot)
 
@@ -162,6 +167,7 @@ class Emulator:
             or self.delayed
             or (upcoming is not None and now_ms - upcoming >= 0)
             or (self.next_hold is not None and now_ms - self.next_hold >= 0)
+            or (self.next_stream is not None and now_ms - self.next_stream >= 0)
         ):
             return NOTHING
         if self.delayed:
@@ -197,6 +203,8 @@ class Emulator:
                 else:
                     events.append(item)
             self.events = events
+        if self.next_stream is not None and now_ms - self.next_stream >= 0:
+            self._send_readings(out, now_ms)
         return out or NOTHING
 
     def _run_delayed(self, now_ms):
@@ -230,6 +238,40 @@ class Emulator:
             when = slot.next_hold
             if when is not None and (self.next_hold is None or when - self.next_hold < 0):
                 self.next_hold = when
+
+    def _stream(self, slot, index, now_ms):
+        """The board wrote streaming_samples: readings start one period later, 0 stops them."""
+        left = slot.model.registers.get((index, STREAMING_SAMPLES))
+        if left is None:
+            return  # not a sensor service
+        if left and left[0]:
+            slot.streams[index] = now_ms + STREAM_MS
+        else:
+            slot.streams.pop(index, None)
+        self._plan_streams()
+
+    def _send_readings(self, out, now_ms):
+        for ident, slot in self.slots.items():
+            model = slot.model
+            for index in list(slot.streams):
+                if now_ms - slot.streams[index] < 0:
+                    continue
+                if not model.silent:
+                    out.append((ident, index, 0x1000 | READING, model.registers[(index, READING)]))
+                left = model.registers[(index, STREAMING_SAMPLES)][0] - 1
+                model.registers[(index, STREAMING_SAMPLES)] = bytes((left,))
+                if left:
+                    slot.streams[index] += STREAM_MS
+                else:
+                    del slot.streams[index]
+        self._plan_streams()
+
+    def _plan_streams(self):
+        self.next_stream = None
+        for slot in self.slots.values():
+            for when in slot.streams.values():
+                if self.next_stream is None or when - self.next_stream < 0:
+                    self.next_stream = when
 
     def _wake(self, when):
         """An announce is due at `when`: due() must not skip it."""
@@ -289,6 +331,7 @@ class Emulator:
         self.delayed = []
         self.next_announce = None
         self.next_hold = None
+        self.next_stream = None
         self.resets += 1
         return {}
 
@@ -338,6 +381,8 @@ class Emulator:
         model.registers = make_module(slot.kind, model.id).registers
         slot.pressed_at = slot.next_hold = None
         self._plan_holds()
+        slot.streams = {}
+        self._plan_streams()
         slot.announced = 0
         slot.next_announce = now_ms
         self._wake(now_ms)

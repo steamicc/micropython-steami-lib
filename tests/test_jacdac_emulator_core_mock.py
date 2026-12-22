@@ -68,13 +68,13 @@ def test_plug_explicit_id_and_duplicates():
     assert emu.execute("plug keycap 0102", 0).startswith("ERR ")
 
 
-def test_announces_at_plug_time_and_every_500_ms():
+def test_announces_at_plug_time_and_every_523_ms():
     emu = Emulator()
     ident = plug(emu, "keycap", now=100)
     seen = []
-    for t in range(100, 1700, 10):
+    for t in range(100, 1700):
         seen.extend((t, packet) for packet in emu.due(t))
-    assert [t for t, _ in seen] == [100, 600, 1100, 1600]
+    assert [t for t, _ in seen] == [100, 623, 1146, 1669]
     device, index, command, payload = seen[0][1]
     assert (device, index, command) == (bytes.fromhex(ident), 0, 0x0000)
     assert [p[3][0] & 0x0F for _, p in seen] == [1, 2, 3, 4]
@@ -86,9 +86,9 @@ def test_each_module_announces_from_its_own_plug_time():
     plug(emu, "keycap", now=0)
     plug(emu, "slider", now=200)
     times = []
-    for t in range(0, 800, 10):
+    for t in range(800):
         times += [t] * len(emu.due(t))
-    assert times == [0, 200, 500, 700]
+    assert times == [0, 200, 523, 723]
 
 
 def test_unplug_stops_announcing_and_replug_resumes_at_once():
@@ -212,6 +212,68 @@ def test_click_is_too_short_for_a_hold_and_gives_its_duration():
     assert [event[2:4] for event in got[::3]] == [(0x01, b""), (0x02, struct.pack("<I", 50))]
 
 
+def subscribe(emu, ident, index, samples, now):
+    emu.receive(0x03, bytes.fromhex(ident), [(index, 0x2003, bytes([samples]))], 0xBEEF, now)
+
+
+def reports(emu, start, stop):
+    """(time, service index, payload) of each reading sent by itself."""
+    got = []
+    for t in range(start, stop):
+        got += [(t, p[1], p[3]) for p in emu.due(t) if p[2] == 0x1101]
+    return got
+
+
+def test_streaming_sends_the_asked_samples_every_102_ms_then_stops():
+    emu = Emulator()
+    ident = plug(emu, "slider")
+    run(emu, "level %s 50" % ident)
+    emu.due(0)
+    subscribe(emu, ident, 1, 3, 1000)
+    assert reports(emu, 1000, 1200) == [(1102, 1, b"\x00\x80")]
+    assert run(emu, "state " + ident)["registers"]["1:003"] == "02"  # the samples left
+    run(emu, "level %s 100" % ident)  # the current value is sent
+    assert reports(emu, 1200, 3000) == [(1204, 1, b"\x00\xff"), (1306, 1, b"\x00\xff")]
+    assert run(emu, "state " + ident)["registers"]["1:003"] == "00"
+
+
+def test_streaming_runs_per_service_and_zero_stops_it():
+    emu = Emulator()
+    ident = plug(emu, "rotary")
+    emu.due(0)
+    subscribe(emu, ident, 1, 255, 1000)
+    subscribe(emu, ident, 2, 255, 1050)
+    got = reports(emu, 1000, 1250)
+    assert got == [(1102, 1, bytes(4)), (1152, 2, bytes(2)), (1204, 1, bytes(4))]
+    subscribe(emu, ident, 1, 0, 1250)
+    assert [event[1] for event in reports(emu, 1250, 1500)] == [2, 2, 2]
+
+
+def test_a_restart_or_an_unplugged_module_sends_no_reading():
+    emu = Emulator()
+    ident = plug(emu, "slider")
+    emu.due(0)
+    emu.due(523)
+    subscribe(emu, ident, 1, 255, 600)
+    run(emu, "unplug " + ident, 650)
+    assert reports(emu, 650, 900) == []
+    run(emu, "replug " + ident, 900)
+    assert reports(emu, 900, 1100) != []
+    run(emu, "restart " + ident, 1100)
+    assert reports(emu, 1100, 2000) == []
+    assert run(emu, "state " + ident)["registers"]["1:003"] == "00"
+
+
+def test_ring_acks_a_streaming_request_and_sends_nothing():
+    emu = Emulator()
+    ident = plug(emu, "ring")
+    emu.due(0)
+    subscribe(emu, ident, 1, 255, 10)
+    assert emu.due(10) == [(bytes.fromhex(ident), 0x3F, 0xBEEF, b"")]
+    assert reports(emu, 11, 500) == []
+    assert "1:003" not in run(emu, "state " + ident)["registers"]
+
+
 def test_two_held_buttons_keep_their_own_time():
     emu = Emulator()
     first, second = plug(emu, "keycap"), plug(emu, "keycap")
@@ -238,7 +300,7 @@ def test_restart_and_reset_end_a_hold():
     emu = Emulator()
     ident = plug(emu, "keycap")
     emu.due(0)
-    emu.due(500)
+    emu.due(523)
     run(emu, "press " + ident, 600)
     button_events(emu, 600, 700)
     run(emu, "restart " + ident, 700)
@@ -388,24 +450,24 @@ def test_restart_refused_until_a_counter_above_1_was_announced():
     assert emu.execute("restart " + ident, 0).startswith("ERR restart not visible yet")
     emu.due(0)  # announces counter 1
     assert emu.execute("restart " + ident, 10) == "ERR restart not visible yet"
-    emu.due(500)  # announces counter 2
-    emu.receive(0x03, bytes.fromhex(ident), [(1, 0x2001, b"\x09\x00")], 1, 510)
-    emu.due(510)
-    assert emu.execute("restart " + ident, 520) == "OK {}"
-    packets = emu.due(520)
+    emu.due(523)  # announces counter 2
+    emu.receive(0x03, bytes.fromhex(ident), [(1, 0x2001, b"\x09\x00")], 1, 530)
+    emu.due(530)
+    assert emu.execute("restart " + ident, 540) == "OK {}"
+    packets = emu.due(540)
     assert len(packets) == 1 and packets[0][2] == 0x0000
     assert packets[0][3][0] & 0x0F == 1
     state = run(emu, "state " + ident)
     assert state["registers"]["1:001"] == "64"
     assert state["restarts"] == 1  # the last counter announced: what the library saw
-    assert emu.execute("restart " + ident, 530) == "ERR restart not visible yet"
+    assert emu.execute("restart " + ident, 550) == "ERR restart not visible yet"
 
 
 def test_restart_resets_event_counter_and_registers():
     emu = Emulator()
     ident = plug(emu, "keycap")
     emu.due(0)
-    emu.due(500)
+    emu.due(523)
     run(emu, "press " + ident, 600)
     emu.due(600)
     run(emu, "restart " + ident, 700)
@@ -499,11 +561,15 @@ def test_idle_due_returns_the_shared_empty_value_and_keeps_its_lists():
     emu.due(20)
     emu.due(40)  # announce and the three event copies are out
     lists = (emu.answers, emu.events, emu.delayed)
-    for t in range(41, 500):
+    run(emu, "release " + ident, 41)
+    for t in (41, 61, 81):
+        assert emu.due(t)  # the copies of the up
+    lists = (emu.answers, emu.events, emu.delayed)
+    for t in range(82, 523):
         assert emu.due(t) is NOTHING, t
     assert (emu.answers, emu.events, emu.delayed) == lists
     assert all(a is b for a, b in zip((emu.answers, emu.events, emu.delayed), lists))
-    assert emu.due(500)  # the next announce is still due on time
+    assert emu.due(523)  # the next announce is still due on time
 
 
 def test_announce_wakes_up_after_plug_replug_and_restart():
@@ -548,7 +614,7 @@ def test_restart_of_an_unplugged_module_is_an_error():
     emu = Emulator()
     ident = plug(emu, "keycap")
     emu.due(0)
-    emu.due(500)  # counter 2 announced
+    emu.due(523)  # counter 2 announced
     run(emu, "unplug " + ident, 600)
     assert emu.execute("restart " + ident, 700) == "ERR module is unplugged"
 

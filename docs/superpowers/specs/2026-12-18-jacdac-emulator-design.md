@@ -198,9 +198,15 @@ mock tests):
 | magnet | magnetic field level `0x12FE180F` | 1018441315 | `0x101` strength i1.15 |
 | ring | LED `0x1609D4F0` | 924243657 | `0x182` num_pixels (8), `0x001` brightness (`0x64`), `0x002` pixels, `0x007` max_power (75 mA), `0x107` variant (2) |
 
-Control service (index 0): announce (every 500 ms, restart counter in the low 4 bits of the
+Every sensor service also answers `0x003` (streaming_samples, 0) and `0x004`
+(streaming_interval, 100 ms). Writing N to `0x003` sends N readings of `0x101`, one every
+102 ms, and counts `0x003` down to 0. A button answers `0x180` = 0; the rotary encoder `0x180` =
+20 and `0x181` = 1; the slider and the magnet `0x107` = 1; the ring `0x180` = its brightness. A
+set of a register the service lacks is acked and dropped. All read on the kit.
+
+Control service (index 0): announce (every 523 ms, restart counter in the low 4 bits of the
 flags, climbing to 15 then staying, as `Bus._announce` expects; the other flags are `0x0310`:
-status light, acks and broadcast supported, as read on the kit Light Sensor), `0x181` product identifier,
+status light, acks and broadcast supported, as read on the kit), `0x181` product identifier,
 command `0x81` identify (recorded).
 
 Behaviour, as `FakeJacdacDevice` today:
@@ -240,7 +246,7 @@ attributes (every existing mock test passes unchanged) and uses the model inside
   `EmulatorBus._write(frame)` equals that of `Bus._write(frame)` with the `disable_irq` and
   `enable_irq` entries removed.
 - Main loop: poll the UART; answer the frames addressed to a plugged module; send due announces
-  (each module on its own 500 ms phase, so announces do not all collide); send due event
+  (each module on its own 523 ms phase, so announces do not all collide); send due event
   repeats and delayed actions; read a command line if one is complete (`select.poll` on
   `sys.stdin`, no blocking read) and print its answer. Ctrl-C stops it.
 - Before sending, `Bus._write` already waits for the line to be free; the emulator does not

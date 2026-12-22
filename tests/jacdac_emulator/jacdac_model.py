@@ -7,22 +7,39 @@ packets to answer and holds the state; it does not build frames.
 import struct
 
 BUTTON = 0x1473A263
-# Read on the kit Light Sensor: status light 0x10, acks 0x100 and broadcast 0x200 supported.
+# Read on the kit: status light 0x10, acks 0x100 and broadcast 0x200 supported.
 ANNOUNCE_FLAGS = 0x0310
 
+# Registers shared by the services: (index, register) keys are built by _sensor.
+STREAMING_SAMPLES = 0x003
+READING = 0x101
+
+
+def _sensor(index, reading, extra=()):
+    """The registers a sensor service of the kit answers, reading included."""
+    registers = {
+        (index, STREAMING_SAMPLES): b"\x00",
+        (index, 0x004): b"\x64\x00\x00\x00",  # streaming_interval, 100 ms
+        (index, READING): reading,
+    }
+    for reg, value in extra:
+        registers[(index, reg)] = value
+    return registers
+
+
+_BUTTON_EXTRA = ((0x180, b"\x00"),)  # analog: no
+_ROTARY = _sensor(1, b"\x00\x00\x00\x00", ((0x180, b"\x14\x00"), (0x181, b"\x01")))  # 20 clicks
+_ROTARY.update(_sensor(2, b"\x00\x00", _BUTTON_EXTRA))
+_VARIANT_1 = ((0x107, b"\x01"),)
+
 # kind: (number, service classes, product id, default registers), as read on the kit A.
-# The kit Rotary Button and RGB Ring gave no product id: theirs come from the Jacdac catalog.
+# The variant of the Light Sensor was not read: it has none here.
 KINDS = {
-    "keycap": (1, (BUTTON,), 926152985, {(1, 0x101): b"\x00\x00"}),
-    "rotary": (
-        2,
-        (0x10FA29C9, BUTTON),
-        984959466,
-        {(1, 0x101): b"\x00\x00\x00\x00", (2, 0x101): b"\x00\x00"},
-    ),
-    "slider": (3, (0x1F274746,), 1054684252, {(1, 0x101): b"\x00\x00"}),
-    "light": (4, (0x17DC9A1C,), 1017391393, {(1, 0x101): b"\x00\x00"}),
-    "magnet": (5, (0x12FE180F,), 1018441315, {(1, 0x101): b"\x00\x00"}),
+    "keycap": (1, (BUTTON,), 926152985, _sensor(1, b"\x00\x00", _BUTTON_EXTRA)),
+    "rotary": (2, (0x10FA29C9, BUTTON), 984959466, _ROTARY),
+    "slider": (3, (0x1F274746,), 1054684252, _sensor(1, b"\x00\x00", _VARIANT_1)),
+    "light": (4, (0x17DC9A1C,), 1017391393, _sensor(1, b"\x00\x00")),
+    "magnet": (5, (0x12FE180F,), 1018441315, _sensor(1, b"\x00\x00", _VARIANT_1)),
     "ring": (
         6,
         (0x1609D4F0,),
@@ -33,6 +50,7 @@ KINDS = {
             (1, 0x002): bytes(24),
             (1, 0x007): b"\x4b\x00",  # max_power, 75 mA
             (1, 0x107): b"\x02",  # variant
+            (1, 0x180): b"\x64",  # actual brightness
         },
     ),
 }
@@ -107,7 +125,10 @@ class ModuleModel:
             self.attempts += 1
             if self.attempts > self.ack_after:
                 self.writes.append((index, reg, payload))
-                self.registers[(index, reg)] = payload
+                if (index, reg) in self.registers:  # else acked and dropped, as the kit does
+                    self.registers[(index, reg)] = payload
+                    if self.kind == "ring" and reg == 0x001:
+                        self.registers[(1, 0x180)] = payload  # the power cap is not modelled
                 if flags & 0x02 and self.acks:
                     out.append((0x3F, crc, b""))
         else:
