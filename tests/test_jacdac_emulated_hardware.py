@@ -200,11 +200,13 @@ def test_keycap_press_count_and_hold_hardware(emu, bridge):
         "three = button.get_presses()\n"
         "button.was_released()\n"  # the clicks' releases are not the hold's
         "print('SYNC hold')\n"
-        "sleep_ms(500)\n"
+        "sleep_ms(1300)\n"  # two hold events (0x81), neither a press nor a release
         "held = button.is_pressed()\n"
+        "early = button.was_released()\n"
         "print('SYNC release')\n"
         "sleep_ms(500)\n"
         "result = {'first': first, 'again': again, 'three': three, 'held': held,\n"
+        "          'early': early, 'presses': button.get_presses(),\n"
         "          'after': button.is_pressed(), 'released': button.was_released()}\n"
     )
     result, _ = run(
@@ -222,6 +224,8 @@ def test_keycap_press_count_and_hold_hardware(emu, bridge):
         "again": False,
         "three": 3,
         "held": True,
+        "early": False,
+        "presses": 1,
         "after": False,
         "released": True,
     }

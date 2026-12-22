@@ -7,8 +7,11 @@ packets to answer and holds the state; it does not build frames.
 import struct
 
 BUTTON = 0x1473A263
+# Read on the kit Light Sensor: status light 0x10, acks 0x100 and broadcast 0x200 supported.
+ANNOUNCE_FLAGS = 0x0310
 
-# kind: (number, service classes, product id, default registers)
+# kind: (number, service classes, product id, default registers), as read on the kit A.
+# The kit Rotary Button and RGB Ring gave no product id: theirs come from the Jacdac catalog.
 KINDS = {
     "keycap": (1, (BUTTON,), 926152985, {(1, 0x101): b"\x00\x00"}),
     "rotary": (
@@ -18,17 +21,18 @@ KINDS = {
         {(1, 0x101): b"\x00\x00\x00\x00", (2, 0x101): b"\x00\x00"},
     ),
     "slider": (3, (0x1F274746,), 1054684252, {(1, 0x101): b"\x00\x00"}),
-    "light": (4, (0x17DC9A1C,), 973683863, {(1, 0x101): b"\x00\x00"}),
-    "magnet": (5, (0x12FE180F,), 881631743, {(1, 0x101): b"\x00\x00"}),
+    "light": (4, (0x17DC9A1C,), 1017391393, {(1, 0x101): b"\x00\x00"}),
+    "magnet": (5, (0x12FE180F,), 1018441315, {(1, 0x101): b"\x00\x00"}),
     "ring": (
         6,
         (0x1609D4F0,),
         924243657,
         {
             (1, 0x182): b"\x08\x00",
-            (1, 0x001): b"\x00\x00",
+            (1, 0x001): b"\x64",  # brightness, u0.8
             (1, 0x002): bytes(24),
-            (1, 0x007): b"\xc8\x00",
+            (1, 0x007): b"\x4b\x00",  # max_power, 75 mA
+            (1, 0x107): b"\x02",  # variant
         },
     ),
 }
@@ -72,7 +76,7 @@ class ModuleModel:
         self.kind = None
 
     def announce_payload(self):
-        payload = struct.pack("<HBB", self.restarts & 0x0F, 0, 0)
+        payload = struct.pack("<HBB", ANNOUNCE_FLAGS | self.restarts & 0x0F, 0, 0)
         for service in self.services:
             payload += struct.pack("<I", service)
         return payload

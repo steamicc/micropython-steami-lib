@@ -194,12 +194,13 @@ mock tests):
 | keycap | button `0x1473A263` | 926152985 | `0x101` pressure u0.16 |
 | rotary | rotary encoder `0x10FA29C9`, button `0x1473A263` | 984959466 | `0x101` position i32; service 2 `0x101` pressure |
 | slider | potentiometer `0x1F274746` | 1054684252 | `0x101` position u0.16, 8-bit steps |
-| light | light level `0x17DC9A1C` | 973683863 | `0x101` reading u0.16 |
-| magnet | magnetic field level `0x12FE180F` | 881631743 | `0x101` strength i1.15 |
-| ring | LED `0x1609D4F0` | 924243657 | `0x182` num_pixels (8), `0x001` brightness, `0x002` pixels, `0x007` max_power |
+| light | light level `0x17DC9A1C` | 1017391393 | `0x101` reading u0.16 |
+| magnet | magnetic field level `0x12FE180F` | 1018441315 | `0x101` strength i1.15 |
+| ring | LED `0x1609D4F0` | 924243657 | `0x182` num_pixels (8), `0x001` brightness (`0x64`), `0x002` pixels, `0x007` max_power (75 mA), `0x107` variant (2) |
 
 Control service (index 0): announce (every 500 ms, restart counter in the low 4 bits of the
-flags, climbing to 15 then staying, as `Bus._announce` expects), `0x181` product identifier,
+flags, climbing to 15 then staying, as `Bus._announce` expects; the other flags are `0x0310`:
+status light, acks and broadcast supported, as read on the kit Light Sensor), `0x181` product identifier,
 command `0x81` identify (recorded).
 
 Behaviour, as `FakeJacdacDevice` today:
@@ -209,6 +210,9 @@ Behaviour, as `FakeJacdacDevice` today:
   frame asks for it. A ring with 8 pixels takes a `0x002` write of 24 bytes.
 - An event: command `0x8000 | counter << 8 | code`, counter 1 to 127 then back to 1, sent three
   times (the copies spaced about 20 ms apart: the builder checks the spacing against jacdac-c).
+- A button held down sends a hold event (`0x81`) every 500 ms, with the time since the press
+  (u32, ms); its up event (`0x02`) carries how long it was down (u32, ms). The down event and
+  the magnet's events have no payload. Read on the kit Keycap Button.
 - Frames with the command flag addressed to another id are ignored; broadcasts are handled as
   `FakeJacdacDevice` does (kit modules ignore the announce request); frames without the command
   flag (the emulator's own echo, other modules) are ignored.
