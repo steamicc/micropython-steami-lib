@@ -23,6 +23,12 @@ class FakePin:
             return self._value
         self._value = val
 
+    def on(self):
+        self._value = 1
+
+    def off(self):
+        self._value = 0
+
     def init(self, mode=IN, pull=None, *, value=None):
         self._mode = mode
         self._pull = pull
