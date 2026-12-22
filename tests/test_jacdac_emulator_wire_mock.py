@@ -1,5 +1,6 @@
 """The Jacdac module emulator on a simulated wire, against the real lib/jacdac client."""
 
+import itertools
 import json
 import sys
 
@@ -31,12 +32,18 @@ class Rig:
         self.pending = []
         self.replies = []
         self.step = board.step
+        # As on the board: the emulator counts its own ms from 0, the bus reads the raw ticks.
+        self.clock.us += 7_000_000
+        self.start = self.clock.ticks_ms()
+        self.bus.last_rx = self.start
         self.wire.on_tick.append(self.on_tick)
+
+    def now(self):
+        return self.clock.ticks_ms() - self.start
 
     def on_tick(self):
         data = self.pending.pop(0) if self.pending else ""
-        now = self.clock.ticks_ms()
-        self.replies.extend(self.step(self.bus, self.emulator, self.reader, data, now))
+        self.replies.extend(self.step(self.bus, self.emulator, self.reader, data, self.now()))
 
     def cmd(self, line, wait_ms=5):
         self.pending.append(line + "\n")
@@ -86,6 +93,28 @@ def test_get_and_set_round_trip(rig):
     writes = {(i, r): bytes.fromhex(v) for i, r, v in state["writes"]}
     assert writes[(1, 0x02)] == bytes([0, 0, 255] * 8)
     assert writes[(1, 0x01)] == bytes([26])
+
+
+def test_streaming_asked_by_the_board_reaches_it(rig):
+    ident = rig.plug("slider")
+    rig.discover()
+    bus = rig.jd._bus
+    seen = []
+    packet = bus._packet
+
+    def spy(flags, device_id, service_index, command, payload):
+        if not flags & 1 and command == 0x1101:
+            seen.append(rig.now())
+        packet(flags, device_id, service_index, command, payload)
+
+    bus._packet = spy
+    assert bus.set(bus.devices()[0], 1, 0x003, b"\x03")
+    for _ in range(500):
+        rig.clock.advance(1000)
+        bus.poll()
+    assert len(seen) == 3
+    assert [b - a for a, b in itertools.pairwise(seen)] == pytest.approx([102, 102], abs=3)
+    assert rig.cmd("state " + ident)["registers"]["1:003"] == "00"
 
 
 def test_click_is_counted(rig):
@@ -242,7 +271,7 @@ def test_idle_step_returns_the_shared_empty_value(rig):
 
     ident = rig.plug("keycap")
     rig.clock.advance(10_000)  # first announce out
-    now = rig.clock.ticks_ms()
+    now = rig.now()
     assert rig.step(rig.bus, rig.emulator, rig.reader, "", now) is NOTHING
     assert rig.cmd("state " + ident)["plugged"] is True
 
@@ -260,14 +289,14 @@ def test_quiet_rule_defers_everything_for_2_ms_after_a_received_byte(rig):
 
     rig.wire.inject(get_frame(ident))  # a get from the board
     rig.clock.us += 100  # no tick: the loop has not run
-    now = rig.clock.ticks_ms()
+    now = rig.now()
     rig.step(rig.bus, rig.emulator, rig.reader, "", now)  # reads the get, queues the answer
     assert sent() == [] and rig.emulator.answers  # a byte just came: nothing goes out
     rig.clock.us += (board.QUIET_MS - 1) * 1000
-    rig.step(rig.bus, rig.emulator, rig.reader, "", rig.clock.ticks_ms())
+    rig.step(rig.bus, rig.emulator, rig.reader, "", rig.now())
     assert sent() == []
     rig.clock.us += 1000
-    rig.step(rig.bus, rig.emulator, rig.reader, "", rig.clock.ticks_ms())
+    rig.step(rig.bus, rig.emulator, rig.reader, "", rig.now())
     assert len(sent()) == 1  # the answer, 2 ms after the last byte
 
 
@@ -278,12 +307,12 @@ def test_announce_is_deferred_while_the_line_is_busy(rig):
     rig.clock.advance(5_000)
     rig.wire.on_tick.remove(rig.on_tick)
     rig.wire.log.clear()
-    rig.clock.us += 500_000  # next announce due
+    rig.clock.us += 523_000  # next announce due
     rig.wire.inject(get_frame("0102030405060708"))  # traffic for another device
-    rig.step(rig.bus, rig.emulator, rig.reader, "", rig.clock.ticks_ms())
+    rig.step(rig.bus, rig.emulator, rig.reader, "", rig.now())
     assert [e for e in rig.wire.log if e[0] == "write"] == []
     rig.clock.us += board.QUIET_MS * 1000
-    rig.step(rig.bus, rig.emulator, rig.reader, "", rig.clock.ticks_ms())
+    rig.step(rig.bus, rig.emulator, rig.reader, "", rig.now())
     writes = [e[1] for e in rig.wire.log if e[0] == "write"]
     assert len(writes) == 1 and writes[0][4:12] == bytes.fromhex(ident)
 

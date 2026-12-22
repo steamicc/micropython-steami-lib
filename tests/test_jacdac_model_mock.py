@@ -74,6 +74,40 @@ def test_make_module_ring_defaults():
     assert module.registers[(1, 0x182)] == b"\x08\x00"
 
 
+def test_registers_are_those_the_kit_modules_answer():
+    def answers(kind, index):
+        module = make_module(kind, ID)
+        found = {}
+        for reg in range(1, 0x190):
+            for _, _, payload in module.handle(0x01, ID, index, 0x1000 | reg, b"", 0):
+                found[reg] = payload.hex()
+        return found
+
+    sensor = {0x003: "00", 0x004: "64000000"}
+    button = {**sensor, 0x101: "0000", 0x180: "00"}
+    assert answers("keycap", 1) == button
+    assert answers("rotary", 1) == {**sensor, 0x101: "00000000", 0x180: "1400", 0x181: "01"}
+    assert answers("rotary", 2) == button
+    assert answers("slider", 1) == {**sensor, 0x101: "0000", 0x107: "01"}
+    assert answers("magnet", 1) == {**sensor, 0x101: "0000", 0x107: "01"}
+    assert answers("light", 1) == {**sensor, 0x101: "0000"}  # its variant was not read
+    ring = {0x001: "64", 0x002: "00" * 24, 0x007: "4b00", 0x107: "02", 0x180: "64", 0x182: "0800"}
+    assert answers("ring", 1) == ring
+
+
+def test_ring_actual_brightness_follows_the_brightness():
+    module = make_module("ring", ID)
+    module.handle(0x01, ID, 1, 0x2001, b"\x1a", 0)
+    assert module.registers[(1, 0x180)] == b"\x1a"
+
+
+def test_set_of_a_register_the_service_lacks_is_acked_and_dropped():
+    module = make_module("ring", ID)
+    assert module.handle(0x03, ID, 1, 0x2003, b"\xff", 0xBEEF) == [(0x3F, 0xBEEF, b"")]
+    assert module.writes == [(1, 0x003, b"\xff")]
+    assert module.handle(0x01, ID, 1, 0x1003, b"", 0) == []
+
+
 def test_frames_without_command_flag_are_ignored():
     module = ModuleModel(ID, (0x1473A263,), {0x101: b"\x01\x00"})
     assert module.handle(0x00, ID, 1, 0x1101, b"", 0) == []
