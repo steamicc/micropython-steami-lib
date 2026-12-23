@@ -147,6 +147,10 @@ micropython-firmware: $(MPY_DIR) ## Build MicroPython firmware with current driv
 	$(MAKE) -C $(STM32_DIR) BOARD=$(BOARD)
 	@echo "Firmware ready: $(STM32_DIR)/build-$(BOARD)/firmware.hex"
 
+.PHONY: firmware-names
+firmware-names: ## Write the names that MicroPython has, read in the firmware (after micropython-firmware)
+	$(PYTHON) scripts/firmware_names.py $(STM32_DIR)/build-$(BOARD)/firmware.elf --fork $(MPY_DIR)
+
 .PHONY: micropython-update
 micropython-update: $(MPY_DIR) ## Update the MicroPython clone and board-specific submodules
 	@set -e
