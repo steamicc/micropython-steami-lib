@@ -8,7 +8,7 @@ counter and signal strength. Press Ctrl-C to stop.
 
 The frame is the one of the BLE scenarios (name, then an int16 in the
 manufacturer data): the Arduino sketches and the scenarios hear it too.
-Advertising and listening alternate inside Radio (about 0.6 s per cycle),
+Advertising and listening alternate inside Radio (0.2 to 0.7 s per cycle),
 so a counter can arrive a second late.
 """
 

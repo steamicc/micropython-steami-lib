@@ -6,6 +6,7 @@ clock drives time.ticks_ms(), time.sleep_ms(), the one-shot machine.Timer
 and the end of the timed scans, one millisecond at a time.
 """
 
+import random
 import struct
 
 import pytest
@@ -227,7 +228,7 @@ def test_mock_value_out_of_range_raises_value_error(rig, value, size):
 def test_mock_advertising_alone_is_continuous_and_non_connectable(rig):
     radio = rig.Radio()
     radio.advertise("STeaMi-S", 5)
-    assert rig.ble.advertising == (100000, scenario_frame("STeaMi-S", b"\x05\x00"), False)
+    assert rig.ble.advertising == (30000, scenario_frame("STeaMi-S", b"\x05\x00"), False)
     assert rig.armed() == []
     rig.advance(5000)
     assert rig.ble.scanning is None
@@ -334,6 +335,38 @@ def test_mock_alternates_advertising_and_listening(rig):
     assert rig.ble.refused == []
     starts = [c for c in rig.ble.calls if c[0] == "advertise" and c[1] is not None]
     assert len(starts) == 22
+
+
+def test_mock_turns_are_short_and_drawn_at_random(rig, monkeypatch):
+    draws = iter([0, 255, 40, 200])
+    module = rig.steami.radio
+    monkeypatch.setattr(module, "_turn_ms", lambda: 100 + next(draws))
+    radio = rig.Radio()
+    radio.advertise("A", 1)
+    radio.listen()
+    rig.advance(100)
+    assert rig.ble.scanning[0] == 355
+    rig.advance(355)
+    assert rig.ble.advertising is not None
+    rig.advance(139)
+    assert rig.ble.advertising is not None
+    rig.advance(1)
+    assert rig.ble.scanning[0] == 300
+
+
+def test_mock_turns_last_100_to_355_ms(rig, monkeypatch):
+    monkeypatch.setattr(rig.steami.radio, "getrandbits", random.Random(1).getrandbits)
+    turns = [rig.turn_ms() for _ in range(2000)]
+    assert 100 <= min(turns) < 110
+    assert 345 < max(turns) <= 355
+
+
+def test_mock_sniffing_with_a_frame_keeps_the_long_scans(rig, monkeypatch):
+    radio = rig.Radio()
+    radio.advertise("A", 1)
+    monkeypatch.setattr(rig.steami.radio, "_turn_ms", lambda: 100)
+    radio.sniff()
+    assert rig.ble.scanning[0] == 300
 
 
 def test_mock_alternation_in_sync_event_mode(rig):
