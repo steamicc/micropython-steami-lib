@@ -135,7 +135,8 @@ def test_names_of_the_modules_mock(tmp_path):
 
 def test_main_is_left_out_mock(tmp_path):
     made = firmware({**MODULES, "__main__": RAM + 0xED8})
-    assert "__main__" not in names.module_names(names.read_elf(made.write(tmp_path / "f.elf")))
+    found = names.module_names(names.read_elf(made.write(tmp_path / "f.elf")))
+    assert "__main__" not in found
 
 
 def test_another_module_in_ram_fails_mock(tmp_path):
@@ -281,12 +282,14 @@ def command(tmp_path):
     """The arguments of the script, with a file that is right for the firmware."""
     elf = firmware(MODULES).write(tmp_path / "f.elf")
     args = [str(elf), "--fork", str(tmp_path), "--file", str(tmp_path / "names.json")]
-    assert names.main(args) == 0
+    code = names.main(args)
+    assert code == 0
     return args
 
 
 def test_the_check_of_the_right_file_mock(command):
-    assert names.main([*command, "--check"]) == 0
+    code = names.main([*command, "--check"])
+    assert code == 0
 
 
 @pytest.mark.parametrize(
@@ -303,7 +306,8 @@ def test_the_check_of_another_file_mock(command, tmp_path, capsys, old, new, sai
     path = tmp_path / "names.json"
     path.write_text(path.read_text().replace(old, new))
     before = path.read_text()
-    assert names.main([*command, "--check"]) == 1
+    code = names.main([*command, "--check"])
+    assert code == 1
     out = capsys.readouterr().out
     assert said in out.splitlines()
     assert "make micropython-update micropython-firmware firmware-names" in out
