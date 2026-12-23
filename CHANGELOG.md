@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.81.4](https://github.com/steamicc/micropython-steami-lib/compare/v0.81.3...v0.81.4) (2026-12-23)
+
+### Bug Fixes
+
+* **jacdac:** Announce the board as a Jacdac client. ([#848](https://github.com/steamicc/micropython-steami-lib/issues/848)) ([5f73c6f](https://github.com/steamicc/micropython-steami-lib/commit/5f73c6f4f111dac6da52e16aae506d944ed28cb9))
+
 ## [0.81.3](https://github.com/steamicc/micropython-steami-lib/compare/v0.81.2...v0.81.3) (2026-12-23)
 
 ### Bug Fixes
