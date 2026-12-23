@@ -108,6 +108,14 @@ These would make the project a failure even if it works:
   background callback sends one every 500 ms, never inside another frame nor while an answer is
   awaited. An announce without any service (another brain, or the board's own echo) is not listed
   as a device.
+  Unlike the other frames, the announce is sent with interrupts on: the first version cut them, the
+  serial port (LPUART1, no FIFO) lost bytes, and file transfers over `mpremote` hung.
+- **One Slider restarts with the client announce (bench, 2026-12-23).** Slider 73f2 restarts about
+  every second announce when a STeaMi powers it (seen on a V1c and a V1b). With the
+  same frames from the same board it does not restart when a micro:bit adapter powers it (0 in 23
+  announces, micro:bit running or held in reset). So the supply, not the frame, makes the
+  difference; the likely trigger is the status LED blink. The voltage was not measured. The four
+  other modules tried do not do this, and reads of this one kept being answered.
 - TX must be **open drain while idle** (with pull-up), push-pull only while sending, and back to
   open drain once the transmission-complete flag is set. A push-pull TX at rest holds the line and
   nothing is received.
