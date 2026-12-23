@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.81.5](https://github.com/steamicc/micropython-steami-lib/compare/v0.81.4...v0.81.5) (2026-12-23)
+
+### Bug Fixes
+
+* **jacdac:** Shorten the idle time before the final break. ([#850](https://github.com/steamicc/micropython-steami-lib/issues/850)) ([b9fec49](https://github.com/steamicc/micropython-steami-lib/commit/b9fec494942bed53bc6afc6005e477bb0b0e4a19))
+
 ## [0.81.4](https://github.com/steamicc/micropython-steami-lib/compare/v0.81.3...v0.81.4) (2026-12-23)
 
 ### Bug Fixes
