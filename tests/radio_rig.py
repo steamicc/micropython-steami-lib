@@ -96,8 +96,10 @@ def rig(monkeypatch):
     import steami
     import steami.radio
 
-    # No jitter unless a test sets one: listening phases last 300 ms.
+    # Nothing at random unless a test asks for it: every turn lasts 300 ms.
     monkeypatch.setattr(steami.radio, "getrandbits", lambda bits: 0)
+    r.turn_ms = steami.radio._turn_ms
+    monkeypatch.setattr(steami.radio, "_turn_ms", lambda: 300)
     r.steami = steami
     r.Radio = steami.Radio
     r.lines = []

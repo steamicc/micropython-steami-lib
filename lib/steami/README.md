@@ -582,9 +582,9 @@ activates it.
 | Method | Does |
 |---|---|
 | `advertise(name=None, value=None, size=2)` | advertises `name` (default `name()`) and `value` until changed or `stop_advertising()`, in a non-connectable advertisement; the same frame again changes nothing |
-| `set_interval(ms=100)` | time between two advertisements, 20 ms at least (`ValueError` below) |
+| `set_interval(ms=30)` | time between two advertisements, 20 ms at least (`ValueError` below) |
 | `stop_advertising()` | stops advertising; listening goes on |
-| `listen(on=True)` | listens in the background; `listen(False)` stops at the end of the running scan (300 to 427 ms) |
+| `listen(on=True)` | listens in the background; `listen(False)` stops at the end of the running scan (427 ms at most) |
 | `scan(duration_ms)` | blocking: empties the table, listens for `duration_ms`, then resumes advertising and listening; returns the number of devices heard |
 | `devices(prefix="")` | the names heard within the maximum age, strongest signal first, that start with `prefix`; a device without a name is listed by its address (`"c0:01:02:03:04:05"`) |
 | `value(name)` | the value of the last frame of `name`: an `int`, a text, or `None` (no value, a format it does not know, or silent for longer than the maximum age) |
@@ -632,12 +632,13 @@ The BLE HCI Layer stack of the STM32WB55 cannot advertise and scan at once
 (`gap_scan()` during an advertisement raises `OSError` -642,
 `gap_advertise()` during a scan raises -524). When the program both
 advertises and listens, `Radio` alternates in the background: it advertises
-for 300 ms (or one interval, when `set_interval()` is longer), stops, scans
-for 300 ms plus a random 0 to 127 ms, and advertises again when the stack
-reports the end of the scan (`_IRQ_SCAN_DONE`). A cycle lasts about 0.6 to
-0.75 s: a new value can take that long to reach another board, and a board
-hears about half of the advertisements of the others. The random part keeps
-two boards started together from advertising at the same moments forever.
+for a random 100 to 355 ms (one interval at least, when `set_interval()` is
+longer), stops, scans for another random 100 to 355 ms, and advertises again
+when the stack reports the end of the scan (`_IRQ_SCAN_DONE`). A cycle lasts
+0.2 to 0.7 s: a new value takes a few cycles at most to reach another board,
+and a board hears about half of the advertisements of the others. Both turns
+are drawn at random: with turns of nearly the same length, two boards stay in
+step and miss each other for several seconds.
 Advertising alone is continuous; listening alone chains scans of 300 to
 427 ms. A new value given during a scan goes out at the next advertising
 phase; during an advertising phase, at once.

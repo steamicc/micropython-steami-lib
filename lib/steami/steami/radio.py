@@ -8,9 +8,11 @@ The BLE HCI Layer stack of the STM32WB55 cannot advertise and scan at once:
 gap_scan() during an advertisement raises OSError -642, gap_advertise()
 during a scan raises OSError -524 until _IRQ_SCAN_DONE. So when the program
 both advertises and listens, Radio alternates in the background: it
-advertises for max(300 ms, interval), stops, scans for 300 ms plus a random
-0 to 127 ms (so that two boards started together drift apart), and
-advertises again on _IRQ_SCAN_DONE. The switches run in the ble.irq handler
+advertises for a random 100 to 355 ms (one interval at least), stops, scans
+for another random 100 to 355 ms, and advertises again on _IRQ_SCAN_DONE.
+Both turns are short and drawn at random: with turns of nearly the same
+length, two boards stay in step and miss each other for seconds (measured:
+190 silences of more than 3 s an hour between two boards 40 cm apart). The switches run in the ble.irq handler
 and in one-shot soft machine.Timer callbacks, both scheduled, never in a
 hard interrupt: no call of the program blocks, except scan().
 
@@ -46,15 +48,18 @@ _TEXT_MARKER = const(0x02)
 _TEXT_MIN = const(3)
 _FRAME_MAX = const(31)  # legacy advertising payload
 
-_ADVERTISE_MS = const(300)
+# Advertising and listening in turn: each turn lasts _TURN_MS plus 0 to 255 ms.
+_TURN_MS = const(100)
+_TURN_BITS = const(8)
+# Listening alone: scans chained, _LISTEN_MS plus 0 to 127 ms each.
 _LISTEN_MS = const(300)
-_JITTER_BITS = const(7)  # 0 to 127 ms more per listening phase
+_JITTER_BITS = const(7)
 _RETRY_MS = const(50)  # a start the stack refused is tried again after this
 _LATE_MS = const(100)  # a timer this late lost its callback: the program kicks the phase
 _STOP_MS = const(500)  # longest wait of _IRQ_SCAN_DONE after a stop or a scan
 _SCAN_INTERVAL_US = const(30000)
 _SCAN_WINDOW_US = const(30000)
-_INTERVAL_MS = const(100)
+_INTERVAL_MS = const(30)  # several advertisements in the shortest turn
 _INTERVAL_MIN_MS = const(20)
 _MAX_AGE_MS = const(3000)
 _MAX_DEVICES = const(16)
@@ -101,6 +106,10 @@ _NO_MEMORY = "not enough RAM for the BLE radio. Create the Screen before the rad
 
 def _hex(addr):
     return ":".join("{:02x}".format(b) for b in addr)
+
+
+def _turn_ms():
+    return _TURN_MS + getrandbits(_TURN_BITS)
 
 
 def _payload(value, size):
@@ -184,8 +193,8 @@ class Radio(Handle):
     their Arduino sketches. listen() keeps the latest frame of each board
     heard, which rssi(), value(), received() and devices() read. Calls never
     block, except scan(). Advertising and listening together alternate
-    inside (about 0.6 s per cycle): a value takes up to a cycle to reach
-    another board.
+    inside (0.2 to 0.7 s per cycle): a value takes a few cycles at most to
+    reach another board.
 
     Creating it touches no hardware; begin(), or the first call that
     needs the radio, activates it. Without the BLE HCI Layer wireless stack
@@ -281,7 +290,7 @@ class Radio(Handle):
         # Listening: the next advertising phase sends it.
 
     def set_interval(self, ms: int = _INTERVAL_MS) -> None:
-        """Time between two advertisements, 20 ms at least (default 100 ms)."""
+        """Time between two advertisements, 20 ms at least (default 30 ms)."""
         if ms < _INTERVAL_MIN_MS:
             raise ValueError("interval of {} ms, 20 ms at least".format(ms))
         self._interval_ms = ms
@@ -690,7 +699,12 @@ class Radio(Handle):
             pass
 
     def _advertise_ms(self):
-        return max(_ADVERTISE_MS, self._interval_ms)
+        return max(_turn_ms(), self._interval_ms)
+
+    def _listen_ms(self):
+        if self._frame is not None and not self._sniffing:
+            return _turn_ms()
+        return _LISTEN_MS + getrandbits(_JITTER_BITS)
 
     def _send(self):
         # gap_advertise() of the frame; False when the stack refused it.
@@ -727,9 +741,7 @@ class Radio(Handle):
     def _listen(self):
         self._phase = _LISTENING
         try:
-            self._ble.gap_scan(
-                _LISTEN_MS + getrandbits(_JITTER_BITS), _SCAN_INTERVAL_US, _SCAN_WINDOW_US, True
-            )
+            self._ble.gap_scan(self._listen_ms(), _SCAN_INTERVAL_US, _SCAN_WINDOW_US, True)
         except OSError:
             self._phase = _IDLE
             self._arm(_RETRY_MS)
