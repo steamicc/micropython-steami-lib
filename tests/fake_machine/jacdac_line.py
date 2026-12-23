@@ -121,6 +121,7 @@ def load_jacdac(native=True, clock=None):
     fake_machine.Pin = FakeTxPin
     fake_machine.UART = FakeUart
     fake_machine.mem32 = FakeMem32()
+    fake_machine.unique_id = lambda: bytes(range(0x31, 0x3D))
     fake_machine.disable_irq = _disable_irq
     fake_machine.enable_irq = _enable_irq
     sys.modules["machine"] = fake_machine
