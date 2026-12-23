@@ -46,3 +46,18 @@ def pause(us: int, flip: int):
         if (t - st[2]) % r >= n:
             break
     moder[0] = mode
+
+
+# The bytes of a frame, then its final break (PB6 low for 12 us): modules end a
+# frame on it. In one call: from Python the line stayed idle 63 us in between,
+# and some modules restarted (issue #849). USART1: u[7] ISR, u[10] TDR; the
+# wait is bounded (a byte lasts 10 us).
+@micropython.viper
+def send_bytes(uart, p: ptr8, n: int):  # noqa: F821 (a viper type)
+    u = ptr32(0x40013800)  # noqa: F821 (a viper type)
+    for i in range(n):
+        u[10] = p[i]
+        for _ in range(9999):
+            if u[7] & 0x40:  # TC: the byte is out
+                break
+    pause(12, 0x3000)

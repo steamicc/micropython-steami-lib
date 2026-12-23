@@ -39,7 +39,7 @@ def line(clock):
 
 @pytest.fixture
 def bus(jd, line):
-    return jd.Bus(line.uart, line.tx, line.tx_complete)
+    return jd.Bus(line.uart, line.tx)
 
 
 def _writes(line):
@@ -47,7 +47,6 @@ def _writes(line):
 
 
 def test_send_drives_the_line_in_order_mock(jd, bus, line):
-    line.complete_after = 2
     bus.send(bytes.fromhex("943aa9036cc36b98"), 1, 0x2001, b"\x20")
     frame = _writes(line)[0]
     assert frame == jd.pack_frame(
@@ -61,9 +60,6 @@ def test_send_drives_the_line_in_order_mock(jd, bus, line):
         ("sendbreak",),
         ("pause", 35, 0),
         ("write", frame),
-        ("tc",),
-        ("tc",),
-        ("tc",),
         ("pause", 12, 0x3000),  # PB6 leaves the UART: low output (value=0 above)
         ("init", FakeTxPin.ALT_OPEN_DRAIN, FakeTxPin.PULL_UP, None, FakeTxPin.AF7_USART1),
         ("enable_irq", 0x5A),

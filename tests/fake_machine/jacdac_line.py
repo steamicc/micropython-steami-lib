@@ -133,6 +133,12 @@ def load_jacdac(native=True, clock=None):
     module = importlib.import_module("jacdac")
     if native:  # the native pause reads real registers
         module.pause = lambda us, flip: None
+
+        def send_bytes(uart, data, n):  # like the native one, on the fake UART
+            uart.write(data[:n])
+            module.pause(12, 0x3000)
+
+        module.send_bytes = send_bytes
     if clock is not None:
         for name in ("ticks_ms", "ticks_us", "ticks_diff", "sleep_ms", "sleep_us", "pause"):
             if hasattr(module, name):
@@ -302,15 +308,7 @@ class FakeLine:
         self.devices = []
         self.uart = FakeUart(self)
         self.tx = FakeTxPin(self)
-        self.complete_after = 0
         _lines[:] = [self]
-
-    def tx_complete(self):
-        self.log.append(("tc",))
-        if self.complete_after > 0:
-            self.complete_after -= 1
-            return False
-        return True
 
     def plug(self, device, announce=True):
         self.devices.append(device)

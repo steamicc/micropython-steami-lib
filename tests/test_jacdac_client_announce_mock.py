@@ -36,7 +36,7 @@ def line(clock):
 
 @pytest.fixture
 def bus(jd, line):
-    return jd.Bus(line.uart, line.tx, line.tx_complete)
+    return jd.Bus(line.uart, line.tx)
 
 
 @pytest.fixture
@@ -111,19 +111,19 @@ def test_no_announce_while_an_answer_is_awaited_mock(bus, line, background, cloc
     assert len(_announces(line)) == 1  # late, not lost
 
 
-def test_no_announce_inside_another_frame_mock(bus, line, background):
+def test_no_announce_inside_another_frame_mock(jd, bus, line, background):
     """A callback pending when interrupts go off still runs, in the middle of _write."""
-    complete = line.tx_complete
+    send_bytes = jd.send_bytes
 
-    def tx_complete():
+    def interrupted(*args):
         background()
-        return complete()
+        send_bytes(*args)
 
-    bus._tx_complete = tx_complete
+    jd.send_bytes = interrupted
     bus.send(bytes.fromhex(SLIDER), 1, 0x2001, b"\x20")
     assert _announces(line) == []
     assert [e[0] for e in line.log].count("sendbreak") == 1
-    bus._tx_complete = complete
+    jd.send_bytes = send_bytes
     background()
     assert len(_announces(line)) == 1
 

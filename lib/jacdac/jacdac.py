@@ -31,7 +31,7 @@ def _say(who, detail, code):
 
 
 try:
-    from jacdac_native import crc16, frame_end, pause
+    from jacdac_native import crc16, frame_end, pause, send_bytes
 
     NATIVE = True
 except (ImportError, ValueError) as error:
@@ -61,6 +61,10 @@ except (ImportError, ValueError) as error:
         # No wait: the accesses themselves last about as long as the final pulse.
         mem32[0x48000400] ^= flip
         mem32[0x48000400] ^= flip
+
+    def send_bytes(uart: "UART", frame: bytes, n: int) -> None:
+        uart.write(frame)  # returns once the last byte is out
+        pause(12, 0x3000)
 
 
 def pack_frame(device_id: bytes, flags: int, service_index: int, command: int, payload: bytes | bytearray = b"") -> bytes:
@@ -110,10 +114,9 @@ class Device:
 
 
 class Bus:
-    def __init__(self, uart: "UART", tx: "Pin", tx_complete: "JacdacTxComplete") -> None:
+    def __init__(self, uart: "UART", tx: "Pin") -> None:
         self._uart = uart
         self._tx = tx
-        self._tx_complete = tx_complete
         self._rx = bytearray()
         self._devices = {}
         self._handlers = {}  # (device id, service index) -> handler(code, payload)
@@ -147,13 +150,9 @@ class Bus:
             tx.init(Pin.ALT, Pin.PULL_UP, value=0, alt=Pin.AF7_USART1)
             self._uart.sendbreak()
             pause(35, 0)  # not sleep_us(): wrong with interrupts off
-            self._uart.write(frame)
-            for _ in range(1000):
-                if self._tx_complete():
-                    break
-            # Final break: STM32 modules end a frame on the framing error it causes.
-            # PB6 (TX) turns from the UART to a low output and back.
-            pause(12, 0x3000)
+            # With the final break: STM32 modules end a frame on the framing error it
+            # causes. PB6 (TX) turns from the UART to a low output and back.
+            send_bytes(self._uart, frame, len(frame))
             tx.init(Pin.ALT_OPEN_DRAIN, Pin.PULL_UP, alt=Pin.AF7_USART1)
         finally:
             if cut:
@@ -367,7 +366,7 @@ def get_bus() -> "Bus":
         uart = UART(1, 1000000, rxbuf=4096, timeout=0)
         tx = Pin("JACDAC_DATA_TX", Pin.ALT_OPEN_DRAIN, Pin.PULL_UP, alt=Pin.AF7_USART1)
         Pin("JACDAC_DATA_RX", Pin.ALT, Pin.PULL_UP, alt=Pin.AF7_USART1)
-        _bus = Bus(uart, tx, lambda: mem32[0x4001381C] & 0x40)  # USART1_ISR.TC
+        _bus = Bus(uart, tx)
         _bus.start()
         _start_background(_bus)
     return _bus

@@ -106,6 +106,74 @@ def test_final_pulse_lasts_the_time_asked_mock(pause):
     assert 12 * 64 <= end - start <= 12 * 64 + 60
 
 
+class FakeUsart:
+    """USART1 as bytes. ISR (word 7) gives TC at the sixth look after a byte; the bytes
+    stored in TDR (word 10) are logged."""
+
+    def __init__(self, moder):
+        self.moder = moder
+        self.looks = 0
+        self.sent = []
+        self.complete = True
+        self.completed_at = None  # stores to MODER already made when TC was seen
+
+    def __len__(self):
+        return 48
+
+    def __getitem__(self, i):
+        if i == 28:
+            self.looks += 1
+            self.complete = self.looks >= 6
+            if self.complete and self.completed_at is None:
+                self.completed_at = len(self.moder.log)
+            return 0x40 * self.complete
+        return 0
+
+    def __setitem__(self, i, value):
+        if i == 40:
+            assert self.complete, "a byte written while the last one goes out"
+            self.sent.append(value)
+            self.looks = 0
+            self.complete = False
+            self.completed_at = None
+
+
+def test_bytes_then_final_pulse_in_one_native_call_mock(monkeypatch):
+    """Python calls between the last byte and the final pulse last 63 us, and some modules
+    restart when that idle time is long (issue #849)."""
+    load_jacdac()
+    try:
+        native = importlib.import_module("jacdac_native")
+        systick = FakeSysTick(60000)
+        moder = FakeModer(systick)
+        usart = FakeUsart(moder)
+        registers = {0xE000E010: systick, 0x48000400: moder, 0x40013800: usart}
+        word_view = builtins.ptr32
+        monkeypatch.setattr(builtins, "ptr32", lambda address: word_view(registers[address]))
+        native.send_bytes(None, b"\x01\x80\xff\x00", 3)
+        assert usart.sent == [0x01, 0x80, 0xFF]
+        assert usart.completed_at == 0  # the pulse waits for the end of the last byte
+        assert [word for word, _ in moder.log] == [OUTPUT, UART]
+    finally:
+        cleanup_jacdac()
+
+
+def test_fallback_sends_the_bytes_then_the_pulse_mock():
+    jd = load_jacdac(native=False)
+    line = FakeLine(FakeClock())
+    try:
+        jd.mem32[0x48000400] = UART
+        line.log.clear()
+        jd.send_bytes(line.uart, b"abcd", 4)
+        assert line.log == [
+            ("write", b"abcd"),
+            ("mem32", 0x48000400, OUTPUT),
+            ("mem32", 0x48000400, UART),
+        ]
+    finally:
+        cleanup_jacdac()
+
+
 def test_fallback_pulse_drives_the_same_register_mock():
     jd = load_jacdac(native=False)
     line = FakeLine(FakeClock())
