@@ -15,8 +15,8 @@ from jacdac_model import KINDS, READING, STREAMING_SAMPLES, make_module
 MAX_LOG = 32
 ANNOUNCE_MS = 523  # the kit modules: 522 to 524
 STREAM_MS = 102  # between two readings sent by a module, whatever streaming_interval says
-EVENT_COPIES = 3
-EVENT_SPACING_MS = 20
+COPY_MS = (0, 20, 120)  # when the copies of an event leave, read on the kit
+HOLD = 0x81
 CLICK_DOWN_MS = 50
 CLICK_PERIOD_MS = 100
 HOLD_MS = 500
@@ -89,7 +89,7 @@ class Emulator:
         self.slots = {}  # device id bytes -> Slot
         self.order = {}  # kind -> modules plugged since the last reset
         self.answers = []  # (device_id, index, command, payload)
-        self.events = []  # [due_ms, device_id, index, command, payload]
+        self.events = []  # [due_ms, device_id, index, command, payload, last copy]
         self.delayed = []  # [due_ms, command line]
         self.next_announce = None  # earliest announce due, None when nothing announces
         self.next_hold = None  # earliest hold event due, None when no button is down
@@ -226,8 +226,8 @@ class Emulator:
     def _send_holds(self, now_ms):
         for slot in self.slots.values():
             if slot.next_hold is not None and now_ms - slot.next_hold >= 0:
-                held = struct.pack("<I", slot.next_hold - slot.pressed_at)
-                self._send_event(slot, self._button_index(slot), 0x81, now_ms, held)
+                held = slot.next_hold - slot.pressed_at
+                self._send_event(slot, self._button_index(slot), HOLD, now_ms, held)
                 slot.next_hold += HOLD_MS
         self._plan_holds()
 
@@ -290,12 +290,16 @@ class Emulator:
         if len(args) < low or len(args) > high:
             raise ValueError("wrong number of arguments")
 
-    def _send_event(self, slot, index, code, now_ms, payload=b""):
-        packet = slot.model.event(index, code, payload)
-        for copy in range(EVENT_COPIES):
-            self.events.append(
-                [now_ms + copy * EVENT_SPACING_MS, slot.model.id, packet[0], packet[1], packet[2]]
-            )
+    def _send_event(self, slot, index, code, now_ms, ms=None):
+        ident = slot.model.id
+        # A new event replaces the last copy of the module's previous one, as on the kit.
+        self.events = [e for e in self.events if e[1] != ident or not e[5] or now_ms - e[0] >= 0]
+        index, command, payload = slot.model.event(index, code)
+        for delay in COPY_MS:
+            if ms is not None:  # each copy of a hold gives the time at which it leaves
+                payload = struct.pack("<I", ms + delay if code == HOLD else ms)
+            last = delay == COPY_MS[-1]
+            self.events.append([now_ms + delay, ident, index, command, payload, last])
 
     def _button_index(self, slot):
         if slot.kind == "keycap":
@@ -315,7 +319,7 @@ class Emulator:
         else:
             held = 0 if slot.pressed_at is None else now_ms - slot.pressed_at
             slot.pressed_at = slot.next_hold = None
-            self._send_event(slot, index, 0x02, now_ms, struct.pack("<I", held))
+            self._send_event(slot, index, 0x02, now_ms, held)
         self._plan_holds()
 
     # Commands: each takes the words after the command name, returns a dict
@@ -381,6 +385,8 @@ class Emulator:
         model.registers = make_module(slot.kind, model.id).registers
         slot.pressed_at = slot.next_hold = None
         self._plan_holds()
+        # After the restart announce, the library would take an older copy for a new event.
+        self.events = [e for e in self.events if e[1] != model.id]
         slot.streams = {}
         self._plan_streams()
         slot.announced = 0

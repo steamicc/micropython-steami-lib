@@ -215,10 +215,11 @@ Behaviour, as `FakeJacdacDevice` today:
 - A set stores the value, and acks (service index `0x3F`, command = the frame's CRC) when the
   frame asks for it. A ring with 8 pixels takes a `0x002` write of 24 bytes.
 - An event: command `0x8000 | counter << 8 | code`, counter 1 to 127 then back to 1, sent three
-  times (the copies spaced about 20 ms apart: the builder checks the spacing against jacdac-c).
+  times, at 0, 20 and 120 ms (read on the kit Rotary Button, 2026-12-23). A new event of the
+  module replaces the third copy of the one before; a restart drops the copies left.
 - A button held down sends a hold event (`0x81`) every 500 ms, with the time since the press
-  (u32, ms); its up event (`0x02`) carries how long it was down (u32, ms). The down event and
-  the magnet's events have no payload. Read on the kit Keycap Button.
+  (u32, ms), updated in each copy; its up event (`0x02`) carries how long it was down (u32, ms). The down event and
+  the magnet's events have no payload. Read on the kit Keycap and Rotary Buttons.
 - Frames with the command flag addressed to another id are ignored; broadcasts are handled as
   `FakeJacdacDevice` does (kit modules ignore the announce request); frames without the command
   flag (the emulator's own echo, other modules) are ignored.

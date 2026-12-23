@@ -162,13 +162,13 @@ def test_press_and_release_set_pressure_and_send_event_copies():
     emu.due(0)
     run(emu, "press " + ident, 1000)
     got = []
-    for t in range(1000, 1100, 5):
+    for t in range(1000, 1200, 5):
         got += [(t, p) for p in other(emu.due(t))]
-    assert [t for t, _ in got] == [1000, 1020, 1040]
+    assert [t for t, _ in got] == [1000, 1020, 1120]
     assert {p[1:] for _, p in got} == {(1, 0x8101, b"")}
     assert run(emu, "state " + ident)["registers"]["1:101"] == "ffff"
     run(emu, "release " + ident, 2000)
-    got = [p for t in range(2000, 2100, 5) for p in other(emu.due(t))]
+    got = [p for t in range(2000, 2200, 5) for p in other(emu.due(t))]
     assert len(got) == 3
     assert {p[1:] for p in got} == {(1, 0x8202, struct.pack("<I", 1000))}  # how long it was down
     assert run(emu, "state " + ident)["registers"]["1:101"] == "0000"
@@ -193,7 +193,7 @@ def test_held_button_sends_a_hold_every_500_ms(kind, index):
     run(emu, "release " + ident, 2200)
     got += button_events(emu, 2200, 4000)
     assert {event[1] for event in got} == {index}
-    assert [event[0] for event in got if event[2] == 0x81] == [1500, 1520, 1540, 2000, 2020, 2040]
+    assert [event[0] for event in got if event[2] == 0x81] == [1500, 1520, 1620, 2000, 2020, 2120]
     # Each event has its own counter, shared by its copies; no hold after the release.
     assert [event[2:] for event in got[::3]] == [
         (0x01, b"", 1),
@@ -201,6 +201,34 @@ def test_held_button_sends_a_hold_every_500_ms(kind, index):
         (0x81, bytes.fromhex("e8030000"), 3),
         (0x02, struct.pack("<I", 1200), 4),
     ]
+    # Each copy of a hold gives the time at which it leaves, as the kit's Rotary Button.
+    held = [struct.unpack("<I", event[3])[0] for event in got if event[2] == 0x81]
+    assert held == [500, 520, 620, 1000, 1020, 1120]
+
+
+def test_a_new_event_drops_the_last_copy_of_the_one_before():
+    emu = Emulator()
+    ident = plug(emu, "rotary")
+    twin = plug(emu, "rotary")
+    emu.due(0)
+    run(emu, "press " + twin, 1000)
+    run(emu, "press " + ident, 1000)
+    got = [(t, p) for t in range(1000, 1100) for p in other(emu.due(t))]
+    run(emu, "release " + ident, 1100)
+    got += [(t, p) for t in range(1100, 1400) for p in other(emu.due(t))]
+    sent = {i: [(t, p[2] & 0xFF) for t, p in got if p[0].hex() == i] for i in (ident, twin)}
+    assert sent[ident] == [(1000, 1), (1020, 1), (1100, 2), (1120, 2), (1220, 2)]
+    assert sent[twin] == [(1000, 1), (1020, 1), (1120, 1)]  # another module: not concerned
+
+
+def test_two_events_at_once_are_both_sent():
+    emu = Emulator()
+    ident = plug(emu, "magnet")
+    emu.due(0)
+    run(emu, "magnet %s in" % ident, 1000)
+    run(emu, "magnet %s out" % ident, 1000)
+    got = [(event[0], event[2]) for event in button_events(emu, 1000, 1400)]
+    assert got == [(1000, 1), (1000, 2), (1020, 1), (1020, 2), (1120, 2)]
 
 
 def test_click_is_too_short_for_a_hold_and_gives_its_duration():
@@ -282,10 +310,10 @@ def test_two_held_buttons_keep_their_own_time():
     run(emu, "press " + second, 1200)
     button_events(emu, 1000, 1300)  # the downs
     got = button_events(emu, 1300, 1800)
-    assert [event[0] for event in got if event[2] == 0x81] == [1500, 1520, 1540, 1700, 1720, 1740]
+    assert [event[0] for event in got if event[2] == 0x81] == [1500, 1520, 1620, 1700, 1720]
     run(emu, "release " + first, 1800)
-    got = button_events(emu, 1800, 2300)
-    assert [event[0] for event in got if event[2] == 0x81] == [2200, 2220, 2240]
+    got = button_events(emu, 1800, 2400)
+    assert [event[0] for event in got if event[2] == 0x81] == [1820, 2200, 2220, 2320]
 
 
 def test_release_without_a_press_has_a_zero_duration():
@@ -320,7 +348,7 @@ def test_event_counter_wraps_after_127():
     assert (packets[-1][2] >> 8) & 0x7F == 1
 
 
-def test_click_timing_down_0_20_40_up_50_70_90():
+def test_click_timing_down_0_20_up_50_70_170():
     emu = Emulator()
     ident = plug(emu, "keycap")
     emu.due(0)
@@ -328,7 +356,7 @@ def test_click_timing_down_0_20_40_up_50_70_90():
     got = []
     for t in range(1000, 1300, 1):
         got += [(t - 1000, p[2] & 0xFF) for p in other(emu.due(t))]
-    assert got == [(0, 1), (20, 1), (40, 1), (50, 2), (70, 2), (90, 2)]
+    assert got == [(0, 1), (20, 1), (50, 2), (70, 2), (170, 2)]
 
 
 def test_click_n_repeats_every_100_ms():
@@ -341,8 +369,8 @@ def test_click_n_repeats_every_100_ms():
         got += [(t - 1000, p[2] & 0xFF) for p in other(emu.due(t))]
     downs = [t for t, code in got if code == 1]
     ups = [t for t, code in got if code == 2]
-    assert downs == [0, 20, 40, 100, 120, 140, 200, 220, 240]
-    assert ups == [50, 70, 90, 150, 170, 190, 250, 270, 290]
+    assert downs == [0, 20, 100, 120, 200, 220]
+    assert ups == [50, 70, 150, 170, 250, 270, 370]
 
 
 def test_rotary_button_is_service_2():
@@ -413,7 +441,7 @@ def test_magnet_in_out():
     packets = emu.due(100)
     assert packets[0][1:] == (1, 0x8101, b"")
     assert run(emu, "state " + ident)["registers"]["1:101"] == struct.pack("<h", 16384).hex()
-    emu.due(200)  # the other copies
+    emu.due(220)  # the other copies
     run(emu, "magnet %s out" % ident, 500)
     packets = other(emu.due(500))
     assert packets[0][1:] == (1, 0x8202, b"")
@@ -473,7 +501,19 @@ def test_restart_resets_event_counter_and_registers():
     run(emu, "restart " + ident, 700)
     run(emu, "press " + ident, 800)
     packets = emu.due(800)
-    assert [p[2] for p in packets if p[1] == 1] == [0x8101] * 3  # counter back at 1
+    assert [p[2] for p in packets if p[1] == 1] == [0x8101]  # counter back at 1
+
+
+def test_a_restart_forgets_the_copies_not_sent_yet():
+    # A copy sent after the restart announce would count as a new press for the library.
+    emu = Emulator()
+    ident = plug(emu, "keycap")
+    emu.due(0)
+    emu.due(523)
+    run(emu, "press " + ident, 600)
+    assert len(button_events(emu, 600, 630)) == 2
+    run(emu, "restart " + ident, 700)
+    assert button_events(emu, 700, 1000) == []
 
 
 def test_after_runs_later_and_drops_the_answer():
@@ -559,13 +599,13 @@ def test_idle_due_returns_the_shared_empty_value_and_keeps_its_lists():
     run(emu, "press " + ident, 0)
     emu.due(0)
     emu.due(20)
-    emu.due(40)  # announce and the three event copies are out
+    emu.due(120)  # announce and the three event copies are out
     lists = (emu.answers, emu.events, emu.delayed)
-    run(emu, "release " + ident, 41)
-    for t in (41, 61, 81):
+    run(emu, "release " + ident, 121)
+    for t in (121, 141, 241):
         assert emu.due(t)  # the copies of the up
     lists = (emu.answers, emu.events, emu.delayed)
-    for t in range(82, 523):
+    for t in range(242, 523):
         assert emu.due(t) is NOTHING, t
     assert (emu.answers, emu.events, emu.delayed) == lists
     assert all(a is b for a, b in zip((emu.answers, emu.events, emu.delayed), lists))
@@ -605,8 +645,8 @@ def test_delayed_click_keeps_its_timing():
     got = []
     for t in range(500):
         got += [(t, p[2] & 0xFF) for p in other(emu.due(t))]
-    assert [t for t, code in got if code == 1] == [100, 120, 140, 200, 220, 240]
-    assert [t for t, code in got if code == 2] == [150, 170, 190, 250, 270, 290]
+    assert [t for t, code in got if code == 1] == [100, 120, 200, 220]
+    assert [t for t, code in got if code == 2] == [150, 170, 250, 270, 370]
     assert emu.delayed == []
 
 

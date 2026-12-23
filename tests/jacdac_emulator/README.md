@@ -18,18 +18,18 @@ Design: `docs/superpowers/specs/2026-12-18-jacdac-emulator-design.md`.
 ## Limits
 
 - The emulator follows the **Jacdac specification**, with the values read on a real kit A
-  (product ids, registers and their defaults, announce flags and period, button hold events,
-  readings sent after a write of `streaming_samples`), not the KittenBot firmware. The real modules restart under board traffic
+  (product ids, registers and their defaults, announce flags and period, copies of an event,
+  button hold events, readings sent after a write of `streaming_samples`), not the KittenBot
+  firmware. The real modules restart under board traffic
   ([micropython-steami-lib#784](https://github.com/steamicc/micropython-steami-lib/issues/784));
   the emulator does not.
 - A run on real modules (`tests/test_jacdac_hardware.py` and the bench protocol of #784)
   **stays required before each release of `lib/jacdac`**. The emulator suite does not
   replace it.
 - It does not run in CI (no runner has boards). It is run by hand on the bench.
-- Not measured on the kit: the number and spacing of the copies of an event (3 copies, 20 ms
-  apart here), the hold events of the Rotary Button (taken from the Keycap Button), the variant
-  of the Light Sensor (no answer here), and what a module does with another
-  `streaming_interval` (one reading every 102 ms here, whatever its value).
+- The copies of an event were read on the Rotary Button and are the same for every module here.
+- Not measured on the kit: the variant of the Light Sensor (no answer here), and what a module
+  does with another `streaming_interval` (one reading every 102 ms here, whatever its value).
 - The `0x180` register of the ring (actual brightness) copies its brightness: the power cap is
   not modelled.
 - It checks behaviour, not speed or the physical layer timing. Kit B modules (servo, relay,
@@ -98,8 +98,8 @@ modules.
 from tests.runner.jacdac_emulator import JacdacEmulator
 
 emulator = JacdacEmulator("/dev/serial/by-id/<emulator board>")
-emulator.start()                 # uploads the program and waits for READY
-key = emulator.plug("keycap")    # returns the device id
+emulator.start()  # uploads the program and waits for READY
+key = emulator.plug("keycap")  # returns the device id
 emulator.click(key, 3)
 print(emulator.state(key))
 print(emulator.stats())
