@@ -4,7 +4,8 @@ load_jacdac() puts lib/jacdac on sys.path, installs a fake `machine` and the
 `micropython` stub, gives `time` the MicroPython tick functions, and imports
 `jacdac` fresh. With native=False, importing `jacdac_native` raises the
 ValueError MicroPython raises for a .mpy file built for another firmware.
-With a FakeClock, the library's ticks and sleeps run on that clock.
+With a FakeClock, the library's ticks, sleeps and frame pauses run on that
+clock; without one, the frame pauses do nothing (the PC has no SysTick).
 
 FakeLine stands for the Jacdac cable: the board's UART and TX pin, and the
 modules plugged on it (FakeJacdacDevice). Like the real line, it sends back
@@ -86,6 +87,18 @@ def cleanup_jacdac():
         sys.path.remove(str(LIB))
 
 
+class FakeMem32(dict):
+    """machine.mem32: 0 where nothing was written; the stores are logged on the line."""
+
+    def __missing__(self, address):
+        return 0
+
+    def __setitem__(self, address, value):
+        if _lines:
+            _lines[-1].log.append(("mem32", address, value))
+        super().__setitem__(address, value)
+
+
 _IRQ_STATE = 0x5A  # what the fake disable_irq returns, for enable_irq to get back
 _lines = []  # the FakeLine of the test, where disable_irq and enable_irq are logged
 
@@ -107,6 +120,7 @@ def load_jacdac(native=True, clock=None):
     fake_machine = types.ModuleType("machine")
     fake_machine.Pin = FakeTxPin
     fake_machine.UART = FakeUart
+    fake_machine.mem32 = FakeMem32()
     fake_machine.disable_irq = _disable_irq
     fake_machine.enable_irq = _enable_irq
     sys.modules["machine"] = fake_machine
@@ -116,8 +130,10 @@ def load_jacdac(native=True, clock=None):
     if not native:
         sys.meta_path.insert(0, _IncompatibleNative())
     module = importlib.import_module("jacdac")
+    if native:  # the native pause reads real registers
+        module.pause = lambda us, flip: None
     if clock is not None:
-        for name in ("ticks_ms", "ticks_us", "ticks_diff", "sleep_ms", "sleep_us"):
+        for name in ("ticks_ms", "ticks_us", "ticks_diff", "sleep_ms", "sleep_us", "pause"):
             if hasattr(module, name):
                 setattr(module, name, getattr(clock, name))
     return module
@@ -164,6 +180,11 @@ class FakeClock:
 
     def sleep_ms(self, ms):
         self.advance(ms * 1000)
+
+    def pause(self, us, flip):
+        if self.line is not None:
+            self.line.log.append(("pause", us, flip))
+        self.advance(us)
 
     def advance(self, us):
         while us > 0:

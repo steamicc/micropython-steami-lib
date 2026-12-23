@@ -95,6 +95,13 @@ These would make the project a failure even if it works:
   then a **final break of 12 µs**. Without the final break, the RGB ring (an STM32 module running
   jacdac-stm32x0) ignores every frame: its receiver ends a frame on the framing error that the
   break causes. The Padauk-based light sensor relies on the size field and answered without it.
+- **Pauses inside a frame (2026-12-23, issue #845).** `sleep_us()` is wrong with interrupts off:
+  `sleep_us(60)` lasted about 2 µs, and about 121 µs with the firmware of micropython-steami#93.
+  `time.ticks_cpu()` cannot replace it: its counter was found stopped on the bench. `pause()` in
+  `jacdac_native.py` counts SysTick cycles, within about 1 µs with both firmwares. It also makes
+  the final break, by turning PB6 from the UART to a low output for 12 µs: `Pin` calls alone last
+  longer than that. The plain-Python fallback does not wait: its two register accesses are about
+  13 µs apart.
 - TX must be **open drain while idle** (with pull-up), push-pull only while sending, and back to
   open drain once the transmission-complete flag is set. A push-pull TX at rest holds the line and
   nothing is received.
