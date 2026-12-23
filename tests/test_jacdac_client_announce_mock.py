@@ -151,3 +151,13 @@ def test_the_board_and_other_brains_are_not_modules_mock(bus, line, background):
     line.plug(FakeJacdacDevice(SLIDER, (POTENTIOMETER,)))
     bus.poll()
     assert [d.id.hex() for d in bus.devices()] == [SLIDER]
+
+
+def test_announce_leaves_interrupts_on_mock(bus, line, background):
+    """The REPL UART has no FIFO: a file sent to the board meanwhile would lose bytes."""
+    background()
+    assert len(_announces(line)) == 1
+    assert not [e for e in line.log if e[0] in ("disable_irq", "enable_irq")]
+    line.log.clear()
+    bus.send(bytes.fromhex(SLIDER), 1, 0x2001, b"\x20")  # the other frames keep the cut
+    assert [e[0] for e in line.log if e[0].endswith("_irq")] == ["disable_irq", "enable_irq"]

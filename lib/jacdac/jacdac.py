@@ -128,7 +128,7 @@ class Bus:
         self._kept = {}  # (device id, service index, register) -> (ticks_ms, reply)
 
     # -- sending
-    def _write(self, frame):
+    def _write(self, frame, cut=True):
         for _ in range(3):  # let a frame being received end first
             self.poll()
             if not self._uart.any():
@@ -140,7 +140,9 @@ class Bus:
         # Interrupts off until the line is released. KittenBot modules restart
         # under board traffic (issue #784, cause in the modules): fewer with
         # interrupts off (bench: 20 restarts in 30 s at 100 frames/s, then 7).
-        state = disable_irq()
+        # Not for the background announce (cut=False): the REPL UART has no FIFO,
+        # a file sent to the board meanwhile would lose bytes and hang it.
+        state = disable_irq() if cut else None
         try:
             tx.init(Pin.ALT, Pin.PULL_UP, value=0, alt=Pin.AF7_USART1)
             self._uart.sendbreak()
@@ -154,7 +156,8 @@ class Bus:
             pause(12, 0x3000)
             tx.init(Pin.ALT_OPEN_DRAIN, Pin.PULL_UP, alt=Pin.AF7_USART1)
         finally:
-            enable_irq(state)
+            if cut:
+                enable_irq(state)
             self._busy = busy
 
     def send(self, device_id: bytes, service_index: int, command: int, payload: bytes | bytearray = b"", flags: int = CMD_FLAG) -> None:
@@ -389,7 +392,7 @@ def _start_background(bus):
             announced = now
             restarts = min(restarts + 1, 15)
             # Client, frames, broadcast and acks; then one packet sent.
-            bus.send(board, CONTROL, 0x0000, bytes((restarts, 0x0F, 1, 0)), 0)
+            bus._write(pack_frame(board, 0, CONTROL, 0x0000, bytes((restarts, 0x0F, 1, 0))), False)
 
     def tick(_):
         try:
