@@ -16,7 +16,9 @@ Read:
   their sources in the fork: the ELF only has their bytecode.
 
 Not read: what MicroPython computes (sys.path, sys.ps1, sys.ps2), the members of
-the classes, and the modules that are only in Python (asyncio, the drivers).
+the classes, the modules that are only in Python (asyncio, the drivers), and what
+the compiler or the start of a program gives without an import: const, __debug__,
+the types of viper, __file__, and machine and pyb after the default boot.py.
 
 Anything that is not understood stops the script: never a shorter list. The
 standard library is enough.
@@ -38,6 +40,10 @@ NAMES_FILE = Path(__file__).parent / "firmware_names.json"
 
 POOLS = "mp_qstr_frozen_const_pool"  # the last one: each has the address of the one before
 TABLES = ("mp_builtin_module_table", "mp_builtin_extensible_module_table")
+# The modules that compute some names: (module, function) pairs. Absent without any.
+COMPUTING = "mp_builtin_module_delegation_table"
+COMPUTED = ("sys",)
+GETATTR = "__getattr__"
 FROZEN = "mp_frozen_names"
 PYTHON = "builtins"
 # The program: its names are in RAM.
@@ -46,6 +52,7 @@ STDLIB = Path("lib") / "micropython-lib" / "python-stdlib"
 
 QSTR_POOL_WORDS = 6  # prev, total_prev_len, alloc, len, hashes, lengths; then the strings
 PT_LOAD = 1
+WRITABLE = 2
 SHT_SYMTAB = 2
 
 
@@ -55,7 +62,7 @@ class NamesError(Exception):
 
 class Elf(NamedTuple):
     symbols: dict  # {name: (address, size)}
-    segments: list  # [(address, bytes)]
+    segments: list  # [(address, bytes)], without what is in RAM
 
     def symbol(self, name):
         if name not in self.symbols:
@@ -86,10 +93,10 @@ def read_elf(path):
     segment_size, segment_count, section_size, section_count = struct.unpack_from("<4H", data, 42)
     segments = []
     for i in range(segment_count):
-        kind, offset, address, _, size = struct.unpack_from(
-            "<5I", data, segments_at + i * segment_size
+        kind, offset, address, _, size, _, flags = struct.unpack_from(
+            "<7I", data, segments_at + i * segment_size
         )
-        if kind == PT_LOAD and size:
+        if kind == PT_LOAD and size and not flags & WRITABLE:
             segments.append((address, data[offset : offset + size]))
     sections = [
         struct.unpack_from("<10I", data, sections_at + i * section_size)
@@ -140,6 +147,8 @@ def _pairs(elf, address, count, qstrs):
 def module_names(elf):
     """{module: [names]} of the modules in C, sorted, builtins included."""
     qstrs = _qstrs(elf)
+    address, size = elf.symbols.get(COMPUTING, (0, 0))
+    computing = set(elf.words(address, size // 4)[::2])
     modules = {}
     for table in TABLES:
         address, size = elf.symbol(table)
@@ -153,7 +162,10 @@ def module_names(elf):
                 pairs = _pairs(elf, entries, used >> 3, qstrs)
             except NamesError as error:
                 raise NamesError(f"module {name}: {error}") from error
-            modules[name] = sorted({member for member, _ in pairs})
+            found = {member for member, _ in pairs}
+            if name not in COMPUTED and (module in computing or GETATTR in found):
+                raise NamesError(f"module {name} computes some of its names")
+            modules[name] = sorted(found)
     return dict(sorted(modules.items()))
 
 
@@ -175,6 +187,8 @@ def _source_names(path, module, in_c):
             found |= {n for n in in_c if not n.startswith("_")}
         elif not isinstance(node, ast.Expr):
             raise NamesError(f"{path}, line {node.lineno}: which names does this give?")
+    if GETATTR in found:
+        raise NamesError(f"{path} computes some of its names")
     return found
 
 
@@ -240,8 +254,9 @@ def main(argv=None):
         changes = differences(json.loads(args.file.read_text(encoding="utf-8")), found)
         if changes:
             print("\n".join(changes))
-            print(f"{args.file} is not the one of this firmware: run `make firmware-names`,")
-            print("read what changes, then commit the file.")
+            print(f"{args.file} is not the one of this firmware. Run")
+            print("make micropython-update micropython-firmware firmware-names")
+            print("then read what changes, and commit the file.")
             return 1
     else:
         args.file.write_text(serialise(found), encoding="utf-8")

@@ -41,7 +41,8 @@ class Firmware:
         strings = [self.put(t.encode() + b"\0") for t in texts]
         total = len(self.qstrs)
         self.qstrs += texts
-        return self.words(previous, total, 10, len(texts), 0, 0, *strings, symbol=symbol)
+        # The top bit: the pool is sorted.
+        return self.words(previous, total | 1 << 31, 10, len(texts), 0, 0, *strings, symbol=symbol)
 
     def key(self, name):
         return self.qstrs.index(name) << 3 | 2
@@ -76,11 +77,11 @@ class Firmware:
         return path
 
 
-FIRST = ["", "__dir__", "sin", "print", "__name__", "sleep"]
+FIRST = ["", "__dir__", "sin", "print", "__name__", "sleep", "sys", "__getattr__"]
 SECOND = ["cos", "math", "builtins", "__main__", "time", "gc"]
 
 
-def firmware(modules, frozen=(), missing=()):
+def firmware(modules, frozen=(), missing=(), computed=()):
     """A firmware with these modules, {name: members or an address of a dict}."""
     made = Firmware()
     static = made.pool(0, FIRST[:3], "mp_qstr_const_pool_static")
@@ -95,6 +96,9 @@ def firmware(modules, frozen=(), missing=()):
     made.words(
         *[w for pair in pairs[1:] for w in pair], symbol="mp_builtin_extensible_module_table"
     )
+    if computed:
+        entries = [word for name in computed for word in (objects[name], 1)]
+        made.words(*entries, symbol="mp_builtin_module_delegation_table")
     made.put(b"".join(f.encode() + b"\0" for f in frozen) + b"\0", "mp_frozen_names")
     for symbol in missing:
         del made.symbols[symbol]
@@ -131,6 +135,40 @@ def test_a_key_that_is_not_a_qstr_fails_mock(tmp_path):
     elf = names.read_elf(made.write(tmp_path / "f.elf"))
     with pytest.raises(names.NamesError, match="gc"):
         names.module_names(elf)
+
+
+def test_only_sys_computes_names_mock(tmp_path):
+    modules = {**MODULES, "sys": ["__name__"]}
+    elf = names.read_elf(firmware(modules, computed=["sys"]).write(tmp_path / "f.elf"))
+    assert names.module_names(elf)["sys"] == ["__name__"]
+    elf = names.read_elf(firmware(modules, computed=["sys", "math"]).write(tmp_path / "f.elf"))
+    with pytest.raises(names.NamesError, match="math"):
+        names.module_names(elf)
+
+
+def test_a_module_with_getattr_fails_mock(tmp_path):
+    elf = names.read_elf(firmware({**MODULES, "gc": ["__getattr__"]}).write(tmp_path / "f.elf"))
+    with pytest.raises(names.NamesError, match="gc"):
+        names.module_names(elf)
+
+
+def test_a_hole_between_the_pools_fails_mock(tmp_path):
+    made = firmware(MODULES)
+    at = made.symbols["mp_qstr_frozen_const_pool"][0] - FLASH + 4
+    struct.pack_into("<I", made.image, at, len(FIRST) + 1)
+    with pytest.raises(names.NamesError, match="pool"):
+        names.module_names(names.read_elf(made.write(tmp_path / "f.elf")))
+
+
+def test_what_is_in_ram_is_not_read_mock(tmp_path):
+    made = firmware(MODULES)
+    path = made.write(tmp_path / "f.elf")
+    data = bytearray(path.read_bytes())
+    # A segment that can be written: its content changes at run time.
+    struct.pack_into("<I", data, 52 + 24, 6)
+    path.write_bytes(data)
+    with pytest.raises(names.NamesError, match="firmware image"):
+        names.module_names(names.read_elf(path))
 
 
 @pytest.mark.parametrize(
@@ -198,6 +236,13 @@ def test_a_frozen_module_that_hides_the_c_module_mock(tmp_path):
     assert found["modules"]["time"] == ["A", "B", "gc"]
 
 
+def test_a_frozen_module_with_getattr_fails_mock(tmp_path):
+    made = firmware(WITH_TIME, frozen=["time.py"])
+    source = "def __getattr__(name):\n    return 1\n"
+    with pytest.raises(names.NamesError, match="computes"):
+        names.firmware_names(made.write(tmp_path / "f.elf"), fork(tmp_path, {"time": source}))
+
+
 def test_a_statement_that_is_not_understood_fails_mock(tmp_path):
     made = firmware(WITH_TIME, frozen=["time.py"])
     source = "if True:\n    a = 1\n"
@@ -235,7 +280,7 @@ def test_the_check_of_another_file_mock(command, tmp_path, capsys, old, new, sai
     assert names.main([*command, "--check"]) == 1
     out = capsys.readouterr().out
     assert said in out.splitlines()
-    assert "make firmware-names" in out
+    assert "make micropython-update micropython-firmware firmware-names" in out
     assert path.read_text() == before
 
 

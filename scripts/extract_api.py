@@ -82,7 +82,9 @@ program chooses, the rest being how the driver talks to its chip.
 Two optional keys say what exists, for a reader that reports the other names.
 They come from scripts/firmware_names.json, read in the firmware itself:
 
-- "python", next to "modules": the names that Python has without an import;
+- "python", next to "modules": the names of the module builtins. A program also
+  has, without an import, what the compiler gives (const, __debug__, the types of
+  viper), __file__, and machine and pyb in main.py after the default boot.py;
 - "noms", in the modules of COMPLETE below: all the public names of the module,
   those that are described and those that are not (machine.mem32). Another name
   does not exist on the board. A module without this key may have other names.
