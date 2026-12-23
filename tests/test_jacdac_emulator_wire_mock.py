@@ -260,7 +260,7 @@ def test_emulator_write_is_the_library_write_without_the_interrupt_cut(rig, comp
 
     library = _write_log(rig.clock, rig.jd.Bus, complete_after=complete_after)
     emulator = _write_log(rig.clock, board.EmulatorBus, Emulator(), complete_after=complete_after)
-    assert ("sleep_us", 60) in library and ("sleep_us", 12) in library
+    assert ("pause", 35, 0) in library and ("pause", 12, 0x3000) in library
     assert ("disable_irq",) in library  # the library keeps its cut (issue #784)
     irq = ("disable_irq", "enable_irq")
     assert emulator == [entry for entry in library if entry[0] not in irq]

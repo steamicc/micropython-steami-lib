@@ -238,7 +238,7 @@ attributes (every existing mock test passes unchanged) and uses the model inside
   It overrides the frame dispatch: it needs the whole frame (CRC for acks, command flag) where
   `Bus._packet` gets packets. No background timer: the main loop polls.
 - It overrides `_write` with the exact send sequence of `Bus._write` (wait for a frame being
-  received, TX to push-pull, break, 60 µs gap, bytes, wait for transmission complete, final
+  received, TX to push-pull, break, `pause()`, bytes, wait for transmission complete, final
   12 µs break, open drain at rest) **without** `disable_irq()`. The library cuts interrupts
   during a frame only to make KittenBot modules restart less often (#784), which the emulator
   does not need; on the emulator board the cut loses REPL bytes: the STeaMi REPL is LPUART1 at

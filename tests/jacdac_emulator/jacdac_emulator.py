@@ -12,6 +12,7 @@ from jacdac import (
     frame_end,
     iter_packets,
     pack_frame,
+    pause,
     sleep_us,
     ticks_diff,
     ticks_ms,
@@ -44,17 +45,15 @@ class EmulatorBus(Bus):
                 break
             sleep_us(100)
         tx = self._tx
-        tx.init(Pin.ALT, Pin.PULL_UP, alt=Pin.AF7_USART1)
+        tx.init(Pin.ALT, Pin.PULL_UP, value=0, alt=Pin.AF7_USART1)
         self._uart.sendbreak()
-        sleep_us(60)
+        pause(35, 0)
         self._uart.write(frame)
         for _ in range(1000):
             if self._tx_complete():
                 break
         # Final break: STM32 modules end a frame on the framing error it causes.
-        tx.init(Pin.OUT, value=0)
-        sleep_us(12)
-        tx.value(1)
+        pause(12, 0x3000)
         tx.init(Pin.ALT_OPEN_DRAIN, Pin.PULL_UP, alt=Pin.AF7_USART1)
 
     def _poll(self):

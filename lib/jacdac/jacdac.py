@@ -3,7 +3,7 @@
 # its own file (jacdac_<module>.py), loaded on first use.
 from time import sleep_ms, sleep_us, ticks_diff, ticks_ms
 
-from machine import Pin, disable_irq, enable_irq
+from machine import Pin, disable_irq, enable_irq, mem32
 from micropython import const
 
 CMD_FLAG = const(0x01)
@@ -30,7 +30,7 @@ def _say(who, detail, code):
 
 
 try:
-    from jacdac_native import crc16, frame_end
+    from jacdac_native import crc16, frame_end, pause
 
     NATIVE = True
 except (ImportError, ValueError) as error:
@@ -52,30 +52,28 @@ except (ImportError, ValueError) as error:
             return -1
         size = buf[start + 2]
         end = start + 12 + size
-        if size < 4 or end > n:
-            return -1
-        if buf[start] | buf[start + 1] << 8 != crc16(buf, start + 2, end):
+        if size < 4 or end > n or buf[start] | buf[start + 1] << 8 != crc16(buf, start + 2, end):
             return -1
         return end
+
+    def pause(us: int, flip: int) -> None:
+        # No wait: the accesses themselves last about as long as the final pulse.
+        mem32[0x48000400] ^= flip
+        mem32[0x48000400] ^= flip
 
 
 def pack_frame(device_id: bytes, flags: int, service_index: int, command: int, payload: bytes | bytearray = b"") -> bytes:
     n = len(payload)
-    packet = bytearray(4 + n + (-n) % 4)
-    packet[0] = n
-    packet[1] = service_index
-    packet[2] = command & 0xFF
-    packet[3] = command >> 8
-    packet[4 : 4 + n] = payload
-    frame = bytearray(12 + len(packet))
-    frame[2] = len(packet)
-    frame[3] = flags
-    frame[4:12] = device_id
-    frame[12:] = packet
-    c = crc16(frame, 2, len(frame))
-    frame[0] = c & 0xFF
-    frame[1] = c >> 8
-    return bytes(frame)
+    pad = -n % 4
+    body = (
+        bytes((4 + n + pad, flags))
+        + device_id
+        + bytes((n, service_index, command & 0xFF, command >> 8))
+        + payload
+        + bytes(pad)
+    )
+    c = crc16(body, 0, len(body))
+    return bytes((c & 0xFF, c >> 8)) + body
 
 
 def iter_packets(buf: bytes | bytearray, start: int, end: int) -> "JacdacPackets":
@@ -141,17 +139,16 @@ class Bus:
         # interrupts off (bench: 20 restarts in 30 s at 100 frames/s, then 7).
         state = disable_irq()
         try:
-            tx.init(Pin.ALT, Pin.PULL_UP, alt=Pin.AF7_USART1)
+            tx.init(Pin.ALT, Pin.PULL_UP, value=0, alt=Pin.AF7_USART1)
             self._uart.sendbreak()
-            sleep_us(60)
+            pause(35, 0)  # not sleep_us(): wrong with interrupts off
             self._uart.write(frame)
             for _ in range(1000):
                 if self._tx_complete():
                     break
             # Final break: STM32 modules end a frame on the framing error it causes.
-            tx.init(Pin.OUT, value=0)
-            sleep_us(12)
-            tx.value(1)
+            # PB6 (TX) turns from the UART to a low output and back.
+            pause(12, 0x3000)
             tx.init(Pin.ALT_OPEN_DRAIN, Pin.PULL_UP, alt=Pin.AF7_USART1)
         finally:
             enable_irq(state)
@@ -357,7 +354,7 @@ _bus = None
 def get_bus() -> "Bus":
     global _bus
     if _bus is None:
-        from machine import UART, mem32
+        from machine import UART
 
         uart = UART(1, 1000000, rxbuf=4096, timeout=0)
         tx = Pin("JACDAC_DATA_TX", Pin.ALT_OPEN_DRAIN, Pin.PULL_UP, alt=Pin.AF7_USART1)
