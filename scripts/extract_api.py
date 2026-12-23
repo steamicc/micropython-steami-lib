@@ -78,6 +78,14 @@ program imports by its first name. The const of a package with a lazy table
 "choix" is the part of "constantes" that the types name as values, directly or
 through a class (WSEN_HIDS.AVG_2 = AVG_2), in the order of the types: what a
 program chooses, the rest being how the driver talks to its chip.
+
+Two optional keys say what exists, for a reader that reports the other names.
+They come from scripts/firmware_names.json, read in the firmware itself:
+
+- "python", next to "modules": the names that Python has without an import;
+- "noms", in the modules of COMPLETE below: all the public names of the module,
+  those that are described and those that are not (machine.mem32). Another name
+  does not exist on the board. A module without this key may have other names.
 """
 
 import argparse
@@ -102,6 +110,12 @@ PYTHON_TYPES = {
     "bool", "bytearray", "bytes", "complex", "dict", "float", "frozenset",
     "int", "list", "memoryview", "range", "set", "str", "tuple",
 }  # fmt: skip
+
+FIRMWARE_NAMES = Path(__file__).resolve().parent / "firmware_names.json"
+# The modules whose names are all given: those that students use.
+COMPLETE = ("machine", "math", "random", "time")
+# MicroPython computes them: they are in no table of the firmware.
+COMPUTED = {"sys": {"path", "ps1", "ps2"}}
 
 LAZY_TABLES = ("_SUBMODULES", "_MODULES")
 PROPERTY_PARTS = ("setter", "getter", "deleter")
@@ -856,6 +870,27 @@ def _micropython_module(resolver, name, table, texts):
     return module
 
 
+def _firmware_names():
+    """The content of scripts/firmware_names.json."""
+    return json.loads(FIRMWARE_NAMES.read_text(encoding="utf-8"))
+
+
+def check_names(modules, names):
+    """Fail when a "micropython" module describes a name that the firmware does not have."""
+    missing = []
+    for name, module in modules.items():
+        if module["source"] != "micropython":
+            continue
+        if name not in names["modules"]:
+            missing.append(name)
+            continue
+        there = {*names["modules"][name], *COMPUTED.get(name, ())}
+        described = {*module["classes"], *module["fonctions"], *module["constantes"]}
+        missing += [f"{name}.{n}" for n in sorted(described - there)]
+    if missing:
+        raise ExtractError(f"not in the firmware: {', '.join(missing)}")
+
+
 def problems_of_signatures(modules):
     """Texts naming each parameter list where a positional parameter is required after an optional one.
 
@@ -915,7 +950,12 @@ def extraire(dossier_lib, version, types=TYPES_FILE):
     tabled = resolver if types == TYPES_FILE else Resolver(library, Types())
     for name, content in _table().MODULES.items():
         modules[name] = _micropython_module(tabled, name, content, _table().TYPES[name])
+    names = _firmware_names()
+    check_names(modules, names)
+    for name in COMPLETE:
+        modules[name]["noms"] = names["modules"][name]
     api = {"format": FORMAT, "version": version, "modules": dict(sorted(modules.items()))}
+    api["python"] = names["python"]
     if submodules:
         api["sous_modules"] = submodules
     cited = {

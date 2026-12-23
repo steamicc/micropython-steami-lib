@@ -61,7 +61,7 @@ def _submodules():
 
 def test_every_key_is_always_present_mock(api):
     for info in api["modules"].values():
-        assert set(info) - {"types"} == {
+        assert set(info) - {"types", "noms"} == {
             "source",
             "classes",
             "fonctions",
@@ -77,7 +77,7 @@ def test_every_key_is_always_present_mock(api):
 def test_document_header_mock(api):
     assert api["format"] == 1
     assert api["version"] == "v9.9.9"
-    assert set(api) == {"format", "version", "modules", "sous_modules", "types"}
+    assert set(api) == {"format", "version", "modules", "python", "sous_modules", "types"}
 
 
 def test_distance_has_its_own_and_the_handle_methods_mock(api):
@@ -264,6 +264,50 @@ def test_names_the_firmware_does_not_have_are_left_out_mock(api):
     assert not {"read", "width", "atten"} & set(classes["ADC"]["methodes"])
     assert not {"alarm", "memory"} & set(classes["RTC"]["methodes"])
     assert not {"IRQ_BREAK", "INV_TX"} & set(classes["UART"]["constantes"])
+
+
+def test_the_names_of_python_mock(api):
+    assert api["python"] == sorted(api["python"])
+    assert {"print", "OSError", "ZeroDivisionError"} <= set(api["python"])
+    assert not {"FileNotFoundError", "vars", "machine"} & set(api["python"])
+
+
+def test_complete_modules_have_all_their_names_mock(api):
+    complete = {name: m["noms"] for name, m in api["modules"].items() if "noms" in m}
+    assert set(complete) == {"machine", "math", "random", "time"}
+    # Those without a signature are only there.
+    assert {"bootloader", "mem32"} <= set(complete["machine"])
+    assert "mem32" not in api["modules"]["machine"]["constantes"]
+    assert {"sleep_ms", "strftime"} <= set(complete["time"])
+    assert "monotonic" not in complete["time"]
+    for names in complete.values():
+        assert names == sorted(names)
+        assert not [n for n in names if n.startswith("_")]
+
+
+def _described(module):
+    return {*module["classes"], *module["fonctions"], *module["constantes"]}
+
+
+def test_a_described_name_is_in_the_firmware_mock(api):
+    for module in api["modules"].values():
+        if "noms" in module:
+            assert _described(module) <= set(module["noms"])
+
+
+@pytest.mark.parametrize("module", ["time", "gc"])
+def test_a_described_name_that_the_firmware_lacks_fails_mock(module):
+    names = extract_api._firmware_names()
+    names["modules"][module] = ["other"]
+    with pytest.raises(extract_api.ExtractError, match=rf"{module}\.\w+"):
+        extract_api.check_names(extract_api.extraire(LIB, "dev")["modules"], names)
+
+
+def test_a_module_that_the_firmware_lacks_fails_mock(api):
+    names = extract_api._firmware_names()
+    del names["modules"]["math"]
+    with pytest.raises(extract_api.ExtractError, match="math"):
+        extract_api.check_names(api["modules"], names)
 
 
 def _machine(api):
