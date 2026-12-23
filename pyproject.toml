@@ -92,7 +92,6 @@ builtins = [
     "JacdacEventCallback",
     "JacdacModuleClass",
     "JacdacPackets",
-    "JacdacTxComplete",
     "KeycapButton",
     "LIS2MDL",
     "LazyName",

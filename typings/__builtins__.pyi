@@ -557,8 +557,6 @@ Ism330dlMotion: TypeAlias = Literal[
 ]
 # The code and the payload of an event.
 JacdacEventCallback: TypeAlias = Callable[[int, bytes], object]
-# True, or a value that is not 0, when the UART has sent everything.
-JacdacTxComplete: TypeAlias = Callable[[], object]
 # One of the module classes (KeycapButton, Slider...), not an object of it.
 JacdacModuleClass: TypeAlias = type[Module]
 # Flags, device id, service index, command and payload of each packet of a frame.

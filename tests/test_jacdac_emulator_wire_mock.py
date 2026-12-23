@@ -25,9 +25,9 @@ class Rig:
         import jacdac_emulator as board  # after load_jacdac: it takes the patched clock
         from emulator_core import Emulator, LineReader
 
-        self.jd._bus = self.jd.Bus(self.wire.uart_a, self.wire.tx_a, lambda: True)
+        self.jd._bus = self.jd.Bus(self.wire.uart_a, self.wire.tx_a)
         self.emulator = Emulator()
-        self.bus = board.EmulatorBus(self.wire.uart_b, self.wire.tx_b, lambda: True, self.emulator)
+        self.bus = board.EmulatorBus(self.wire.uart_b, self.wire.tx_b, self.emulator)
         self.reader = LineReader()
         self.pending = []
         self.replies = []
@@ -238,19 +238,17 @@ def test_exception_in_the_loop_does_not_escape(rig):
     assert any(not r.startswith(("OK ", "ERR ")) for r in rig.replies)
 
 
-def _write_log(clock, bus_class, *extra, complete_after=0):
+def _write_log(clock, bus_class, *extra):
     """The line log of one `_write` of a get frame by a bus of `bus_class`."""
     from tests.fake_machine.jacdac_line import FakeLine
 
     line = FakeLine(clock)  # the clock of load_jacdac(): its sleeps are logged on this line
-    line.complete_after = complete_after
-    bus = bus_class(line.uart, line.tx, line.tx_complete, *extra)
+    bus = bus_class(line.uart, line.tx, *extra)
     bus._write(get_frame("ee01000000000001"))
     return line.log
 
 
-@pytest.mark.parametrize("complete_after", [0, 3])
-def test_emulator_write_is_the_library_write_without_the_interrupt_cut(rig, complete_after):
+def test_emulator_write_is_the_library_write_without_the_interrupt_cut(rig):
     """C1: the emulator sends a frame exactly as Bus._write does, but never cuts interrupts.
 
     The REPL UART has no FIFO: with interrupts off for a frame, command characters were lost.
@@ -258,8 +256,8 @@ def test_emulator_write_is_the_library_write_without_the_interrupt_cut(rig, comp
     import jacdac_emulator as board
     from emulator_core import Emulator
 
-    library = _write_log(rig.clock, rig.jd.Bus, complete_after=complete_after)
-    emulator = _write_log(rig.clock, board.EmulatorBus, Emulator(), complete_after=complete_after)
+    library = _write_log(rig.clock, rig.jd.Bus)
+    emulator = _write_log(rig.clock, board.EmulatorBus, Emulator())
     assert ("pause", 35, 0) in library and ("pause", 12, 0x3000) in library
     assert ("disable_irq",) in library  # the library keeps its cut (issue #784)
     irq = ("disable_irq", "enable_irq")

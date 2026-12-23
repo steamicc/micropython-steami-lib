@@ -110,12 +110,13 @@ These would make the project a failure even if it works:
   as a device.
   Unlike the other frames, the announce is sent with interrupts on: the first version cut them, the
   serial port (LPUART1, no FIFO) lost bytes, and file transfers over `mpremote` hung.
-- **One Slider restarts with the client announce (bench, 2026-12-23).** Slider 73f2 restarts about
-  every second announce when a STeaMi powers it (seen on a V1c and a V1b). With the
-  same frames from the same board it does not restart when a micro:bit adapter powers it (0 in 23
-  announces, micro:bit running or held in reset). So the supply, not the frame, makes the
-  difference; the likely trigger is the status LED blink. The voltage was not measured. The four
-  other modules tried do not do this, and reads of this one kept being answered.
+- **Idle time before the final break (2026-12-23, issue #849).** The line stayed idle 63 µs between
+  the last byte and the final break, the time of the Python calls in between (10 µs on a micro:bit,
+  almost none in the Arduino library). Slider 73f2 restarted about every second or third client
+  announce because of it: 5 to 9 restarts in 17 announces with 63 µs, none with 0 or 10 µs, same
+  board and wiring. `send_bytes()` in `jacdac_native.py` now sends the bytes and the final break in
+  one call. The plain-Python fallback keeps a long idle time. Not explained: with 63 µs, the Slider
+  did not restart when a micro:bit adapter powered it.
 - TX must be **open drain while idle** (with pull-up), push-pull only while sending, and back to
   open drain once the transmission-complete flag is set. A push-pull TX at rest holds the line and
   nothing is received.

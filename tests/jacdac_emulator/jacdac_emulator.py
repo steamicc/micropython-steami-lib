@@ -13,6 +13,7 @@ from jacdac import (
     iter_packets,
     pack_frame,
     pause,
+    send_bytes,
     sleep_us,
     ticks_diff,
     ticks_ms,
@@ -28,8 +29,8 @@ READ_MAX = 256  # characters read from stdin in one turn
 class EmulatorBus(Bus):
     """The library Bus, but every whole frame goes to the emulator, and nothing is sent by it."""
 
-    def __init__(self, uart, tx, tx_complete, emulator):
-        super().__init__(uart, tx, tx_complete)
+    def __init__(self, uart, tx, emulator):
+        super().__init__(uart, tx)
         self._emulator = emulator
         self.last_rx = ticks_ms()
         self.now_ms = 0  # the emulator's clock, set by step(): not the ticks
@@ -48,12 +49,7 @@ class EmulatorBus(Bus):
         tx.init(Pin.ALT, Pin.PULL_UP, value=0, alt=Pin.AF7_USART1)
         self._uart.sendbreak()
         pause(35, 0)
-        self._uart.write(frame)
-        for _ in range(1000):
-            if self._tx_complete():
-                break
-        # Final break: STM32 modules end a frame on the framing error it causes.
-        pause(12, 0x3000)
+        send_bytes(self._uart, frame, len(frame))  # and the final break
         tx.init(Pin.ALT_OPEN_DRAIN, Pin.PULL_UP, alt=Pin.AF7_USART1)
 
     def _poll(self):
@@ -147,13 +143,13 @@ def run():
     import select
     import sys
 
-    from machine import UART, Pin, mem32
+    from machine import UART, Pin
 
     uart = UART(1, 1000000, rxbuf=4096, timeout=0)
     tx = Pin("JACDAC_DATA_TX", Pin.ALT_OPEN_DRAIN, Pin.PULL_UP, alt=Pin.AF7_USART1)
     Pin("JACDAC_DATA_RX", Pin.ALT, Pin.PULL_UP, alt=Pin.AF7_USART1)
     emulator = Emulator()
-    bus = EmulatorBus(uart, tx, lambda: mem32[0x4001381C] & 0x40, emulator)  # USART1_ISR.TC
+    bus = EmulatorBus(uart, tx, emulator)
     reader = LineReader()
     poller = select.poll()
     poller.register(sys.stdin, select.POLLIN)

@@ -31,7 +31,7 @@ def line(clock):
 @pytest.fixture
 def jd(clock, line):
     module = load_jacdac(clock=clock)
-    module._bus = module.Bus(line.uart, line.tx, line.tx_complete)
+    module._bus = module.Bus(line.uart, line.tx)
     yield module
     cleanup_jacdac()
 
