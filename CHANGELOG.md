@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.81.3](https://github.com/steamicc/micropython-steami-lib/compare/v0.81.2...v0.81.3) (2026-12-23)
+
+### Bug Fixes
+
+* **jacdac:** Time the frame pauses on SysTick, not with sleep_us. ([#846](https://github.com/steamicc/micropython-steami-lib/issues/846)) ([7b8af35](https://github.com/steamicc/micropython-steami-lib/commit/7b8af35f9a57ca578219d28f8d89a2e51d1b043e))
+
 ## [0.81.2](https://github.com/steamicc/micropython-steami-lib/compare/v0.81.1...v0.81.2) (2026-12-23)
 
 ### Bug Fixes
