@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.81.2](https://github.com/steamicc/micropython-steami-lib/compare/v0.81.1...v0.81.2) (2026-12-23)
+
+### Bug Fixes
+
+* **vl53l1x:** Keep the clock and the serial port alive while waiting. ([#844](https://github.com/steamicc/micropython-steami-lib/issues/844)) ([de0694a](https://github.com/steamicc/micropython-steami-lib/commit/de0694ad8275b4f20e752549c9b7678f9c8d8782))
+
 ## [0.81.1](https://github.com/steamicc/micropython-steami-lib/compare/v0.81.0...v0.81.1) (2026-12-23)
 
 ### Bug Fixes
