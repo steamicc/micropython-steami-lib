@@ -102,6 +102,12 @@ These would make the project a failure even if it works:
   the final break, by turning PB6 from the UART to a low output for 12 µs: `Pin` calls alone last
   longer than that. The plain-Python fallback does not wait: its two register accesses are about
   13 µs apart.
+- **Client announce (2026-12-23, issue #847).** A module that hears no announce with the client
+  flag for about 2 s acts as if no brain were connected: slow status LED, and more restarts (Rotary
+  Button on a V1b: 21 in 130 s without it, 1 in 174 s with it; 0 in 60 s on a micro:bit). The
+  background callback sends one every 500 ms, never inside another frame nor while an answer is
+  awaited. An announce without any service (another brain, or the board's own echo) is not listed
+  as a device.
 - TX must be **open drain while idle** (with pull-up), push-pull only while sending, and back to
   open drain once the transmission-complete flag is set. A push-pull TX at rest holds the line and
   nothing is received.
@@ -529,7 +535,7 @@ Maintainer's decisions, 2026-12-16.
   same functions and prints `J03` once (update the firmware for better performance). The program
   still works, only slower. The plain-Python versions are also what the CPython mock tests run,
   since CPython cannot run viper; a bench test checks that both give the same results.
-- **Size budget, checked in CI.** `jacdac.mpy` plus `jacdac_native.mpy` at most 7 KB (first set
+- **Size budget, checked in CI.** `jacdac.mpy` plus `jacdac_native.mpy` at most 7.5 KB (first set
   at 4 KB; raised during step 1 and confirmed by the maintainer, see Bench results), each module
   file at most 1.5 KB; the CI fails beyond. A bench task measures the free heap after
   `import jacdac` and one module, against the same program without Jacdac; the figure goes into
@@ -644,7 +650,8 @@ request, with a student-size program running alongside (screen and buttons).
 - **Size.** `jacdac.mpy` 5,613 bytes and `jacdac_native.mpy` 839 bytes (6,452 together), Light
   Sensor 372, RGB Ring 1,465, `jacdac_devices.mpy` 722 (the `devices()` table, moved out of the
   base to save room). The 4 KB budget could not hold the bus, the module binding and the messages;
-  the maintainer set the CI budget to 7 KB (2026-12-16).
+  the maintainer set the CI budget to 7 KB (2026-12-16). Raised to 7.5 KB on
+  2026-12-23, for the client announce.
 - **Heap.** `import jacdac` plus `LightSensor` takes 9,936 bytes; the first call takes 5,488 more,
   4,096 of which are the UART ring buffer.
 - **Background listening.** Timer every 50 ms, a gone-module check every 200 ms, and only the

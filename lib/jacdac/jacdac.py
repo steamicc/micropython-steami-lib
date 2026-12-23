@@ -22,6 +22,7 @@ _MAX_SIZE = const(240)
 _KEEP = const(512)
 _CHECK_MS = const(200)
 _FRESH_MS = const(50)  # a get reuses a younger reply: 20 GET/s per register at most
+_ANNOUNCE_MS = const(500)
 _TICK_MS = const(50)  # background poll period: 4.9 % CPU with 6 modules (20 ms: 5.6 %)
 
 
@@ -133,6 +134,8 @@ class Bus:
             if not self._uart.any():
                 break
             sleep_us(100)
+        busy = self._busy
+        self._busy = True  # the background callback may run inside the frame, even below
         tx = self._tx
         # Interrupts off until the line is released. KittenBot modules restart
         # under board traffic (issue #784, cause in the modules): fewer with
@@ -152,6 +155,7 @@ class Bus:
             tx.init(Pin.ALT_OPEN_DRAIN, Pin.PULL_UP, alt=Pin.AF7_USART1)
         finally:
             enable_irq(state)
+            self._busy = busy
 
     def send(self, device_id: bytes, service_index: int, command: int, payload: bytes | bytearray = b"", flags: int = CMD_FLAG) -> None:
         self._write(pack_frame(device_id, flags, service_index, command, payload))
@@ -265,8 +269,9 @@ class Bus:
     def _packet(self, flags, device_id, service_index, command, payload):
         if flags & CMD_FLAG:
             return  # a command: the board's own echo, or between other devices
-        if service_index == CONTROL and command == 0x0000 and len(payload) >= 4:
-            self._announce(device_id, payload)
+        if service_index == CONTROL and command == 0x0000:
+            if len(payload) > 4:  # no service: a brain, or the board's own echo
+                self._announce(device_id, payload)
         elif service_index == ACK_INDEX:
             if self._ack == (device_id, command):
                 self._acked = True
@@ -366,11 +371,25 @@ def get_bus() -> "Bus":
 
 
 def _start_background(bus):
-    from machine import Timer
+    from machine import Timer, unique_id
     from micropython import schedule
 
+    board = unique_id()[:8]
+    restarts = 0
+    announced = ticks_ms() - _ANNOUNCE_MS
+
     def scheduled(_):
+        nonlocal restarts, announced
         bus.poll()
+        # Modules that hear no client announce for 2 s act as if no brain were
+        # connected: slow status LED, and more restarts (issue #847). Not in a
+        # frame, nor while an answer is awaited: the next tick will do.
+        now = ticks_ms()
+        if ticks_diff(now, announced) >= _ANNOUNCE_MS and not (bus._busy or bus._wanted or bus._ack):
+            announced = now
+            restarts = min(restarts + 1, 15)
+            # Client, frames, broadcast and acks; then one packet sent.
+            bus.send(board, CONTROL, 0x0000, bytes((restarts, 0x0F, 1, 0)), 0)
 
     def tick(_):
         try:

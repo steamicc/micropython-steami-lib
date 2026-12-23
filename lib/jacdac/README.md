@@ -46,6 +46,8 @@ it has one) and `device_id()`. `jacdac.devices()` prints the modules on the bus.
   press or release since the last call, and `get_presses()` gives the presses since its last call
   (at most 255). A press made while the program sleeps counts; call `is_connected()` first in a
   program that sleeps before it reads the button.
+- As long as the program runs, the status LED of the modules blinks briefly twice a second: they
+  hear the board. A slow glow means that a module does not hear it.
 - Colours are `(r, g, b)` tuples, 0 to 255; values out of range are clamped.
 - `fill()` and `clear()` light the ring at once; `set_pixel()` changes a buffer that `show()`
   sends.
