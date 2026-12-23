@@ -73,6 +73,14 @@ jobs:
         if: steps.decide.outputs.build == 'true'
         run: python3 scripts/extract_api.py --check-fork .build/micropython-steami
 
+      # The editor reports the names that MicroPython does not have: its list
+      # must be the one of the firmware that was just built.
+      - name: "📖 Check the names of MicroPython"
+        if: steps.decide.outputs.build == 'true'
+        run: |
+          BUILD_DIR=".build/micropython-steami/ports/stm32/build-STEAM32_WB55RG"
+          python3 scripts/firmware_names.py "${BUILD_DIR}/firmware.elf" --check
+
       - name: "📦 Check the firmware files"
         if: steps.decide.outputs.build == 'true'
         run: |
