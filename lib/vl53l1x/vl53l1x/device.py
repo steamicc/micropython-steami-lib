@@ -1,4 +1,4 @@
-import machine
+from time import sleep_ms
 
 from vl53l1x.const import (
     GPIO_HV_MUX_CTRL_POLARITY,
@@ -128,7 +128,7 @@ class VL53L1X(object):
         self.address = address
         self._range_status = 255
         self.reset()
-        machine.lightsleep(1)
+        sleep_ms(1)
         if self.device_id() != VL53L1X_DEVICE_ID:
             raise OSError("VL53L1X not found: wrong model ID, check wiring")
         # Write default configuration
@@ -141,7 +141,7 @@ class VL53L1X(object):
             REG_RANGE_CONFIG_VCSEL_PERIOD_A,
             self._read_reg16(REG_RESULT_OSC_CALIBRATE_VAL) * 4,
         )
-        machine.lightsleep(200)
+        sleep_ms(200)
 
     def _write_reg(self, reg, value):
         return self.i2c.writeto_mem(self.address, reg, bytes([value]), addrsize=16)
@@ -163,7 +163,7 @@ class VL53L1X(object):
 
     def reset(self) -> None:
         self._write_reg(REG_SOFT_RESET, SOFT_RESET_ASSERT)
-        machine.lightsleep(100)
+        sleep_ms(100)
         self._write_reg(REG_SOFT_RESET, SOFT_RESET_RELEASE)
 
     def power_off(self) -> None:
@@ -171,7 +171,7 @@ class VL53L1X(object):
 
     def power_on(self) -> None:
         self._write_reg(REG_SOFT_RESET, SOFT_RESET_RELEASE)
-        machine.lightsleep(1)
+        sleep_ms(1)
 
     def start_ranging(self) -> None:
         self._write_reg(REG_SYSTEM_START, RANGING_START)
@@ -193,7 +193,7 @@ class VL53L1X(object):
             for _ in range(100):
                 if self.data_ready():
                     return
-                machine.lightsleep(10)
+                sleep_ms(10)  # not lightsleep: it slows ticks_ms and loses Ctrl-C
             raise OSError("VL53L1X data ready timeout")
 
     def distance_mm(self) -> int:
