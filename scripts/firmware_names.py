@@ -31,6 +31,7 @@ Usage: python3 scripts/firmware_names.py <firmware.elf> [--fork .build/micropyth
 import argparse
 import ast
 import json
+import re
 import struct
 import sys
 from pathlib import Path
@@ -40,8 +41,12 @@ NAMES_FILE = Path(__file__).parent / "firmware_names.json"
 
 POOLS = "mp_qstr_frozen_const_pool"  # the last one: each has the address of the one before
 TABLES = ("mp_builtin_module_table", "mp_builtin_extensible_module_table")
-# The modules that compute some names: (module, function) pairs. Absent without any.
-COMPUTING = "mp_builtin_module_delegation_table"
+# The modules that compute some names, as the build of MicroPython lists them, next to
+# the ELF file: the compiler may leave this short table out of it.
+COMPUTING_FILE = Path("genhdr") / "moduledefs.h"
+COMPUTING = re.compile(
+    r"^#define MICROPY_MODULE_DELEGATIONS \\\n(.*?)^// MICROPY_MODULE_DELEGATIONS$", re.M | re.S
+)
 COMPUTED = ("sys",)
 GETATTR = "__getattr__"
 FROZEN = "mp_frozen_names"
@@ -147,8 +152,6 @@ def _pairs(elf, address, count, qstrs):
 def module_names(elf):
     """{module: [names]} of the modules in C, sorted, builtins included."""
     qstrs = _qstrs(elf)
-    address, size = elf.symbols.get(COMPUTING, (0, 0))
-    computing = set(elf.words(address, size // 4)[::2])
     modules = {}
     for table in TABLES:
         address, size = elf.symbol(table)
@@ -163,10 +166,21 @@ def module_names(elf):
             except NamesError as error:
                 raise NamesError(f"module {name}: {error}") from error
             found = {member for member, _ in pairs}
-            if name not in COMPUTED and (module in computing or GETATTR in found):
+            if GETATTR in found:
                 raise NamesError(f"module {name} computes some of its names")
             modules[name] = sorted(found)
     return dict(sorted(modules.items()))
+
+
+def check_computed(elf_path):
+    """Fail when another module than those of COMPUTED computes some of its names."""
+    path = Path(elf_path).parent / COMPUTING_FILE
+    listed = path.is_file() and COMPUTING.search(path.read_text(encoding="utf-8"))
+    if not listed:
+        raise NamesError(f"{path} does not list the modules that compute names")
+    found = re.findall(r"&mp_module_(\w+)", listed[1])
+    if len(found) != listed[1].count("{") or set(found) - set(COMPUTED):
+        raise NamesError(f"{path}: these modules compute some of their names: {listed[1]}")
 
 
 def _source_names(path, module, in_c):
@@ -210,6 +224,7 @@ def frozen_names(elf, fork, modules):
 
 def firmware_names(elf_path, fork):
     """{"python": [names], "modules": {name: [public names]}} of the firmware."""
+    check_computed(elf_path)
     elf = read_elf(elf_path)
     modules = module_names(elf)
     if PYTHON not in modules:

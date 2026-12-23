@@ -18,6 +18,22 @@ FLASH = 0x08000000
 RAM = 0x20000000
 
 
+def delegations(elf_path, computed=("sys",)):
+    """What the build of MicroPython writes about the modules that compute names."""
+    header = elf_path.parent / "genhdr" / "moduledefs.h"
+    header.parent.mkdir(exist_ok=True)
+    entries = [
+        f"    {{ MP_ROM_PTR(&mp_module_{name}), mp_module_{name}_attr }}, \\\n"
+        for name in computed
+    ]
+    header.write_text(
+        "#define MICROPY_REGISTERED_MODULES \\\n    MODULE_DEF_GC \\\n// MICROPY_REGISTERED_MODULES\n"
+        "#define MICROPY_MODULE_DELEGATIONS \\\n"
+        + "".join(entries)
+        + "// MICROPY_MODULE_DELEGATIONS\n"
+    )
+
+
 class Firmware:
     """A flash image with symbols, in the layout of the tables of MicroPython."""
 
@@ -74,6 +90,7 @@ class Firmware:
         sections += struct.pack("<10I", 0, 2, 0, 0, at_symbols, len(symbols), 2, 1, 4, 16)
         sections += struct.pack("<10I", 0, 3, 0, 0, at_strings, len(strings), 0, 0, 1, 0)
         path.write_bytes(header + segment + image + symbols + strings + sections)
+        delegations(path)
         return path
 
 
@@ -81,7 +98,7 @@ FIRST = ["", "__dir__", "sin", "print", "__name__", "sleep", "sys", "__getattr__
 SECOND = ["cos", "math", "builtins", "__main__", "time", "gc"]
 
 
-def firmware(modules, frozen=(), missing=(), computed=()):
+def firmware(modules, frozen=(), missing=()):
     """A firmware with these modules, {name: members or an address of a dict}."""
     made = Firmware()
     static = made.pool(0, FIRST[:3], "mp_qstr_const_pool_static")
@@ -96,9 +113,8 @@ def firmware(modules, frozen=(), missing=(), computed=()):
     made.words(
         *[w for pair in pairs[1:] for w in pair], symbol="mp_builtin_extensible_module_table"
     )
-    if computed:
-        entries = [word for name in computed for word in (objects[name], 1)]
-        made.words(*entries, symbol="mp_builtin_module_delegation_table")
+    for name, address in objects.items():
+        made.symbols[f"mp_module_{name}"] = (address, 8)
     made.put(b"".join(f.encode() + b"\0" for f in frozen) + b"\0", "mp_frozen_names")
     for symbol in missing:
         del made.symbols[symbol]
@@ -138,12 +154,22 @@ def test_a_key_that_is_not_a_qstr_fails_mock(tmp_path):
 
 
 def test_only_sys_computes_names_mock(tmp_path):
-    modules = {**MODULES, "sys": ["__name__"]}
-    elf = names.read_elf(firmware(modules, computed=["sys"]).write(tmp_path / "f.elf"))
-    assert names.module_names(elf)["sys"] == ["__name__"]
-    elf = names.read_elf(firmware(modules, computed=["sys", "math"]).write(tmp_path / "f.elf"))
+    path = firmware({**MODULES, "sys": ["__name__", "sleep"]}).write(tmp_path / "f.elf")
+    assert names.firmware_names(path, tmp_path)["modules"]["sys"] == ["sleep"]
+    delegations(path, ["sys", "math"])
     with pytest.raises(names.NamesError, match="math"):
-        names.module_names(elf)
+        names.firmware_names(path, tmp_path)
+
+
+def test_without_what_the_build_says_of_computed_names_mock(tmp_path):
+    path = firmware(MODULES).write(tmp_path / "f.elf")
+    header = tmp_path / "genhdr" / "moduledefs.h"
+    header.write_text("// another version of MicroPython\n")
+    with pytest.raises(names.NamesError, match=r"moduledefs\.h"):
+        names.firmware_names(path, tmp_path)
+    header.unlink()
+    with pytest.raises(names.NamesError, match=r"moduledefs\.h"):
+        names.firmware_names(path, tmp_path)
 
 
 def test_a_module_with_getattr_fails_mock(tmp_path):
