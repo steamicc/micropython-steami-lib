@@ -26,7 +26,9 @@ class _Ranging(Handle):
 class Distance(_Ranging):
     """Distance to the nearest object in front of the board: VL53L1X, on every release.
 
-    Creating it touches no hardware.
+    Shares the chip with Proximity: set_fast() changes both, and each new
+    measure goes to the first of the two that reads it. Creating it touches no
+    hardware.
     """
 
     _NOUN = "distance sensor"
@@ -41,6 +43,16 @@ class Distance(_Ranging):
         Calls begin() on first use.
         """
         return self._mm()
+
+    def set_fast(self) -> bool:
+        """Measure about 25 times per second, up to about 1.3 m. True when done.
+
+        For a moving object. read() and cm() then wait for the next measure, about
+        40 ms: a loop needs no sleep, and each call gives a new one. So call only
+        one of them per turn. Lasts until the program ends, for Proximity too.
+        Calls begin() on first use.
+        """
+        return self._read(False, lambda d: d.set_continuous(33, mode="short") is None)
 
     def cm(self) -> float:
         """Distance in centimetres; nan when read() gives -1."""

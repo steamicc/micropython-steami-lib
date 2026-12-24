@@ -223,6 +223,7 @@ def _dict_keys_in(path, function):
 
 LIS2MDL = "lis2mdl/lis2mdl/device.py"
 ISM330DL = "ism330dl/ism330dl/device.py"
+VL53L1X = "vl53l1x/vl53l1x/device.py"
 
 # Declared type, values it adds to those of the code, values of the code.
 CLOSED_LISTS = [
@@ -244,6 +245,8 @@ CLOSED_LISTS = [
         set(),
         lambda: _constant_of("steami_config/steami_config/device.py", "_SENSOR_KEYS"),
     ),
+    ("Vl53l1xMode", set(), lambda: _dict_keys_in(VL53L1X, "set_continuous")),
+    ("Vl53l1xBudget", set(), lambda: _constant_of(VL53L1X, "_BUDGETS_MS")),
     # The radio answers for its own chip, which is not in Chip.
     ("ChipInUse", {"STM32WB55", ""}, lambda: _declared_values("ChipName")),
 ]

@@ -150,6 +150,8 @@ builtins = [
     "UartFlow",
     "UartTrigger",
     "VL53L1X",
+    "Vl53l1xBudget",
+    "Vl53l1xMode",
     "WSEN_HIDS",
     "WSEN_PADS",
     "WsenHidsAverage",
