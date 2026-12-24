@@ -242,6 +242,36 @@ tests:
     expect_true: true
     mode: [mock]
 
+  - name: "set_continuous accepts a period computed from a rate"
+    action: script
+    script: |
+      dev.set_continuous(33, 1000 / 25)
+      i2c.clear_write_log()
+      dev.set_continuous(33, 40)
+      whole = i2c.get_write_log()
+      i2c.clear_write_log()
+      dev.set_continuous(33, 1000 / 25)
+      result = i2c.get_write_log() == whole
+    expect_true: true
+    mode: [mock]
+
+  - name: "A read after set_continuous waits for the longest period"
+    action: script
+    script: |
+      dev.set_continuous(100, 1000)
+      i2c.set_register_sequence(0x0031, [b"\x00"] * 1000)
+      result = dev.read()
+    expect: 250
+    mode: [mock]
+
+  - name: "A read by default waits for a slow measure"
+    action: script
+    script: |
+      i2c.set_register_sequence(0x0031, [b"\x00"] * 90)
+      result = dev.read()
+    expect: 250
+    mode: [mock]
+
   - name: "A read after stop_ranging starts the measures again, once"
     action: script
     script: |

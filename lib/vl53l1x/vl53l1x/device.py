@@ -250,7 +250,8 @@ class VL53L1X(object):
         budget_ms is the time of one measure: longer is steadier and sees farther.
         "short" sees up to about 1.3 m but stands bright light better, and is the
         only mode with 15 ms. period_ms goes from budget_ms to 1000; None gives
-        budget_ms + 5. Lasts until reset() or power_off().
+        budget_ms + 5. Lasts until reset() or power_off(): the sensor then needs a
+        new VL53L1X object before another set_continuous().
         """
         # Phase calibration timeout, VCSEL periods A and B, valid phase, SD windows and phases
         setup = {
@@ -263,6 +264,7 @@ class VL53L1X(object):
             raise ValueError("budget_ms must be 20, 33, 50, 100, 200, 500 or, in short mode, 15")
         if period_ms is None:
             period_ms = budget_ms + 5
+        period_ms = int(period_ms)  # 1000 / rate is a float
         if not budget_ms <= period_ms <= _MAX_PERIOD_MS:
             raise ValueError("period_ms must be budget_ms to 1000")
         i = 4 * _BUDGETS_MS.index(budget_ms) + (28 if mode == "short" else 0)

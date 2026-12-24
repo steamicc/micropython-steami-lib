@@ -101,7 +101,8 @@ while True:
 | `mode` | `"short"`: up to about 1.3 m, less sensitive to ambient light; `"long"`: up to 4 m in the dark with a budget of 200 ms (figures of ST's driver) |
 
 Any other value raises `ValueError`, before anything is sent to the sensor. The settings last
-until `reset()` or `power_off()`. To do something else while waiting, test `data_ready()` before
+until `reset()` or `power_off()`: create a new `VL53L1X` object after either one, before calling
+`set_continuous()` again, because only the constructor loads the sensor configuration. To do something else while waiting, test `data_ready()` before
 `distance_mm()`. The sensor keeps a measurement until it is read: after a pause in the program,
 the first distance can be an old one.
 
