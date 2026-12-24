@@ -21,6 +21,10 @@
       "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_envsensor.mpy"
     ],
     [
+      "jacdac_haptic.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_haptic.mpy"
+    ],
+    [
       "jacdac_keycapbutton.mpy",
       "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_keycapbutton.mpy"
     ],
@@ -35,6 +39,10 @@
     [
       "jacdac_native.mpy",
       "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_native.mpy"
+    ],
+    [
+      "jacdac_relay.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_relay.mpy"
     ],
     [
       "jacdac_rgbring.mpy",

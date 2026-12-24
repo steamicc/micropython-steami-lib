@@ -7,14 +7,15 @@ from machine import Pin, disable_irq, enable_irq, mem32
 from micropython import const
 
 CMD_FLAG = const(0x01)
-ACK_FLAG = const(0x02)
-CLASS_FLAG = const(0x04)
+_ACK_FLAG = const(0x02)
+_CLASS_FLAG = const(0x04)
 CONTROL = const(0)
-BROADCAST = const(0x3D)
-ACK_INDEX = const(0x3F)
-GET = const(0x1000)
-SET = const(0x2000)
+_BROADCAST = const(0x3D)
+_ACK_INDEX = const(0x3F)
+_GET = const(0x1000)
+_SET = const(0x2000)
 NAN = float("nan")
+_POWER = const(0x1FA4C95A)
 DISCOVERY_MS = const(600)  # KittenBot modules ignore the announce request (bench)
 GONE_MS = const(2000)
 _MARK = b"\xaa\xaa\xaa\xaa"  # broadcast mark of the device id (jacdac-c)
@@ -164,7 +165,7 @@ class Bus:
 
     def broadcast(self, service_class: int, command: int, payload: bytes | bytearray = b"") -> None:
         device_id = bytes((service_class >> s) & 0xFF for s in (0, 8, 16, 24)) + _MARK
-        self._write(pack_frame(device_id, CMD_FLAG | CLASS_FLAG, BROADCAST, command, payload))
+        self._write(pack_frame(device_id, CMD_FLAG | _CLASS_FLAG, _BROADCAST, command, payload))
 
     def command(self, device: "Device", service_index: int, command: int, payload: bytes | bytearray = b"") -> None:
         self.send(device.id, service_index, command, payload)
@@ -185,11 +186,11 @@ class Bus:
         kept = self._kept.get(key)
         if kept is not None and ticks_diff(ticks_ms(), kept[0]) < _FRESH_MS:
             return kept[1]
-        self._wanted = (device.id, service_index, GET | reg)
+        self._wanted = (device.id, service_index, _GET | reg)
         try:
             for _ in range(1 if device.mute else retries + 1):  # mute: probably unplugged
                 self._reply = None
-                self.send(device.id, service_index, GET | reg)
+                self.send(device.id, service_index, _GET | reg)
                 if self._wait(timeout_ms, lambda: self._reply is not None):
                     self._kept[key] = (ticks_ms(), self._reply)
                     return self._reply
@@ -200,7 +201,7 @@ class Bus:
 
     def set(self, device: "Device", service_index: int, reg: int, payload: bytes | bytearray, timeout_ms: int = 30, retries: int = 2) -> bool:
         self._kept.pop((device.id, service_index, reg), None)  # the value changes
-        frame = pack_frame(device.id, CMD_FLAG | ACK_FLAG, service_index, SET | reg, payload)
+        frame = pack_frame(device.id, CMD_FLAG | _ACK_FLAG, service_index, _SET | reg, payload)
         self._ack = (device.id, frame[0] | frame[1] << 8)
         try:
             for _ in range(1 if device.mute else retries + 1):
@@ -274,7 +275,7 @@ class Bus:
         if service_index == CONTROL and command == 0x0000:
             if len(payload) > 4:  # no service: a brain, or the board's own echo
                 self._announce(device_id, payload)
-        elif service_index == ACK_INDEX:
+        elif service_index == _ACK_INDEX:
             if self._ack == (device_id, command):
                 self._acked = True
         elif command & 0x8000:
@@ -424,6 +425,7 @@ class Module:
     _SERVICES = ()
     _EXCLUDES = ()
     _NAME = "module"
+    _HUNGRY = False  # needs more current than the connector of the board gives
 
     def __init__(self, number: int = 0) -> None:
         self._number = number
@@ -461,6 +463,8 @@ class Module:
             self._missing_said = False
             if not self._bound_once or moved:
                 self._tell_ignored(bus)
+                if self._HUNGRY and not any(_POWER in d.services for d in bus.devices()):
+                    _say(self._NAME, "plug in the Jacdac Power module", "J05")
             self._bound_once = True
             self._configured = False
         if not self._configured:  # until a whole configuration got its answers
@@ -510,9 +514,11 @@ _MODULES = (
     "devices",
     "Accelerometer",
     "EnvSensor",
+    "Haptic",
     "KeycapButton",
     "LightSensor",
     "MagnetSensor",
+    "Relay",
     "RgbRing",
     "RotaryButton",
     "Slider",
