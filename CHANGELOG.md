@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.82.1](https://github.com/steamicc/micropython-steami-lib/compare/v0.82.0...v0.82.1) (2026-12-24)
+
+### Bug Fixes
+
+* **steami_screen:** Draw nothing for a disc off the screen. ([#854](https://github.com/steamicc/micropython-steami-lib/issues/854)) ([77fd2c3](https://github.com/steamicc/micropython-steami-lib/commit/77fd2c367b018875023abda6399c42c96ee76f48))
+
 # [0.82.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.81.6...v0.82.0) (2026-12-24)
 
 ### Features
