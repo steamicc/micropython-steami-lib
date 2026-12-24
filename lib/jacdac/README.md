@@ -60,6 +60,8 @@ it has one) and `device_id()`. `jacdac.devices()` prints the modules on the bus.
   order of their device identifiers. An object keeps its module as long as it answers.
 - The Magnet Sensor tells when a magnet comes and goes: `was_detected()` is true once per
   arrival since the last call, even if the program slept.
+- The three sensors of the kit B sleep after a power-up. The library wakes them at the first call,
+  which then takes about 0.2 s, and again if the module restarts.
 - `Accelerometer` is the Jacdac module; the accelerometer of the board is `steami.Accelerometer`.
   `was_gesture(name)` is true once if the gesture was made since the last call, even if the program
   slept. The names are in `Accelerometer.GESTURES`: `"shake"`, `"freefall"`, `"tilt_up"`,

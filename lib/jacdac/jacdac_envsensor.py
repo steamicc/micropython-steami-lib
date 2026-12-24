@@ -1,7 +1,8 @@
 # Env Sensor of the KittenBot Jacdac kit B: `from jacdac import EnvSensor`.
 from struct import unpack
 
-from jacdac import NAN, Module, Service
+from jacdac import NAN, Service
+from jacdac_sensor import SensorModule
 
 
 class TemperatureService(Service):
@@ -24,7 +25,7 @@ class HumidityService(Service):
         return unpack("<I", reply)[0] / 1024
 
 
-class EnvSensor(Module):
+class EnvSensor(SensorModule):
     _SERVICES = (TemperatureService, HumidityService)
     _NAME = "Env sensor"
 

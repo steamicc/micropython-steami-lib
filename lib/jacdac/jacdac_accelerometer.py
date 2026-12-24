@@ -5,7 +5,8 @@
 from math import sqrt
 from struct import unpack
 
-from jacdac import NAN, Module, Service, get_bus
+from jacdac import NAN, Service, get_bus
+from jacdac_sensor import SensorModule
 
 _FIRST = 0x81  # event code of the first gesture, the others follow in order
 
@@ -21,7 +22,7 @@ class AccelerometerService(Service):
         return (x / 1048576, y / 1048576, z / 1048576)
 
 
-class Accelerometer(Module):
+class Accelerometer(SensorModule):
     GESTURES = (
         "tilt_up",
         "tilt_down",
@@ -46,6 +47,7 @@ class Accelerometer(Module):
         service = self._services[0]
         self._heard = (service._device.id, service._index)
         get_bus().subscribe(self._heard[0], self._heard[1], self._event)
+        return super()._configure()
 
     def _unbound(self):
         if self._heard is not None:

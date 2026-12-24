@@ -43,6 +43,7 @@ MODULES = (
     "jacdac_slider",
     "jacdac_choose",
     "jacdac_magnetsensor",
+    "jacdac_sensor",
     "jacdac_envsensor",
     "jacdac_ultrasonicsensor",
     "jacdac_accelerometer",
@@ -299,6 +300,43 @@ class FakeJacdacDevice(ModuleModel):
     def event(self, index, code, payload=b""):
         index, command, payload = super().event(index, code, payload)
         return frame(self.id, 0x00, index, command, payload)
+
+
+class SleepingSensor(FakeJacdacDevice):
+    """A sensor of the kit B: it sleeps after a power-up, as the real ones do.
+
+    Asleep, it answers `stale` (None: nothing) and tells no event. Its intensity
+    register (0x001) wakes it; it measures `wake_ms` later. Times seen on the kit:
+    70 ms for the Accelerometer, 175 ms for the Env Sensor.
+    """
+
+    def __init__(self, clock, id_hex, services, registers, stale=None, wake_ms=175):
+        super().__init__(id_hex, services, registers)
+        self._clock = clock
+        self._stale = stale
+        self._wake_ms = wake_ms
+        self._woken = {}  # service index -> ticks_ms of the wake-up
+
+    def awake(self, index=1):
+        since = self._woken.get(index)
+        return since is not None and self._clock.ticks_ms() - since >= self._wake_ms
+
+    def handle(self, data):
+        index, reg = data[13], data[14] | data[15] << 8
+        if data[4:12] == self.id and not self.silent:
+            if reg == 0x2001:
+                if data[16]:
+                    self._woken.setdefault(index, self._clock.ticks_ms())
+                else:
+                    self._woken.pop(index, None)
+            elif reg == 0x1103:
+                status = 0 if self.awake(index) else 1 if index in self._woken else 3
+                return [frame(self.id, 0x00, index, reg, bytes((status, 0, 0, 0)))]
+            elif reg == 0x1101 and not self.awake(index):
+                if self._stale is None:
+                    return []
+                return [frame(self.id, 0x00, index, reg, self._stale)]
+        return super().handle(data)
 
 
 class FakeLine:

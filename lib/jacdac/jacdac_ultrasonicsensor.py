@@ -1,7 +1,8 @@
 # Ultrasonic Sensor of the KittenBot Jacdac kit B: `from jacdac import UltrasonicSensor`.
 from struct import unpack
 
-from jacdac import NAN, Module, Service
+from jacdac import NAN, Service
+from jacdac_sensor import SensorModule
 
 
 class DistanceService(Service):
@@ -14,7 +15,7 @@ class DistanceService(Service):
         return unpack("<I", reply)[0] * 100 / 65536
 
 
-class UltrasonicSensor(Module):
+class UltrasonicSensor(SensorModule):
     _SERVICES = (DistanceService,)
     _NAME = "Ultrasonic sensor"
 
