@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.82.4](https://github.com/steamicc/micropython-steami-lib/compare/v0.82.3...v0.82.4) (2026-12-24)
+
+### Bug Fixes
+
+* **steami_screen:** Draw circles, triangles, compass and watch faster. ([#865](https://github.com/steamicc/micropython-steami-lib/issues/865)) ([20c132e](https://github.com/steamicc/micropython-steami-lib/commit/20c132ea7540939a781b4e50ec723a9a4be5ebc4))
+
 ## [0.82.3](https://github.com/steamicc/micropython-steami-lib/compare/v0.82.2...v0.82.3) (2026-12-24)
 
 ### Bug Fixes
