@@ -1177,6 +1177,8 @@ class Screen:
             secs = (_ray(start_deg) + _ray(m),)
             if sweep_deg > 180:
                 secs += (_ray(m) + _ray(start_deg + sweep_deg),)
+        if hasattr(self._d, "arc_rows") and self._d.arc_rows(cx, cy, ro, ri, secs, color):
+            return  # the same pixels, written at once
         o2, i2 = (2 * ro + 1) ** 2, (2 * ri - 1) ** 2
         if hasattr(self._d, "native_fill"):
             fr, color = self._d.native_fill(color)

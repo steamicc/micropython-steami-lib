@@ -19,6 +19,7 @@ those of the previous arc, kept below as old_draw_arc().
 import dis
 import math
 import os
+import random
 import sys
 
 import pytest
@@ -225,13 +226,59 @@ def test_mock_arc_frame_is_byte_identical_to_the_old_arc(
     assert new == old
 
 
+# ----- The viper rows of the GC9A01 -----
+
+
+def test_mock_viper_arcs_draw_the_pixels_of_the_python_rows(panel, monkeypatch):
+    rng = random.Random(7)
+    for size in (240, 239, 33):
+        fast, slow = panel(size), panel(size)
+        monkeypatch.setattr(slow[0]._d, "arc_rows", lambda *args: False)
+        for _ in range(150):
+            args = (
+                rng.randrange(-40, size + 40),
+                rng.randrange(-40, size + 40),
+                rng.randrange(0, size),
+                rng.uniform(-400, 400),
+                rng.choice((0.4, 1, 90, 179.5, 180, 181, 270, 359, 360, rng.uniform(1, 400))),
+            )
+            width = rng.choice((1, 2, 3, 13, 300))
+            for s, raw in (fast, slow):
+                raw.fill(0)
+                s.arc(*args, color=(255, 255, 85), width=width)
+            assert fast[1].buffer == slow[1].buffer, (size, args, width)
+
+
+def test_mock_viper_arcs_never_write_outside_the_frame(panel):
+    s, raw = panel(33)
+    size = len(raw.buffer)
+    raw.buffer.extend(b"\xa5" * 64)  # what follows the frame in the memory of the board
+    for cx, cy in ((-20, -20), (16, 16), (60, 50), (0, 32), (32, 0)):
+        for r in (0, 1, 30, 200):
+            s.arc(cx, cy, r, 200, 300, width=5)
+    assert raw.buffer[size:] == b"\xa5" * 64
+
+
+@pytest.mark.parametrize("cx,cy,r", ((0, 0, 8001), (-8001, 0, 7990), (0, 8001, 7990)))
+def test_mock_an_arc_too_large_for_viper_is_drawn_row_by_row(panel, monkeypatch, cx, cy, r):
+    from steami_screen import gc9a01
+
+    calls = []
+    monkeypatch.setattr(gc9a01, "_write_arc", lambda *args: calls.append(args))
+    s, _ = panel()
+    s.arc(cx, cy, r, 0, 360, width=20)
+    assert calls == []
+    s.arc(120, 120, 100, 0, 360, width=20)
+    assert len(calls) == 2  # the lower half of the ring, then the upper one
+
+
 # ----- Allocation -----
 
 
 def test_mock_arc_allocations_do_not_grow_with_the_rows(panel, monkeypatch):
     # No float, tuple or list per row or per span: a 7-row and a 227-row arc
-    # allocate the same 7 objects (4 rays and 2 sector tuples, the
-    # native_fill() pair) and look the colour up once. The old arc made 1089
+    # allocate the same 6 objects (4 rays and 2 sector tuples) and look the
+    # colour up once. The old arc made 1089
     # allocations and 384 lookups (one per span) for the 227-row one.
     counts = []
     for r, w in ((2, 3), (107, 13)):
@@ -239,7 +286,7 @@ def test_mock_arc_allocations_do_not_grow_with_the_rows(panel, monkeypatch):
         arc = (120, 120, r, 135, 270, (187, 187, 187), w)
         counts.append(board_allocs(lambda s=s, arc=arc: s._draw_arc(*arc), monkeypatch))
     assert counts[0] == counts[1]
-    assert counts[1] == (7, 1)
+    assert counts[1] == (6, 1)
 
 
 @pytest.mark.parametrize("size", (240, 128))
