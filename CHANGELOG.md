@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.85.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.84.0...v0.85.0) (2026-12-24)
+
+### Features
+
+* **jacdac:** Add the Servo, RGB Strip and Power modules of the kit B. ([#860](https://github.com/steamicc/micropython-steami-lib/issues/860)) ([a7f3a3b](https://github.com/steamicc/micropython-steami-lib/commit/a7f3a3bb96de5f36e8f876e10e331aefa826ecce))
+
 # [0.84.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.83.0...v0.84.0) (2026-12-24)
 
 ### Features
