@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.84.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.83.0...v0.84.0) (2026-12-24)
+
+### Features
+
+* **jacdac:** Add the Relay and Haptic modules of the kit B. ([#859](https://github.com/steamicc/micropython-steami-lib/issues/859)) ([e869dd7](https://github.com/steamicc/micropython-steami-lib/commit/e869dd7e2133e47d77427752a34c655d1539483b))
+
 # [0.83.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.82.4...v0.83.0) (2026-12-24)
 
 ### Features
