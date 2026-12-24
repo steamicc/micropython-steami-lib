@@ -1,0 +1,131 @@
+"""Mock tests of the RGB Strip module."""
+
+import pytest
+
+from tests.fake_machine.jacdac_line import (
+    FakeClock,
+    FakeJacdacDevice,
+    FakeLine,
+    cleanup_jacdac,
+    load_jacdac,
+)
+
+LED_STRIP = 0x126F00E0
+LED = 0x1609D4F0
+POWER = 0x1FA4C95A
+RUN = 0x81
+
+
+@pytest.fixture
+def line():
+    return FakeLine(FakeClock())
+
+
+@pytest.fixture
+def jd(line):
+    module = load_jacdac(clock=line.clock)
+    module._bus = module.Bus(line.uart, line.tx)
+    yield module
+    cleanup_jacdac()
+
+
+def _strip(length=15, **kwargs):
+    registers = {0x81: length.to_bytes(2, "little"), 0x01: b"\x0f", 0x07: b"\xc8\x00"}
+    return FakeJacdacDevice("b2b2c3d4e5f60718", [LED_STRIP], registers, **kwargs)
+
+
+@pytest.fixture(autouse=True)
+def power(line):
+    line.plug(FakeJacdacDevice("e1b2c3d4e5f60718", [POWER]))  # no J05 hint
+
+
+def _program(colors):
+    """setall with one colour per pixel, then show without a wait."""
+    return b"\xd0\xc0" + bytes((len(colors) // 3,)) + bytes(colors) + b"\xd5\x00"
+
+
+def test_binding_writes_safe_defaults_mock(jd, line):
+    fake = _strip()
+    line.plug(fake)
+    assert jd.RgbStrip().num_pixels() == 15
+    assert (1, 0x01, bytes([26])) in fake.writes
+    assert (1, 0x07, b"\x3c\x00") in fake.writes
+    assert [w for w in fake.writes if w[1] == 0x81] == []  # length left as it is
+
+
+def test_fill_and_clear_mock(jd, line):
+    fake = _strip(3)
+    line.plug(fake)
+    strip = jd.RgbStrip()
+    strip.fill((1, 2, 3))
+    strip.clear()
+    assert fake.commands == [(1, RUN, _program([1, 2, 3] * 3)), (1, RUN, _program([0] * 9))]
+
+
+def test_set_pixel_waits_for_show_mock(jd, line):
+    fake = _strip(3)
+    line.plug(fake)
+    strip = jd.RgbStrip()
+    strip.set_pixel(1, (255, 0, 0))
+    assert fake.commands == []
+    strip.show()
+    assert fake.commands == [(1, RUN, _program([0, 0, 0, 255, 0, 0, 0, 0, 0]))]
+
+
+def test_length_is_written_mock(jd, line):
+    fake = _strip(15)
+    line.plug(fake)
+    strip = jd.RgbStrip(length=30)
+    assert strip.num_pixels() == 30
+    assert (1, 0x81, b"\x1e\x00") in fake.writes
+    strip.fill((0, 0, 9))
+    assert fake.commands[-1] == (1, RUN, _program([0, 0, 9] * 30))
+
+
+def test_same_length_is_not_written_mock(jd, line):
+    fake = _strip(30)
+    line.plug(fake)
+    jd.RgbStrip(length=30).num_pixels()
+    assert [w for w in fake.writes if w[1] == 0x81] == []
+
+
+def test_a_long_strip_fits_in_one_frame_mock(jd, line):
+    fake = _strip(300)
+    line.plug(fake)
+    strip = jd.RgbStrip()
+    assert strip.num_pixels() == 75
+    strip.fill((9, 9, 9))
+    assert len(fake.commands[-1][2]) <= 236
+
+
+@pytest.mark.parametrize(("length", "kept"), [(300, 75), (0, 1), (-3, 1)])
+def test_length_is_clamped_mock(jd, line, length, kept):
+    line.plug(_strip())
+    assert jd.RgbStrip(length=length).num_pixels() == kept
+
+
+def test_budget_is_shared_with_a_ring_mock(jd, line):
+    fake = _strip()
+    ring = FakeJacdacDevice("943aa9036cc36b98", [LED], {0x182: b"\x08\x00"})
+    line.plug(fake)
+    line.plug(ring)
+    strip = jd.RgbStrip()
+    strip.num_pixels()
+    jd.RgbRing().num_pixels()
+    strip.num_pixels()
+    assert fake.writes[-1] == (1, 0x07, (30).to_bytes(2, "little"))
+    assert (1, 0x07, (30).to_bytes(2, "little")) in ring.writes
+
+
+def test_missing_strip_mock(jd, capsys):
+    strip = jd.RgbStrip()
+    strip.fill((1, 2, 3))
+    assert strip.num_pixels() == 0
+    assert capsys.readouterr().out == "[STeaMi] RGB strip: not on the Jacdac bus (J01)\n"
+
+
+def test_a_longer_length_left_in_the_module_is_shortened_mock(jd, line):
+    fake = _strip(150)
+    line.plug(fake)
+    assert jd.RgbStrip(length=75).num_pixels() == 75
+    assert (1, 0x81, b"\x4b\x00") in fake.writes

@@ -41,6 +41,10 @@
       "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_native.mpy"
     ],
     [
+      "jacdac_powermodule.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_powermodule.mpy"
+    ],
+    [
       "jacdac_relay.mpy",
       "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_relay.mpy"
     ],
@@ -49,12 +53,20 @@
       "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_rgbring.mpy"
     ],
     [
+      "jacdac_rgbstrip.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_rgbstrip.mpy"
+    ],
+    [
       "jacdac_rotarybutton.mpy",
       "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_rotarybutton.mpy"
     ],
     [
       "jacdac_sensor.mpy",
       "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_sensor.mpy"
+    ],
+    [
+      "jacdac_servo.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_servo.mpy"
     ],
     [
       "jacdac_slider.mpy",

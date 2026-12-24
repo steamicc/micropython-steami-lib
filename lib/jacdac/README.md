@@ -42,6 +42,9 @@ folder also run as they are (`mpremote mount lib/jacdac run main.py`), compiled 
 | `Accelerometer(number=0)` | Accelerometer (kit B) | `read()`: `(x, y, z)` in g; `x()`, `y()`, `z()`, `strength()`; `was_gesture(name)` |
 | `Relay(number=0)` | Relay (kit B) | `on()`, `off()`, `is_on()` |
 | `Haptic(number=0)` | Haptic Output (kit B) | `vibrate(ms, percent=100)`: at most 10 s; `vibrate(0)` stops |
+| `Servo(number=0, output=1)` | Servo (kit B) | `set_angle(degrees)` |
+| `RgbStrip(number=0, length=None)` | RGB Strip (kit B) | the `RgbRing` methods |
+| `PowerModule()` | Power (kit B) | `status()`, `was_overloaded()` |
 
 Every module class also has `is_connected()`, `identify()` (the module blinks its status LED, if
 it has one) and `device_id()`. `jacdac.devices()` prints the modules on the bus.
@@ -79,6 +82,13 @@ it has one) and `device_id()`. `jacdac.devices()` prints the modules on the bus.
 - `Relay.is_on()` reads the module. A relay that restarts opens its contact: the program closes it
   again if it needs to. KittenBot gives 5 V and 1 A at most for the contact: never the mains.
 - `Haptic.vibrate()` does not wait for the end of the vibration.
+- The Servo module drives two servos: `Servo(output=1)` and `Servo(output=2)`, one object each.
+- `RgbStrip(length=10)` tells the module how many LEDs the strip has, 75 at most; without `length`,
+  the module keeps its own setting. The LED current cap is shared with the rings.
+- `PowerModule.status()` is `"POWERING"`, `"OVERLOAD"`, `"OVERPROVISION"` (another source already
+  feeds the bus), `"DISALLOWED"`, or `""` without a module. `was_overloaded()` is true once if an
+  overload happened since the last call. There is no way to switch the module off: when it feeds
+  the chain alone it would cut itself too, until its charger is unplugged and plugged in again.
 - Two buttons or two sliders: `choose(text)` binds an object to the module the student touches.
   It prints the text, then waits for a press (a press or a turn on the Rotary Button, a move on the
   Slider) on a module no other object holds, even when only one is plugged in:
@@ -104,6 +114,7 @@ screen shows `--`), actions do nothing, and one line is printed per object:
 | J03 | The `.mpy` files were built for another firmware: the library runs slower. Update the firmware. |
 | J04 | `choose()` waits for a module of its kind that no other object holds. |
 | J05 | The module needs kit B's Power module, and none is on the bus. |
+| J06 | The Servo module does not have the output asked for. |
 
 Methods that take numbers ignore a call with a `nan` value, so
 `ring.fill((0, 0, sensor.light_level()))` does nothing while the sensor is unplugged.
@@ -118,6 +129,7 @@ several rings need kit B's Power module.
 The module classes are built from one class per Jacdac service (`LightLevelService`,
 `LedService`, `ButtonService`, `RotaryEncoderService`, `PotentiometerService`,
 `MagneticFieldLevelService`, `TemperatureService`, `HumidityService`, `DistanceService`,
-`AccelerometerService`, `RelayService`, `VibrationMotorService`), bound to a device and a service index, with `get(reg)`,
+`AccelerometerService`, `RelayService`, `VibrationMotorService`,
+`ServoService`, `LedStripService`, `PowerService`), bound to a device and a service index, with `get(reg)`,
 `set(reg, payload)` and `command(cmd, payload)`. They are internal, but reach a module the library
 does not know yet.

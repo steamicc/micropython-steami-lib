@@ -518,9 +518,12 @@ _MODULES = (
     "KeycapButton",
     "LightSensor",
     "MagnetSensor",
+    "PowerModule",
     "Relay",
     "RgbRing",
+    "RgbStrip",
     "RotaryButton",
+    "Servo",
     "Slider",
     "UltrasonicSensor",
 )
