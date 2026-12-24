@@ -43,6 +43,10 @@ The face_normal and face_bitmap entries were re-recorded when face() took the
 yellow of the idle eyes, (255, 255, 0), as its default colour instead of LIGHT:
 only the colour of their calls changed, grey 11 to 14 (84 and 26 calls); no
 coordinate and no other entry changed.
+The circle, compass and watch entries were re-recorded when the circles and
+the triangles took the fill_rect of the driver with the colour converted once:
+each horizontal line and each pixel is now a fill_rect of the same pixels; no
+other entry changed.
 
 Regenerate (only on purpose): STEAMI_GOLDEN_WRITE=1 python3 -m pytest <this file>
 The writer rewrites every entry the same way, so `git diff` must show only the

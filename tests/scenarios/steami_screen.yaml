@@ -301,8 +301,8 @@ tests:
           d = dev._d
           d.clear_calls()
           dev.circle(64, 64, 20)
-          pixel_calls = [c for c in d.calls if c[0] == "pixel"]
-          result = len(pixel_calls) > 0
+          dots = [c for c in d.calls if c[0] == "fill_rect" and c[3:5] == (1, 1)]
+          result = len(dots) > 0 and len(dots) == len(d.calls)
       expect_true: true
       mode: [mock]
 
@@ -312,8 +312,8 @@ tests:
           d = dev._d
           d.clear_calls()
           dev.circle(64, 64, 10, fill=True)
-          line_calls = [c for c in d.calls if c[0] == "line"]
-          result = len(line_calls) > 0
+          rows = [c for c in d.calls if c[0] == "fill_rect" and c[4] == 1]
+          result = len(rows) == 21 and len(rows) == len(d.calls)
       expect_true: true
       mode: [mock]
 
@@ -386,7 +386,7 @@ tests:
           d = dev._d
           d.clear_calls()
           dev.triangle(64, 20, 20, 100, 108, 100, fill=True)
-          rows = [c for c in d.calls if c[0] == "line" and c[2] == c[4]]
+          rows = [c for c in d.calls if c[0] == "fill_rect" and c[4] == 1]
           result = len(rows) == 81 and len(rows) == len(d.calls)
       expect_true: true
       mode: [mock]
