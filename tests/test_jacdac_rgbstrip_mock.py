@@ -122,3 +122,10 @@ def test_missing_strip_mock(jd, capsys):
     strip.fill((1, 2, 3))
     assert strip.num_pixels() == 0
     assert capsys.readouterr().out == "[STeaMi] RGB strip: not on the Jacdac bus (J01)\n"
+
+
+def test_a_longer_length_left_in_the_module_is_shortened_mock(jd, line):
+    fake = _strip(150)
+    line.plug(fake)
+    assert jd.RgbStrip(length=75).num_pixels() == 75
+    assert (1, 0x81, b"\x4b\x00") in fake.writes

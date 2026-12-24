@@ -23,9 +23,13 @@ class LedStripService(Service):
     def set_num_pixels(self, count: int) -> bool:
         return self.set(0x81, bytes((count & 0xFF, count >> 8)))
 
-    def num_pixels(self) -> int:
+    def length(self) -> int:
+        """The length the module holds, 0 without an answer."""
         reply = self.get(0x81)
-        return min(MAX_PIXELS, reply[0] | reply[1] << 8) if reply and len(reply) >= 2 else 0
+        return reply[0] | reply[1] << 8 if reply and len(reply) >= 2 else 0
+
+    def num_pixels(self) -> int:
+        return min(MAX_PIXELS, self.length())
 
 
 class RgbStrip(RgbRing):
@@ -39,6 +43,6 @@ class RgbStrip(RgbRing):
 
     def _configure(self):
         strip = self._services[0]
-        if self._length is not None and strip.num_pixels() not in (0, self._length):
+        if self._length is not None and strip.length() not in (0, self._length):
             strip.set_num_pixels(self._length)
         return super()._configure()
