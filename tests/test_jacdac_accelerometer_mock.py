@@ -14,7 +14,7 @@ from tests.fake_machine.jacdac_line import (
 )
 
 ACCELEROMETER = 0x1F140409
-SHAKE, FACE_UP = 0x8B, 0x85
+SHAKE, FACE_UP = 0x8B, 0x86  # the module calls 0x86 face down
 
 
 @pytest.fixture
@@ -38,8 +38,8 @@ def _accelerometer(x=0.0, y=0.0, z=-1.0):
 def test_axes_in_g_mock(jd, line):
     line.plug(_accelerometer(0.5, -0.25, -1.0))
     sensor = jd.Accelerometer()
-    assert sensor.read() == pytest.approx((0.5, -0.25, -1.0))
-    assert (sensor.x(), sensor.y(), sensor.z()) == pytest.approx((0.5, -0.25, -1.0))
+    assert sensor.read() == pytest.approx((0.25, 0.5, 1.0))
+    assert (sensor.x(), sensor.y(), sensor.z()) == pytest.approx((0.25, 0.5, 1.0))
 
 
 def test_strength_mock(jd, line):
@@ -62,12 +62,12 @@ def test_gesture_once_per_event_mock(jd, line):
 @pytest.mark.parametrize(
     ("code", "name"),
     [
-        (0x81, "tilt_up"),
-        (0x82, "tilt_down"),
-        (0x83, "tilt_left"),
-        (0x84, "tilt_right"),
-        (0x85, "face_up"),
-        (0x86, "face_down"),
+        (0x81, "tilt_left"),
+        (0x82, "tilt_right"),
+        (0x83, "tilt_down"),
+        (0x84, "tilt_up"),
+        (0x85, "face_down"),
+        (0x86, "face_up"),
         (0x87, "freefall"),
         (0x88, "3g"),
         (0x89, "6g"),
@@ -132,3 +132,24 @@ def test_silent_accelerometer_mock(jd, line):
     sensor.is_connected()
     fake.silent = True
     assert all(math.isnan(v) for v in sensor.read())
+
+
+# Forces read on a real module held with its text readable, and the gesture it told.
+@pytest.mark.parametrize(
+    "told, code, forces, name",
+    [
+        ((0.03, 0.07, 0.97), 0x86, (-0.07, 0.03, -0.97), "face_up"),
+        ((-0.05, -0.09, -1.05), 0x85, (0.09, -0.05, 1.05), "face_down"),
+        ((0.05, 0.97, -0.19), 0x81, (-0.97, 0.05, 0.19), "tilt_left"),
+        ((-0.05, -0.95, -0.01), 0x82, (0.95, -0.05, 0.01), "tilt_right"),
+        ((-1.04, 0.18, 0.0), 0x83, (-0.18, -1.04, 0.0), "tilt_down"),
+        ((0.92, 0.08, -0.17), 0x84, (-0.08, 0.92, 0.17), "tilt_up"),
+    ],
+)
+def test_forces_and_gesture_agree_mock(jd, line, told, code, forces, name):
+    fake = _accelerometer(*told)
+    line.plug(fake)
+    sensor = jd.Accelerometer()
+    assert sensor.read() == pytest.approx(forces, abs=1e-5)
+    line.emit(fake, 1, code)
+    assert sensor.was_gesture(name) is True

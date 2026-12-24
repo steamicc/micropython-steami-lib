@@ -2,6 +2,11 @@
 # Not the accelerometer of the board, which is steami.Accelerometer. The module
 # tells the gestures; the background listening keeps them, so a shake made while
 # the program sleeps is not missed.
+#
+# The chip is turned a quarter turn and upside down on the module: its axes and
+# its gestures are corrected here, for a module held with its text readable, as
+# on the micro:bit (flat, components up: z = -1, "face_up"; left edge down:
+# x = -1, "tilt_left"; bottom edge down: y = 1, "tilt_up").
 from math import sqrt
 from struct import unpack
 
@@ -19,17 +24,17 @@ class AccelerometerService(Service):
         if reply is None or len(reply) < 12:
             return (NAN, NAN, NAN)
         x, y, z = unpack("<3i", reply)
-        return (x / 1048576, y / 1048576, z / 1048576)
+        return (-y / 1048576, x / 1048576, -z / 1048576)
 
 
 class Accelerometer(SensorModule):
-    GESTURES = (
-        "tilt_up",
-        "tilt_down",
+    GESTURES = (  # in the order of the event codes, which name them otherwise
         "tilt_left",
         "tilt_right",
-        "face_up",
+        "tilt_down",
+        "tilt_up",
         "face_down",
+        "face_up",
         "freefall",
         "3g",
         "6g",

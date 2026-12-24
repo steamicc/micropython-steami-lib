@@ -67,6 +67,10 @@ it has one) and `device_id()`. `jacdac.devices()` prints the modules on the bus.
   slept. The names are in `Accelerometer.GESTURES`: `"shake"`, `"freefall"`, `"tilt_up"`,
   `"tilt_down"`, `"tilt_left"`, `"tilt_right"`, `"face_up"`, `"face_down"`, and `"2g"`, `"3g"`,
   `"6g"`, `"8g"` for a force above that value. Another name raises `ValueError`.
+- The axes of the `Accelerometer` are those of the micro:bit, for a module held with its text
+  readable: flat with the components up gives z = -1 g and `"face_up"`, the left edge down gives
+  x = -1 g and `"tilt_left"`, the bottom edge down gives y = 1 g and `"tilt_up"`. The KittenBot
+  module itself uses other axes and names, which the library corrects.
 - Two buttons or two sliders: `choose(text)` binds an object to the module the student touches.
   It prints the text, then waits for a press (a press or a turn on the Rotary Button, a move on the
   Slider) on a module no other object holds, even when only one is plugged in:

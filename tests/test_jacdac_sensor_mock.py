@@ -40,7 +40,7 @@ def _accelerometer(line, **options):
 
 def test_first_forces_are_measured_mock(jd, line):
     line.plug(_accelerometer(line))
-    assert jd.Accelerometer().read() == pytest.approx((0.0, 0.0, 1.0))
+    assert jd.Accelerometer().read() == pytest.approx((0.0, 0.0, -1.0))
 
 
 def test_first_temperature_and_humidity_are_measured_mock(jd, line):
@@ -77,7 +77,7 @@ def test_woken_again_after_a_reset_mock(jd, line):
     fake._woken.clear()  # a reset puts it back to sleep, and its announces start again
     fake.restarts = 0
     line.inject(fake.announce())
-    assert sensor.read() == pytest.approx((0.0, 0.0, 1.0))
+    assert sensor.read() == pytest.approx((0.0, 0.0, -1.0))
 
 
 def test_woken_once_mock(jd, line):
@@ -118,4 +118,4 @@ def test_ready_told_too_early_mock(jd, line):
     fake.handle = handle
     fake._wake_ms = 190
     line.plug(fake)
-    assert jd.Accelerometer().read() == pytest.approx((0.0, 0.0, 1.0))
+    assert jd.Accelerometer().read() == pytest.approx((0.0, 0.0, -1.0))
