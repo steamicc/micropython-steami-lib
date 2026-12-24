@@ -1,5 +1,7 @@
 from time import sleep_ms
 
+from micropython import const
+
 from vl53l1x.const import (
     GPIO_HV_MUX_CTRL_POLARITY,
     GPIO_TIO_HV_STATUS_DATA_READY,
@@ -121,6 +123,60 @@ VL53L1X_DEFAULT_CONFIGURATION = bytes(
     ]
 )
 
+# Registers of set_continuous(). Here and not in const.py: an underscored const()
+# takes no room in the firmware, whose flash is nearly full.
+_REG_VHV_TIMEOUT_LOOP_BOUND = const(0x0008)
+_REG_VHV_START = const(0x000B)  # no name in ST's driver
+_REG_PHASECAL_TIMEOUT = const(0x004B)
+_REG_RANGE_TIMEOUT_A = const(0x005E)  # A (2 bytes), VCSEL period A, B (2 bytes), VCSEL period B
+_REG_VALID_PHASE_HIGH = const(0x0069)
+_REG_INTERMEASUREMENT_PERIOD = const(0x006C)
+_REG_SD_CONFIG_WOI = const(0x0078)  # 2 bytes, then the initial phase, 2 bytes
+_REG_OSC_CALIBRATE_VAL = const(0x00DE)
+
+_MAX_PERIOD_MS = const(1000)
+
+# The values below and those of set_continuous() come from VL53L1X_api.c of the
+# VL53L1X ULD driver of STMicroelectronics (VL53L1X_SetTimingBudgetInMs() and
+# VL53L1X_SetDistanceMode()), dual licensed, used here under the BSD license:
+#
+# Copyright (c) 2017, STMicroelectronics - All Rights Reserved
+#
+# License terms: BSD 3-clause "New" or "Revised" License.
+#
+# Redistribution and use in source and binary forms, with or without
+# modification, are permitted provided that the following conditions are met:
+#
+# 1. Redistributions of source code must retain the above copyright notice, this
+# list of conditions and the following disclaimer.
+#
+# 2. Redistributions in binary form must reproduce the above copyright notice,
+# this list of conditions and the following disclaimer in the documentation
+# and/or other materials provided with the distribution.
+#
+# 3. Neither the name of the copyright holder nor the names of its contributors
+# may be used to endorse or promote products derived from this software
+# without specific prior written permission.
+#
+# THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+# AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+# IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+# DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+# FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+# DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+# SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+# CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+# OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+# OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+_BUDGETS_MS = (15, 20, 33, 50, 100, 200, 500)
+# Range timeouts A and B, 4 bytes per budget: long mode (no 15 ms), then short mode.
+_TIMEOUTS = (
+    b"\x00\x00\x00\x00\x00\x1e\x00\x22\x00\x60\x00\x6e\x00\xad\x00\xc6"
+    b"\x01\xcc\x01\xea\x02\xd9\x02\xf8\x04\x8f\x04\xa4"
+    b"\x00\x1d\x00\x27\x00\x51\x00\x6e\x00\xd6\x00\x6e\x01\xae\x01\xe8"
+    b"\x02\xe1\x03\x88\x03\xe1\x04\x96\x05\x91\x05\xc1"
+)
+
 
 class VL53L1X(object):
     def __init__(self, i2c: "I2C", address: int = VL53L1X_I2C_DEFAULT_ADDR) -> None:
@@ -162,11 +218,13 @@ class VL53L1X(object):
         return self._read_reg16(REG_MODEL_ID)
 
     def reset(self) -> None:
+        self._continuous = self._running = False
         self._write_reg(REG_SOFT_RESET, SOFT_RESET_ASSERT)
         sleep_ms(100)
         self._write_reg(REG_SOFT_RESET, SOFT_RESET_RELEASE)
 
     def power_off(self) -> None:
+        self._continuous = self._running = False
         self._write_reg(REG_SOFT_RESET, SOFT_RESET_ASSERT)
 
     def power_on(self) -> None:
@@ -175,9 +233,61 @@ class VL53L1X(object):
 
     def start_ranging(self) -> None:
         self._write_reg(REG_SYSTEM_START, RANGING_START)
+        self._running = self._continuous
 
     def stop_ranging(self) -> None:
         self._write_reg(REG_SYSTEM_START, RANGING_STOP)
+        self._running = False
+
+    def set_continuous(
+        self,
+        budget_ms: "Vl53l1xBudget" = 100,
+        period_ms: "int | None" = None,
+        mode: "Vl53l1xMode" = "long",
+    ) -> None:
+        """Measure without stopping, one distance every period_ms: read() waits for the next one.
+
+        budget_ms is the time of one measure: longer is steadier and sees farther.
+        "short" sees up to about 1.3 m but stands bright light better, and is the
+        only mode with 15 ms. period_ms goes from budget_ms to 1000; None gives
+        budget_ms + 5. Lasts until reset() or power_off(): the sensor then needs a
+        new VL53L1X object before another set_continuous().
+        """
+        # Phase calibration timeout, VCSEL periods A and B, valid phase, SD windows and phases
+        setup = {
+            "long": b"\x0a\x0f\x0d\xb8\x0f\x0d\x0e\x0e",
+            "short": b"\x14\x07\x05\x38\x07\x05\x06\x06",
+        }.get(mode)
+        if setup is None:
+            raise ValueError("mode must be 'short' or 'long'")
+        if budget_ms not in _BUDGETS_MS or (budget_ms == 15 and mode == "long"):
+            raise ValueError("budget_ms must be 20, 33, 50, 100, 200, 500 or, in short mode, 15")
+        if period_ms is None:
+            period_ms = budget_ms + 5
+        period_ms = int(period_ms)  # 1000 / rate is a float
+        if not budget_ms <= period_ms <= _MAX_PERIOD_MS:
+            raise ValueError("period_ms must be budget_ms to 1000")
+        i = 4 * _BUDGETS_MS.index(budget_ms) + (28 if mode == "short" else 0)
+        self.stop_ranging()
+        # End of VL53L1X_SensorInit(): shorter voltage calibration, from the
+        # previous one (the constructor has let the sensor make a first measure)
+        self._write_reg(_REG_VHV_TIMEOUT_LOOP_BOUND, 0x09)
+        self._write_reg(_REG_VHV_START, 0)
+        self._write_reg(_REG_PHASECAL_TIMEOUT, setup[0])
+        self._write_reg(_REG_VALID_PHASE_HIGH, setup[3])
+        for reg, data in (
+            (_REG_RANGE_TIMEOUT_A,
+             _TIMEOUTS[i:i + 2] + setup[1:2] + _TIMEOUTS[i + 2:i + 4] + setup[2:3]),
+            (_REG_SD_CONFIG_WOI, setup[4:]),
+            # VL53L1X_SetInterMeasurementInMs(): the clock of the period, + 7.5 %
+            (_REG_INTERMEASUREMENT_PERIOD,
+             ((self._read_reg16(_REG_OSC_CALIBRATE_VAL) & 0x3FF) * period_ms * 43 // 40)
+             .to_bytes(4, "big")),
+        ):
+            self.i2c.writeto_mem(self.address, reg, data, addrsize=16)
+        self._clear_interrupt()  # a measure made with the previous settings
+        self._continuous = True
+        self.start_ranging()
 
     def data_ready(self) -> bool:
         polarity = self._read_reg(REG_GPIO_HV_MUX_CTRL) & GPIO_HV_MUX_CTRL_POLARITY
@@ -189,11 +299,15 @@ class VL53L1X(object):
 
     def _ensure_data(self):
         if not self.data_ready():
-            self.start_ranging()
-            for _ in range(100):
+            pause, tries = 10, 100
+            if self._running:  # another start would lose the measure in progress
+                pause, tries = 1, 2000  # the longest period is 1 s
+            else:
+                self.start_ranging()
+            for _ in range(tries):
                 if self.data_ready():
                     return
-                sleep_ms(10)  # not lightsleep: it slows ticks_ms and loses Ctrl-C
+                sleep_ms(pause)  # not lightsleep: it slows ticks_ms and loses Ctrl-C
             raise OSError("VL53L1X data ready timeout")
 
     def distance_mm(self) -> int:

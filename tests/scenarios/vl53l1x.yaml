@@ -34,6 +34,9 @@ mock_registers:
            0x00, 0x00, 0x00, 0xFA,
            0x01, 0x00]
 
+  # RESULT__OSC_CALIBRATE_VAL (0x00DE): only bits 9:0 count, here 0x028 = 40
+  0x00DE: [0xFC, 0x28]
+
 tests:
   - name: "Verify model ID register"
     action: call
@@ -130,7 +133,203 @@ tests:
     expect_true: true
     mode: [mock]
 
+  - name: "By default, a read that waits starts a new measure"
+    action: script
+    script: |
+      i2c.set_register_sequence(0x0031, [b"\x00", b"\x00"])
+      i2c.clear_write_log()
+      dev.read()
+      result = i2c.get_write_log().count((0x0087, b"\x40"))
+    expect: 1
+    mode: [mock]
+
+  - name: "set_continuous writes ST's settings with the sensor stopped"
+    action: script
+    script: |
+      i2c.clear_write_log()
+      dev.set_continuous(33, mode="short")
+      log = i2c.get_write_log()
+      written = {reg + i: byte for reg, data in log for i, byte in enumerate(data)}
+      # VL53L1X_SetDistanceMode(1), VL53L1X_SetTimingBudgetInMs(33)
+      expected = {
+          0x4B: 0x14, 0x60: 0x07, 0x63: 0x05, 0x69: 0x38,
+          0x78: 0x07, 0x79: 0x05, 0x7A: 0x06, 0x7B: 0x06,
+          0x5E: 0x00, 0x5F: 0xD6, 0x61: 0x00, 0x62: 0x6E,
+          # end of VL53L1X_SensorInit()
+          0x08: 0x09, 0x0B: 0x00,
+          # VL53L1X_SetInterMeasurementInMs(38): int(40 * 38 * 1.075) = 1634
+          0x6C: 0x00, 0x6D: 0x00, 0x6E: 0x06, 0x6F: 0x62,
+          0x86: 0x01, 0x87: 0x40,
+      }
+      result = (
+          written == expected
+          and log[0] == (0x0087, b"\x00")
+          and log[-2:] == [(0x0086, b"\x01"), (0x0087, b"\x40")]
+      )
+    expect_true: true
+    mode: [mock]
+
+  - name: "set_continuous gives the timeouts of ST for every mode and budget"
+    action: script
+    script: |
+      # VL53L1X_SetTimingBudgetInMs() of ST's ULD driver: A_HI word, B_HI word
+      table = {
+          ("short", 15): (0x001D, 0x0027), ("short", 20): (0x0051, 0x006E),
+          ("short", 33): (0x00D6, 0x006E), ("short", 50): (0x01AE, 0x01E8),
+          ("short", 100): (0x02E1, 0x0388), ("short", 200): (0x03E1, 0x0496),
+          ("short", 500): (0x0591, 0x05C1), ("long", 20): (0x001E, 0x0022),
+          ("long", 33): (0x0060, 0x006E), ("long", 50): (0x00AD, 0x00C6),
+          ("long", 100): (0x01CC, 0x01EA), ("long", 200): (0x02D9, 0x02F8),
+          ("long", 500): (0x048F, 0x04A4),
+      }
+      wrong = []
+      for (mode, budget), (a, b) in table.items():
+          i2c.clear_write_log()
+          dev.set_continuous(budget, mode=mode)
+          got = {r + i: v for r, d in i2c.get_write_log() for i, v in enumerate(d)}
+          periods = (7, 5) if mode == "short" else (15, 13)
+          if (
+              (got[0x5E] << 8 | got[0x5F], got[0x61] << 8 | got[0x62]) != (a, b)
+              or (got[0x60], got[0x63]) != periods
+          ):
+              wrong.append((mode, budget))
+      result = wrong
+    expect: []
+    mode: [mock]
+
+  - name: "set_continuous restores the long mode by default"
+    action: script
+    script: |
+      dev.set_continuous(33, mode="short")
+      i2c.clear_write_log()
+      dev.set_continuous(period_ms=200)
+      got = {r + i: v for r, d in i2c.get_write_log() for i, v in enumerate(d)}
+      result = (
+          [got[r] for r in (0x4B, 0x69, 0x78, 0x79, 0x7A, 0x7B)]
+          == [0x0A, 0xB8, 0x0F, 0x0D, 0x0E, 0x0E]
+          and (got[0x5E], got[0x5F]) == (0x01, 0xCC)
+          and got[0x6E] << 8 | got[0x6F]  # 40 * 200 * 1.075
+      )
+    expect: 8600
+    mode: [mock]
+
+  - name: "set_continuous rejects invalid values before any write"
+    action: script
+    script: |
+      i2c.clear_write_log()
+      accepted = []
+      for args in (
+          (30,), (0,), (None,), (15,), (15, 20, "long"), (33, 32), (33, 1001),
+          (33, 0), (33, 38, "medium"), (33, 38, 1),
+      ):
+          try:
+              dev.set_continuous(*args)
+              accepted.append(args)
+          except ValueError:
+              pass
+      result = [accepted, i2c.get_write_log()]
+    expect: [[], []]
+    mode: [mock]
+
+  - name: "A read after set_continuous waits without restarting the measure"
+    action: script
+    script: |
+      dev.set_continuous(33)
+      i2c.set_register_sequence(0x0031, [b"\x00"] * 5)
+      i2c.clear_write_log()
+      d = dev.read()
+      result = d == 250 and i2c.get_write_log() == [(0x0086, b"\x01")]
+    expect_true: true
+    mode: [mock]
+
+  - name: "set_continuous accepts a period computed from a rate"
+    action: script
+    script: |
+      dev.set_continuous(33, 1000 / 25)
+      i2c.clear_write_log()
+      dev.set_continuous(33, 40)
+      whole = i2c.get_write_log()
+      i2c.clear_write_log()
+      dev.set_continuous(33, 1000 / 25)
+      result = i2c.get_write_log() == whole
+    expect_true: true
+    mode: [mock]
+
+  - name: "A read after set_continuous waits for the longest period"
+    action: script
+    script: |
+      dev.set_continuous(100, 1000)
+      i2c.set_register_sequence(0x0031, [b"\x00"] * 1000)
+      result = dev.read()
+    expect: 250
+    mode: [mock]
+
+  - name: "A read by default waits for a slow measure"
+    action: script
+    script: |
+      i2c.set_register_sequence(0x0031, [b"\x00"] * 90)
+      result = dev.read()
+    expect: 250
+    mode: [mock]
+
+  - name: "A read after stop_ranging starts the measures again, once"
+    action: script
+    script: |
+      dev.set_continuous(33)
+      dev.stop_ranging()
+      i2c.clear_write_log()
+      for _ in range(2):
+          i2c.set_register_sequence(0x0031, [b"\x00"] * 3)
+          dev.read()
+      result = i2c.get_write_log().count((0x0087, b"\x40"))
+    expect: 1
+    mode: [mock]
+
+  - name: "A reset or a power off forgets set_continuous"
+    action: script
+    script: |
+      starts = []
+      for forget in (dev.reset, dev.power_off):
+          dev.set_continuous(33)
+          forget()
+          i2c.clear_write_log()
+          for _ in range(2):
+              i2c.set_register_sequence(0x0031, [b"\x00"] * 3)
+              dev.read()
+          starts.append(i2c.get_write_log().count((0x0087, b"\x40")))
+      result = starts
+    expect: [2, 2]
+    mode: [mock]
+
+  - name: "A sensor that stops measuring raises after set_continuous"
+    action: script
+    script: |
+      dev.set_continuous(33)
+      i2c._registers[0x0031] = b"\x00"
+      try:
+          dev.read()
+          result = "no error"
+      except OSError as e:
+          result = str(e)
+      i2c._registers[0x0031] = b"\x01"
+    expect: "VL53L1X data ready timeout"
+    mode: [mock]
+
   # ----- Hardware -----
+
+  - name: "Fast ranging gives more than 20 measures per second"
+    action: hardware_script
+    script: |
+      from time import ticks_diff, ticks_ms
+      dev.set_continuous(33, mode="short")
+      dev.distance_mm()
+      start = ticks_ms()
+      for _ in range(50):
+          dev.distance_mm()
+      result = 50000 // ticks_diff(ticks_ms(), start)
+      dev.set_continuous()
+    expect_range: [21, 30]
+    mode: [hardware]
 
   - name: "Range status is a known code"
     action: script

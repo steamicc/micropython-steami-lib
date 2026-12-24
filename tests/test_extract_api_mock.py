@@ -83,7 +83,7 @@ def test_document_header_mock(api):
 def test_distance_has_its_own_and_the_handle_methods_mock(api):
     distance = api["modules"]["steami"]["classes"]["Distance"]
     assert distance["init"] == []
-    for method in ("read", "cm", "begin", "is_available", "status", "error", "chip"):
+    for method in ("read", "cm", "set_fast", "begin", "is_available", "status", "error", "chip"):
         assert method in distance["methodes"], method
     assert distance["methodes"]["read"] == []
 

@@ -15,7 +15,9 @@ SOFT_RESET_RELEASE = const(0x01)
 # Default configuration start register
 REG_DEFAULT_CONFIG_START = const(0x2D)
 
-# Timing
+# Timing. The two names below are misleading: in ST's register map, 0x0022 is
+# MM_CONFIG__OUTER_OFFSET_MM and 0x001E ALGO__PART_TO_PART_RANGE_OFFSET_MM.
+# Kept because programs can import them.
 REG_RESULT_OSC_CALIBRATE_VAL = const(0x0022)
 REG_RANGE_CONFIG_VCSEL_PERIOD_A = const(0x001E)
 

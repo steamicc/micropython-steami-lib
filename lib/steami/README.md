@@ -190,7 +190,7 @@ create the function objects again.
 | `Temperature` | `read()` in °C, `set_offset(c)` | `nan` |
 | `Humidity` | `read()` in % RH, `dew_point()` in °C | `nan` |
 | `Pressure` | `read()` in hPa, `altitude(sea_level_hpa=1013.25)` in m | `nan` |
-| `Distance` | `read()` in mm, `cm()` | `-1`, `nan` |
+| `Distance` | `read()` in mm, `cm()`; `set_fast()`, `True` once done; see [Fast distances](#fast-distances) | `-1`, `nan`, `False` |
 | `Battery` | `percent()`, `capacity()` and `full_capacity()` in mAh (remaining and at full charge), `voltage()` in V, `current()` in mA, `is_charging()`, `health()` in %, `temperature()` in °C, `minutes_left()` | `0`, `0`, `nan`, `0`, `False`, `0`, `nan`, `-1` |
 | `Accelerometer` | `read()` in g as a `Vector`, `x()`, `y()`, `z()`, `strength()`, `is_shaken(threshold_g=2)`, `is_falling(threshold_g=0.3)`, `orientation()` | `nan`, `False`, `False`, `""` |
 | `Gyroscope` | `read()` in dps as a `Vector`, `x()`, `y()`, `z()` | `nan` |
@@ -440,6 +440,31 @@ zone is read again before it is written, so its other settings (board name,
 revision, other calibrations) are kept; a zone the board read with settings
 and that now reads empty three times is not written. A write that fails
 after the erase of the zone is tried again, twice.
+
+### Fast distances
+
+`Distance.set_fast()` makes the sensor measure about 25 times per second, up to about 1.3 m,
+to follow a moving object. Each `read()` or `cm()` then waits for the next measure (about
+40 ms), so the loop needs no `sleep()` and never gets the same measure twice:
+
+```python
+from time import ticks_diff, ticks_ms
+
+from steami import Distance
+
+distance = Distance()
+distance.set_fast()
+start = ticks_ms()
+while True:
+    mm = distance.read()
+    print(ticks_diff(ticks_ms(), start), mm)
+```
+
+`Proximity` reads the same sensor: it becomes fast too, and a program that reads both in a
+loop shares the measures between them. After a pause in the program, the first `read()` can
+give a measure made at the beginning of the pause. The setting lasts until the program ends.
+For other settings (longer range, 40 measures per second), see `set_continuous()` in the
+[VL53L1X driver](../vl53l1x/README.md#measurement-rate), with `Steami.vl53l1x()`.
 
 ### Buzzer
 

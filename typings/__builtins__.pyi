@@ -613,3 +613,6 @@ Mcp23009EdgeCallback: TypeAlias = Callable[[], object]
 Mcp23009WatchCallback: TypeAlias = Callable[[int, int], object]
 Mcp23009PinCallback: TypeAlias = Callable[[MCP23009Pin], object]
 Mcp23009ActiveLowPinCallback: TypeAlias = Callable[[MCP23009ActiveLowPin], object]
+# Milliseconds; 15 in the short mode only.
+Vl53l1xBudget: TypeAlias = Literal[33, 20, 50, 100, 200, 500, 15]
+Vl53l1xMode: TypeAlias = Literal["short", "long"]

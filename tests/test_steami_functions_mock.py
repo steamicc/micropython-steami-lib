@@ -718,6 +718,42 @@ def test_mock_distance_failed_read(steami):
     assert math.isnan(distance.cm())
 
 
+def test_mock_distance_set_fast(steami):
+    s = board(steami)
+    distance = steami["Distance"]()
+    assert distance.set_fast() is True  # begins on first use
+    assert distance.status() == steami["const"].Status.OK
+    bus = s.bus._devices[0x29]
+    assert bus[0x004B] == b"\x14"  # short mode
+    assert bus[0x005E][:2] == b"\x00\xd6"  # 33 ms
+    assert distance.read() == 250
+    assert s.messages() == []
+
+
+def test_mock_proximity_shares_the_fast_ranging(steami):
+    s = board(steami)
+    assert steami["Distance"]().set_fast() is True
+    proximity = steami["Proximity"]()
+    proximity.read()
+    s.bus.clear_write_log()
+    proximity.read()
+    assert (0x29, 0x0087, b"\x40") not in s.bus.get_write_log()
+    assert s.bus._devices[0x29][0x004B] == b"\x14"
+
+
+def test_mock_distance_set_fast_absent(steami):
+    board(steami, missing=("VL53L1X",))
+    assert steami["Distance"]().set_fast() is False
+
+
+def test_mock_distance_set_fast_failed_write(steami):
+    s = board(steami)
+    distance = steami["Distance"]()
+    assert distance.begin() is True
+    del s.bus._devices[0x29]
+    assert distance.set_fast() is False
+
+
 def at_distance(s, mm):
     """Make the shared VL53L1X driver read mm millimetres."""
     s.steami.vl53l1x().read = lambda: mm
