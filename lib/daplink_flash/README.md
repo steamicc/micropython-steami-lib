@@ -15,7 +15,7 @@ from machine import I2C
 from daplink_bridge import DaplinkBridge
 from daplink_flash import DaplinkFlash
 
-i2c = I2C("I2CINT")
+i2c = I2C("I2CINT", timeout=600_000)  # see "Bus timeout" below
 bridge = DaplinkBridge(i2c)
 flash = DaplinkFlash(bridge)
 
@@ -182,6 +182,26 @@ Behavior:
 * if `length` is provided, it reads up to that many bytes
 
 ## Notes
+
+### Bus timeout
+
+Create the internal bus with a timeout longer than 500 ms before writing or
+erasing the file:
+
+```python
+i2c = I2C("I2CINT", timeout=600_000)  # microseconds
+```
+
+While it writes or erases, the DAPLink chip holds the bus, longer and longer
+as the file grows. Once a read has waited 500 ms, it answers `0xFF` (busy) and
+keeps listening. With the default timeout (50 ms), the read is given up earlier,
+and the bus can stay blocked, sensors included. `Steami.i2c()` already uses this
+timeout.
+
+The timeout belongs to the bus, not to the object: a later `I2C("I2CINT")`
+without `timeout` sets it back to 50 ms for every driver.
+
+### Other notes
 
 * Flash file data is written to external memory through the DAPLink STM32F103 bridge.
 * The config zone is managed separately by `DaplinkBridge` and survives `clear_flash()` operations.
