@@ -64,6 +64,20 @@ def make(mod, size):
     return steami_screen.Screen(display), display, pauses
 
 
+@pytest.mark.parametrize("size", [128, 240])
+def test_show_rows_sends_only_the_rows(mod, size):
+    screen, display, _ = make(mod, size)
+    screen.show_rows(100, 20)
+    assert display.events == [("rows", 100, 20)]
+
+
+def test_show_rows_sends_the_frame_without_partial_flush(mod):
+    steami_screen, _ = mod
+    display = FullFlushDisplay(128)
+    steami_screen.Screen(display).show_rows(100, 20)
+    assert display.events == [("show",)]
+
+
 def shows(display):
     """Frames flushed: partial flushes, plus full ones."""
     return sum(1 for e in display.events if e[0] in ("show", "rows"))

@@ -298,9 +298,12 @@ The default color is `(255, 255, 0)`, the yellow of the idle eyes shown at boot 
 ```python
 screen.clear()
 screen.show()
+screen.show_rows(100, 20)
 ```
 
 `show()` sends the whole frame. On the V1c (240 px GC9A01) it takes about 74 ms, measured on the board (167 ms before v0.31.0), so an animation redrawn at every frame runs at about 13 frames per second at best, less the drawing time. It is not synchronised with the panel refresh: the panel's tearing-effect (TE) signal is not wired on the STeaMi, so a frame can show partly old and partly new content (tearing) on fast animations.
+
+`show_rows(y, h)` sends only the rows `y` to `y + h - 1`, in about `h / height` of the time of a `show()`. For a game or an animation, erase and draw again only what moved, then send its rows: the rest of the panel keeps the last rows sent.
 
 ### Properties
 
