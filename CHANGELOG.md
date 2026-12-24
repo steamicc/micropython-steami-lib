@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.83.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.82.4...v0.83.0) (2026-12-24)
+
+### Features
+
+* **jacdac:** Add the three sensors of the KittenBot kit B. ([#858](https://github.com/steamicc/micropython-steami-lib/issues/858)) ([b10a94e](https://github.com/steamicc/micropython-steami-lib/commit/b10a94ea997341e93b6a92f1c46c6ee9b90e0f2d))
+
 ## [0.82.4](https://github.com/steamicc/micropython-steami-lib/compare/v0.82.3...v0.82.4) (2026-12-24)
 
 ### Bug Fixes
