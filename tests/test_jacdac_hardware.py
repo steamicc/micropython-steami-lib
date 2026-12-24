@@ -24,6 +24,9 @@ DISTANCE = 0x141A6B8A
 ACCELEROMETER = 0x1F140409
 RELAY = 0x183FE656
 VIBRATION_MOTOR = 0x183FC4A2
+SERVO = 0x12FC9103
+LED_STRIP = 0x126F00E0
+POWER = 0x1FA4C95A
 
 pytestmark = pytest.mark.hardware
 
@@ -170,6 +173,46 @@ def test_haptic_hardware(bench, mpremote_bridge_module):
         "result = haptic.is_connected()\n"
     )
     assert mpremote_bridge_module.run_raw_script(script, mount_dir=JACDAC) is True
+
+
+def test_servo_outputs_hardware(bench, mpremote_bridge_module):
+    if not _has(bench, SERVO):
+        pytest.skip("no Servo module on the bench")
+    script = (  # the movement itself is for the tester to see
+        "from time import sleep_ms\n"
+        "from jacdac import Servo\n"
+        "servos = Servo(output=1), Servo(output=2)\n"
+        "for angle in (0, 90):\n"
+        "    for servo in servos:\n"
+        "        servo.set_angle(angle)\n"
+        "    sleep_ms(800)\n"
+        "result = [servo._services[0]._index for servo in servos]\n"
+    )
+    assert mpremote_bridge_module.run_raw_script(script, mount_dir=JACDAC) == [1, 2]
+
+
+def test_strip_hardware(bench, mpremote_bridge_module):
+    if not _has(bench, LED_STRIP):
+        pytest.skip("no RGB Strip on the bench")
+    script = (
+        "from time import sleep_ms\n"
+        "from jacdac import RgbStrip\n"
+        "strip = RgbStrip()\n"
+        "try:\n"
+        "    strip.fill((0, 0, 255))\n"
+        "    sleep_ms(500)\n"
+        "    result = strip.num_pixels()\n"
+        "finally:\n"
+        "    strip.clear()\n"
+    )
+    assert mpremote_bridge_module.run_raw_script(script, mount_dir=JACDAC) > 0
+
+
+def test_power_module_hardware(bench, mpremote_bridge_module):
+    if not _has(bench, POWER):
+        pytest.skip("no Power module on the bench")
+    script = "from jacdac import PowerModule\nresult = PowerModule().status()\n"
+    assert mpremote_bridge_module.run_raw_script(script, mount_dir=JACDAC) == "POWERING"
 
 
 def test_choose_gives_up_after_the_delay_hardware(bench, mpremote_bridge_module):

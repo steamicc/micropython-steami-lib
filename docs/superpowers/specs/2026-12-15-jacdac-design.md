@@ -425,15 +425,17 @@ confirmed in the Jacdac electrical specification).
   bytes, `15 59 04 05 5A C9 A4 1F AA AA AA AA 00 3D 80 00`, service index 0x3D) so as not to
   mistake them for anything else, and never sends one.
 - **A hint for the student.** The specification says that hearing `shutdown` frames means a
-  high-power provider is on the bus. If a servo, a relay or an LED strip is used and no `shutdown`
-  frame has been heard for a few seconds, the library prints one coded message asking to plug in
-  the Power module.
+  high-power provider is on the bus. The library looks for its power service in the announces
+  instead, already kept by the bus. If a servo, a relay or an LED strip is used and there is none,
+  it prints one coded message (J05) asking to plug in the Power module.
 - **What the library commands stays within budget:** LED current cap and default brightness, as
   under Actuators.
 - **Power module (kit B).** It negotiates by itself with other power providers. `PowerModule` is a
-  plain client: `on()`/`off()` through the `allowed` register, `status()` from `power_status`,
-  and an overload flag from the `power_status_changed` event, so that the blocks and the wiki can
-  warn about an overload.
+  plain client: `status()` from `power_status`, and `was_overloaded()` from the
+  `power_status_changed` event, so that the blocks and the wiki can warn about an overload. One
+  module is two devices on the bus: the object looks at both. **No `on()`/`off()`** (maintainer's
+  decision, 2026-12-24): a module that feeds the chain alone also cuts itself when `allowed` is
+  written to 0, and only comes back once its charger is unplugged and plugged in again (bench).
 - **To measure on the bench before the wiki says anything:** with the Power module plugged in,
   two sources feed the 5 V rail at once. D25 should keep current from flowing back into the
   board's boost converter, and the rail should sit at the higher of the two voltages. Measure
@@ -503,9 +505,10 @@ raises; the wiki explains "--" and the "module connected?" block.
   checked on the bench) is split between the LED modules bound at that moment, and written again
   to each of them when one arrives or leaves. Two rings get about 30 mA each.
 - Kit B (second phase): `Haptic.vibrate(ms, percent)`, `Relay.on()/off()/is_on()`,
-  `Servo.set_angle(deg)`, `RgbStrip` with the same methods as `RgbRing` (the LED strip service
+  `Servo.set_angle(deg)` with one object per output, `Servo(output=1)` and `Servo(output=2)`
+  (maintainer's decision, 2026-12-24: the module announces two servo services), `RgbStrip` with the same methods as `RgbRing` (the LED strip service
   takes LightVM programs: only the few commands needed for fill and set pixel are encoded),
-  `PowerModule.on()/off()`.
+  `PowerModule.status()` and `was_overloaded()`.
 
 ### Where the code lives
 

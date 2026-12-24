@@ -1,0 +1,44 @@
+# RGB Strip of the KittenBot Jacdac kit B: `from jacdac import RgbStrip`.
+# The methods of RgbRing, on a strip driven by small light programs. The LED
+# current cap is shared with the rings.
+from jacdac import Service
+from jacdac_rgbring import RgbRing
+
+MAX_PIXELS = 75  # a whole strip in one frame: a second one could overwrite the first
+
+
+class LedStripService(Service):
+    CLASS = 0x126F00E0
+
+    def set_pixels(self, data: bytes | bytearray) -> None:
+        # setall with one colour per pixel, then show without a wait
+        self.command(0x81, b"\xd0\xc0" + bytes((len(data) // 3,)) + data + b"\xd5\x00")
+
+    def set_brightness(self, value: int) -> bool:
+        return self.set(0x01, bytes((value,)))
+
+    def set_max_power(self, milliamps: int) -> bool:
+        return self.set(0x07, bytes((milliamps & 0xFF, milliamps >> 8)))
+
+    def set_num_pixels(self, count: int) -> bool:
+        return self.set(0x81, bytes((count & 0xFF, count >> 8)))
+
+    def num_pixels(self) -> int:
+        reply = self.get(0x81)
+        return min(MAX_PIXELS, reply[0] | reply[1] << 8) if reply and len(reply) >= 2 else 0
+
+
+class RgbStrip(RgbRing):
+    _SERVICES = (LedStripService,)
+    _NAME = "RGB strip"
+    _HUNGRY = True
+
+    def __init__(self, number: int = 0, length: int | None = None) -> None:
+        super().__init__(number)
+        self._length = None if length is None else min(MAX_PIXELS, max(1, length))
+
+    def _configure(self):
+        strip = self._services[0]
+        if self._length is not None and strip.num_pixels() not in (0, self._length):
+            strip.set_num_pixels(self._length)
+        return super()._configure()

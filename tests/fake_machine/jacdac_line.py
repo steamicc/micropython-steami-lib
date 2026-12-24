@@ -49,6 +49,9 @@ MODULES = (
     "jacdac_accelerometer",
     "jacdac_relay",
     "jacdac_haptic",
+    "jacdac_servo",
+    "jacdac_rgbstrip",
+    "jacdac_powermodule",
     "jacdac_emulator",  # imports jacdac: a stale copy would hold an old one
 )
 
