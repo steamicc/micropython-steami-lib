@@ -1255,7 +1255,8 @@ class Screen:
             if 0 <= y < self.height:
                 x1 = max(0, cx - dx)
                 x2 = min(self.width - 1, cx + dx)
-                self._line(x1, y, x2, y, color)
+                if x1 <= x2:  # else the row is off the screen, left or right
+                    self._line(x1, y, x2, y, color)
 
     def _fill_triangle(self, x0, y0, x1, y1, x2, y2, color):
         """Filled triangle using scanline."""
