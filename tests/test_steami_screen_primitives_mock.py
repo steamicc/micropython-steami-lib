@@ -192,6 +192,27 @@ def test_mock_triangle_fill_is_the_compass_triangle(panel, size):
     assert (size // 2, size // 2) in lit(raw)
 
 
+@pytest.mark.parametrize("size", (128, 240))
+def test_mock_disc_off_the_screen_draws_nothing(panel, size):
+    mid = size // 2
+    s, raw = panel(size)
+    for center in ((size + 40, mid), (-40, mid), (mid, size + 40), (mid, -40)):
+        s.circle(*center, 20, WHITE_RGB, fill=True)
+    assert lit(raw) == {}
+
+
+@pytest.mark.parametrize("size", (128, 240))
+def test_mock_disc_across_the_edge_is_cut(panel, size):
+    # Its centre is 5 px beyond the right edge: only its rows that reach the screen are drawn.
+    mid = size // 2
+    s, raw = panel(size)
+    s.circle(size + 5, mid, 20, WHITE_RGB, fill=True)
+    px = lit(raw)
+    assert (size - 1, mid) in px
+    assert (size - 1, mid + 20) not in px
+    assert all((x - size - 5) ** 2 + (y - mid) ** 2 <= 400 for x, y in px)
+
+
 def test_mock_triangle_defaults_to_a_white_outline(panel):
     s, raw = panel()
     s.triangle(10, 10, 100, 10, 50, 80)
