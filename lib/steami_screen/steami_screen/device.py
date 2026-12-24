@@ -928,7 +928,6 @@ class Screen:
         th = self.text_height()
         y = self.height // 2 - th // 2
         step = 2
-        flush = getattr(self._d, "show_rows", None)
         count = len(text)
         frames = (w + count * adv + step - 1) // step
         for i in range(1, frames + 1):
@@ -938,10 +937,7 @@ class Screen:
             last = min(count, (w - x + adv - 1) // adv)
             if first < last:
                 self._txt(text[first:last], x + first * adv, y, color, k)
-            if flush:
-                flush(y, th)
-            else:
-                self.show()
+            self.show_rows(y, th)
             if i < frames:
                 sleep_ms(delay_ms)
 
@@ -996,6 +992,19 @@ class Screen:
 
     def show(self) -> None:
         self._d.show()
+
+    def show_rows(self, y: int, h: int) -> None:
+        """Send only the rows y .. y + h - 1 of the drawing, clipped to the screen.
+
+        For a fast animation: draw what moved, then send its rows. Takes
+        about h / height of a show(), or a whole show() when the display
+        cannot send a part of the frame.
+        """
+        flush = getattr(self._d, "show_rows", None)
+        if flush:
+            flush(y, h)
+        else:
+            self._d.show()
 
     # --- Internal drawing helpers ---
 
