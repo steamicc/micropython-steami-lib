@@ -92,6 +92,40 @@ def test_incomplete_dropped_after_max_age(msg, start):
     assert r.feed(frames[0], (start + 10_003) % TICKS_PERIOD) == (1, 2, 3, 0, b"x" * 50)
 
 
+def test_the_oldest_incomplete_message_makes_room(msg):
+    r = msg.Reassembler()
+    frames = [msg.encode(1, sender, 3, 0, b"x" * 30) for sender in range(9)]
+    for sender, (first, _) in enumerate(frames):
+        assert r.feed(first, sender) is None
+    assert len(r._open) == 8
+    # The first of the 9 is lost, the others are still there.
+    assert r.feed(frames[0][1], 20) is None
+    for sender in range(2, 9):
+        assert r.feed(frames[sender][1], 21) == (1, sender, 3, 0, b"x" * 30)
+
+
+def test_the_oldest_complete_message_makes_room(msg):
+    r = msg.Reassembler()
+    frames = [msg.encode(1, sender, 3, 0, b"hi")[0] for sender in range(33)]
+    for sender, frame in enumerate(frames):
+        assert r.feed(frame, sender) == (1, sender, 3, 0, b"hi")
+    assert len(r._done) == 32
+    assert r.feed(frames[32], 40) is None  # a repeat, still remembered
+    assert r.feed(frames[0], 41) == (1, 0, 3, 0, b"hi")  # forgotten: given again
+
+
+@pytest.mark.parametrize("start", [0, TICKS_PERIOD - 5_000], ids=["normal", "wrap"])
+def test_each_entry_expires_at_its_own_time(msg, start):
+    a, b = (msg.encode(1, sender, 3, 0, b"hi")[0] for sender in (5, 6))
+    r = msg.Reassembler()
+    at = [(start + ms) % TICKS_PERIOD for ms in (0, 4_000, 10_001, 14_000, 14_001)]
+    assert r.feed(a, at[0]) is not None
+    assert r.feed(b, at[1]) is not None
+    assert r.feed(a, at[2]) is not None
+    assert r.feed(b, at[3]) is None
+    assert r.feed(b, at[4]) is not None
+
+
 def test_interleaved_senders(msg):
     a = msg.encode(1, 0x0A, 1, 0, b"A" * 30)
     b = msg.encode(1, 0x0B, 1, 0, b"B" * 30)

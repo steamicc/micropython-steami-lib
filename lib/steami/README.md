@@ -670,8 +670,8 @@ message = radio.receive()  # (kind, name, value, sender) or None
 | Method | Does |
 |---|---|
 | `set_group(group)` | group of the messages sent and received, 0 to 255 (`ValueError` outside); only the messages of the same group are kept; starts listening |
-| `send(text)` | sends a text of 128 bytes at most, and blocks until it is out (up to 3 s more when the air is busy); starts listening |
-| `send_value(name, value)` | sends a name and an int, a float or a text; the name, a NUL byte and the value as text take 128 bytes at most; a `bool` goes as the int 0 or 1; `ValueError` for a name that is not a text, another type of value, `nan` or an infinity |
+| `send(text)` | sends a text of 128 bytes at most, and blocks until it is out (up to 3 s more when the air is busy); starts listening; `False` without radio, while sniffing, or when the radio refused a part of the message |
+| `send_value(name, value)` | as `send()`, sends a name and an int, a float or a text; the name, a NUL byte and the value as text take 128 bytes at most; a `bool` goes as the int 0 or 1; `ValueError` for a name that is not a text, another type of value, `nan` or an infinity |
 | `receive()` | the oldest message heard as `(kind, name, value, sender)`, or `None`; `kind` is 0 for a text (`name` is `None`), 1 for an int, 2 for a float, 3 for a text with a name; `sender` is `"XXXX"`, the end of the sender's `name()`; the first call starts listening |
 | `sniff(on=True)` | raw listening of kit message frames from every group (marker `0x03`), without emitting (`advertise()`, `send()` and `send_value()` do nothing); `sniff(False)` returns to normal mode |
 | `receive_frame()` | the oldest raw kit frame heard in sniff mode as `(data, rssi)` (`bytes`, `int`), or `None`; queue of 16, no deduplication |
