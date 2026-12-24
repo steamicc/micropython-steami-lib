@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.82.3](https://github.com/steamicc/micropython-steami-lib/compare/v0.82.2...v0.82.3) (2026-12-24)
+
+### Bug Fixes
+
+* **steami_screen:** Draw the arcs of the V1c screen in viper. ([#863](https://github.com/steamicc/micropython-steami-lib/issues/863)) ([2ff8d20](https://github.com/steamicc/micropython-steami-lib/commit/2ff8d20392bf49d08ee1e4fe62cd9e80ee4ad3fa))
+
 ## [0.82.2](https://github.com/steamicc/micropython-steami-lib/compare/v0.82.1...v0.82.2) (2026-12-24)
 
 ### Bug Fixes
