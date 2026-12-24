@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.82.2](https://github.com/steamicc/micropython-steami-lib/compare/v0.82.1...v0.82.2) (2026-12-24)
+
+### Bug Fixes
+
+* **steami:** Draw the received radio icon from the calls of the program. ([#857](https://github.com/steamicc/micropython-steami-lib/issues/857)) ([280c920](https://github.com/steamicc/micropython-steami-lib/commit/280c920ef89f0853a7c69cb89426d1b3ba7b6601))
+
 ## [0.82.1](https://github.com/steamicc/micropython-steami-lib/compare/v0.82.0...v0.82.1) (2026-12-24)
 
 ### Bug Fixes
