@@ -40,6 +40,8 @@ folder also run as they are (`mpremote mount lib/jacdac run main.py`), compiled 
 | `EnvSensor(number=0)` | Env Sensor (kit B) | `temperature()`: °C; `humidity()`: percent |
 | `UltrasonicSensor(number=0)` | Ultrasonic Sensor (kit B) | `distance()`: centimetres |
 | `Accelerometer(number=0)` | Accelerometer (kit B) | `read()`: `(x, y, z)` in g; `x()`, `y()`, `z()`, `strength()`; `was_gesture(name)` |
+| `Relay(number=0)` | Relay (kit B) | `on()`, `off()`, `is_on()` |
+| `Haptic(number=0)` | Haptic Output (kit B) | `vibrate(ms, percent=100)`: at most 10 s; `vibrate(0)` stops |
 
 Every module class also has `is_connected()`, `identify()` (the module blinks its status LED, if
 it has one) and `device_id()`. `jacdac.devices()` prints the modules on the bus.
@@ -74,6 +76,9 @@ it has one) and `device_id()`. `jacdac.devices()` prints the modules on the bus.
   readable: flat with the components up gives z = -1 g and `"face_up"`, the left edge down gives
   x = -1 g and `"tilt_left"`, the bottom edge down gives y = 1 g and `"tilt_up"`. The KittenBot
   module itself uses other axes and names, which the library corrects.
+- `Relay.is_on()` reads the module. A relay that restarts opens its contact: the program closes it
+  again if it needs to. KittenBot gives 5 V and 1 A at most for the contact: never the mains.
+- `Haptic.vibrate()` does not wait for the end of the vibration.
 - Two buttons or two sliders: `choose(text)` binds an object to the module the student touches.
   It prints the text, then waits for a press (a press or a turn on the Rotary Button, a move on the
   Slider) on a module no other object holds, even when only one is plugged in:
@@ -98,6 +103,7 @@ screen shows `--`), actions do nothing, and one line is printed per object:
 | J02 | Several modules of that kind are on the bus; the message says which one is used. |
 | J03 | The `.mpy` files were built for another firmware: the library runs slower. Update the firmware. |
 | J04 | `choose()` waits for a module of its kind that no other object holds. |
+| J05 | The module needs kit B's Power module, and none is on the bus. |
 
 Methods that take numbers ignore a call with a `nan` value, so
 `ring.fill((0, 0, sensor.light_level()))` does nothing while the sensor is unplugged.
@@ -112,6 +118,6 @@ several rings need kit B's Power module.
 The module classes are built from one class per Jacdac service (`LightLevelService`,
 `LedService`, `ButtonService`, `RotaryEncoderService`, `PotentiometerService`,
 `MagneticFieldLevelService`, `TemperatureService`, `HumidityService`, `DistanceService`,
-`AccelerometerService`), bound to a device and a service index, with `get(reg)`,
+`AccelerometerService`, `RelayService`, `VibrationMotorService`), bound to a device and a service index, with `get(reg)`,
 `set(reg, payload)` and `command(cmd, payload)`. They are internal, but reach a module the library
 does not know yet.

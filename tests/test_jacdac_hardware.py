@@ -22,6 +22,8 @@ MAGNETIC_FIELD_LEVEL = 0x12FE180F
 TEMPERATURE = 0x1421BAC7
 DISTANCE = 0x141A6B8A
 ACCELEROMETER = 0x1F140409
+RELAY = 0x183FE656
+VIBRATION_MOTOR = 0x183FC4A2
 
 pytestmark = pytest.mark.hardware
 
@@ -135,6 +137,39 @@ def test_accelerometer_hardware(bench, mpremote_bridge_module):
     script = "from jacdac import Accelerometer\nresult = Accelerometer().strength()\n"
     strength = mpremote_bridge_module.run_raw_script(script, mount_dir=JACDAC)
     assert strength == pytest.approx(1, abs=0.2)  # at rest, only gravity
+
+
+def test_relay_hardware(bench, mpremote_bridge_module):
+    if not _has(bench, RELAY):
+        pytest.skip("no Relay on the bench")
+    script = (
+        "from time import sleep_ms\n"
+        "from jacdac import Relay\n"
+        "relay = Relay()\n"
+        "try:\n"
+        "    relay.on()\n"
+        "    sleep_ms(200)\n"
+        "    closed = relay.is_on()\n"
+        "finally:\n"
+        "    relay.off()\n"
+        "sleep_ms(200)\n"
+        "result = [closed, relay.is_on()]\n"
+    )
+    assert mpremote_bridge_module.run_raw_script(script, mount_dir=JACDAC) == [True, False]
+
+
+def test_haptic_hardware(bench, mpremote_bridge_module):
+    if not _has(bench, VIBRATION_MOTOR):
+        pytest.skip("no Haptic Output on the bench")
+    script = (  # the vibration itself is for the tester to feel
+        "from time import sleep_ms\n"
+        "from jacdac import Haptic\n"
+        "haptic = Haptic()\n"
+        "haptic.vibrate(400)\n"
+        "sleep_ms(1000)\n"
+        "result = haptic.is_connected()\n"
+    )
+    assert mpremote_bridge_module.run_raw_script(script, mount_dir=JACDAC) is True
 
 
 def test_choose_gives_up_after_the_delay_hardware(bench, mpremote_bridge_module):
