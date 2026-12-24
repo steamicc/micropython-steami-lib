@@ -37,6 +37,8 @@ _PALETTE = (
 
 # Bounded: a program sweeping gradients must not fill the heap.
 _CACHE_MAX = 64
+# (2 * 8000 + 1) ** 2 and 8000 * 2 ** 14 fit in the 32-bit ints of viper.
+_ARC_MAX = 8000
 _cache = {}
 
 
@@ -162,6 +164,119 @@ def _write_glyph(
         py += n
 
 
+@micropython.viper
+def _write_span(
+    frame: ptr8,  # noqa: F821 (a viper type, resolved by the board compiler)
+    dims: int,
+    x0: int,
+    x1: int,
+    y: int,
+    ink: int,
+):
+    """Write the pixels x0 .. x1 of row y into a GS4_HMSB frame, clipped to its width.
+
+    frame, dims and ink as in _write_glyph; y must be a row of the frame.
+    """
+    fw = dims >> 16
+    c = ink & 15
+    cc = (c << 4) | c
+    x0 = 0 if x0 < 0 else x0
+    x1 = fw if x1 >= fw else x1 + 1
+    if x0 >= x1:
+        return
+    p = y * ((fw + 1) >> 1) + (x0 >> 1)
+    if x0 & 1:
+        frame[p] = (frame[p] & 0xF0) | c
+        p += 1
+        x0 += 1
+    while x0 + 1 < x1:
+        frame[p] = cc
+        p += 1
+        x0 += 2
+    if x0 < x1:
+        frame[p] = (frame[p] & 0x0F) | (c << 4)
+
+
+@micropython.viper
+def _write_arc(
+    frame: ptr8,  # noqa: F821 (a viper type, resolved by the board compiler)
+    dims: int,
+    cx: int,
+    cy: int,
+    radii: int,
+    sx: int,
+    sy: int,
+    ex: int,
+    ey: int,
+    ink: int,
+):
+    """Write one sector of a ring into a GS4_HMSB frame, clipped to it.
+
+    The ring lies between the radii ri - 1/2 and ro + 1/2 around (cx, cy); the
+    sector goes clockwise from the ray S = (sx, sy) to the ray E = (ex, ey),
+    180 degrees at most, their coordinates in Q14. The same pixels as the
+    Python rows of Screen._arc_rows, whose comments explain the arithmetic.
+    radii is (ro << 16) | ri; frame, dims and ink as in _write_glyph. Every
+    write is clipped to the frame: viper has no bounds check. arc_rows() keeps
+    the radii and the centre small enough for the 32-bit ints of viper.
+    """
+    fh = dims & 0xFFFF
+    ro = radii >> 16
+    ri = radii & 0xFFFF
+    o2 = (2 * ro + 1) * (2 * ro + 1)
+    i2 = (2 * ri - 1) * (2 * ri - 1)
+    xo = 0
+    si = 0
+    y = cy - ro
+    y = 0 if y < 0 else y
+    last = cy + ro
+    last = fh - 1 if last > fh - 1 else last
+    while y <= last:
+        dy = y - cy
+        d4 = 4 * dy * dy
+        n = (o2 - d4) >> 2
+        while xo * xo > n:
+            xo -= 1
+        while (xo + 1) * (xo + 1) <= n:
+            xo += 1
+        xi = 0
+        q = (i2 - d4 + 3) >> 2
+        if ri > 0 and q > 0:
+            while si * si > q:
+                si -= 1
+            while (si + 1) * (si + 1) <= q:
+                si += 1
+            xi = si + 1 if si * si < q else si
+        # The sector on this row: the columns a0 .. b0 around cx.
+        a0 = -xo
+        b0 = xo
+        b0 = a0 - 1 if xi > xo else b0
+        k = sx * dy
+        if sy > 0:
+            v = k // sy
+            b0 = v if v < b0 else b0
+        elif sy < 0:
+            v = -(k // (0 - sy))
+            a0 = v if v > a0 else a0
+        elif k < 0:
+            b0 = a0 - 1
+        k = ex * dy
+        if ey > 0:
+            v = -((0 - k) // ey)
+            a0 = v if v > a0 else a0
+        elif ey < 0:
+            v = k // ey
+            b0 = v if v < b0 else b0
+        elif k > 0:
+            b0 = a0 - 1
+        # One span -xo .. xo, or two: -xo .. -xi, then xi .. xo.
+        if xi > 0:
+            _write_span(frame, dims, cx + a0, cx + (0 - xi if b0 > 0 - xi else b0), y, ink)
+            a0 = xi if a0 < xi else a0
+        _write_span(frame, dims, cx + a0, cx + b0, y, ink)
+        y += 1
+
+
 class GC9A01Display:
     """Thin wrapper around a GC9A01 driver that accepts RGB colors."""
 
@@ -277,6 +392,25 @@ class GC9A01Display:
             return False
         self._dims = (w << 16) | h
         return buf
+
+    def arc_rows(self, cx: int, cy: int, ro: int, ri: int, secs: tuple[tuple[int, int, int, int], ...], color: "ScreenColor") -> bool:
+        """Draw the ring ri - 1/2 .. ro + 1/2 of Screen._arc_rows at once, in viper.
+
+        secs holds the sectors, (sx, sy, ex, ey) each, or nothing for the full
+        ring. False, and nothing drawn, without a GS4_HMSB frame or when the
+        ring is too large or too far for 32-bit ints: Screen then draws it row
+        by row.
+        """
+        frame = self._frame
+        if frame is None:
+            frame = self._frame = self._gs4_frame()
+        if not frame or max(ro, abs(cx), abs(cy), self.height) > _ARC_MAX:
+            return False
+        c = rgb_to_index(color)
+        # A full ring is its lower half, then its upper half.
+        for sx, sy, ex, ey in secs or ((1, 0, -1, 0), (-1, 0, 1, 0)):
+            _write_arc(frame, self._dims, cx, cy, (ro << 16) | ri, sx, sy, ex, ey, c)
+        return True
 
     def draw_glyphs(self, fc: "FontFace", glyphs: list[tuple[int, int, int]] | tuple[tuple[int, int, int], ...], n: int, bold: int, color: "ScreenColor") -> None:
         """Draw Spleen glyphs of face fc, each (offset, x, y), at replication n.
