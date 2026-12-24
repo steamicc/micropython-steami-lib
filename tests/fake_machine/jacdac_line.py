@@ -43,6 +43,9 @@ MODULES = (
     "jacdac_slider",
     "jacdac_choose",
     "jacdac_magnetsensor",
+    "jacdac_envsensor",
+    "jacdac_ultrasonicsensor",
+    "jacdac_accelerometer",
     "jacdac_emulator",  # imports jacdac: a stale copy would hold an old one
 )
 

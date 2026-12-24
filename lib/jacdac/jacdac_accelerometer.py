@@ -1,0 +1,83 @@
+# Accelerometer of the KittenBot Jacdac kit B: `from jacdac import Accelerometer`.
+# Not the accelerometer of the board, which is steami.Accelerometer. The module
+# tells the gestures; the background listening keeps them, so a shake made while
+# the program sleeps is not missed.
+from math import sqrt
+from struct import unpack
+
+from jacdac import NAN, Module, Service, get_bus
+
+_FIRST = 0x81  # event code of the first gesture, the others follow in order
+
+
+class AccelerometerService(Service):
+    CLASS = 0x1F140409
+
+    def forces(self) -> tuple[float, float, float]:
+        reply = self.get(0x101)  # x, y, z, i12.20 g
+        if reply is None or len(reply) < 12:
+            return (NAN, NAN, NAN)
+        x, y, z = unpack("<3i", reply)
+        return (x / 1048576, y / 1048576, z / 1048576)
+
+
+class Accelerometer(Module):
+    GESTURES = (
+        "tilt_up",
+        "tilt_down",
+        "tilt_left",
+        "tilt_right",
+        "face_up",
+        "face_down",
+        "freefall",
+        "3g",
+        "6g",
+        "8g",
+        "shake",
+        "2g",
+    )
+    _SERVICES = (AccelerometerService,)
+    _NAME = "Accelerometer module"
+    _heard = None  # (device id, service index) the object listens to
+    _seen = 0  # one bit per gesture, in the order of GESTURES
+
+    def _configure(self):
+        self._unbound()
+        service = self._services[0]
+        self._heard = (service._device.id, service._index)
+        get_bus().subscribe(self._heard[0], self._heard[1], self._event)
+
+    def _unbound(self):
+        if self._heard is not None:
+            get_bus().unsubscribe(*self._heard)
+            self._heard = None
+
+    def _event(self, code, payload):
+        if 0 <= code - _FIRST < len(self.GESTURES):
+            self._seen |= 1 << (code - _FIRST)
+
+    def read(self) -> tuple[float, float, float]:
+        return self._services[0].forces() if self._bind() else (NAN, NAN, NAN)
+
+    def x(self) -> float:
+        return self.read()[0]
+
+    def y(self) -> float:
+        return self.read()[1]
+
+    def z(self) -> float:
+        return self.read()[2]
+
+    def strength(self) -> float:
+        x, y, z = self.read()
+        return sqrt(x * x + y * y + z * z)
+
+    def was_gesture(self, name: str) -> bool:
+        if name not in self.GESTURES:
+            raise ValueError("unknown gesture: {}".format(name))
+        bit = 1 << self.GESTURES.index(name)
+        self._bind()
+        if not self._seen & bit:
+            return False
+        self._seen &= ~bit
+        return True

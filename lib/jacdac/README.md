@@ -37,6 +37,9 @@ folder also run as they are (`mpremote mount lib/jacdac run main.py`), compiled 
 | `RotaryButton(number=0)` | Rotary Button | `position()`: clicks, 20 per turn, counting up clockwise; and the Keycap Button methods |
 | `Slider(number=0)` | Slider | `position()`: percent, 0 to 100 |
 | `RgbRing(number=0)` | RGB Ring | `fill(color)`, `clear()`, `set_pixel(i, color)`, `show()`, `set_brightness(percent)`, `num_pixels()` |
+| `EnvSensor(number=0)` | Env Sensor (kit B) | `temperature()`: °C; `humidity()`: percent |
+| `UltrasonicSensor(number=0)` | Ultrasonic Sensor (kit B) | `distance()`: centimetres |
+| `Accelerometer(number=0)` | Accelerometer (kit B) | `read()`: `(x, y, z)` in g; `x()`, `y()`, `z()`, `strength()`; `was_gesture(name)` |
 
 Every module class also has `is_connected()`, `identify()` (the module blinks its status LED, if
 it has one) and `device_id()`. `jacdac.devices()` prints the modules on the bus.
@@ -57,6 +60,11 @@ it has one) and `device_id()`. `jacdac.devices()` prints the modules on the bus.
   order of their device identifiers. An object keeps its module as long as it answers.
 - The Magnet Sensor tells when a magnet comes and goes: `was_detected()` is true once per
   arrival since the last call, even if the program slept.
+- `Accelerometer` is the Jacdac module; the accelerometer of the board is `steami.Accelerometer`.
+  `was_gesture(name)` is true once if the gesture was made since the last call, even if the program
+  slept. The names are in `Accelerometer.GESTURES`: `"shake"`, `"freefall"`, `"tilt_up"`,
+  `"tilt_down"`, `"tilt_left"`, `"tilt_right"`, `"face_up"`, `"face_down"`, and `"2g"`, `"3g"`,
+  `"6g"`, `"8g"` for a force above that value. Another name raises `ValueError`.
 - Two buttons or two sliders: `choose(text)` binds an object to the module the student touches.
   It prints the text, then waits for a press (a press or a turn on the Rotary Button, a move on the
   Slider) on a module no other object holds, even when only one is plugged in:
@@ -94,6 +102,7 @@ several rings need kit B's Power module.
 
 The module classes are built from one class per Jacdac service (`LightLevelService`,
 `LedService`, `ButtonService`, `RotaryEncoderService`, `PotentiometerService`,
-`MagneticFieldLevelService`), bound to a device and a service index, with `get(reg)`,
+`MagneticFieldLevelService`, `TemperatureService`, `HumidityService`, `DistanceService`,
+`AccelerometerService`), bound to a device and a service index, with `get(reg)`,
 `set(reg, payload)` and `command(cmd, payload)`. They are internal, but reach a module the library
 does not know yet.

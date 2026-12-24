@@ -410,11 +410,17 @@ class Resolver:
         return kind, node, path
 
     def lazy_table(self, path):
-        """name -> module of a lazy table (__getattr__ over a dict), or {}."""
+        """name -> module of a lazy table (__getattr__ over it), or {}.
+
+        A tuple of names, as in jacdac: each from the file <module>_<name in lower case>.
+        """
         for node in self.tree(path).body:
             for name in _targets(node):
                 if name in LAZY_TABLES and isinstance(node.value, ast.Dict):
                     return ast.literal_eval(node.value)
+                if name in LAZY_TABLES and isinstance(node.value, ast.Tuple):
+                    names = ast.literal_eval(node.value)
+                    return {n: f"{path.stem}_{n.lower()}" for n in names}
         return {}
 
     def exported(self, path):
