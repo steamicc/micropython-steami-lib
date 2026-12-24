@@ -1029,21 +1029,7 @@ class Screen:
         if k == 1:
             self._draw_circle(cx, cy, r, c)
             return
-        ri = max(0, r - k + 1)
-        for dy in range(-r, r + 1):
-            d4 = 4 * dy * dy
-            xo = int(math.sqrt(((2 * r + 1) ** 2 - d4) // 4))
-            xi = 0
-            q = ((2 * ri - 1) ** 2 - d4 + 3) // 4
-            if ri and q > 0:
-                xi = int(math.sqrt(q))
-                xi += xi * xi < q
-            y = cy + dy
-            if not xi:
-                self._line(cx - xo, y, cx + xo, y, c)
-            elif xi <= xo:
-                self._line(cx - xo, y, cx - xi, y, c)
-                self._line(cx + xi, y, cx + xo, y, c)
+        self._arc_rows(cx, cy, r, max(0, r - k + 1), 0, 360, c)
 
     def _txt(self, s, x, y, c, f=1, alt="text", ink=TEXT):
         """Text at glyph factor f, (x, y) the top left of its first cell.
@@ -1115,6 +1101,16 @@ class Screen:
             self._vline(x, y, h, c)
             self._vline(x + w - 1, y, h, c)
 
+    def _filler(self, color):
+        """(fill_rect, colour) for many rects of one colour.
+
+        The driver's own fill_rect with the colour converted once, when the
+        display gives it (native_fill()), else _fill_rect with the colour.
+        """
+        if hasattr(self._d, "native_fill"):
+            return self._d.native_fill(color)
+        return self._fill_rect, color
+
     def _draw_scaled_text(self, text, x, y, color, scale):
         """Draw text at scale > 1.
 
@@ -1180,10 +1176,7 @@ class Screen:
         if hasattr(self._d, "arc_rows") and self._d.arc_rows(cx, cy, ro, ri, secs, color):
             return  # the same pixels, written at once
         o2, i2 = (2 * ro + 1) ** 2, (2 * ri - 1) ** 2
-        if hasattr(self._d, "native_fill"):
-            fr, color = self._d.native_fill(color)
-        else:
-            fr = self._fill_rect
+        fr, color = self._filler(color)
         xo = si = 0
         for dy in range(max(-ro, -cy), min(ro, self.height - 1 - cy) + 1):
             d4 = 4 * dy * dy
@@ -1237,11 +1230,12 @@ class Screen:
     def _draw_circle(self, cx, cy, r, color):
         """Bresenham circle."""
         x, y, d = r, 0, 1 - r
+        fr, color = self._filler(color)
         while x >= y:
             for sx, sy in ((x, y), (y, x), (-x, y), (-y, x), (x, -y), (y, -x), (-x, -y), (-y, -x)):
                 px, py = cx + sx, cy + sy
                 if 0 <= px < self.width and 0 <= py < self.height:
-                    self._d.pixel(px, py, color)
+                    fr(px, py, 1, 1, color)
             y += 1
             if d < 0:
                 d += 2 * y + 1
@@ -1251,6 +1245,7 @@ class Screen:
 
     def _fill_circle(self, cx, cy, r, color):
         """Filled circle using horizontal lines."""
+        fr, color = self._filler(color)
         for dy in range(-r, r + 1):
             dx = int(math.sqrt(r * r - dy * dy))
             y = cy + dy
@@ -1258,12 +1253,13 @@ class Screen:
                 x1 = max(0, cx - dx)
                 x2 = min(self.width - 1, cx + dx)
                 if x1 <= x2:  # else the row is off the screen, left or right
-                    self._line(x1, y, x2, y, color)
+                    fr(x1, y, x2 - x1 + 1, 1, color)
 
     def _fill_triangle(self, x0, y0, x1, y1, x2, y2, color):
         """Filled triangle using scanline."""
         pts = sorted([(x0, y0), (x1, y1), (x2, y2)], key=lambda p: p[1])
         (ax, ay), (bx, by), (cx, cy_) = pts
+        fr, color = self._filler(color)
 
         def interp(ya, xa, yb, xb, y):
             if yb == ya:
@@ -1283,4 +1279,4 @@ class Screen:
                 x_start = max(0, xl)
                 x_end = min(self.width - 1, xr)
                 if x_start <= x_end:
-                    self._line(x_start, y, x_end, y, color)
+                    fr(x_start, y, x_end - x_start + 1, 1, color)
