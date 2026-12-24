@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.82.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.81.6...v0.82.0) (2026-12-24)
+
+### Features
+
+* **steami_screen:** Send only some rows of the screen. ([#853](https://github.com/steamicc/micropython-steami-lib/issues/853)) ([337b909](https://github.com/steamicc/micropython-steami-lib/commit/337b90930604dda1e8238dcc2518f2f27ef0add6))
+
 ## [0.81.6](https://github.com/steamicc/micropython-steami-lib/compare/v0.81.5...v0.81.6) (2026-12-24)
 
 ### Bug Fixes
