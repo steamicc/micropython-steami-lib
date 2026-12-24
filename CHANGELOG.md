@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.81.6](https://github.com/steamicc/micropython-steami-lib/compare/v0.81.5...v0.81.6) (2026-12-24)
+
+### Bug Fixes
+
+* **steami:** Tell when a radio message did not go out. ([#851](https://github.com/steamicc/micropython-steami-lib/issues/851)) ([5129db5](https://github.com/steamicc/micropython-steami-lib/commit/5129db53a972123d3f0f5bee57cdf5f3f65db31d))
+
 ## [0.81.5](https://github.com/steamicc/micropython-steami-lib/compare/v0.81.4...v0.81.5) (2026-12-23)
 
 ### Bug Fixes
