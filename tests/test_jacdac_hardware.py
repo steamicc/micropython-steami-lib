@@ -19,6 +19,9 @@ BUTTON = 0x1473A263
 ROTARY = 0x10FA29C9
 POTENTIOMETER = 0x1F274746
 MAGNETIC_FIELD_LEVEL = 0x12FE180F
+TEMPERATURE = 0x1421BAC7
+DISTANCE = 0x141A6B8A
+ACCELEROMETER = 0x1F140409
 
 pytestmark = pytest.mark.hardware
 
@@ -104,6 +107,34 @@ def test_magnet_sensor_hardware(bench, mpremote_bridge_module):
     strength, detected = mpremote_bridge_module.run_raw_script(script, mount_dir=JACDAC)
     assert 0 <= strength < 20  # no magnet near the sensor during the test
     assert detected is False
+
+
+def test_env_sensor_hardware(bench, mpremote_bridge_module):
+    if not _has(bench, TEMPERATURE):
+        pytest.skip("no Env Sensor on the bench")
+    script = (
+        "from jacdac import EnvSensor\n"
+        "sensor = EnvSensor()\n"
+        "result = [sensor.temperature(), sensor.humidity()]\n"
+    )
+    temperature, humidity = mpremote_bridge_module.run_raw_script(script, mount_dir=JACDAC)
+    assert 5 < temperature < 45
+    assert 5 < humidity < 95
+
+
+def test_ultrasonic_sensor_hardware(bench, mpremote_bridge_module):
+    if not _has(bench, DISTANCE):
+        pytest.skip("no Ultrasonic Sensor on the bench")
+    script = "from jacdac import UltrasonicSensor\nresult = UltrasonicSensor().distance()\n"
+    assert 0 <= mpremote_bridge_module.run_raw_script(script, mount_dir=JACDAC) < 1000
+
+
+def test_accelerometer_hardware(bench, mpremote_bridge_module):
+    if not _has(bench, ACCELEROMETER):
+        pytest.skip("no Accelerometer on the bench")
+    script = "from jacdac import Accelerometer\nresult = Accelerometer().strength()\n"
+    strength = mpremote_bridge_module.run_raw_script(script, mount_dir=JACDAC)
+    assert strength == pytest.approx(1, abs=0.2)  # at rest, only gravity
 
 
 def test_choose_gives_up_after_the_delay_hardware(bench, mpremote_bridge_module):

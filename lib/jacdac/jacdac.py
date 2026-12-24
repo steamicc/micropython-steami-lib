@@ -505,21 +505,24 @@ def has_nan(*values: float | tuple | list) -> bool:
     return False
 
 
-_MODULES = {
-    "devices": "jacdac_devices",
-    "KeycapButton": "jacdac_keycapbutton",
-    "LightSensor": "jacdac_lightsensor",
-    "MagnetSensor": "jacdac_magnetsensor",
-    "RgbRing": "jacdac_rgbring",
-    "RotaryButton": "jacdac_rotarybutton",
-    "Slider": "jacdac_slider",
-}
+# Loaded on first use, each from its own file: RgbRing from jacdac_rgbring.
+_MODULES = (
+    "devices",
+    "Accelerometer",
+    "EnvSensor",
+    "KeycapButton",
+    "LightSensor",
+    "MagnetSensor",
+    "RgbRing",
+    "RotaryButton",
+    "Slider",
+    "UltrasonicSensor",
+)
 
 
 def __getattr__(name: str) -> "LazyName":
-    module = _MODULES.get(name)
-    if module is None:
+    if name not in _MODULES:
         raise AttributeError(name)
-    value = getattr(__import__(module), name)
+    value = getattr(__import__("jacdac_" + name.lower()), name)
     globals()[name] = value
     return value

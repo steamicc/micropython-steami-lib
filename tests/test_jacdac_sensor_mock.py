@@ -1,0 +1,121 @@
+"""Mock tests of the sensors of the kit B, asleep until the board wakes them."""
+
+import math
+import struct
+
+import pytest
+
+from tests.fake_machine.jacdac_line import (
+    FakeClock,
+    FakeLine,
+    SleepingSensor,
+    cleanup_jacdac,
+    frame,
+    load_jacdac,
+)
+
+SHAKE = 0x8B
+FORCES = struct.pack("<3i", 0, 0, 1 << 20)
+
+
+@pytest.fixture
+def line():
+    return FakeLine(FakeClock())
+
+
+@pytest.fixture
+def jd(line):
+    module = load_jacdac(clock=line.clock)
+    module._bus = module.Bus(line.uart, line.tx)
+    yield module
+    cleanup_jacdac()
+
+
+def _accelerometer(line, **options):
+    options.setdefault("stale", bytes(12))
+    return SleepingSensor(
+        line.clock, "c1b2c3d4e5f60718", [0x1F140409], {0x101: FORCES}, wake_ms=70, **options
+    )
+
+
+def test_first_forces_are_measured_mock(jd, line):
+    line.plug(_accelerometer(line))
+    assert jd.Accelerometer().read() == pytest.approx((0.0, 0.0, -1.0))
+
+
+def test_first_temperature_and_humidity_are_measured_mock(jd, line):
+    registers = {(1, 0x101): b"\x00\x50\x00\x00", (2, 0x101): b"\x00\xa0\x00\x00"}
+    line.plug(SleepingSensor(line.clock, "a1b2c3d4e5f60718", [0x1421BAC7, 0x16C810B8], registers))
+    sensor = jd.EnvSensor()
+    assert sensor.temperature() == pytest.approx(20.0)
+    assert sensor.humidity() == pytest.approx(40.0)
+
+
+def test_first_distance_is_measured_mock(jd, line):
+    registers = {0x101: b"\x00\x80\x00\x00"}
+    line.plug(
+        SleepingSensor(line.clock, "b1b2c3d4e5f60718", [0x141A6B8A], registers, stale=bytes(4))
+    )
+    assert jd.UltrasonicSensor().distance() == pytest.approx(50.0)
+
+
+def test_was_gesture_wakes_the_module_mock(jd, line):
+    fake = _accelerometer(line)
+    line.plug(fake)
+    sensor = jd.Accelerometer()
+    assert sensor.was_gesture("shake") is False
+    assert fake.awake()  # asleep, it would never tell a gesture
+    line.emit(fake, 1, SHAKE)
+    assert sensor.was_gesture("shake") is True
+
+
+def test_woken_again_after_a_reset_mock(jd, line):
+    fake = _accelerometer(line)
+    line.plug(fake)
+    sensor = jd.Accelerometer()
+    sensor.read()
+    fake._woken.clear()  # a reset puts it back to sleep, and its announces start again
+    fake.restarts = 0
+    line.inject(fake.announce())
+    assert sensor.read() == pytest.approx((0.0, 0.0, -1.0))
+
+
+def test_woken_once_mock(jd, line):
+    fake = _accelerometer(line)
+    line.plug(fake)
+    sensor = jd.Accelerometer()
+    for _ in range(5):
+        sensor.read()
+    assert [w for w in fake.writes if w[1] == 0x001] == [(1, 0x001, b"\x01")]
+
+
+def test_never_ready_does_not_block_mock(jd, line):
+    fake = _accelerometer(line)
+    fake._wake_ms = 1_000_000
+    line.plug(fake)
+    before = line.clock.ticks_ms()
+    jd.Accelerometer().read()
+    assert line.clock.ticks_ms() - before < 1000
+
+
+def test_silent_while_waking_mock(jd, line):
+    fake = _accelerometer(line)
+    line.plug(fake)
+    fake.silent = True
+    assert all(math.isnan(v) for v in jd.Accelerometer().read())
+
+
+def test_ready_told_too_early_mock(jd, line):
+    # Seen on the kit: ready told after 5 ms, and forces still at 0, then 0.84 g.
+    fake = _accelerometer(line)
+    ready_early = fake.handle
+
+    def handle(data):
+        if data[14] | data[15] << 8 == 0x1103:
+            return [frame(fake.id, 0x00, 1, 0x1103, bytes(4))]
+        return ready_early(data)
+
+    fake.handle = handle
+    fake._wake_ms = 190
+    line.plug(fake)
+    assert jd.Accelerometer().read() == pytest.approx((0.0, 0.0, -1.0))

@@ -5,12 +5,20 @@
       "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac.mpy"
     ],
     [
+      "jacdac_accelerometer.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_accelerometer.mpy"
+    ],
+    [
       "jacdac_choose.mpy",
       "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_choose.mpy"
     ],
     [
       "jacdac_devices.mpy",
       "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_devices.mpy"
+    ],
+    [
+      "jacdac_envsensor.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_envsensor.mpy"
     ],
     [
       "jacdac_keycapbutton.mpy",
@@ -37,8 +45,16 @@
       "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_rotarybutton.mpy"
     ],
     [
+      "jacdac_sensor.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_sensor.mpy"
+    ],
+    [
       "jacdac_slider.mpy",
       "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_slider.mpy"
+    ],
+    [
+      "jacdac_ultrasonicsensor.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_ultrasonicsensor.mpy"
     ]
   ]
 }
