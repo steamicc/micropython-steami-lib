@@ -110,13 +110,78 @@ def test_mock_send_resumes_state_advertising_and_listening(rig):
     # The state frame is back (or listening, per the alternation): no stuck phase.
     rig.advance(1000)
     assert rig.ble.refused == []
-    assert rig.ble.advertising is not None or rig.ble.scanning is not None
+    phases = []
+    for _ in range(40):
+        rig.advance(50)
+        advertising = rig.ble.advertising
+        if advertising is not None:
+            assert b"STeaMi-S" in advertising[1]  # the state frame, not the message
+        phase = "A" if advertising is not None else "L" if rig.ble.scanning is not None else ""
+        if phase and phases[-1:] != [phase]:
+            phases.append(phase)
+    # 2 s of turns of 300 ms: both alternate, several times.
+    assert len(phases) >= 4
+
+
+@pytest.mark.parametrize("drop", [0, 1], ids=["armed", "dropped"])
+def test_mock_send_during_the_advertising_turn(rig, drop):
+    radio = rig.Radio()
+    radio.advertise("STeaMi-S", 7)
+    radio.listen()
+    while rig.ble.advertising is None or not rig.armed():
+        rig.advance(1)
+    rig.drop = drop  # the callback that ends this turn may be lost
+    if drop:
+        rig.advance(300)
+        assert rig.ble.advertising is not None
+        assert not rig.armed()
+    assert radio.send("hi") is True
     seen = set()
     for _ in range(40):
         rig.advance(50)
-        seen.add(rig.ble.advertising is not None)
-        seen.add(rig.ble.scanning is not None)
-    assert True in seen
+        seen.add("A" if rig.ble.advertising is not None else "L")
+    assert seen == {"A", "L"}
+    assert rig.ble.refused == []
+
+
+def refusing(rig, monkeypatch, refused):
+    """The stack refuses the frames of messages for which refused(data) is true."""
+    real = rig.ble.gap_advertise
+
+    def gap_advertise(interval_us, adv_data=None, **kw):
+        if adv_data is not None and refused(bytes(adv_data)):
+            raise OSError(-524)
+        return real(interval_us, adv_data, **kw)
+
+    monkeypatch.setattr(rig.ble, "gap_advertise", gap_advertise)
+
+
+def test_mock_send_tells_whether_the_message_went_out(rig, monkeypatch):
+    radio = listening(rig)
+    assert radio.send("hi") is True
+    assert radio.send_value("ping", 3) is True
+    refusing(rig, monkeypatch, lambda data: True)
+    assert radio.send("hi") is False
+    assert radio.send_value("ping", 3) is False
+
+
+def test_mock_send_one_frame_refused_every_time_is_a_failure(rig, monkeypatch):
+    radio = listening(rig)
+    refusing(rig, monkeypatch, lambda data: data[7] >> 4 == 1)  # index 1 of the message
+    assert radio.send("x" * 60) is False
+
+
+def test_mock_send_a_frame_refused_once_is_repeated(rig):
+    radio = listening(rig)
+    rig.ble.fail_next = OSError(-524)
+    assert radio.send("hi") is True
+
+
+def test_mock_send_gives_back_the_hold_it_found(rig):
+    radio = listening(rig)
+    radio._hold = True  # scan() runs
+    radio.send("hi")
+    assert radio._hold is True
 
 
 def test_mock_send_value_kinds(rig):
@@ -368,6 +433,17 @@ def test_mock_group_filter(rig):
 # --------------------------------------------------
 # Receive
 # --------------------------------------------------
+
+
+def test_mock_other_groups_do_not_fill_the_reassembler(rig):
+    radio = listening(rig)
+    first, second = frames_of(0, SENDER, 1, 0, b"y" * 30)
+    assert rig.ble.hear(OTHER, -50, first)
+    for sender in range(20):  # a whole room of another group, in incomplete messages
+        assert rig.ble.hear(THIRD, -50, frames_of(7, sender, 1, 0, b"x" * 30)[0])
+    assert radio._last_msg is not None  # its frames still keep the air busy
+    assert rig.ble.hear(OTHER, -50, second)
+    assert radio.receive() == (0, None, "y" * 30, "1234")
 
 
 def test_mock_receive_before_anything_is_none(rig):

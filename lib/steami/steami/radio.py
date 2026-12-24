@@ -74,7 +74,7 @@ _MSG_WAIT_MAX_MS = const(3000)  # the wait for it ends there: the send goes out 
 _MSG_MAX = const(128)  # bytes of body
 _MSG_QUEUE = const(8)  # messages kept for receive()
 _FRAME_QUEUE = const(16)  # raw kit frames kept for receive_frame()
-_MSG_HEADER = const(7)  # a frame of a message has this many bytes of header at least
+_MSG_MIN = const(7)  # the shortest frame of a message: its header and an empty body
 
 # The activity icons (show_activity): a band at the top of the screen.
 _BAND_DIV = const(10)  # the band is the tenth of the screen height
@@ -313,7 +313,7 @@ class Radio(Handle):
         self._group = group
         self._auto_listen()
 
-    def send(self, text: str) -> None:
+    def send(self, text: str) -> bool:
         """Send a text of 128 bytes of UTF-8 at most, blocking until it is out.
 
         The kit's message: the radio listens first (it starts by itself, unless
@@ -321,11 +321,12 @@ class Radio(Handle):
         it stays busy), then does not listen while it goes out (about 0.6 s per
         22 bytes); advertising and listening resume as before.
         Raises ValueError when it is not a text or too long, before anything
-        is sent.
+        is sent. False without radio, while sniffing, or when the radio
+        refused a part of the message: it did not go out whole.
         """
-        self._post(radio_msg.KIND_STRING, None, text)
+        return self._post(radio_msg.KIND_STRING, None, text)
 
-    def send_value(self, name: str, value: float | str) -> None:
+    def send_value(self, name: str, value: float | str) -> bool:
         """Send a name and a value (int, float or text), blocking, as send().
 
         The name, a NUL byte and the value as text must fit in 128 bytes.
@@ -340,7 +341,7 @@ class Radio(Handle):
             kind = radio_msg.KIND_INT
         else:
             raise ValueError("value must be an int, a float or a text")
-        self._post(kind, name, value)
+        return self._post(kind, name, value)
 
     def show_activity(self, screen: "Screen", on: bool = True) -> None:
         """Show the radio activity in a band at the top of screen (off by default).
@@ -563,14 +564,14 @@ class Radio(Handle):
                 "message of {} bytes, {} at most: shorten it".format(len(body), _MSG_MAX)
             )
         if not self.begin() or self._sniffing:
-            return
+            return False
         self._auto_listen()
         sender = self._mac[-2] << 8 | self._mac[-1]
         msgid = self._msgid
         self._msgid = (msgid + 1) & 0xFF
         self._wait_quiet()
         data = radio_msg.encode(self._group, sender, msgid, kind, body)
-        self._transmit([bytes((len(d) + 1, _AD_MANUFACTURER)) + d for d in data])
+        return self._transmit([bytes((len(d) + 1, _AD_MANUFACTURER)) + d for d in data])
 
     def _wait_quiet(self):
         # Listen before talking: a board hears nothing while it sends, so wait
@@ -597,6 +598,8 @@ class Radio(Handle):
     def _transmit(self, frames):
         # Pause the background like scan() does, advertise each frame for
         # _MSG_HOLD_MS, _MSG_ROUNDS times over, then give the hand back.
+        # True when the stack took each frame once at least.
+        held = self._hold
         self._hold = True
         self._sending = True
         self._act_cancel()
@@ -604,10 +607,12 @@ class Radio(Handle):
         try:
             self._icon(True)
             self._halt()
+            taken = 0  # bit i: the frame i went out
             for _ in range(_MSG_ROUNDS):
-                for f in frames:
+                for i, f in enumerate(frames):
                     try:
                         self._ble.gap_advertise(_MSG_INTERVAL_MS * 1000, f, connectable=False)
+                        taken |= 1 << i
                     except OSError:
                         pass  # the stack refused this one: the next rounds repeat it
                     sleep_ms(_MSG_HOLD_MS)
@@ -617,18 +622,20 @@ class Radio(Handle):
                 pass
         finally:
             self._sending = False
-            self._hold = False
+            self._hold = held
             self._start()
             self._icon_clear()
+        return taken == (1 << len(frames)) - 1
 
     def _message(self, data):
-        # A frame of a message: queue the message once it is complete.
+        # A frame of a message: queue the message once it is complete. The
+        # other groups are left out first: they would fill the reassembler.
+        if data[1] != self._group:
+            return
         done = self._reasm.feed(data, ticks_ms())
         if done is None:
             return
-        group, sender, _, kind, body = done
-        if group != self._group:
-            return
+        _, sender, _, kind, body = done
         parsed = radio_msg.parse_body(kind, body)
         if parsed is None:
             return
@@ -822,7 +829,7 @@ class Radio(Handle):
         if self._sniffing:
             if (
                 payload is not None
-                and len(payload) >= _MSG_HEADER
+                and len(payload) >= _MSG_MIN
                 and payload[0] == radio_msg.MARKER
             ):
                 if len(self._frames) >= _FRAME_QUEUE:
@@ -831,7 +838,7 @@ class Radio(Handle):
             return
         # A message frame (marker, then 6 bytes of header) is no state frame:
         # the 1 and 2 bytes of a value, or 0x02 of a text, never look like it.
-        if payload is not None and len(payload) >= _MSG_HEADER and payload[0] == radio_msg.MARKER:
+        if payload is not None and len(payload) >= _MSG_MIN and payload[0] == radio_msg.MARKER:
             self._last_msg = ticks_ms()
             self._message(payload)
             return

@@ -31,6 +31,8 @@ KIND_FLOAT = const(2)
 KIND_TEXT = const(3)
 
 _HEADER = const(7)
+_OPEN_MAX = const(8)  # messages put together at once
+_DONE_MAX = const(32)  # complete messages remembered, to drop their repeats
 _TICKS_MASK = const(0x3FFFFFFF)  # time.ticks_ms() wraps at 2**30
 
 
@@ -124,32 +126,43 @@ class Reassembler(object):
 
     A message is told by (sender, msgid). Once complete it is not given again
     for max_age_ms (a sender repeats its frames), and one left incomplete is
-    forgotten after max_age_ms.
+    forgotten after max_age_ms. 8 incomplete and 32 complete messages are
+    kept at most: beyond, the oldest makes room.
     """
 
     def __init__(self, max_age_ms: float = 10000) -> None:
         self._max_age = max_age_ms
         self._open = {}  # (sender, msgid) -> [start, group, kind, total, parts, count]
-        self._done = {}  # (sender, msgid) -> time of completion
+        self._done = {}  # (sender, msgid) -> [time of completion]
+        self._since = 0  # no entry of the tables is older than this
 
     def reset(self) -> None:
         """Forget incomplete messages and recent completions."""
         self._open.clear()
         self._done.clear()
 
-    def _forget(self, table, now, index):
-        old = [
-            k
-            for k, v in table.items()
-            if (now - (v[0] if index else v)) & _TICKS_MASK > self._max_age
-        ]
-        for k in old:
-            del table[k]
+    def _forget(self, now):
+        # Nothing to do, and nothing allocated, until the oldest entry expires.
+        if (now - self._since) & _TICKS_MASK <= self._max_age:
+            return
+        oldest = 0
+        for table in (self._open, self._done):
+            for k in list(table):
+                age = (now - table[k][0]) & _TICKS_MASK
+                if age > self._max_age:
+                    del table[k]
+                elif age > oldest:
+                    oldest = age
+        self._since = (now - oldest) & _TICKS_MASK
+
+    @staticmethod
+    def _make_room(table, size, now):
+        if len(table) >= size:
+            del table[max(table, key=lambda k: (now - table[k][0]) & _TICKS_MASK)]
 
     def feed(self, data: bytes | bytearray | memoryview, now_ms: int) -> "tuple[int, int, int, RadioMessageKind, bytes] | None":
         """Take a frame; return (group, sender, msgid, kind, body) when a message completes."""
-        self._forget(self._open, now_ms, True)
-        self._forget(self._done, now_ms, False)
+        self._forget(now_ms)
         if len(data) < _HEADER or data[0] != MARKER:
             return None
         total = data[5] & 0x0F
@@ -163,6 +176,7 @@ class Reassembler(object):
             return None
         msg = self._open.get(key)
         if msg is None:
+            self._make_room(self._open, _OPEN_MAX, now_ms)
             msg = self._open[key] = [now_ms, data[1], kind, total, [None] * total, 0]
         elif msg[2] != kind or msg[3] != total or msg[1] != data[1]:
             return None
@@ -173,5 +187,6 @@ class Reassembler(object):
         if msg[5] < total:
             return None
         del self._open[key]
-        self._done[key] = now_ms
+        self._make_room(self._done, _DONE_MAX, now_ms)
+        self._done[key] = [now_ms]
         return msg[1], key[0], key[1], kind, b"".join(msg[4])
