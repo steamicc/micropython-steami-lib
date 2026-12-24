@@ -51,6 +51,9 @@ it has one) and `device_id()`. `jacdac.devices()` prints the modules on the bus.
   program that sleeps before it reads the button.
 - As long as the program runs, the status LED of the modules blinks briefly twice a second: they
   hear the board. A slow glow means that a module does not hear it.
+- The Ultrasonic Sensor of the kit B does not stay on the bus of the STeaMi yet: it goes silent
+  after a moment, and `distance()` gives `nan`. See
+  [issue 866](https://github.com/steamicc/micropython-steami-lib/issues/866).
 - Colours are `(r, g, b)` tuples, 0 to 255; values out of range are clamped.
 - `fill()` and `clear()` light the ring at once; `set_pixel()` changes a buffer that `show()`
   sends.
