@@ -109,6 +109,49 @@ tests:
     expect_true: true
     mode: [mock]
 
+  - name: "Read sector accepts the last sector of the file"
+    action: script
+    script: |
+      _i2c = dev._bridge.i2c
+      _i2c.clear_write_log()
+      dev.read_sector(32751)
+      result = _i2c.get_write_log()[-1] == (0x20, b"\x7f\xef")
+    expect_true: true
+    mode: [mock]
+
+  # The DAPLink chip refuses it and prepares no answer: the 256-byte read
+  # that follows could leave the bus stuck.
+  - name: "Read sector refuses a sector out of the file without bus access"
+    action: script
+    script: |
+      _i2c = dev._bridge.i2c
+      _i2c.clear_write_log()
+      refused = 0
+      for sector in (-1, 32752, 32767, 65536):
+          try:
+              dev.read_sector(sector)
+          except ValueError:
+              refused += 1
+      result = refused == 4 and _i2c.get_write_log() == []
+    expect_true: true
+    mode: [mock]
+
+  - name: "Read sector refuses an old firmware without reading an answer"
+    action: script
+    script: |
+      _i2c = dev._bridge.i2c
+      # The probe of the 2-byte sector number fails (ERROR_CMD_FAILED).
+      _i2c.set_register_sequence(0x81, [b"\x00", b"\x80"])
+      reads = []
+      _i2c.readfrom = lambda addr, n, stop=True: reads.append(n)
+      try:
+          dev.read_sector(0)
+          result = False
+      except OSError:
+          result = reads == []
+    expect_true: true
+    mode: [mock]
+
   # ----- Hardware -----
 
   - name: "Set and get filename round-trip"

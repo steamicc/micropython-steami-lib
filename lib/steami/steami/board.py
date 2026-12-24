@@ -117,9 +117,10 @@ class _Board(object):
         if self._i2c is None:
             from machine import I2C
 
-            # Longer than the 500 ms after which the DAPLink chip answers 0xFF
-            # and keeps listening: a read given up earlier can leave the bus
-            # stuck. The default (50 ms) is too short once the USB file grows.
+            # Longer than the 500 ms after which the DAPLink chip answers one
+            # 0xFF: a read given up earlier can leave the bus stuck. The default
+            # (50 ms) is too short once the USB file grows. This protects the
+            # 1-byte reads (status, error), so writing and erasing the file.
             self._i2c = I2C("I2CINT", timeout=600_000)
         return self._i2c
 

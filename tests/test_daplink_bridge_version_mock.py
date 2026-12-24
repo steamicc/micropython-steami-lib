@@ -9,6 +9,7 @@ bit 0 set.
 """
 
 import struct
+import sys
 
 import pytest
 
@@ -192,3 +193,33 @@ def test_no_version_bit_keeps_the_probe(bridge_of):
     dev, i2c = bridge_of(0x00)
     assert dev.has_config_zone() is True
     assert (0x20, b"\x00\x00") in i2c.get_write_log()
+
+
+# --------------------------------------------------
+# Busy timeout
+# --------------------------------------------------
+
+
+def test_wait_busy_counts_the_time_spent_in_the_reads(bridge_of, monkeypatch):
+    # The DAPLink chip may hold a status read 500 ms or more before it answers
+    # 0xFF: counting the 5 ms pauses alone, 500 ms would last 100 such reads.
+    dev, i2c = bridge_of(0xFF)
+    module = sys.modules["daplink_bridge.device"]
+    clock = [0]
+
+    def advance(ms):
+        clock[0] += ms
+
+    read = i2c.readfrom_mem_into
+
+    def slow_read(*args, **kwargs):
+        advance(600)
+        read(*args, **kwargs)
+
+    monkeypatch.setattr(i2c, "readfrom_mem_into", slow_read)
+    monkeypatch.setattr(module, "sleep_ms", advance)
+    monkeypatch.setattr(module, "ticks_ms", lambda: clock[0], raising=False)
+    monkeypatch.setattr(module, "ticks_diff", lambda a, b: a - b, raising=False)
+    with pytest.raises(OSError, match="busy timeout"):
+        dev._wait_busy(2000)
+    assert 2000 <= clock[0] < 2000 + 605

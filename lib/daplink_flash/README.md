@@ -151,11 +151,15 @@ Read one raw 256-byte sector from flash.
 
 Parameters:
 
-* `sector`: sector number from `0` to `32767`
+* `sector`: sector number from `0` to `32751` (the end of the file area)
 
 Returns:
 
 * `bytes` object of length 256
+
+Raises `ValueError` for another sector number, and `OSError` when the DAPLink
+firmware is too old to read sectors (the 2024 firmwares, without config zone)
+or when the bridge does not answer. `read()` raises the same `OSError`.
 
 This is useful for low-level inspection of flash content.
 
@@ -193,10 +197,23 @@ i2c = I2C("I2CINT", timeout=600_000)  # microseconds
 ```
 
 While it writes or erases, the DAPLink chip holds the bus, longer and longer
-as the file grows. Once a read has waited 500 ms, it answers `0xFF` (busy) and
-keeps listening. With the default timeout (50 ms), the read is given up earlier,
-and the bus can stay blocked, sensors included. `Steami.i2c()` already uses this
-timeout.
+as the file grows. Once a read has waited 500 ms, it sends one `0xFF` byte. With
+the default timeout (50 ms), the read is given up earlier, and the bus can stay
+blocked, sensors included. `Steami.i2c()` already uses this timeout.
+
+This protects the 1-byte reads (status and error registers, where `0xFF` means
+busy), the only ones used to write and erase. It comes from reading the DAPLink
+sources and has not been tried on a board yet.
+
+It does not protect the longer reads: `read()`, `read_sector()`,
+`get_filename()`, and the config zone and firmware version of `daplink_bridge`.
+If the DAPLink chip is held up for more than 500 ms, it sends one byte and the
+bus can stay blocked. This can happen while the computer reads a file of more
+than about 24 KB (by computation) from the USB drive: do not call them then.
+
+On a blocked bus, each access waits for the whole timeout (about 1.5 s by
+computation) and `i2c.scan()` tries 112 addresses: nearly 3 minutes. Try one
+access first, for example `bridge.device_id()`: it raises `OSError` (`ETIMEDOUT`).
 
 The timeout belongs to the bus, not to the object: a later `I2C("I2CINT")`
 without `timeout` sets it back to 50 ms for every driver.

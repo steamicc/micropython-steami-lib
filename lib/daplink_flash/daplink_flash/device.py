@@ -87,12 +87,23 @@ class DaplinkFlash(object):
         """Read a 256-byte sector from flash.
 
         Args:
-            sector: sector number (0-32767).
+            sector: sector number (0-32751).
 
         Returns:
             bytes: 256 bytes of data.
+
+        Raises ValueError for another sector, and OSError when the DAPLink
+        firmware is too old to read sectors or the bridge does not answer.
         """
+        # The DAPLink chip prepares no answer to a request it refuses. After
+        # 500 ms it sends a single 0xFF: reading 256 bytes could then leave
+        # the bus stuck, so such a request is never sent.
+        if not 0 <= sector < MAX_SECTORS:
+            raise ValueError("sector out of range: {}".format(sector))
         self._bridge._wait_busy()
+        # Firmwares without the config zone refuse 2-byte sector numbers.
+        if not self._bridge.has_config_zone():
+            raise OSError("DAPLink firmware too old or bridge not answering")
         self._bridge._write_reg(CMD_READ_SECTOR, bytes([sector >> 8, sector & 0xFF]))
         sleep_ms(200)
         return self._bridge._readfrom(SECTOR_SIZE)

@@ -1,5 +1,5 @@
 import struct
-from time import sleep_ms
+from time import sleep_ms, ticks_diff, ticks_ms
 
 from daplink_bridge.const import (
     CMD_CLEAR_CONFIG,
@@ -150,17 +150,17 @@ class DaplinkBridge(object):
     def _wait_busy(self, timeout_ms=30000):
         """Poll busy bit until clear and return the idle status.
 
-        Raises OSError on timeout.
+        Raises OSError on timeout. The time spent in the reads counts: the
+        DAPLink chip may hold one for 500 ms or more, then answer 0xFF.
         """
-        elapsed = 0
+        start = ticks_ms()
         while True:
             status = self._status()
             if not status & STATUS_BUSY:
                 return status
-            sleep_ms(5)
-            elapsed += 5
-            if elapsed >= timeout_ms:
+            if ticks_diff(ticks_ms(), start) >= timeout_ms:
                 raise OSError("DAPLink bridge busy timeout")
+            sleep_ms(5)
 
     # --------------------------------------------------
     # Config zone (1 KB persistent storage in F103 internal flash)
