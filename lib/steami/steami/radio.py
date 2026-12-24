@@ -78,7 +78,6 @@ _MSG_MIN = const(7)  # the shortest frame of a message: its header and an empty 
 
 # The activity icons (show_activity): a band at the top of the screen.
 _BAND_DIV = const(10)  # the band is the tenth of the screen height
-_RX_DRAW_MS = const(1)  # the icon of a received message is drawn by a timer, not by the irq
 _RX_SHOW_MS = const(500)  # then cleared this much later
 _BLACK = (0, 0, 0)
 _WHITE = (255, 255, 255)
@@ -227,8 +226,9 @@ class Radio(Handle):
         self._frames = []  # (data, rssi) heard in sniff mode, oldest first
         self._reasm = radio_msg.Reassembler()
         self._screen = None  # show_activity(): where the icons go
-        self._act_timer = None  # the pending draw or clear of the received icon
+        self._rx_pending = False  # a message came: draw its icon at the next call
         self._rx_shown = False  # the received icon is on the screen
+        self._rx_due = 0  # ticks_ms when that icon goes
 
     def begin(self) -> bool:
         """Activate the radio. True when it runs. Idempotent."""
@@ -350,11 +350,12 @@ class Radio(Handle):
         circle(), rect(), arc() and show()). While a message goes out, an
         icon of three waves to the right is drawn, and the band is cleared at
         the end. When a message is queued, an icon of three waves to the left
-        and a dot is drawn, and cleared 500 ms later. The band is the full
+        and a dot is drawn by the next receive() (or another reading call),
+        and cleared by the first one 500 ms later. The band is the full
         width and the tenth of the height of the screen: nothing else is
         touched. on=False forgets the screen.
         """
-        self._act_cancel()
+        self._rx_pending = False
         self._rx_clear_now()  # an icon still shown goes from the old screen
         self._screen = screen if on else None
 
@@ -512,7 +513,7 @@ class Radio(Handle):
             return
         self._hold = True
         self._halt()
-        self._act_cancel()
+        self._rx_pending = False
         self._rx_clear_now()
         self._ble.irq(None)
         self._ble = None
@@ -602,7 +603,7 @@ class Radio(Handle):
         held = self._hold
         self._hold = True
         self._sending = True
-        self._act_cancel()
+        self._rx_pending = False
         self._rx_shown = False
         try:
             self._icon(True)
@@ -643,30 +644,19 @@ class Radio(Handle):
             del self._queue[0]
         self._queue.append((kind, parsed[0], parsed[1], "{:04X}".format(sender)))
         if self._screen is not None:
-            self._act_arm(_RX_DRAW_MS, self._rx_draw)  # not drawn from the irq
+            self._rx_pending = True  # drawn by the next call of the program, not from the irq
 
-    def _act_cancel(self):
-        t = self._act_timer
-        self._act_timer = None
-        if t is not None:
-            t.deinit()
-
-    def _act_arm(self, ms, callback):
-        self._act_cancel()
-        self._act_timer = Timer(-1, mode=Timer.ONE_SHOT, period=ms, callback=callback)
-
-    def _rx_draw(self, t):
-        if t is not self._act_timer or self._screen is None:
-            return  # a cancelled timer whose callback was already queued
-        self._icon(False)
-        self._rx_shown = True
-        self._act_arm(_RX_SHOW_MS, self._rx_clear)
-
-    def _rx_clear(self, t):
-        if t is not self._act_timer:
-            return
-        self._act_timer = None
-        self._rx_clear_now()
+    def _serve_activity(self):
+        # The received icon is drawn and cleared by the calls of the program,
+        # never by a timer: a callback can run in the middle of the program's
+        # own drawing, or of its show().
+        if self._rx_pending:
+            self._rx_pending = False
+            self._icon(False)
+            self._rx_shown = True
+            self._rx_due = ticks_add(ticks_ms(), _RX_SHOW_MS)
+        elif self._rx_shown and ticks_diff(ticks_ms(), self._rx_due) >= 0:
+            self._rx_clear_now()
 
     def _rx_clear_now(self):
         # Clear the band when the received icon is on it.
@@ -763,6 +753,7 @@ class Radio(Handle):
         t = self._timer
         if t is not None and ticks_diff(ticks_ms(), self._due) > _LATE_MS:
             self._expire(t)
+        self._serve_activity()
 
     def _timer_cancel(self):
         t = self._timer

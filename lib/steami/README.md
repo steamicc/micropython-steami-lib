@@ -676,7 +676,7 @@ message = radio.receive()  # (kind, name, value, sender) or None
 | `sniff(on=True)` | raw listening of kit message frames from every group (marker `0x03`), without emitting (`advertise()`, `send()` and `send_value()` do nothing); `sniff(False)` returns to normal mode |
 | `receive_frame()` | the oldest raw kit frame heard in sniff mode as `(data, rssi)` (`bytes`, `int`), or `None`; queue of 16, no deduplication |
 | `sending()` | `True` while `send()` or `send_value()` runs |
-| `show_activity(screen, on=True)` | draws a radio icon in a band at the top of `screen` while a message goes out or comes in (off by default) |
+| `show_activity(screen, on=True)` | draws a radio icon in a band at the top of `screen` while a message goes out or comes in (off by default); the icon of a message that came in is drawn, then cleared 0.5 s later, by `receive()` or another reading call, never in the middle of your own drawing |
 
 **Listening is automatic.** `set_group()`, `send()`, `send_value()` and
 `receive()` start listening when the radio is not listening, so a program

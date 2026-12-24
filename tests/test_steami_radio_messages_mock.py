@@ -708,22 +708,26 @@ def test_mock_activity_send_and_receive(rig):
     assert sum(1 for c in screen.calls if c[0] == "show") == 2
     assert any(not is_clear(c) for c in drawn)
 
-    # Receiving: drawn when the message enters the queue, cleared 500 ms later.
+    # Receiving: drawn by the first call after the message, cleared by the first one 500 ms later.
     screen.calls.clear()
     hear_message(rig, SENDER, 5, 0, b"hello")
     rig.advance(1)
+    radio.devices()
     drawn = screen.drawn()
     assert drawn and all(in_band(c) for c in drawn)
     assert screen.calls[-1][0] == "show"
     assert len(radio._queue) == 1
     screen.calls.clear()
     rig.advance(498)
+    radio.devices()
     assert screen.calls == []
     rig.advance(5)
+    radio.devices()
     drawn = screen.drawn()
     assert len(drawn) == 1 and is_clear(drawn[0])
     assert screen.calls[-1][0] == "show"
     rig.advance(2000)
+    radio.devices()
     assert len(screen.drawn()) == 1  # nothing more
 
     # The icons differ in a stated way: waves to the right (sweep from 45 deg)
@@ -734,7 +738,7 @@ def test_mock_activity_send_and_receive(rig):
     got = FakeScreen()
     radio.show_activity(got)
     hear_message(rig, SENDER, 6, 0, b"yo")
-    rig.advance(1)
+    radio.devices()
     out_arcs = [c for c in sent.calls if c[0] == "arc"]
     in_arcs = [c for c in got.calls if c[0] == "arc"]
     assert len(out_arcs) == len(in_arcs) == 3
@@ -761,9 +765,35 @@ def test_mock_activity_not_drawn_from_the_irq(rig):
     screen = FakeScreen()
     radio.show_activity(screen)
     hear_message(rig, SENDER, 5, 0, b"hello")
-    assert screen.calls == []  # the irq only schedules the drawing
-    rig.advance(1)
-    assert screen.calls
+    assert screen.calls == []
+
+
+def test_mock_activity_only_drawn_by_the_calls_of_the_program(rig):
+    # A timer callback could run in the middle of the program's own drawing.
+    radio = listening(rig)
+    screen = FakeScreen()
+    radio.show_activity(screen)
+    hear_message(rig, SENDER, 5, 0, b"hello")
+    rig.advance(2000)
+    assert screen.calls == []
+    assert radio.receive() == (0, None, "hello", "1234")
+    assert screen.drawn() and not is_clear(screen.drawn()[-1])
+    screen.calls.clear()
+    rig.advance(2000)
+    assert screen.calls == []  # the icon also goes at a call
+    assert radio.receive() is None
+    assert [is_clear(c) for c in screen.drawn()] == [True]
+
+
+def test_mock_activity_a_send_replaces_a_pending_icon(rig):
+    radio = listening(rig)
+    screen = FakeScreen()
+    radio.show_activity(screen)
+    hear_message(rig, SENDER, 5, 0, b"hello")
+    radio.send("hi")
+    screen.calls.clear()
+    assert radio.receive() == (0, None, "hello", "1234")
+    assert screen.calls == []
 
 
 class BrokenScreen(FakeScreen):
@@ -791,8 +821,9 @@ def test_mock_activity_broken_screen_never_breaks_the_radio(rig):
             break
     assert rig.ble.scanning is not None
     hear_message(rig, SENDER, 9, 0, b"hello")
-    rig.advance(600)
     assert radio.receive() == (0, None, "hello", "1234")
+    rig.advance(600)
+    assert radio.receive() is None
 
 
 def test_mock_activity_screen_without_methods(rig):
@@ -808,7 +839,7 @@ def test_mock_activity_screen_without_methods(rig):
 def _shown_icon(rig, radio, screen):
     radio.show_activity(screen)
     hear_message(rig, SENDER, 5, 0, b"hello")
-    rig.advance(10)  # drawn, not yet cleared
+    radio.devices()  # drawn, not yet cleared
     assert screen.drawn() and not is_clear(screen.drawn()[-1])
     screen.calls.clear()
 
@@ -820,7 +851,8 @@ def test_mock_activity_off_clears_a_shown_icon(rig):
     radio.show_activity(screen, False)
     assert [is_clear(c) for c in screen.drawn()] == [True]
     rig.advance(1000)
-    assert len(screen.drawn()) == 1  # the pending clear was cancelled
+    radio.devices()
+    assert len(screen.drawn()) == 1  # nothing more to clear
 
 
 def test_mock_activity_other_screen_clears_the_old_one(rig):
@@ -831,6 +863,7 @@ def test_mock_activity_other_screen_clears_the_old_one(rig):
     assert [is_clear(c) for c in old.drawn()] == [True]
     assert new.calls == []
     rig.advance(1000)
+    radio.devices()
     assert new.calls == [] and len(old.drawn()) == 1
 
 
