@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.86.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.85.0...v0.86.0) (2026-12-24)
+
+### Features
+
+* **vl53l1x:** Add a continuous mode with a mode, a budget and a period. ([#868](https://github.com/steamicc/micropython-steami-lib/issues/868)) ([12da821](https://github.com/steamicc/micropython-steami-lib/commit/12da8213da797a0442acd7d8a48a2f2e151d2118))
+
 # [0.85.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.84.0...v0.85.0) (2026-12-24)
 
 ### Features
