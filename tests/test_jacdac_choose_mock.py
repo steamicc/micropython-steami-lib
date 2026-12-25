@@ -212,3 +212,58 @@ def test_replugged_chosen_button_is_not_chosen_again_mock(jd, line, clock):
     _press(line, bb)()
     # left also heard the press on A made during the second choose(): A is its button.
     assert (left.get_presses(), right.get_presses()) == (2, 1)
+
+
+def test_release_of_the_choosing_press_is_not_counted_mock(jd, line):
+    # Issue #776: the up event comes after choose() returned, with a new counter.
+    aa = _keycap(A)
+    line.plug(aa)
+    at(line, 500, lambda: line.emit(aa, 1, DOWN))
+    button = jd.KeycapButton.choose("gauche")
+    line.emit(aa, 1, UP)
+    assert button.was_released() is False
+    _press(line, aa)()
+    assert button.was_released() is True
+
+
+def test_release_counts_when_the_choosing_one_was_lost_mock(jd, line):
+    aa = _keycap(A)
+    line.plug(aa)
+    at(line, 500, lambda: line.emit(aa, 1, DOWN))
+    button = jd.KeycapButton.choose("gauche")
+    _press(line, aa)()  # the next press: its release is counted
+    assert button.was_released() is True
+
+
+def test_repeat_heard_while_choose_binds_mock(jd, line):
+    # Issue #776: the background listening may run before choose() returns.
+    aa = _keycap(A)
+    line.plug(aa)
+    down = aa.event(1, DOWN)
+    at(line, 500, lambda: line.inject(down))
+    buttons = __import__("jacdac_keycapbutton")
+    configure = buttons._Presses._configure
+
+    def configure_then_hear(self):
+        configure(self)
+        line.inject(down)
+        jd._bus.poll()
+
+    buttons._Presses._configure = configure_then_hear
+    button = jd.KeycapButton.choose("gauche")
+    assert button.get_presses() == 0
+    assert button.was_pressed() is False
+
+
+def test_ctrl_c_removes_the_temporary_listeners_mock(jd, line):
+    # Issue #776: the subscriptions of choose() stayed after a Ctrl-C.
+    line.plug(_keycap(A))
+    line.plug(_keycap(B))
+
+    def ctrl_c():
+        raise KeyboardInterrupt
+
+    at(line, 500, ctrl_c)
+    with pytest.raises(KeyboardInterrupt):
+        jd.KeycapButton.choose("Appuie")
+    assert jd._bus._handlers == {}

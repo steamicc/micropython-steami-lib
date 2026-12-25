@@ -24,6 +24,7 @@ class _Presses:
     _pressed = False
     _released = False
     _presses = 0
+    _chosen = False  # by choose(): the release of that press is not counted
 
     def _configure(self):
         service = self._services[self._BUTTON]
@@ -42,10 +43,11 @@ class _Presses:
 
     def _event(self, code, payload):
         if code == 0x01:  # down
+            self._chosen = False
             self._pressed = True
             if self._presses < 255:
                 self._presses += 1
-        elif code == 0x02:  # up
+        elif code == 0x02 and not self._chosen:  # up
             self._released = True
 
     @classmethod

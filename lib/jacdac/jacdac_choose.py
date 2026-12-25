@@ -53,35 +53,35 @@ def choose(cls: "JacdacModuleClass", text: str, timeout_ms: int | None = None) -
     watched = {}  # device id -> (button key, readings to compare)
     picked = []
     start = quiet = ticks_ms()
-    while not picked:
-        bus.poll()
-        now = ticks_ms()
-        free = [d for d in bus.devices() if module._match(d) and d.id not in bus._holders]
-        if free:
-            quiet = now
-        elif ticks_diff(now, quiet) >= _REMIND_MS:
-            quiet = now
-            _say(cls._NAME, "no free one on the Jacdac bus", "J04")
-        for device in free:
-            seen = watched.get(device.id)
-            if seen is None:
-                watched[device.id] = _watch(bus, cls, device, picked)
-            elif _moved(bus, device, seen[1]):
-                picked.append(device)
-        if picked or (timeout_ms is not None and ticks_diff(now, start) >= timeout_ms):
-            break
-        sleep_ms(_STEP_MS)
-    counters = {}
-    for key, _ in watched.values():
-        if key is not None:
-            counters[key] = bus._counters.get(key)
-            bus.unsubscribe(*key)
+    try:
+        while not picked:
+            bus.poll()
+            now = ticks_ms()
+            free = [d for d in bus.devices() if module._match(d) and d.id not in bus._holders]
+            if free:
+                quiet = now
+            elif ticks_diff(now, quiet) >= _REMIND_MS:
+                quiet = now
+                _say(cls._NAME, "no free one on the Jacdac bus", "J04")
+            for device in free:
+                seen = watched.get(device.id)
+                if seen is None:
+                    watched[device.id] = _watch(bus, cls, device, picked)
+                elif _moved(bus, device, seen[1]):
+                    picked.append(device)
+            if picked or (timeout_ms is not None and ticks_diff(now, start) >= timeout_ms):
+                break
+            sleep_ms(_STEP_MS)
+    finally:  # also on Ctrl-C
+        # Not the key of the chosen device: the object listens to it next, and
+        # its counter drops the late repeats of the choosing press.
+        for key, _ in watched.values():
+            if key is not None and not (picked and key[0] == picked[0].id):
+                bus.unsubscribe(*key)
     if not picked:
         module._match = lambda device: False  # timed out: stays missing
         return module
     bus._holders[picked[0].id] = (cls, number)
+    module._chosen = True
     module._bind()
-    for key, counter in counters.items():  # late repeats of the choosing press: dropped
-        if key in bus._handlers and counter is not None:
-            bus._counters[key] = counter
     return module
