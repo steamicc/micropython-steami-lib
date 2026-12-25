@@ -372,6 +372,18 @@ def test_accelerometer_read_before_the_announce_of_its_restart(rig):  # noqa: F8
         advance(rig, 60)
 
 
+def test_free_fall_is_a_true_reading(rig):  # noqa: F811
+    ident = rig.plug("accelerometer")
+    rig.discover()
+    sensor = rig.jd.Accelerometer()
+    sensor.read()
+    rig.cmd("force " + ident + " 0 0 0")
+    advance(rig, 60)
+    start = rig.now()
+    assert sensor.read() == (0, 0, 0)
+    assert rig.now() - start < 100  # not woken again: 200 ms
+
+
 @pytest.mark.parametrize("lost", ["clear", "answer"])
 def test_a_lost_strip_frame_is_sent_again(rig, lost):  # noqa: F811
     rig.plug("power")
@@ -383,8 +395,11 @@ def test_a_lost_strip_frame_is_sent_again(rig, lost):  # noqa: F811
     model = rig.emulator.slots[bytes.fromhex(ident)].model
     handle = model.handle
     dropped = []
+    frames = []
 
     def lossy(flags, device_id, index, command, payload, crc):
+        if command == 0x81:
+            frames.append(payload)
         if command == 0x81 and not dropped:
             dropped.append(payload)
             if lost == "answer":
@@ -395,5 +410,5 @@ def test_a_lost_strip_frame_is_sent_again(rig, lost):  # noqa: F811
     model.handle = lossy
     strip.clear()
     advance(rig, 5)
-    assert dropped
+    assert len(frames) == 2
     assert rig.cmd("state " + ident)["pixels"] == "000000" * 10

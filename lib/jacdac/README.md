@@ -75,6 +75,8 @@ it has one) and `device_id()`. `jacdac.devices()` prints the modules on the bus.
   slept. The names are in `Accelerometer.GESTURES`: `"shake"`, `"freefall"`, `"tilt_up"`,
   `"tilt_down"`, `"tilt_left"`, `"tilt_right"`, `"face_up"`, `"face_down"`, and `"2g"`, `"3g"`,
   `"6g"`, `"8g"` for a force above that value. Another name raises `ValueError`.
+- `Accelerometer.read()` wakes a module that restarted, which takes about 0.2 s, and gives `nan` for
+  each axis while it still sleeps. Three zeros are a true reading: a free fall.
 - The axes of the `Accelerometer` are those of the micro:bit, for a module held with its text
   readable: flat with the components up gives z = -1 g and `"face_up"`, the left edge down gives
   x = -1 g and `"tilt_left"`, the bottom edge down gives y = 1 g and `"tilt_up"`. The KittenBot
@@ -83,6 +85,8 @@ it has one) and `device_id()`. `jacdac.devices()` prints the modules on the bus.
   again if it needs to. KittenBot gives 5 V and 1 A at most for the contact: never the mains.
 - `Haptic.vibrate()` does not wait for the end of the vibration.
 - The Servo module drives two servos: `Servo(output=1)` and `Servo(output=2)`, one object each.
+- `RgbStrip` waits for the module to acknowledge each image, as `RgbRing` does, and sends a lost one
+  again.
 - `RgbStrip(length=10)` tells the module how many LEDs the strip has, 75 at most; without `length`,
   the module keeps its own setting. The LED current cap is shared with the rings.
 - `PowerModule.status()` is `"POWERING"`, `"OVERLOAD"`, `"OVERPROVISION"` (another source already
