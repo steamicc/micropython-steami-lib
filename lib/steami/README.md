@@ -581,7 +581,8 @@ micropython-steami-sample ...): `write_line()` appends after what it holds. To r
 Writing gets slower as the file grows. `Steami.i2c()` waits at least 600 ms for the
 DAPLink chip; a program that calls `I2C("I2CINT")` itself afterwards sets the
 timeout back to 50 ms for every driver, and writing to a file of more than about
-12 KB can then block the internal bus: use `Steami.i2c()` instead.
+12 KB, or erasing a file of 8 KB, can then block the internal bus: use `Steami.i2c()`
+instead.
 
 ### Radio
 
