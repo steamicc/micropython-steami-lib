@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.86.2](https://github.com/steamicc/micropython-steami-lib/compare/v0.86.1...v0.86.2) (2026-12-25)
+
+### Bug Fixes
+
+* **jacdac:** Recover from module restarts and lost strip frames. ([#875](https://github.com/steamicc/micropython-steami-lib/issues/875)) ([bb1ddca](https://github.com/steamicc/micropython-steami-lib/commit/bb1ddca94f888f97d418b3ec141bd312d37175a3)), closes [#874](https://github.com/steamicc/micropython-steami-lib/issues/874)
+
 ## [0.86.1](https://github.com/steamicc/micropython-steami-lib/compare/v0.86.0...v0.86.1) (2026-12-25)
 
 ### Bug Fixes
