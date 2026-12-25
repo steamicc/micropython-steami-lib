@@ -518,6 +518,7 @@ _MODULES = (
     "Haptic",
     "KeycapButton",
     "LightSensor",
+    "LineSensor",
     "MagnetSensor",
     "MoistureSensor",
     "PowerModule",

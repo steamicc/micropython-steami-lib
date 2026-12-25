@@ -50,6 +50,7 @@ MODULES = (
     "jacdac_moisturesensor",
     "jacdac_solarsensor",
     "jacdac_sonarsensor",
+    "jacdac_linesensor",
     "jacdac_relay",
     "jacdac_haptic",
     "jacdac_servo",

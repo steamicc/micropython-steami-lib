@@ -283,6 +283,10 @@ class JacdacEmulator:
     def distance(self, device_id, cm):
         self.command(f"distance {device_id} {cm}")
 
+    def line(self, device_id, first, second, third):
+        """The light sent back to each spot of a Line Sensor, in percent."""
+        self.command(f"line {device_id} {first} {second} {third}")
+
     def force(self, device_id, x, y, z):
         """Forces in g, in the axes of the library: (0, 0, -1) lies flat, components up."""
         self.command(f"force {device_id} {x} {y} {z}")

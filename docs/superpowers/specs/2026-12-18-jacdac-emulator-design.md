@@ -165,7 +165,8 @@ The kit B adds `climate`, `force`, `gesture` and `power`, described with its mod
 
 Kinds: `keycap`, `rotary`, `slider`, `light`, `magnet`, `ring`, and since protocol 2 `env`,
 `accelerometer`, `relay`, `haptic`, `servo`, `strip`, `power`, and since protocol 3 `moisture`,
-`solar`, `sonar` (see "Climate Action Kit"), then `ultrasonic` (see "Ultrasonic Sensor").
+`solar`, `sonar` (see "Climate Action Kit"), then `ultrasonic` (see "Ultrasonic Sensor"), and since
+protocol 4 `dial`, `touch`, `lights`, `line` (see "Other modules of the Climate Action Kit").
 
 `state <id>` answers `{"kind", "plugged", "restarts", "registers": {"<index>:<reg hex>":
 "<hex bytes>"}, "writes": [[index, reg, "<hex>"], …], "commands": [[index, command, "<hex>"],
@@ -302,6 +303,19 @@ included, with the same assumption about its sleep. The real module was seen onl
 short time, before it went silent
 ([micropython-steami-lib#866](https://github.com/steamicc/micropython-steami-lib/issues/866)):
 a driver that passes on this kind is not proven on the module.
+
+### Other modules of the Climate Action Kit (protocol 4)
+
+| Kind | Services, in order | Product id | Commands |
+| --- | --- | --- | --- |
+| dial | button `0x1473A263`, rotary encoder `0x10FA29C9` | 932148851 | those of `rotary` |
+| touch | button `0x1473A263` | 1064434129 | those of `keycap` |
+| lights | LED `0x1609D4F0` | 1054009247 | none, as `ring` |
+| line | reflected light `0x126C4CB2`, three times | 1000568338 | `line <id> <1> <2> <3>`: light sent back, 0 to 100 |
+
+Services, order and product ids come from the Jacdac catalog, the eight pixels of `lights` from the
+MakeCode extension of the kit. **Nothing was read on a real module**: the 20 clicks per turn and the
+other registers are those of the kit A. The `line` sleeps as the three sensors above do.
 
 ### Where the model lives
 

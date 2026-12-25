@@ -33,7 +33,7 @@ def codes(packets):
 
 
 def test_hello():
-    assert Emulator().execute("hello", 0) == 'OK {"protocol": 3, "impl": "micropython"}'
+    assert Emulator().execute("hello", 0) == 'OK {"protocol": 4, "impl": "micropython"}'
     assert json.loads(Emulator(impl="arduino").execute("hello", 0)[3:])["impl"] == "arduino"
 
 
