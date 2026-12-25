@@ -70,7 +70,9 @@ it has one) and `device_id()`. `jacdac.devices()` prints the modules on the bus.
 - Several modules of the same kind: `RgbRing(0)` and `RgbRing(1)` are two rings, taken in the
   order of their device identifiers. An object keeps its module as long as it answers.
 - The Magnet Sensor tells when a magnet comes and goes: `was_detected()` is true once per
-  arrival since the last call, even if the program slept.
+  arrival since the last call, even if the program slept. A magnet already there when the program
+  starts is not an arrival: `is_detected()` tells it, `was_detected()` waits for the module to
+  tell an arrival, normally when the magnet goes and comes back.
 - The three sensors of the kit B sleep after a power-up. The library wakes them at the first call,
   which then takes about 0.2 s, and again if the module restarts. It does the same with the
   sensors of the Climate Action Kit, in case they sleep too. A sensor that still tells after 0.5 s

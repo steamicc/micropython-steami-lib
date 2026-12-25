@@ -82,3 +82,21 @@ def test_missing_magnet_mock(jd, capsys):
     assert sensor.is_detected() is False
     assert sensor.was_detected() is False
     assert capsys.readouterr().out == "[STeaMi] Magnet sensor: not on the Jacdac bus (J01)\n"
+
+
+def test_late_copy_of_an_arrival_after_a_restart_mock(jd, line):
+    # Issue #879: the configuration after the announce forgot the event counter.
+    fake = _magnet()
+    fake.restarts = 5
+    line.plug(fake)
+    sensor = jd.MagnetSensor()
+    sensor.is_connected()
+    fake.restarts = 1
+    fake.counter = 0
+    line.announce_all()
+    data = fake.event(1, ACTIVE)
+    line.inject(data)
+    jd._bus.poll()
+    assert sensor.was_detected() is True
+    line.inject(data)
+    assert sensor.was_detected() is False

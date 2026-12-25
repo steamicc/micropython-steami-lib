@@ -9,6 +9,7 @@ from tests.fake_machine.jacdac_line import (
     FakeClock,
     FakeJacdacDevice,
     FakeLine,
+    SleepingSensor,
     cleanup_jacdac,
     load_jacdac,
 )
@@ -163,3 +164,101 @@ def test_forces_and_gesture_agree_mock(jd, line, told, code, forces, name):
     assert sensor.read() == pytest.approx(forces, abs=1e-5)
     line.emit(fake, 1, code)
     assert sensor.was_gesture(name) is True
+
+
+def _sleeping(line):
+    """An accelerometer as the real one: asleep after a restart until woken."""
+    forces = struct.pack("<3i", 0, 0, -(1 << 20))
+    fake = SleepingSensor(
+        line.clock,
+        "c1b2c3d4e5f60718",
+        [ACCELEROMETER],
+        {0x101: forces},
+        stale=bytes(12),
+        wake_ms=70,
+    )
+    fake.restarts = 5
+    line.plug(fake)
+    return fake
+
+
+def _restart(line, fake):
+    """The module restarts; its next announce comes later."""
+    fake._woken.clear()
+    fake.counter = 0
+    fake.last_announce = line.clock.ticks_ms()
+
+
+def test_restarted_module_is_woken_once_mock(jd, line):
+    # Issue #879: read() wakes it, then its announce configured it again.
+    fake = _sleeping(line)
+    sensor = jd.Accelerometer()
+    sensor.read()
+    _restart(line, fake)
+    line.clock.advance(60_000)  # past the reply kept by get
+    fake.last_announce = line.clock.ticks_ms()
+    assert sensor.read() == pytest.approx((0.0, 0.0, 1.0))  # woken by read()
+    fake.restarts = 1
+    line.announce_all()
+    start = line.clock.ticks_ms()
+    assert sensor.read() == pytest.approx((0.0, 0.0, 1.0))
+    assert line.clock.ticks_ms() - start < 100  # no second wake-up of 0.2 s
+
+
+def test_second_restart_is_woken_again_mock(jd, line):
+    fake = _sleeping(line)
+    sensor = jd.Accelerometer()
+    sensor.read()
+    _restart(line, fake)
+    line.clock.advance(60_000)
+    fake.last_announce = line.clock.ticks_ms()
+    sensor.read()  # woken by read()
+    _restart(line, fake)  # again, before the announce of the first restart
+    fake.restarts = 1
+    line.announce_all()
+    assert sensor.was_gesture("shake") is False  # configures: asleep, so woken
+    assert fake.awake()
+
+
+def test_late_copy_of_a_gesture_after_a_restart_mock(jd, line):
+    # Issue #879: the configuration after the announce forgot the event counter.
+    fake = _sleeping(line)
+    sensor = jd.Accelerometer()
+    sensor.is_connected()
+    _restart(line, fake)
+    fake.restarts = 1
+    line.announce_all()
+    data = fake.event(1, SHAKE)
+    line.inject(data)
+    jd._bus.poll()  # heard by the background listening, before the program calls
+    assert sensor.was_gesture("shake") is True
+    line.inject(data)
+    assert sensor.was_gesture("shake") is False
+
+
+def test_counter_starts_again_after_a_restart_seen_by_read_mock(jd, line):
+    # The announce does not show this restart: its restart count did not go down.
+    fake = _sleeping(line)
+    sensor = jd.Accelerometer()
+    sensor.is_connected()
+    for _ in range(5):
+        line.emit(fake, 1, SHAKE)
+    assert sensor.was_gesture("shake") is True
+    _restart(line, fake)
+    sensor.read()
+    line.emit(fake, 1, SHAKE)  # counted from 1 again
+    assert sensor.was_gesture("shake") is True
+
+
+def test_zeros_with_a_lost_status_are_not_forces_mock(jd, line):
+    # Issue #879: three lost status replies gave the zeros back.
+    fake = _accelerometer(0.0, 0.0, 0.0)  # no status register: no reply
+    line.plug(fake)
+    assert all(math.isnan(v) for v in jd.Accelerometer().read())
+
+
+def test_free_fall_of_an_awake_module_mock(jd, line):
+    fake = _accelerometer(0.0, 0.0, 0.0)
+    fake.registers[(1, 0x103)] = b"\x00\x00\x00\x00"
+    line.plug(fake)
+    assert jd.Accelerometer().read() == (0.0, 0.0, 0.0)

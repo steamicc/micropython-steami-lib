@@ -26,9 +26,10 @@ class AccelerometerService(Service):
         x, y, z = unpack("<3i", reply)
         return (-y / 1048576, x / 1048576, -z / 1048576)
 
-    def asleep(self) -> bool:
+    def asleep(self) -> bool | None:
+        """None when the module does not tell its status."""
         status = self.get(0x103)
-        return bool(status and status[0])
+        return bool(status[0]) if status else None
 
 
 class Accelerometer(SensorModule):
@@ -50,12 +51,19 @@ class Accelerometer(SensorModule):
     _NAME = "Accelerometer module"
     _heard = None  # (device id, service index) the object listens to
     _seen = 0  # one bit per gesture, in the order of GESTURES
+    _woken = False  # by read(), before the announce of the restart came
 
     def _configure(self):
-        self._unbound()
         service = self._services[0]
-        self._heard = (service._device.id, service._index)
-        get_bus().subscribe(self._heard[0], self._heard[1], self._event)
+        key = (service._device.id, service._index)
+        if key != self._heard:  # else keep the counter: late copies of an event
+            self._unbound()
+            self._heard = key
+            self._woken = False  # another module
+        get_bus().subscribe(key[0], key[1], self._event)
+        woken, self._woken = self._woken, False
+        if woken and service.asleep() is False:
+            return True
         return super()._configure()
 
     def _unbound(self):
@@ -71,12 +79,19 @@ class Accelerometer(SensorModule):
         if not self._measures():
             return (NAN, NAN, NAN)
         forces = self._services[0].forces()
-        if any(forces) or not self._services[0].asleep():
+        if any(forces):
+            return forces
+        asleep = self._services[0].asleep()
+        if asleep is False:
             return forces  # three zeros from an awake module: a free fall
+        if asleep is None:
+            return (NAN, NAN, NAN)
         self._awake = 0  # until its status is asked again
         if self._configured:  # it restarted, its announce is to come
             self._configured = False
+            get_bus()._counters.pop(self._heard, None)  # events counted from 1 again
             if self._measures():
+                self._woken = True
                 forces = self._services[0].forces()
         return forces if any(forces) else (NAN, NAN, NAN)
 

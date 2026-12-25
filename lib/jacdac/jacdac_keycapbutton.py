@@ -24,13 +24,17 @@ class _Presses:
     _pressed = False
     _released = False
     _presses = 0
+    _chosen = False  # by choose(): the release of that press is not counted
 
     def _configure(self):
-        # A new device, or the same one restarted: its event counter starts again.
-        self._unbound()
         service = self._services[self._BUTTON]
-        self._heard = (service._device.id, service._index)
-        get_bus().subscribe(self._heard[0], self._heard[1], self._event)
+        key = (service._device.id, service._index)
+        # On the same device, keep the event counter, for the late copies of an
+        # event. After a restart, the bus forgot it at the announce.
+        if key != self._heard:
+            self._unbound()
+            self._heard = key
+        get_bus().subscribe(key[0], key[1], self._event)
 
     def _unbound(self):
         if self._heard is not None:
@@ -39,10 +43,11 @@ class _Presses:
 
     def _event(self, code, payload):
         if code == 0x01:  # down
+            self._chosen = False
             self._pressed = True
             if self._presses < 255:
                 self._presses += 1
-        elif code == 0x02:  # up
+        elif code == 0x02 and not self._chosen:  # up
             self._released = True
 
     @classmethod
