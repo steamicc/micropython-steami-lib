@@ -74,7 +74,7 @@ function uses. A program only spends RAM on the functions it imports.
 | `usb_file.py` | Append the temperature to TEMP.CSV on the USB drive every 10 s (writes to the board, see below) |
 | `microphone.py` | Sound meter: the level in dB SPL of each 200 ms window |
 | `radio.py` | Advertise a counter over BLE and print the STeaMi boards heard, with their counter and signal strength (run it on two boards) |
-| `radio_messages.py` | Send messages between boards on A and print the ones received, with the radio icon on the screen (run it on two boards) |
+| `radio_messages.py` | Send messages between boards on A, print the ones received and show the last one on the screen, with the radio icon (run it on two boards) |
 
 ## API
 
@@ -757,9 +757,15 @@ The body is the text for type 0. For types 1 to 3 it is the name, a `0x00`
 byte, then the value as text. The body is cut into bytes before the UTF-8
 decoding: an accented letter can fall across two frames.
 
-The example `radio_messages.py` sends `("ping", n)` on A and prints what it
-receives; `tests/manual/radio_messages_board.py` measures the round trips of
-60-byte messages on three boards.
+Presses of A, B and MENU made while `send()` blocks are kept once the buttons
+have been read a first time: the next `was_pressed()` reports them (several
+presses give one). On the D-pad, only one tap between two reads is kept: a
+second one is lost, even in another direction.
+
+The example `radio_messages.py` sends `("ping", n)` on A, prints what it
+receives and shows the last message on the screen;
+`tests/manual/radio_messages_board.py` measures the round trips of 60-byte
+messages on three boards.
 
 ## Messages
 

@@ -6,12 +6,18 @@ mutes the scan and advertises each frame for 200 ms, 3 rounds; the messages
 heard go to a queue of 8, read by receive().
 """
 
+import runpy
+import sys
+import time
+import types
+
 import pytest
 
 from tests import radio_rig
 from tests.fake_machine.bluetooth import frame
 
 rig = radio_rig.rig  # the fixture
+ROOT = radio_rig.ROOT
 
 OTHER = bytes((0xC0, 0x01, 0x02, 0x03, 0x04, 0x05))
 THIRD = bytes((0xC0, 0x01, 0x02, 0x03, 0x04, 0x06))
@@ -884,6 +890,72 @@ def test_mock_activity_no_clear_when_no_icon_shown(rig):
     radio.show_activity(screen, False)
     radio.end()
     assert screen.calls == []
+
+
+def test_mock_activity_failing_screen_on_the_rx_clear_path(rig):
+    # The icon is drawn, then the bus fails: the clear must not reach the program.
+    radio = listening(rig)
+    screen = FakeScreen()
+    _shown_icon(rig, radio, screen)
+    failed = []
+
+    def show():
+        failed.append(rig.now)
+        raise OSError("bus error")
+
+    screen.show = show
+    rig.advance(600)
+    assert radio.receive() is not None
+    assert [is_clear(c) for c in screen.drawn()] == [True] and len(failed) == 1
+    assert radio.receive() is None
+    assert len(failed) == 1  # not tried again
+
+
+def test_mock_example_shows_the_last_message_on_the_screen(monkeypatch):
+    screen = FakeScreen()
+    screen.begin = screen.title = screen.subtitle = lambda *a: None
+    screen.value = lambda *a, **kw: screen.calls.append(("value", a, kw))
+    inbox = [(1, "ping", 1, "1234"), (0, None, "a long text, longer than a line", "ABCD")]
+
+    def yes(*args):
+        return True
+
+    def nothing(*args):
+        return None
+
+    radio = types.SimpleNamespace(
+        begin=yes,
+        listen=yes,
+        set_group=nothing,
+        show_activity=nothing,
+        end=nothing,
+        name=lambda: "STeaMi-0001",
+        receive=lambda: inbox.pop(0) if inbox else None,
+    )
+    buttons = types.SimpleNamespace(begin=yes, was_pressed=lambda name: False)
+
+    loops = []
+
+    def sleep_ms(ms):
+        loops.append(ms)
+        if len(loops) == 3:
+            raise KeyboardInterrupt
+
+    fake = types.ModuleType("steami")
+    fake.Radio, fake.Buttons, fake.Screen = lambda: radio, lambda: buttons, lambda: screen
+    monkeypatch.setitem(sys.modules, "steami", fake)
+    monkeypatch.setattr(time, "sleep_ms", sleep_ms, raising=False)
+    runpy.run_path(str(ROOT / "lib" / "steami" / "examples" / "radio_messages.py"))
+
+    # Only the last of the messages drained together is drawn, once, cut to 16.
+    values = [c for c in screen.calls if c[0] == "value"]
+    assert [(c[1][0], c[2]["label"]) for c in values] == [("a long text, lon", "From ABCD")]
+    # Neither a clear() after the first screen nor the rectangle wipes the radio icon.
+    assert [c[0] for c in screen.calls].count("clear") == 1
+    assert [c[0] for c in screen.calls[-3:]] == ["rect", "value", "show"]
+    _, y, _, h = screen.calls[-3][1][:4]
+    assert y >= screen.height // 10
+    assert y + h <= screen.height
 
 
 # --------------------------------------------------
