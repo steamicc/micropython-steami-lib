@@ -429,11 +429,15 @@ class Emulator:
         return {}
 
     def cmd_replug(self, args, now_ms):
-        self._argument_count(args, 1, 1)
+        self._argument_count(args, 1, 2)
         slot = self._slot(args[0])
+        if args[1:] not in ([], ["cold"]):
+            raise ValueError("replug takes cold or nothing")
         slot.announcing = True
         slot.next_announce = now_ms
         slot.model.silent = False
+        if len(args) == 2:  # the cable also cut its supply
+            self._power_up(slot, now_ms)
         self._wake(now_ms)
         return {}
 
@@ -444,6 +448,11 @@ class Emulator:
             raise ValueError(NOT_VISIBLE)
         if not slot.announcing:
             raise ValueError("module is unplugged")
+        self._power_up(slot, now_ms)
+        return {}
+
+    def _power_up(self, slot, now_ms):
+        """The module starts again, with its registers and counters as new."""
         model = slot.model
         model.restarts = 1
         model.counter = 0
@@ -459,7 +468,6 @@ class Emulator:
         slot.announced = 0
         slot.next_announce = now_ms
         self._wake(now_ms)
-        return {}
 
     def cmd_press(self, args, now_ms):
         self._argument_count(args, 1, 1)

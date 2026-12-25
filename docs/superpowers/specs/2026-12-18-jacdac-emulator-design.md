@@ -254,6 +254,7 @@ specification.
 | `force <id> <x> <y> <z>` | forces in g, -16 to 16, in the axes of the library (`0 0 -1`: flat, components up); sends no gesture |
 | `gesture <id> <name>` | the event of a gesture, named as `Accelerometer.GESTURES`; answers `{"told": false}` if the module sleeps |
 | `power <id> <status>` | `disallowed`, `powering`, `overload` or `overprovision`, and its event if it changes |
+| `replug <id> cold` | as `replug`, for a module that lost its supply: it starts again |
 
 A `restart` keeps the climate and the forces: they belong to the room, not to the module. The
 Arduino emulator stays at protocol 1 until these are added to it.

@@ -251,8 +251,9 @@ class JacdacEmulator:
     def unplug(self, device_id):
         self.command(f"unplug {device_id}")
 
-    def replug(self, device_id):
-        self.command(f"replug {device_id}")
+    def replug(self, device_id, cold=False):
+        """Plug a module in again; `cold`: it lost its supply meanwhile, and starts again."""
+        self.command(f"replug {device_id}{' cold' if cold else ''}")
 
     def restart(self, device_id):
         self.command(f"restart {device_id}")

@@ -373,6 +373,7 @@ EXACT = {
     "plug keycap 0102030405060708": {"id": "0102030405060708"},
     "unplug aa": {},
     "replug aa": {},
+    "replug aa cold": {},
     "restart aa": {},
     "press aa": {},
     "release aa": {},
@@ -412,6 +413,7 @@ def test_helpers_send_the_exact_command_text():
     assert client.plug("keycap", "0102030405060708") == "0102030405060708"
     client.unplug("aa")
     client.replug("aa")
+    client.replug("aa", cold=True)
     client.restart("aa")
     client.press("aa")
     client.release("aa")

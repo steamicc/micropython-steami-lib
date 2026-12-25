@@ -174,6 +174,22 @@ def test_restarted_strip_is_dark():
     assert set(run(emu, "state " + ident, 600)["pixels"]) <= {"0"}
 
 
+def test_cold_replug_starts_the_module_again():
+    emu = Emulator()
+    ident = plug(emu, "relay")
+    emu.receive(1, bytes.fromhex(ident), [(1, 0x2001, b"\x01")], 0, 0)
+    emu.due(0)
+    emu.due(523)
+    run(emu, "unplug " + ident, 600)
+    run(emu, "replug %s cold" % ident, 700)
+    state = run(emu, "state " + ident, 700)
+    assert (state["plugged"], state["registers"]["1:001"]) == (True, "00")
+    announces = [p for p in emu.due(700) if p[1:3] == (0, 0)]
+    assert [p[3][0] & 0x0F for p in announces] == [1]
+    run(emu, "unplug " + ident, 800)
+    assert emu.execute("replug %s warm" % ident, 900).startswith("ERR ")
+
+
 # The real library on the simulated wire
 
 
