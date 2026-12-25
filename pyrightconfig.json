@@ -16,6 +16,7 @@
         "lib/jacdac",
         "lib/lis2mdl",
         "lib/mcp23009e",
+        "lib/scd4x",
         "lib/ssd1327",
         "lib/steami",
         "lib/steami_config",
