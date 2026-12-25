@@ -42,6 +42,8 @@ BUTTON_PRESSURE = 0x101
 NOT_VISIBLE = "restart not visible yet"
 NOTHING = ()  # what an idle call returns: shared, nothing allocated
 MAX_LINE = 256  # a longer command line is dropped without an answer
+CHUNK = 32  # characters written in one turn: about 3 ms at 115200 baud
+MAX_WAITING = 8  # lines waiting to be written, past which a LOG line is dropped
 
 
 class LineReader:
@@ -70,6 +72,36 @@ class LineReader:
             self.rest = ""
             self.skipping = True
         return [part.rstrip("\r") for part in parts if len(part) <= MAX_LINE]
+
+
+class Output:
+    """The lines to print, handed out in small pieces: writing them must not stop the loop."""
+
+    def __init__(self):
+        self.lines = []  # whole lines, the first one possibly partly written
+        self.written = 0  # characters of the first line already handed out
+
+    def put(self, line):
+        """Queue a line. A LOG line is dropped when many wait: answers are never dropped."""
+        if len(self.lines) < MAX_WAITING or not line.startswith("LOG "):
+            self.lines.append(line)
+
+    def piece(self):
+        """The next characters to write, at most CHUNK plus a line end.
+
+        Returns "", without allocating, when nothing waits. A line is finished before the
+        next one starts.
+        """
+        if not self.lines:
+            return ""
+        line = self.lines[0]
+        piece = line[self.written : self.written + CHUNK]
+        self.written += CHUNK
+        if self.written >= len(line):
+            del self.lines[0]
+            self.written = 0
+            piece += "\n"
+        return piece
 
 
 class Slot:

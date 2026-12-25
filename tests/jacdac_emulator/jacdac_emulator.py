@@ -5,7 +5,7 @@ takes text commands on stdin. Copy this file, emulator_core.py, jacdac_model.py
 and lib/jacdac to the board, then run `jacdac_emulator.run()`.
 """
 
-from emulator_core import NOTHING, PROTOCOL, Emulator, LineReader
+from emulator_core import NOTHING, PROTOCOL, Emulator, LineReader, Output
 from jacdac import (
     Bus,
     Pin,
@@ -94,7 +94,7 @@ class EmulatorBus(Bus):
 
 
 def step(bus, emulator, reader, data, now_ms):
-    """One loop turn: returns the answer lines to print. Never raises.
+    """One loop turn: returns the lines to print. Never raises.
 
     `now_ms` is the emulator's clock (a monotonic count of ms); the quiet rule reads the
     ticks of the bus. An idle turn allocates nothing and returns NOTHING.
@@ -151,6 +151,7 @@ def run():
     emulator = Emulator()
     bus = EmulatorBus(uart, tx, emulator)
     reader = LineReader()
+    output = Output()
     poller = select.poll()
     poller.register(sys.stdin, select.POLLIN)
     # Bytes, not text: a text read of a byte above 0x7F waits for UTF-8 continuation bytes.
@@ -169,8 +170,13 @@ def run():
             now += ticks_diff(tick, last)
             last = tick
             for line in step(bus, emulator, reader, data, now):
-                print(line)
+                output.put(line)
+            # A write blocks at 115200 baud: a long answer leaves a piece per turn, so
+            # that the gets of the tested board are still answered in time.
+            piece = output.piece()
+            if piece:
+                sys.stdout.write(piece)
         except KeyboardInterrupt:  # noqa: PERF203 (the loop must survive any turn)
             break
         except Exception as error:
-            print("LOG turn error: %r" % (error,))
+            output.put("LOG turn error: %r" % (error,))

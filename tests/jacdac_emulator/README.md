@@ -102,10 +102,12 @@ Ultrasonic Sensors `distance`. Kinds: `keycap`, `rotary`, `slider`, `light`, `ma
 table, the answers and the value conversions are in the "Control protocol" section of the
 design document above; that section is the contract (a change bumps `protocol`).
 
-`print()` blocks on the board's serial port (115200 baud): a large `state` answer (about 2 KB
-for a ring with many writes) stops the Jacdac loop for about 175 ms, during which no get is
-answered. Read `state` while the board script sleeps or after it, never while it reads
-modules.
+Writing to the board's serial port blocks (115200 baud), so the emulator sends its lines in
+pieces of 32 characters, one per loop turn: it keeps answering gets while a large `state`
+answer leaves (about 2 KB for a ring with many writes, hence about 0.2 s). The answers come
+out whole and in the order of the commands. If errors repeat on every turn, the `LOG` lines
+that do not fit in the queue are dropped. Building a large answer still takes one turn, not
+measured on a board.
 
 ## Running the emulator by hand
 
