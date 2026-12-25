@@ -1,5 +1,5 @@
 """
-Cycle through all 7 built-in face expressions.
+Cycle through the 16 built-in faces.
 """
 
 from time import sleep_ms
@@ -18,6 +18,15 @@ faces = [
     ("angry", "ANGRY"),
     ("love", "LOVE"),
     ("skull", "SKULL"),
+    ("neutral", "NEUTRAL"),
+    ("wink", "WINK"),
+    ("joy", "JOY"),
+    ("silly", "SILLY"),
+    ("confused", "CONFUSED"),
+    ("cool", "COOL"),
+    ("yes", "YES"),
+    ("no", "NO"),
+    ("heart", "HEART"),
 ]
 
 compact = True

@@ -294,7 +294,24 @@ Position: TypeAlias = (
 CardinalPosition: TypeAlias = Literal["CENTER", "N", "S", "E", "W", "NE", "NW", "SE", "SW"]
 # A key of steami_screen.FACES, or a drawing: 8 rows of 8 pixels, the left one in bit 7.
 Face: TypeAlias = (
-    Literal["happy", "sad", "surprised", "sleeping", "angry", "love", "skull"]
+    Literal[
+        "happy",
+        "sad",
+        "surprised",
+        "sleeping",
+        "angry",
+        "love",
+        "skull",
+        "neutral",
+        "wink",
+        "joy",
+        "silly",
+        "confused",
+        "cool",
+        "yes",
+        "no",
+        "heart",
+    ]
     | tuple[int, int, int, int, int, int, int, int]
     | list[int]
     | bytes

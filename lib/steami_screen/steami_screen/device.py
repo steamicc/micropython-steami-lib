@@ -836,9 +836,12 @@ class Screen:
         self._fill_circle(cx, cy, u(3), GRAY)
 
     def face(self, expression: "Face", compact: bool = False, color: "ScreenColor" = (255, 255, 0)) -> None:
-        """Draw a pixel-art face expression (8x8 bitmap scaled up).
+        """Draw a face: a name of FACES, or a custom 8x8 bitmap scaled up.
 
-        The default color is the yellow of the idle eyes (steami/_boot.py).
+        A bitmap is 8 rows of 8 pixels, the left one in bit 7. An unknown name
+        draws nothing. The holes of "skull" are black: draw it on a black
+        background. The default color is the yellow of the idle eyes
+        (steami/_boot.py).
         """
         if isinstance(expression, str):
             bitmap = FACES.get(expression)
@@ -848,6 +851,29 @@ class Screen:
             bitmap = expression
 
         cx, cy = self.center
+        if len(bitmap) % 6 == 0:  # the shapes of FACES (const.py)
+            m = self.width * (8 if compact else 11) / 2640
+            if compact:
+                cy -= self.width // 32
+            for i in range(0, len(bitmap), 6):
+                x, y, p, q, a, b = bitmap[i : i + 6]
+                x = cx + (x - 120) * m
+                y = cy + (y - 120) * m
+                if b == 255:
+                    # Two triangles: (a, b) is the half width, across the bar.
+                    p = cx + (p - 120) * m
+                    q = cy + (q - 120) * m
+                    w = a * m / 2 / math.sqrt((p - x) ** 2 + (q - y) ** 2)
+                    a = (y - q) * w
+                    b = (p - x) * w
+                    side = round(x + a), round(y + b), round(p - a), round(q - b)
+                    self._fill_triangle(*side, round(x - a), round(y - b), color)
+                    self._fill_triangle(*side, round(p + a), round(q + b), color)
+                else:
+                    ink = BLACK if p < q else color
+                    self._arc_rows(round(x), round(y), round(max(p, q) * m), round(min(p, q) * m), a * 2, b * 2, ink)
+            return
+
         if compact:
             scale = self.width // 16  # 8 on 128px
             ox = cx - 4 * scale
