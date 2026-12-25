@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.87.2](https://github.com/steamicc/micropython-steami-lib/compare/v0.87.1...v0.87.2) (2026-12-25)
+
+### Bug Fixes
+
+* **jacdac:** Keep the emulator loop running while it sends a line. ([#887](https://github.com/steamicc/micropython-steami-lib/issues/887)) ([833645e](https://github.com/steamicc/micropython-steami-lib/commit/833645ea7463f9be61204a064238580c97acb416)), closes [#814](https://github.com/steamicc/micropython-steami-lib/issues/814)
+
 ## [0.87.1](https://github.com/steamicc/micropython-steami-lib/compare/v0.87.0...v0.87.1) (2026-12-25)
 
 ### Bug Fixes
