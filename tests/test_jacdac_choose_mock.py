@@ -267,3 +267,19 @@ def test_ctrl_c_removes_the_temporary_listeners_mock(jd, line):
     with pytest.raises(KeyboardInterrupt):
         jd.KeycapButton.choose("Appuie")
     assert jd._bus._handlers == {}
+
+
+def test_ctrl_c_after_the_press_removes_the_listeners_too_mock(jd, line):
+    # The press is heard, but Ctrl-C comes before the object is bound to the module.
+    keycap = _keycap(A)
+    line.plug(keycap)
+
+    def press_then_ctrl_c():
+        _press(line, keycap)()
+        jd._bus.poll()
+        raise KeyboardInterrupt
+
+    at(line, 500, press_then_ctrl_c)
+    with pytest.raises(KeyboardInterrupt):
+        jd.KeycapButton.choose("Appuie")
+    assert jd._bus._handlers == {}

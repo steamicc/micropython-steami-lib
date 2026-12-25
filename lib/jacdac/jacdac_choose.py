@@ -52,6 +52,7 @@ def choose(cls: "JacdacModuleClass", text: str, timeout_ms: int | None = None) -
     module._bound_once = True  # never a pick by number, no J02
     watched = {}  # device id -> (button key, readings to compare)
     picked = []
+    chosen = None
     start = quiet = ticks_ms()
     try:
         while not picked:
@@ -72,16 +73,18 @@ def choose(cls: "JacdacModuleClass", text: str, timeout_ms: int | None = None) -
             if picked or (timeout_ms is not None and ticks_diff(now, start) >= timeout_ms):
                 break
             sleep_ms(_STEP_MS)
+        if picked:
+            chosen = picked[0].id
     finally:  # also on Ctrl-C
         # Not the key of the chosen device: the object listens to it next, and
         # its counter drops the late repeats of the choosing press.
         for key, _ in watched.values():
-            if key is not None and not (picked and key[0] == picked[0].id):
+            if key is not None and key[0] != chosen:
                 bus.unsubscribe(*key)
-    if not picked:
+    if chosen is None:
         module._match = lambda device: False  # timed out: stays missing
         return module
-    bus._holders[picked[0].id] = (cls, number)
+    bus._holders[chosen] = (cls, number)
     module._chosen = True
     module._bind()
     return module
