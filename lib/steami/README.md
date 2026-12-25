@@ -578,11 +578,12 @@ shared with the other logging scripts (`daplink_flash`, the sound logger of
 micropython-steami-sample ...): `write_line()` appends after what it holds. To read it back, use
 `Steami.daplink_flash().read()`.
 
-Writing gets slower as the file grows. `Steami.i2c()` waits at least 600 ms for the
+Up to DAPLink 2026-11-29.5, writing gets slower as the file grows; from 2026-12-25.6,
+its speed no longer depends on the size. `Steami.i2c()` waits at least 600 ms for the
 DAPLink chip; a program that calls `I2C("I2CINT")` itself afterwards sets the
-timeout back to 50 ms for every driver, and writing to a file of more than about
-12 KB, or erasing a file of 8 KB, can then block the internal bus: use `Steami.i2c()`
-instead.
+timeout back to 50 ms for every driver. With the older releases, writing to a file of more than about
+12 KB, or erasing a file of 8 KB, can then block the internal bus. Use
+`Steami.i2c()` instead.
 
 ### Radio
 
