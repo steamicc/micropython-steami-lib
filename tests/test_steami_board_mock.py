@@ -416,6 +416,27 @@ def test_mock_i2c_is_created_on_first_call(board_module):
     assert s.steami.i2c() is bus
 
 
+def test_mock_i2c_waits_longer_than_the_daplink_answer_timeout(board_module, monkeypatch):
+    # The DAPLink chip answers 0xFF after 500 ms: a read given up before that
+    # can leave the bus stuck, so the bus must wait longer.
+    calls = []
+
+    def i2c(*args, **kwargs):
+        calls.append((args, kwargs))
+        return object()
+
+    s = Setup(board_module)
+    s.steami.end()
+    monkeypatch.setattr(sys.modules["machine"], "I2C", i2c)
+    s.steami.i2c()
+    s.steami.i2c()
+    assert len(calls) == 1
+    args, kwargs = calls[0]
+    assert args == ("I2CINT",)
+    assert set(kwargs) == {"timeout"}  # the frequency stays the default
+    assert kwargs["timeout"] > 500_000  # microseconds
+
+
 def test_mock_decode_revision(board_module):
     decode = board_module[1].decode_revision
     assert decode(131) == ("V1c", False)

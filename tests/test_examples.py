@@ -3,6 +3,7 @@
 import ast
 import importlib.util
 import math
+import re
 import sys
 import time
 import types
@@ -706,6 +707,22 @@ def test_ble_rssi_mean_rounds_toward_zero_as_the_arduino_examples():
     assert proximity["gauge"](50) == "[" + "=" * 9 + ">" + " " * 10 + "]"
 
 
+@pytest.mark.parametrize(
+    "path",
+    ["README.md", "examples/data_logger.py", "examples/erase_flash.py", "examples/write_csv.py"],
+)
+def test_daplink_flash_writers_wait_longer_than_the_daplink_answer_timeout(path):
+    # The DAPLink chip answers 0xFF after 500 ms: a read given up before that
+    # can leave the internal bus stuck (same value as Steami.i2c()).
+    text = (LIB_DIR / "daplink_flash" / path).read_text(encoding="utf-8")
+    buses = re.findall(r'^i2c = I2C\("I2CINT"(.*?)\)', text, re.MULTILINE)
+    assert buses
+    for arguments in buses:
+        timeout = re.fullmatch(r", timeout=([\d_]+)", arguments)
+        assert timeout, arguments
+        assert int(timeout.group(1)) > 500_000
+
+
 def _run_data_logger(monkeypatch, filename, stored, bridge_id=0x4C, write_error=False):
     """Run daplink_flash/examples/data_logger.py for one loop with fakes.
 
@@ -756,7 +773,7 @@ def _run_data_logger(monkeypatch, filename, stored, bridge_id=0x4C, write_error=
             return 0x8000
 
     machine = types.ModuleType("machine")
-    machine.ADC, machine.I2C, machine.Pin = ADC, lambda bus: object(), lambda name: name
+    machine.ADC, machine.I2C, machine.Pin = ADC, lambda bus, timeout=50000: object(), lambda name: name
     daplink_bridge = types.ModuleType("daplink_bridge")
     daplink_bridge.DaplinkBridge = Bridge
     bridge_const = types.ModuleType("daplink_bridge.const")

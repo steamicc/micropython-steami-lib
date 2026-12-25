@@ -3589,11 +3589,13 @@ class FakeFlashBridge:
     """Stands for DaplinkBridge: the calls of DaplinkFlash and of the config zone.
 
     who is the WHO_AM_I answer, None when the bridge does not answer. The
-    file content is in data, the other commands in ops.
+    file content is in data, the other commands in ops. zone is False for an
+    old DAPLink firmware, which refuses the 2-byte sector numbers.
     """
 
-    def __init__(self, who=0x4C, error=0, erase_polls=0, sector=0xFF):
+    def __init__(self, who=0x4C, error=0, erase_polls=0, sector=0xFF, zone=True):
         self.who = who
+        self.zone = zone
         self.error = error
         self.ops = []
         self.data = bytearray()
@@ -3608,7 +3610,7 @@ class FakeFlashBridge:
         self.sector = sector
 
     def has_config_zone(self):
-        return False
+        return self.zone
 
     def device_id(self):
         self.id_reads += 1
@@ -3755,6 +3757,16 @@ def test_mock_usb_file_is_empty_is_false_for_a_file_with_content(steami, usb, us
     assert steami["UsbFile"]().is_empty() is False
 
 
+def test_mock_usb_file_never_reads_a_sector_from_an_old_firmware(steami, usb, usb_clock):
+    # It prepares no answer: the 256-byte read could leave the bus stuck.
+    _, bridge = usb(zone=False)
+    usb_file = steami["UsbFile"]()
+    assert usb_file.is_empty() is False
+    assert bridge.ops == []
+    assert usb_file.clear() is False
+    assert bridge.ops == [("cmd", 0x10)]
+
+
 def test_mock_usb_file_write_error_gives_false(steami, usb):
     usb(error=0x02)
     assert steami["UsbFile"]().write_line("full") is False
@@ -3793,7 +3805,7 @@ def test_mock_usb_file_uses_the_shared_drivers(steami, usb):
 
 
 def test_mock_daplink_bridge_is_the_one_of_the_config_zone(steami, usb):
-    s, bridge = usb()
+    s, bridge = usb(zone=False)
     s.steami.begin("V1c")
     assert s.steami.config() is None  # this bridge has no config zone
     assert s.steami.daplink_bridge() is bridge

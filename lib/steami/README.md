@@ -134,7 +134,7 @@ Detection runs once, in this order, as in Arduino:
 #### Shared resources and chips
 
 ```python
-Steami.i2c()  # the internal I2C bus, created on first call
+Steami.i2c()  # the internal I2C bus, created on first call (timeout: at least 600 ms)
 Steami.config()  # a SteamiConfig, or None
 Steami.claim(Chip.BME280)  # Status.OK, NOT_RESPONDING...
 Steami.bme280()  # the shared driver, or None when it does not answer
@@ -577,6 +577,12 @@ reported once) or the write failed (flash full, erase not confirmed). There is a
 shared with the other logging scripts (`daplink_flash`, the sound logger of
 micropython-steami-sample ...): `write_line()` appends after what it holds. To read it back, use
 `Steami.daplink_flash().read()`.
+
+Writing gets slower as the file grows. `Steami.i2c()` waits at least 600 ms for the
+DAPLink chip; a program that calls `I2C("I2CINT")` itself afterwards sets the
+timeout back to 50 ms for every driver, and writing to a file of more than about
+12 KB, or erasing a file of 8 KB, can then block the internal bus: use `Steami.i2c()`
+instead.
 
 ### Radio
 

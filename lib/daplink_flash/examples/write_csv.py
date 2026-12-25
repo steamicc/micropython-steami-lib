@@ -6,7 +6,9 @@ from daplink_bridge import DaplinkBridge
 from daplink_flash import DaplinkFlash
 from machine import I2C
 
-i2c = I2C("I2CINT")
+# Wait longer than the 500 ms the DAPLink chip may take to answer (in us):
+# a read given up earlier can block the bus.
+i2c = I2C("I2CINT", timeout=600_000)
 bridge = DaplinkBridge(i2c)
 flash = DaplinkFlash(bridge)
 
