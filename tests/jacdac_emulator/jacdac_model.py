@@ -11,8 +11,11 @@ BUTTON = 0x1473A263
 ANNOUNCE_FLAGS = 0x0310
 
 # Registers shared by the services: (index, register) keys are built by _sensor.
+INTENSITY = 0x001
 STREAMING_SAMPLES = 0x003
 READING = 0x101
+STATUS = 0x103
+READY, INITIALIZING, SLEEPING = b"\x00\x00\x00\x00", b"\x01\x00\x00\x00", b"\x03\x00\x00\x00"
 
 
 def _sensor(index, reading, extra=()):
@@ -32,8 +35,65 @@ _ROTARY = _sensor(1, b"\x00\x00\x00\x00", ((0x180, b"\x14\x00"), (0x181, b"\x01"
 _ROTARY.update(_sensor(2, b"\x00\x00", _BUTTON_EXTRA))
 _VARIANT_1 = ((0x107, b"\x01"),)
 
-# kind: (number, service classes, product id, default registers), as read on the kit A.
-# The variant of the Light Sensor was not read: it has none here.
+
+def _sleeper(index, asleep):
+    """The registers of a kit B sensor after a power-up; asleep: its reading then, or None."""
+    registers = _sensor(index, asleep)
+    if asleep is None:
+        del registers[(index, READING)]
+    registers[(index, INTENSITY)] = b"\x00"
+    registers[(index, STATUS)] = SLEEPING
+    return registers
+
+
+def climate(celsius, percent):
+    """The readings of the two services of an Env Sensor."""
+    return {
+        1: struct.pack("<i", round(celsius * 1024)),
+        2: struct.pack("<I", round(percent * 1024)),
+    }
+
+
+def forces(x, y, z):
+    """The reading of an Accelerometer, for g in the axes of the library.
+
+    The chip is turned on the module. Read on the kit: flat, components up: raw z = 1; left
+    edge down: raw y = 1; bottom edge down: raw x = 1 (z = -1, x = -1 and y = 1 in the library).
+    """
+    return {1: struct.pack("<3i", *(round(g * 1048576) for g in (y, -x, -z)))}
+
+
+# Event codes, named as the library does: the module turns the names with its axes.
+GESTURES = {
+    "tilt_left": 0x81,
+    "tilt_right": 0x82,
+    "tilt_down": 0x83,
+    "tilt_up": 0x84,
+    "face_down": 0x85,
+    "face_up": 0x86,
+    "freefall": 0x87,
+    "3g": 0x88,
+    "6g": 0x89,
+    "8g": 0x8A,
+    "shake": 0x8B,
+    "2g": 0x8C,
+}
+POWER_STATUS = ("disallowed", "powering", "overload", "overprovision")
+
+_ENV = _sleeper(1, None)
+_ENV.update(_sleeper(2, None))
+_SERVO = {(i, reg): bytes(size) for i in (1, 2) for reg, size in ((0x001, 1), (0x002, 4))}
+
+# The sensors that sleep: the reading they give once awake, and the ms each service takes to
+# wake, read on the kit.
+SLEEPERS = {
+    "env": (climate(22, 45), {1: 175, 2: 109}),
+    "accelerometer": (forces(0, 0, -1), {1: 77}),
+}
+
+# kind: (number, service classes, product id, default registers), as read on the kits.
+# The variant of the Light Sensor was not read: it has none here. For the strip, only the
+# product id was read: its registers hold the defaults of the specification.
 KINDS = {
     "keycap": (1, (BUTTON,), 926152985, _sensor(1, b"\x00\x00", _BUTTON_EXTRA)),
     "rotary": (2, (0x10FA29C9, BUTTON), 984959466, _ROTARY),
@@ -53,6 +113,24 @@ KINDS = {
             (1, 0x180): b"\x64",  # actual brightness
         },
     ),
+    "env": (7, (0x1421BAC7, 0x16C810B8), 0x3B86B4D2, _ENV),
+    "accelerometer": (8, (0x1F140409,), 0x3D771E1C, _sleeper(1, bytes(12))),
+    "relay": (9, (0x183FE656,), 0x317F1A95, {(1, 0x001): b"\x00"}),
+    "haptic": (10, (0x183FC4A2,), 0x31F09E86, {}),
+    "servo": (11, (0x12FC9103, 0x12FC9103), 0x36BE6512, _SERVO),
+    "strip": (
+        12,
+        (0x126F00E0,),
+        0x3D9D8AE4,
+        {
+            (1, 0x001): b"\x0f",  # brightness, u0.8
+            (1, 0x007): b"\xc8\x00",  # max_power, 200 mA
+            (1, 0x081): b"\x0f\x00",  # num_pixels
+            (1, 0x180): b"\x0f",  # actual brightness
+        },
+    ),
+    # One Power module is two devices on the bus, one per channel: plug two of them.
+    "power": (13, (0x1FA4C95A,), 0x3C8BAEF1, {(1, 0x181): b"\x01"}),
 }
 
 
@@ -92,6 +170,9 @@ class ModuleModel:
         self.last_announce = None
         self.attempts = 0
         self.kind = None
+        self.true_readings = {}  # service index -> the reading a sleeping sensor gives once awake
+        self.pixels = b""  # what a strip shows
+        self.shows = 0  # how many times it was drawn
 
     def announce_payload(self):
         payload = struct.pack("<HBB", ANNOUNCE_FLAGS | self.restarts & 0x0F, 0, 0)
@@ -127,13 +208,36 @@ class ModuleModel:
                 self.writes.append((index, reg, payload))
                 if (index, reg) in self.registers:  # else acked and dropped, as the kit does
                     self.registers[(index, reg)] = payload
-                    if self.kind == "ring" and reg == 0x001:
+                    if self.kind in ("ring", "strip") and reg == 0x001:
                         self.registers[(1, 0x180)] = payload  # the power cap is not modelled
                 if flags & 0x02 and self.acks:
                     out.append((0x3F, crc, b""))
-        else:
+        elif not (self.kind == "strip" and command == 0x0081 and self._draw(payload)):
             self.commands.append((index, command, payload))
         return out
+
+    def _draw(self, program):
+        """Run a light program made of one setall and one show; False for any other."""
+        size = 3 * program[2] if len(program) > 2 else 0
+        if not size or program[:2] != b"\xd0\xc0" or program[3 + size : 4 + size] != b"\xd5":
+            return False
+        total = 3 * struct.unpack("<H", self.registers[(1, 0x081)])[0]
+        pattern = bytes(program[3 : 3 + size])
+        self.pixels = (pattern * (total // size + 1))[:total]
+        self.shows += 1
+        return True
+
+    def sleep(self, index):
+        self.registers[(index, STATUS)] = SLEEPING
+        if self.kind == "accelerometer":
+            self.registers[(index, READING)] = bytes(12)
+        else:
+            self.registers.pop((index, READING), None)
+
+    def wake(self, index):
+        """The service has finished waking: its readings are true from now on."""
+        self.registers[(index, STATUS)] = READY
+        self.registers[(index, READING)] = self.true_readings[index]
 
     def event(self, index, code, payload=b""):
         self.counter = self.counter % 127 + 1
@@ -144,4 +248,6 @@ def make_module(kind, device_id):
     _, services, product, registers = KINDS[kind]
     module = ModuleModel(device_id, services, dict(registers), product=product)
     module.kind = kind
+    if kind in SLEEPERS:
+        module.true_readings = dict(SLEEPERS[kind][0])
     return module

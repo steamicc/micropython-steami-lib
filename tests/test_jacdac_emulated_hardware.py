@@ -666,3 +666,48 @@ def test_frame_shape_of_a_reading_loop_hardware(emu, bridge):
     assert answer.get("frames", 0) > 0, f"the emulator measured no frame: {answer}"
     for key in ("unmeasured", "lost_samples", "dropped", "would_panic"):
         assert answer.get(key) == 0, f"{key} is not 0: {answer}"
+
+
+def test_kit_b_modules_hardware(emu, bridge):
+    kinds = ("power", "env", "accelerometer", "relay", "haptic", "servo", "strip")
+    ids = {kind: emu.plug(kind) for kind in kinds}
+    emu.climate(ids["env"], 26.5, 85)
+    emu.force(ids["accelerometer"], -1, 0.5, 0.25)
+    script = (
+        "from time import sleep_ms\n"
+        "from jacdac import (Accelerometer, EnvSensor, Haptic, PowerModule, Relay, RgbStrip,\n"
+        "    Servo)\n"
+        "env, acc, relay, power = EnvSensor(), Accelerometer(), Relay(), PowerModule()\n"
+        "climate = env.temperature(), env.humidity()\n"
+        "forces = acc.read()\n"
+        "acc.was_gesture('shake'), power.was_overloaded()\n"
+        "relay.on()\n"
+        "closed = relay.is_on()\n"
+        "Haptic().vibrate(400)\n"
+        "Servo(output=1).set_angle(45)\n"
+        "Servo(output=2).set_angle(-30)\n"
+        "strip = RgbStrip(length=30)\n"
+        "strip.fill((1, 2, 3))\n"
+        "print('SYNC act')\n"
+        "sleep_ms(1500)\n"
+        "result = {'climate': climate, 'forces': forces, 'closed': closed,\n"
+        "    'shake': acc.was_gesture('shake'), 'status': power.status(),\n"
+        "    'overloaded': power.was_overloaded()}\n"
+    )
+
+    def act():
+        assert emu.gesture(ids["accelerometer"], "shake")
+        emu.power(ids["power"], "overload")
+
+    result, lines = run(bridge, script, {"act": act})
+    assert result["climate"] == pytest.approx([26.5, 85], abs=0.01)
+    assert result["forces"] == pytest.approx([-1, 0.5, 0.25], abs=0.001)
+    assert result["closed"] and result["shake"] and result["overloaded"]
+    assert result["status"] == "OVERLOAD"
+    assert not [line for line in lines if "J05" in line]
+    assert register(emu.state(ids["relay"]), 1, 0x001) == "01"
+    assert emu.state(ids["haptic"])["commands"] == [[1, 0x80, "32ff"]]
+    servo = emu.state(ids["servo"])
+    assert [register(servo, i, 0x002) for i in (1, 2)] == ["00002d00", "0000e2ff"]
+    assert [register(servo, i, 0x001) for i in (1, 2)] == ["01", "01"]
+    assert emu.state(ids["strip"])["pixels"] == "010203" * 30

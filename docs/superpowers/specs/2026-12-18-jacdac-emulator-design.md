@@ -62,7 +62,7 @@ Each project has its own issue, branch, pull request and plan. This document fix
   not replace it.
 - Checking the tested board's physical layer timing (project 2).
 - Running in CI: there is no runner with boards. The suite is run by hand on the bench.
-- Kit B modules (servo, relay, strip, power…).
+- The Ultrasonic Sensor of the kit B. The other kit B modules came later (see "Kit B").
 - Changing the public API of `lib/jacdac`.
 
 ## Anti-goals
@@ -223,6 +223,42 @@ Behaviour, as `FakeJacdacDevice` today:
 - Frames with the command flag addressed to another id are ignored; broadcasts are handled as
   `FakeJacdacDevice` does (kit modules ignore the announce request); frames without the command
   flag (the emulator's own echo, other modules) are ignored.
+
+### Kit B (protocol 2)
+
+Read on the real modules on 2026-12-24, except the strip and servo registers, which follow the
+specification.
+
+| Kind | Services (index 1, 2…) | Product id | Registers (service 1 unless said) |
+| --- | --- | --- | --- |
+| env | temperature `0x1421BAC7`, humidity `0x16C810B8` | `0x3B86B4D2` | `0x101` reading i22.10 and u22.10 |
+| accelerometer | `0x1F140409` | `0x3D771E1C` | `0x101` forces, 3 x i12.20 |
+| relay | `0x183FE656` | `0x317F1A95` | `0x001` active (0) |
+| haptic | `0x183FC4A2` | `0x31F09E86` | none; the `0x80` command is recorded |
+| servo | `0x12FC9103` twice | `0x36BE6512` | both services: `0x001` enabled (0), `0x002` angle i16.16 (0) |
+| strip | `0x126F00E0` | `0x3D9D8AE4` | `0x001` brightness (15), `0x007` max_power (200 mA), `0x081` num_pixels (15), `0x180` = brightness |
+| power | `0x1FA4C95A` | `0x3C8BAEF1` | `0x181` power_status (1, powering) |
+
+- The two sensors sleep after a power-up or a restart: `0x103` is 3, the reading is zeros
+  (accelerometer) or gets no answer (env). Writing 1 to `0x001`, asking for the reading or for
+  samples wakes the service: `0x103` is 1, then 0 after 77 ms (accelerometer), 109 ms (humidity)
+  or 175 ms (temperature). Writing 0 to `0x001` puts it back to sleep.
+- A Power module is two devices, one per channel: `plug power` twice for a whole module.
+- A strip runs the program `setall` + `show` of `RgbStrip`: `state` then gives `pixels` (hex, the
+  whole strip) and `shows` (how many were drawn) instead of the programs. Any other program is
+  kept in `commands`.
+
+| Command | Effect |
+| --- | --- |
+| `climate <id> <celsius> <percent>` | the readings of an env |
+| `force <id> <x> <y> <z>` | forces in g, -16 to 16, in the axes of the library (`0 0 -1`: flat, components up); sends no gesture |
+| `gesture <id> <name>` | the event of a gesture, named as `Accelerometer.GESTURES`; answers `{"told": false}` if the module sleeps |
+| `power <id> <status>` | `disallowed`, `powering`, `overload` or `overprovision`, and its event if it changes |
+
+A `restart` keeps the climate and the forces: they belong to the room, not to the module. The
+Arduino emulator stays at protocol 1 until these are added to it.
+
+### Where the model lives
 
 The model lives in one module that runs on CPython and MicroPython
 (`tests/jacdac_emulator/jacdac_model.py`): it turns a received packet into answer packets and

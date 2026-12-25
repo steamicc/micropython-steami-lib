@@ -275,6 +275,20 @@ class JacdacEmulator:
     def magnet(self, device_id, inside):
         self.command(f"magnet {device_id} {'in' if inside else 'out'}")
 
+    def climate(self, device_id, celsius, percent):
+        self.command(f"climate {device_id} {celsius} {percent}")
+
+    def force(self, device_id, x, y, z):
+        """Forces in g, in the axes of the library: (0, 0, -1) lies flat, components up."""
+        self.command(f"force {device_id} {x} {y} {z}")
+
+    def gesture(self, device_id, name):
+        """Send a gesture; False when the module sleeps, and tells nothing."""
+        return self.command(f"gesture {device_id} {name}")["told"]
+
+    def power(self, device_id, status):
+        self.command(f"power {device_id} {status}")
+
     def mute(self, device_id, what):
         self.command(f"mute {device_id} {what}")
 

@@ -1,8 +1,9 @@
 # Jacdac module emulator
 
 A second STeaMi board (the emulator, running MicroPython) plays the modules of the KittenBot
-Jacdac kit A (Keycap Button, Rotary Button, Slider, Light Sensor, Magnet Sensor, RGB Ring) on
-the Jacdac line of the board under test. The PC drives the emulator with text commands over
+Jacdac kit A (Keycap Button, Rotary Button, Slider, Light Sensor, Magnet Sensor, RGB Ring) and
+kit B (Env Sensor, Accelerometer, Relay, Haptic Output, Servo, RGB Strip, Power) on the Jacdac
+line of the board under test. The PC drives the emulator with text commands over
 USB serial and checks what `lib/jacdac` does on the tested board.
 
 Files:
@@ -32,8 +33,13 @@ Design: `docs/superpowers/specs/2026-12-18-jacdac-emulator-design.md`.
   does with another `streaming_interval` (one reading every 102 ms here, whatever its value).
 - The `0x180` register of the ring (actual brightness) copies its brightness: the power cap is
   not modelled.
-- It checks behaviour, not speed or the physical layer timing. Kit B modules (servo, relay,
-  strip, power) are not emulated.
+- It checks behaviour, not speed or the physical layer timing.
+- Kit B: the services, the product ids, the sleep of the two sensors, the axes and the gesture
+  codes of the Accelerometer were read on the modules. Neither a servo nor an LED strip was
+  plugged in yet: their registers follow the specification, the module applies no limit to an
+  angle, and the strip only runs the light program `RgbStrip` sends. The shutdown broadcasts of
+  the Power module are not sent. The Ultrasonic Sensor is not emulated
+  ([micropython-steami-lib#866](https://github.com/steamicc/micropython-steami-lib/issues/866)).
 
 ## Wiring
 
@@ -83,8 +89,9 @@ test sends the emulator its actions on that line, then the script waits and chec
 Text over USB serial, one command per line, one answer per command (`OK <json>` or
 `ERR <message>`). Commands: `hello`, `reset`, `plug <kind> [<id>]`, `unplug`, `replug`,
 `restart`, `press`, `release`, `click`, `turn`, `level`, `magnet`, `mute`, `state`, `stats`,
-`after <ms> <command>`. Kinds: `keycap`, `rotary`, `slider`, `light`, `magnet`, `ring`. The
-table, the answers and the value conversions are in the "Control protocol" section of the
+`after <ms> <command>`, and for the kit B `climate`, `force`, `gesture`, `power`. Kinds:
+`keycap`, `rotary`, `slider`, `light`, `magnet`, `ring`, `env`, `accelerometer`, `relay`,
+`haptic`, `servo`, `strip`, `power`. The table, the answers and the value conversions are in the "Control protocol" section of the
 design document above; that section is the contract (a change bumps `protocol`).
 
 `print()` blocks on the board's serial port (115200 baud): a large `state` answer (about 2 KB
