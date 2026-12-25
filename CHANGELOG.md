@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.89.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.88.0...v0.89.0) (2026-12-25)
+
+### Features
+
+* **steami_screen:** Draw vector faces in the style of the idle eyes. ([#892](https://github.com/steamicc/micropython-steami-lib/issues/892)) ([4f3a049](https://github.com/steamicc/micropython-steami-lib/commit/4f3a0491a738aa72178d81530ce5f61952368fd9))
+
 # [0.88.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.87.2...v0.88.0) (2026-12-25)
 
 ### Features
