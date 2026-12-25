@@ -12,6 +12,7 @@ import pytest
 ROOT = Path(__file__).parent.parent
 LIB = ROOT / "lib"
 V1AB_DRIVERS = ("apds9960", "wsen-hids", "wsen-pads")
+INSTALLABLE = (*V1AB_DRIVERS, "jacdac", "scd4x")
 RELEASE = "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/"
 
 _spec = importlib.util.spec_from_file_location(
@@ -81,7 +82,7 @@ def test_check_reports_a_file_that_is_not_mpy_v6_mock():
 
 
 def test_installable_libraries_mock():
-    assert [folder.name for folder in build.installable(LIB)] == sorted((*V1AB_DRIVERS, "jacdac"))
+    assert [folder.name for folder in build.installable(LIB)] == sorted(INSTALLABLE)
 
 
 def _jacdac_files(port, folder=LIB / "jacdac"):
@@ -116,7 +117,7 @@ def test_each_jacdac_port_has_its_package_mock():
         assert urls == [[place, RELEASE + build.asset(place)] for place in build.places(package)]
 
 
-@pytest.mark.parametrize("name", [*V1AB_DRIVERS, "jacdac"])
+@pytest.mark.parametrize("name", INSTALLABLE)
 def test_mip_package_lists_every_module_mock(name):
     folder = LIB / name
     if name == "jacdac":

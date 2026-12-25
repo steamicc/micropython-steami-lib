@@ -1,0 +1,20 @@
+{
+  "urls": [
+    [
+      "scd4x/__init__.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/scd4x.__init__.mpy"
+    ],
+    [
+      "scd4x/const.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/scd4x.const.mpy"
+    ],
+    [
+      "scd4x/device.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/scd4x.device.mpy"
+    ],
+    [
+      "scd4x/exceptions.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/scd4x.exceptions.mpy"
+    ]
+  ]
+}

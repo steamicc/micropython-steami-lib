@@ -352,7 +352,7 @@ SteamiConfigSaveReason: TypeAlias = Annotated[
 ]
 MagnetometerAxis: TypeAlias = Literal["X", "Y", "Z"]
 
-# --- apds9960, bme280, bq27441, im34dt05, vl53l1x, wsen-hids, wsen-pads ---
+# --- apds9960, bme280, bq27441, im34dt05, scd4x, vl53l1x, wsen-hids, wsen-pads ---
 Apds9960Mode: TypeAlias = Annotated[
     Literal[0, 1, 2, 3, 4, 5, 6, 7],
     "apds9960.const.APDS9960_MODE_POWER",
@@ -486,6 +486,12 @@ Bq27441GpoutFunction: TypeAlias = Annotated[
 ]
 # The slots 0 and 1 have no name.
 Im34dt05Slot: TypeAlias = Literal[0, 1] | Annotated[Literal[0xFF], "im34dt05.SLOT_AUTO"]
+# In seconds.
+Scd4xPeriod: TypeAlias = Annotated[
+    Literal[5, 30],
+    "scd4x.const.PERIOD_5_S",
+    "scd4x.const.PERIOD_30_S",
+]
 WsenHidsRate: TypeAlias = Annotated[
     Literal[1, 2, 3],
     "wsen_hids.WSEN_HIDS.ODR_1_HZ",

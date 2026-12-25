@@ -29,6 +29,18 @@ This repository contains all the drivers for the main components of the [STeaMi]
 | GC9A01        | `gc9a01` *(not yet implemented)*                | — (SPI)     | Round color LCD display               |
 | STeaMi Config | [`steami_config`](lib/steami_config/README.md) | —           | Persistent board configuration        |
 
+## External sensors
+
+These drivers are for sensors plugged into the Qwiic port (external I2C bus,
+`I2C("I2CEXT")`). They are not in the firmware: install them with
+`mpremote mip install github:steamicc/micropython-steami-lib/lib/<driver>`.
+
+| Component     | Driver                       | I2C Address | Description                  |
+| ------------- | ---------------------------- | ----------- | ---------------------------- |
+| SCD40 / SCD41 | [`scd4x`](lib/scd4x/README.md) | `0x62`      | CO2 + temperature + humidity |
+
+## Bluetooth
+
 The Bluetooth Low Energy radio of the STM32WB55 needs no driver of this
 library: the firmware holds `bluetooth` and `aioble`. Examples built on them
 (beacon, proximity) are in [`lib/ble`](lib/ble/README.md); the larger Bluetooth
