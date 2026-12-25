@@ -62,7 +62,8 @@ Each project has its own issue, branch, pull request and plan. This document fix
   not replace it.
 - Checking the tested board's physical layer timing (project 2).
 - Running in CI: there is no runner with boards. The suite is run by hand on the bench.
-- The Ultrasonic Sensor of the kit B. The other kit B modules came later (see "Kit B").
+- The silence of the Ultrasonic Sensor of the kit B on a STeaMi (#866): its kind, added later,
+  answers as a module that works (see "Ultrasonic Sensor").
 - Changing the public API of `lib/jacdac`.
 
 ## Anti-goals
@@ -164,7 +165,7 @@ The kit B adds `climate`, `force`, `gesture` and `power`, described with its mod
 
 Kinds: `keycap`, `rotary`, `slider`, `light`, `magnet`, `ring`, and since protocol 2 `env`,
 `accelerometer`, `relay`, `haptic`, `servo`, `strip`, `power`, and since protocol 3 `moisture`,
-`solar`, `sonar` (see "Climate Action Kit").
+`solar`, `sonar` (see "Climate Action Kit"), then `ultrasonic` (see "Ultrasonic Sensor").
 
 `state <id>` answers `{"kind", "plugged", "restarts", "registers": {"<index>:<reg hex>":
 "<hex bytes>"}, "writes": [[index, reg, "<hex>"], …], "commands": [[index, command, "<hex>"],
@@ -292,6 +293,15 @@ the sleep, so that the library meets both:
 | Reading before any command | 50 % or 50 cm | 0 |
 
 A test sets the readings before it compares them.
+
+### Ultrasonic Sensor
+
+The kind `ultrasonic` is the distance sensor of the kit B: service `0x141A6B8A`, product id
+983895657, both from the Jacdac catalog. It answers as `sonar` does, `distance <id> <cm>`
+included, with the same assumption about its sleep. The real module was seen only twice, for a
+short time, before it went silent
+([micropython-steami-lib#866](https://github.com/steamicc/micropython-steami-lib/issues/866)):
+a driver that passes on this kind is not proven on the module.
 
 ### Where the model lives
 

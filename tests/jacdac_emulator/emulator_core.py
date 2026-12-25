@@ -347,10 +347,10 @@ class Emulator:
             raise ValueError("unknown module " + text)
         return slot
 
-    def _slot_of_kind(self, text, kind):
+    def _slot_of_kind(self, text, *kinds):
         slot = self._slot(text)
-        if slot.kind != kind:
-            raise ValueError("this command needs a module of kind " + kind)
+        if slot.kind not in kinds:
+            raise ValueError("this command needs a module of kind " + " or ".join(kinds))
         return slot
 
     def _argument_count(self, args, low, high):
@@ -558,7 +558,7 @@ class Emulator:
 
     def cmd_distance(self, args, now_ms):
         self._argument_count(args, 2, 2)
-        slot = self._slot_of_kind(args[0], "sonar")
+        slot = self._slot_of_kind(args[0], "sonar", "ultrasonic")
         self._set_readings(slot, range_cm(_number(args[1], 0, 1000)), now_ms)
         return {}
 
