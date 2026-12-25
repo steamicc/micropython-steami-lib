@@ -116,6 +116,11 @@ def test_main_writes_the_assets_and_the_jacdac_zip_mock(tmp_path):
     assert build.main(argv) == 0
     expected = {build.asset(p) for folder in build.installable(LIB) for p in build.places(folder)}
     assert {path.name for path in out.glob("*.mpy")} == expected
-    assert b"-s wsen_pads/device.py " in (out / "wsen_pads.device.mpy").read_bytes()
+    for name, place in (
+        ("wsen_pads.device.mpy", b"wsen_pads/device.py"),
+        ("jacdac.mpy", b"jacdac.py"),
+        ("jacdac_native.mpy", b"jacdac_native.py"),
+    ):
+        assert b"-s " + place + b" " in (out / name).read_bytes()
     with zipfile.ZipFile(out / "jacdac-mpy-v1.2.3.zip") as zipped:
         assert sorted(zipped.namelist()) == sorted(build.places(LIB / "jacdac"))

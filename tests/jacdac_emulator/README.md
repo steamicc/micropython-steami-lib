@@ -94,9 +94,9 @@ Text over USB serial, one command per line, one answer per command (`OK <json>` 
 `ERR <message>`). Commands: `hello`, `reset`, `plug <kind> [<id>]`, `unplug`, `replug`,
 `restart`, `press`, `release`, `click`, `turn`, `level`, `magnet`, `mute`, `state`, `stats`,
 `after <ms> <command>`, for the kit B `climate`, `force`, `gesture`, `power`, and for the Sonar
-Sensor `distance`. Kinds:
-`keycap`, `rotary`, `slider`, `light`, `magnet`, `ring`, `env`, `accelerometer`, `relay`,
-`haptic`, `servo`, `strip`, `power`, `moisture`, `solar`, `sonar`. The table, the answers and the value conversions are in the "Control protocol" section of the
+Sensor `distance`. Kinds: `keycap`, `rotary`, `slider`, `light`, `magnet`, `ring`, `env`,
+`accelerometer`, `relay`, `haptic`, `servo`, `strip`, `power`, `moisture`, `solar`, `sonar`. The
+table, the answers and the value conversions are in the "Control protocol" section of the
 design document above; that section is the contract (a change bumps `protocol`).
 
 `print()` blocks on the board's serial port (115200 baud): a large `state` answer (about 2 KB

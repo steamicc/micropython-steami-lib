@@ -84,12 +84,10 @@ def compile_library(mpy_cross, folder, out):
     for place in places(folder):
         source = folder / Path(place).with_suffix(".py")
         target = out / asset(place)
-        command = [str(mpy_cross), "-O3"]
+        # -s: the name shown in a traceback, the place on the board and not the path here.
+        command = [str(mpy_cross), "-O3", "-s", str(Path(place).with_suffix(".py"))]
         if target.name == NATIVE:
             command.append("-march=armv7emsp")
-        if "/" in place:
-            # The name shown in a traceback: the place on the board.
-            command += ["-s", str(Path(place).with_suffix(".py"))]
         command += ["-o", str(target), str(source)]
         subprocess.run(command, check=True)
         files[target.name] = target.read_bytes()

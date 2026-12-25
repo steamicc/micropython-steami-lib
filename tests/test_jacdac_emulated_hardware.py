@@ -126,6 +126,20 @@ def run(bridge, script, on_sync=None):
     return result, lines
 
 
+def plug_or_skip(emu, kind):
+    """Plug a module; skip the test if the emulator does not play its kind.
+
+    Asked by kind, not by protocol number: the two emulators do not get the kinds in the same
+    order.
+    """
+    try:
+        return emu.plug(kind)
+    except EmulatorError as err:
+        if str(err) == f"unknown kind {kind}":
+            pytest.skip(f"this emulator does not play the kind {kind}")
+        raise
+
+
 def restart_after_settling(emu, device_id, plugged_at):
     """Restart a module at least 1 s after its `plug` (two announces).
 
@@ -716,9 +730,8 @@ def test_kit_b_modules_hardware(emu, bridge):
 
 
 def test_climate_action_kit_sensors_hardware(emu, bridge):
-    if emu.capabilities.get("protocol", 3) < 3:  # {} for the MicroPython emulator
-        pytest.skip("this emulator does not play the sensors of the Climate Action Kit")
-    moisture, solar, sonar = (emu.plug(kind) for kind in ("moisture", "solar", "sonar"))
+    kinds = ("moisture", "solar", "sonar")
+    moisture, solar, sonar = (plug_or_skip(emu, kind) for kind in kinds)
     emu.level(moisture, 42)
     emu.level(solar, 80)
     emu.distance(sonar, 150)

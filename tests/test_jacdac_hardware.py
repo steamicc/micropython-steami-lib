@@ -21,7 +21,6 @@ POTENTIOMETER = 0x1F274746
 MAGNETIC_FIELD_LEVEL = 0x12FE180F
 TEMPERATURE = 0x1421BAC7
 DISTANCE = 0x141A6B8A
-SOIL_MOISTURE = 0x1D4AA3B3
 ACCELEROMETER = 0x1F140409
 RELAY = 0x183FE656
 VIBRATION_MOTOR = 0x183FC4A2
@@ -135,25 +134,42 @@ def test_ultrasonic_sensor_hardware(bench, mpremote_bridge_module):
     assert 0 <= mpremote_bridge_module.run_raw_script(script, mount_dir=JACDAC) < 1000
 
 
-def test_moisture_sensor_hardware(bench, mpremote_bridge_module):
-    if not _has(bench, SOIL_MOISTURE):
-        pytest.skip("no Moisture Sensor on the bench")
-    script = "from jacdac import MoistureSensor\nresult = MoistureSensor().moisture()\n"
-    assert 0 <= mpremote_bridge_module.run_raw_script(script, mount_dir=JACDAC) <= 100
+def _read_by_name(bridge, name, cls, method):
+    """Reading of the module that jacdac.devices() calls `name`; skips when there is none.
+
+    The services are not enough: a KittenBot Light Sensor has the one of the Solar Sensor, and
+    an Ultrasonic Sensor the one of the Sonar Sensor. The class takes the first free module, so
+    objects are made until one of them holds the right module.
+    """
+    script = (
+        "import jacdac\n"
+        "names = dict(jacdac.devices())\n"
+        "result = 'absent'\n"
+        "for number in range(len(names)):\n"
+        f"    sensor = jacdac.{cls}(number)\n"
+        f"    if names.get(sensor.device_id()) == {name!r}:\n"
+        f"        result = sensor.{method}()\n"
+        "        break\n"
+    )
+    result = bridge.run_raw_script(script, mount_dir=JACDAC)
+    if result == "absent":
+        pytest.skip(f"no {name} on the bench")
+    return result
 
 
-def test_solar_sensor_hardware(bench, mpremote_bridge_module):
-    if not _has(bench, LIGHT_LEVEL):  # a KittenBot Light Sensor has the same service
-        pytest.skip("no Solar Sensor on the bench")
-    script = "from jacdac import SolarSensor\nresult = SolarSensor().light_level()\n"
-    assert 0 <= mpremote_bridge_module.run_raw_script(script, mount_dir=JACDAC) <= 100
+def test_moisture_sensor_hardware(mpremote_bridge_module):
+    value = _read_by_name(mpremote_bridge_module, "Moisture Sensor", "MoistureSensor", "moisture")
+    assert 0 <= value <= 100  # 0 may be a true reading, in dry air
 
 
-def test_sonar_sensor_hardware(bench, mpremote_bridge_module):
-    if not _has(bench, DISTANCE):  # a KittenBot Ultrasonic Sensor has the same service
-        pytest.skip("no Sonar Sensor on the bench")
-    script = "from jacdac import SonarSensor\nresult = SonarSensor().distance()\n"
-    assert 0 <= mpremote_bridge_module.run_raw_script(script, mount_dir=JACDAC) < 1000
+def test_solar_sensor_hardware(mpremote_bridge_module):
+    value = _read_by_name(mpremote_bridge_module, "Solar Sensor", "SolarSensor", "light_level")
+    assert 0 < value <= 100  # in a lit room
+
+
+def test_sonar_sensor_hardware(mpremote_bridge_module):
+    value = _read_by_name(mpremote_bridge_module, "Sonar Sensor", "SonarSensor", "distance")
+    assert 0 < value < 1000  # with an obstacle in front
 
 
 def test_accelerometer_hardware(bench, mpremote_bridge_module):

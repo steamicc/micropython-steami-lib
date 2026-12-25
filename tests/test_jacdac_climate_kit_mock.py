@@ -9,6 +9,8 @@ import math
 
 import pytest
 
+from tests import test_jacdac_emulated_hardware as emulated
+from tests import test_jacdac_hardware as hardware
 from tests.fake_machine.jacdac_line import (
     FakeClock,
     FakeJacdacDevice,
@@ -17,6 +19,7 @@ from tests.fake_machine.jacdac_line import (
     cleanup_jacdac,
     load_jacdac,
 )
+from tests.runner.jacdac_emulator import EmulatorError
 
 ID = "d1b2c3d4e5f60718"
 MOISTURE = ("MoistureSensor", "moisture", 0x1D4AA3B3)
@@ -55,23 +58,23 @@ def _sensor(jd, module, *args):
     ("module", "raw", "expected"),
     [
         (MOISTURE, b"\x00\x00", 0.0),
-        (MOISTURE, b"\x01\x00", 0.0015),
-        (MOISTURE, b"\x00\x80", 50.0),
+        (MOISTURE, b"\x01\x00", 100 / 65535),  # u0.16: 1 is 65535, not 65536
+        (MOISTURE, b"\x00\x80", 3276800 / 65535),
         (MOISTURE, b"\xff\xff", 100.0),
         (SOLAR, b"\x00\x00", 0.0),
-        (SOLAR, b"\x00\x80", 50.0),
+        (SOLAR, b"\x00\x80", 3276800 / 65535),
         (SOLAR, b"\xff\xff", 100.0),
         (SONAR, b"\x00\x00\x00\x00", 0.0),
-        (SONAR, b"\x1f\x05\x00\x00", 2.0),  # 0.02 m, the low end of the service
+        (SONAR, b"\x1f\x05\x00\x00", 131100 / 65536),  # 0.02 m, the low end of the service
         (SONAR, b"\x00\x80\x00\x00", 50.0),
         (SONAR, b"\x00\x00\x04\x00", 400.0),  # 4 m, its high end
-        (SONAR, b"\xff\xff\xff\xff", 6553600.0),  # unsigned
+        (SONAR, b"\xff\xff\xff\xff", 100 * (2**32 - 1) / 65536),  # unsigned
     ],
 )
 def test_reading_mock(jd, line, module, raw, expected):
     line.plug(_device(module, raw))
     _, read = _sensor(jd, module)
-    assert read() == pytest.approx(expected, abs=0.01)
+    assert read() == pytest.approx(expected, rel=1e-9, abs=0)  # exact at 0 and at full scale
     assert type(read()) is float
 
 
@@ -215,3 +218,90 @@ def test_devices_names_the_three_modules_mock(jd, line, capsys):
 def test_unknown_name_is_an_attribute_error_mock(jd, name):
     with pytest.raises(AttributeError):
         getattr(jd, name)
+
+
+# The bench tests of these sensors, run here on the fake line
+
+
+class FakeBridge:
+    """Runs the script of a bench test on the fake line, instead of on a board."""
+
+    def run_raw_script(self, script, mount_dir=None):
+        scope = {}
+        exec(script, scope)
+        return scope["result"]
+
+    def run_raw_script_streaming(self, script, on_line, mount_dir=None, timeout=60):
+        return self.run_raw_script(script)
+
+
+BENCH = {
+    MOISTURE: (hardware.test_moisture_sensor_hardware, 870361737, 0),
+    SOLAR: (hardware.test_solar_sensor_hardware, 1005257879, 1017391393),  # Light Sensor
+    SONAR: (hardware.test_sonar_sensor_hardware, 926591985, 983895657),  # Ultrasonic Sensor
+}
+
+
+@every_module
+def test_bench_test_skips_another_module_of_the_same_service_mock(jd, line, module):
+    bench_test, _, other = BENCH[module]
+    line.plug(_device(module, product=other))
+    with pytest.raises(pytest.skip.Exception):
+        bench_test(FakeBridge())
+
+
+@every_module
+def test_bench_test_reads_the_module_of_the_kit_mock(jd, line, module):
+    bench_test, product, other = BENCH[module]
+    wrong = b"\xff" * len(HALF[module])  # out of range for a distance
+    line.plug(_device(module, wrong, ident="0000000000000001", product=other))
+    ours = _device(module, ident="0000000000000002", product=product)
+    line.plug(ours)
+    bench_test(FakeBridge())
+    assert (1, 0x001, b"\x01") in ours.writes  # this one was woken, then read
+
+
+@pytest.mark.parametrize("module", [SOLAR, SONAR], ids=lambda m: m[0])
+def test_bench_test_fails_when_the_reading_stays_at_zero_mock(jd, line, module):
+    bench_test, product, _ = BENCH[module]
+    line.plug(_device(module, bytes(len(HALF[module])), product=product))
+    with pytest.raises(AssertionError):
+        bench_test(FakeBridge())
+
+
+class FakeEmulator:
+    """An Arduino emulator, which says protocol 1 whatever the kinds it plays."""
+
+    capabilities = {"protocol": 1, "impl": "arduino"}
+
+    def __init__(self, line, kinds):
+        self.line = line
+        self.kinds = kinds
+        self.plugged = {}
+
+    def plug(self, kind):
+        if kind not in self.kinds:
+            raise EmulatorError("unknown kind " + kind)
+        module = {"moisture": MOISTURE, "solar": SOLAR, "sonar": SONAR}[kind]
+        fake = self.plugged[kind] = _device(module, ident="%016x" % (len(self.plugged) + 1))
+        self.line.plug(fake)
+        return kind
+
+    def level(self, kind, percent):
+        raw = round(percent * 65535 / 100)
+        self.plugged[kind].registers[(1, 0x101)] = raw.to_bytes(2, "little")
+
+    def distance(self, kind, cm):
+        self.plugged[kind].registers[(1, 0x101)] = round(cm * 65536 / 100).to_bytes(4, "little")
+
+
+def test_emulated_scenario_runs_when_the_emulator_plays_the_kinds_mock(jd, line):
+    emu = FakeEmulator(line, ("moisture", "solar", "sonar"))
+    emulated.test_climate_action_kit_sensors_hardware(emu, FakeBridge())
+
+
+def test_emulated_scenario_is_skipped_when_a_kind_is_unknown_mock(jd, line):
+    with pytest.raises(pytest.skip.Exception, match="sonar"):
+        emulated.test_climate_action_kit_sensors_hardware(
+            FakeEmulator(line, ("moisture", "solar")), FakeBridge()
+        )

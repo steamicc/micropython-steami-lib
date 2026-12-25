@@ -1,8 +1,8 @@
 # jacdac
 
 MicroPython client for the Jacdac modules of the KittenBot kits, and for three sensors of the
-Climate Action Kit of Forward Education, plugged on the Jacdac connector of the STeaMi (J5/J6). One class per module, named after it; the library finds the module on the
-bus by itself.
+Climate Action Kit of Forward Education, plugged on the Jacdac connector of the STeaMi (J5/J6).
+One class per module, named after it; the library finds the module on the bus by itself.
 
 ```python
 from jacdac import LightSensor, RgbRing

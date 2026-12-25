@@ -281,6 +281,18 @@ delay. The firmware of the modules is not public; they may as well measure all t
 variant, minimum, maximum or error register is answered. A `restart` keeps the readings, as for
 the kit B.
 
+The Arduino emulator gets these three kinds without those of the kit B, so it still answers
+protocol 1: the number does not tell which kinds an emulator plays. A test plugs the kind it needs,
+and is skipped on `ERR unknown kind <kind>`. The two emulators take the opposite assumption about
+the sleep, so that the library meets both:
+
+| | MicroPython emulator | Arduino emulator |
+| --- | --- | --- |
+| After a power-up | asleep, zeros until woken | measures at once, no `0x103` register |
+| Reading before any command | 50 % or 50 cm | 0 |
+
+A test sets the readings before it compares them.
+
 ### Where the model lives
 
 The model lives in one module that runs on CPython and MicroPython
