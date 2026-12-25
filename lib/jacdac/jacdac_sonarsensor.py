@@ -11,4 +11,4 @@ class SonarSensor(SensorModule):
 
     def distance(self) -> float:
         """Distance in centimetres (the MakeCode extension of the kit gives metres)."""
-        return self._services[0].distance() if self._bind() else NAN
+        return self._services[0].distance() if self._measures() else NAN

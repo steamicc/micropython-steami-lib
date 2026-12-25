@@ -173,6 +173,22 @@ def test_first_reading_is_measured_mock(jd, line, module):
 
 
 @every_module
+def test_no_reading_before_the_sensor_is_ready_mock(jd, line, module):
+    raw = HALF[module]
+    fake = SleepingSensor(
+        line.clock, ID, [module[2]], {0x101: raw}, stale=bytes(len(raw)), wake_ms=1_000_000
+    )
+    line.plug(fake)
+    sensor, read = _sensor(jd, module)
+    assert math.isnan(read())
+    assert math.isnan(read())
+    assert sensor.is_connected()  # there, but not ready
+    assert sensor.device_id() == ID
+    fake._wake_ms = 0
+    assert read() == pytest.approx(50.0, abs=0.01)  # asked again at this call
+
+
+@every_module
 def test_module_without_sleep_mock(jd, line, module):
     # jacdac-padauk: intensity is acked and dropped, status gets no answer.
     fake = _device(module)

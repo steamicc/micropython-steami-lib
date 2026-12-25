@@ -73,7 +73,9 @@ it has one) and `device_id()`. `jacdac.devices()` prints the modules on the bus.
   arrival since the last call, even if the program slept.
 - The three sensors of the kit B sleep after a power-up. The library wakes them at the first call,
   which then takes about 0.2 s, and again if the module restarts. It does the same with the
-  sensors of the Climate Action Kit, in case they sleep too.
+  sensors of the Climate Action Kit, in case they sleep too. A sensor that still tells after 0.5 s
+  that it is not ready gives `nan`, though `is_connected()` is true; it is asked again at the next
+  call.
 - The three classes of the Climate Action Kit are written from the Jacdac specification and
   catalog: they were not tried on the real modules yet. The percentage of `moisture()` is not a
   water content: compare it with values read in the same soil. `distance()` gives centimetres, as

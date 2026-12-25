@@ -11,4 +11,4 @@ class SolarSensor(SensorModule):
 
     def light_level(self) -> float:
         """Light level in percent, from 0 (dark) to 100 (bright)."""
-        return self._services[0].light_level() if self._bind() else NAN
+        return self._services[0].light_level() if self._measures() else NAN

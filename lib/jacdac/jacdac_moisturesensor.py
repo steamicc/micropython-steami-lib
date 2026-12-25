@@ -20,4 +20,4 @@ class MoistureSensor(SensorModule):
 
     def moisture(self) -> float:
         """Moisture of the soil in percent, from 0 (dry) to 100 (wet)."""
-        return self._services[0].moisture() if self._bind() else NAN
+        return self._services[0].moisture() if self._measures() else NAN

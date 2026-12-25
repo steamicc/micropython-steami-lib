@@ -7,6 +7,7 @@ import pytest
 
 from tests.fake_machine.jacdac_line import (
     FakeClock,
+    FakeJacdacDevice,
     FakeLine,
     SleepingSensor,
     cleanup_jacdac,
@@ -119,3 +120,82 @@ def test_ready_told_too_early_mock(jd, line):
     fake._wake_ms = 190
     line.plug(fake)
     assert jd.Accelerometer().read() == pytest.approx((0.0, 0.0, -1.0))
+
+
+def _never_ready(fake, *indexes):
+    """These services tell that they initialize; the others follow the fake module."""
+    usual = fake.handle
+
+    def handle(data):
+        if data[13] in indexes and data[14] | data[15] << 8 == 0x1103:
+            return [frame(fake.id, 0x00, data[13], 0x1103, b"\x01\x00\x00\x00")]
+        return usual(data)
+
+    fake.handle = handle
+
+
+@pytest.mark.parametrize(
+    ("waiting", "temperature", "humidity"),
+    [((2,), 20.0, math.nan), ((1,), math.nan, math.nan), ((1, 2), math.nan, math.nan)],
+)
+def test_env_sensor_gives_what_is_ready_mock(jd, line, waiting, temperature, humidity):
+    # The humidity is not asked while the temperature is not ready.
+    registers = {(1, 0x101): b"\x00\x50\x00\x00", (2, 0x101): b"\x00\xa0\x00\x00"}
+    fake = FakeJacdacDevice("a1b2c3d4e5f60718", [0x1421BAC7, 0x16C810B8], registers)
+    line.plug(fake)
+    _never_ready(fake, *waiting)
+    sensor = jd.EnvSensor()
+    assert sensor.temperature() == pytest.approx(temperature, nan_ok=True)
+    assert sensor.humidity() == pytest.approx(humidity, nan_ok=True)
+    del fake.handle  # ready now
+    assert sensor.humidity() == pytest.approx(40.0)
+    assert sensor.temperature() == pytest.approx(20.0)
+
+
+def test_no_distance_before_the_sensor_is_ready_mock(jd, line):
+    fake = FakeJacdacDevice("b1b2c3d4e5f60718", [0x141A6B8A], {0x101: bytes(4)})
+    line.plug(fake)
+    _never_ready(fake, 1)
+    assert math.isnan(jd.UltrasonicSensor().distance())
+
+
+def test_no_forces_before_the_sensor_is_ready_mock(jd, line):
+    # Forces other than zeros, but too small: not a measure either.
+    fake = _accelerometer(line, stale=struct.pack("<3i", 0, 0, 1 << 18))
+    fake._wake_ms = 1_000_000
+    line.plug(fake)
+    sensor = jd.Accelerometer()
+    assert all(math.isnan(v) for v in sensor.read())
+    assert math.isnan(sensor.strength())
+    line.emit(fake, 1, SHAKE)
+    assert sensor.was_gesture("shake") is True  # an event is not a reading
+    fake._wake_ms = 70
+    assert sensor.read() == pytest.approx((0.0, 0.0, -1.0))
+
+
+def test_no_forces_until_a_sleeping_module_is_woken_mock(jd, line):
+    # It fell asleep, and no longer acks its wake-up: its status is not asked again.
+    fake = _accelerometer(line)
+    line.plug(fake)
+    sensor = jd.Accelerometer()
+    sensor.read()
+    line.clock.advance(100_000)  # the bus keeps a reply for a moment
+    fake._woken.clear()
+    usual = fake.handle
+    fake.handle = lambda data: [] if data[14] | data[15] << 8 == 0x2001 else usual(data)
+    assert all(math.isnan(v) for v in sensor.read())
+    line.clock.advance(100_000)
+    fake._stale = FORCES
+    assert all(math.isnan(v) for v in sensor.read())
+    del fake.handle
+    assert sensor.read() == pytest.approx((0.0, 0.0, -1.0))
+
+
+def test_light_sensor_status_is_not_asked_mock(jd, line):
+    # The Light Sensor of the kit A does not sleep: it is neither woken nor waited for.
+    fake = FakeJacdacDevice(
+        "e1b2c3d4e5f60718", [0x17DC9A1C], {0x101: b"\xff\xff", 0x103: b"\x01\x00\x00\x00"}
+    )
+    line.plug(fake)
+    assert jd.LightSensor().light_level() == pytest.approx(100.0)
+    assert fake.writes == []
