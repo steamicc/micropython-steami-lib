@@ -653,6 +653,7 @@ class Radio(Handle):
         if self._rx_pending:
             self._rx_pending = False
             self._icon(False)
+            # Even if the draw failed: part of the icon may be in the frame.
             self._rx_shown = True
             self._rx_due = ticks_add(ticks_ms(), _RX_SHOW_MS)
         elif self._rx_shown and ticks_diff(ticks_ms(), self._rx_due) >= 0:

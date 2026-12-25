@@ -886,6 +886,25 @@ def test_mock_activity_no_clear_when_no_icon_shown(rig):
     assert screen.calls == []
 
 
+def test_mock_activity_failing_screen_on_the_rx_clear_path(rig):
+    # The icon is drawn, then the bus fails: the clear must not reach the program.
+    radio = listening(rig)
+    screen = FakeScreen()
+    _shown_icon(rig, radio, screen)
+    failed = []
+
+    def show():
+        failed.append(rig.now)
+        raise OSError("bus error")
+
+    screen.show = show
+    rig.advance(600)
+    assert radio.receive() is not None
+    assert [is_clear(c) for c in screen.drawn()] == [True] and len(failed) == 1
+    assert radio.receive() is None
+    assert len(failed) == 1  # not tried again
+
+
 # --------------------------------------------------
 # Listen before talking
 # --------------------------------------------------
