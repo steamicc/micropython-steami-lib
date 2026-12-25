@@ -93,6 +93,21 @@ def test_the_three_services_are_woken_mock(jd, line):
     assert [w for w in fake.writes if w[1] == 0x001] == [(i, 0x001, b"\x01") for i in (1, 2, 3)]
 
 
+def test_a_spot_never_ready_costs_one_wait_per_read_mock(jd, line):
+    fake = SleepingSensor(
+        line.clock, ID, [REFLECTED] * 3, _registers(*[b"\xff\xff"] * 3), stale=b"\x00\x00"
+    )
+    awake = fake.awake
+    fake.awake = lambda index=1: index != 3 and awake(index)
+    line.plug(fake)
+    sensor = jd.LineSensor()
+    before = line.clock.ticks_ms()
+    first, second, third = sensor.read()
+    assert (first, second) == (100, 100)
+    assert math.isnan(third)
+    assert line.clock.ticks_ms() - before < 800  # the wait of one wake-up is 500 ms
+
+
 def test_unplugged_then_plugged_back_mock(jd, line):
     fake = _device(b"\xff\xff", b"\x00\x00", b"\xff\xff")
     line.plug(fake)

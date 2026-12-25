@@ -32,16 +32,19 @@ class LineSensor(SensorModule):
         return super()._configure()
 
     def _spot(self, i):
-        if not self._measures(i) or i >= len(self._services):
+        # Once bound: each call of _bind() may wait for a sensor that is not ready.
+        if i >= len(self._services) or i >= self._awake:
             return NAN
         return self._services[i].brightness()
 
     def read(self) -> tuple[float, float, float]:
         """Light sent back to each spot in percent, in the order of the module: 0 dark, 100 bright."""
+        if not self._bind():
+            return (NAN, NAN, NAN)
         return (self._spot(0), self._spot(1), self._spot(2))
 
     def is_bright(self, spot: int) -> bool:
         """True if the surface under this spot (1, 2 or 3) sends back 50 % of the light or more."""
         if spot not in (1, 2, 3):
             raise ValueError("spot must be 1, 2 or 3")
-        return self._spot(spot - 1) >= BRIGHT
+        return self._bind() and self._spot(spot - 1) >= BRIGHT

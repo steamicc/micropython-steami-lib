@@ -86,8 +86,9 @@ it has one) and `device_id()`. `jacdac.devices()` prints the modules on the bus.
   `UltrasonicSensor` does, where the MakeCode extension of the kit gives metres.
 - The library knows a module by its services. The Solar Sensor and the KittenBot Light Sensor have
   the same one, so `SolarSensor` and `LightSensor` accept both modules; likewise for `SonarSensor`
-  and `UltrasonicSensor`. With both modules on the bus, each object takes the first free one:
-  check which with `device_id()` and `jacdac.devices()`.
+  and `UltrasonicSensor`, and for the Dial Button, the Touch Sensor and the LED Lights with the
+  Rotary Button, the Keycap Button and the RGB Ring. With both modules on the bus, each object
+  takes the first free one: check which with `device_id()` and `jacdac.devices()`.
 - `LineSensor` numbers its spots 1, 2 and 3 in the order of the module. `is_bright(spot)` is true
   from 50 % of light sent back: a bright surface, not a black line. Without the module, `read()`
   gives three `nan` and `is_bright()` is false.
