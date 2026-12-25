@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.87.1](https://github.com/steamicc/micropython-steami-lib/compare/v0.87.0...v0.87.1) (2026-12-25)
+
+### Bug Fixes
+
+* **jacdac:** Handle a module restart once and tidy choose(). ([#885](https://github.com/steamicc/micropython-steami-lib/issues/885)) ([d9576f4](https://github.com/steamicc/micropython-steami-lib/commit/d9576f413ec1a7ce988df895c98d6698908f60da)), closes [#869](https://github.com/steamicc/micropython-steami-lib/issues/869) [#879](https://github.com/steamicc/micropython-steami-lib/issues/879) [#776](https://github.com/steamicc/micropython-steami-lib/issues/776)
+
 # [0.87.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.86.2...v0.87.0) (2026-12-25)
 
 ### Features
