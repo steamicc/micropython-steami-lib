@@ -10,8 +10,24 @@ import binascii
 import json
 import struct
 
-from jacdac_model import KINDS, READING, STREAMING_SAMPLES, make_module
+from jacdac_model import (
+    GESTURES,
+    INITIALIZING,
+    INTENSITY,
+    KINDS,
+    POWER_STATUS,
+    READING,
+    READY,
+    SLEEPERS,
+    SLEEPING,
+    STATUS,
+    STREAMING_SAMPLES,
+    climate,
+    forces,
+    make_module,
+)
 
+PROTOCOL = 2  # 2: the kit B modules and their commands
 MAX_LOG = 32
 ANNOUNCE_MS = 523  # the kit modules: 522 to 524
 STREAM_MS = 102  # between two readings sent by a module, whatever streaming_interval says
@@ -68,12 +84,20 @@ class Slot:
         self.pressed_at = None  # when the button went down, None when it is up
         self.next_hold = None
         self.streams = {}  # service index -> when its next reading is due
+        self.waking = {}  # service index -> when a sensor that wakes is ready
 
 
 def _percent(text, low):
     value = float(text)
     if value < low or value > 100:
         raise ValueError("percent out of range")
+    return value
+
+
+def _number(text, low, high):
+    value = float(text)
+    if not low <= value <= high:  # also refuses nan
+        raise ValueError("%s is not between %s and %s" % (text, low, high))
     return value
 
 
@@ -139,12 +163,16 @@ class Emulator:
             for ident, slot in self.slots.items():
                 model = slot.model
                 addressed = flags & 0x01 and ident == device_id and not model.silent
-                if addressed and command & 0xF000 == 0x1000:
-                    slot.gets += 1
+                if addressed:
+                    self._settle(slot, now_ms)
+                    if command & 0xF000 == 0x1000:
+                        slot.gets += 1
                 for answer in model.handle(flags, device_id, index, command, payload, crc):
                     self.answers.append((ident, answer[0], answer[1], answer[2]))
                 if addressed and command == 0x2000 | STREAMING_SAMPLES:
                     self._stream(slot, index, now_ms)
+                if addressed and index in model.true_readings:
+                    self._sleep_or_wake(slot, index, command, payload, now_ms)
         for slot in self.slots.values():
             self._trim(slot)
 
@@ -250,14 +278,45 @@ class Emulator:
             slot.streams.pop(index, None)
         self._plan_streams()
 
+    def _sleep_or_wake(self, slot, index, command, payload, now_ms):
+        """What a packet does to a sensor that sleeps: called once it has been answered."""
+        registers = slot.model.registers
+        if command == 0x2000 | INTENSITY and not any(payload):
+            slot.waking.pop(index, None)
+            slot.model.sleep(index)
+        elif registers[(index, STATUS)] == SLEEPING and (
+            command in (0x2000 | INTENSITY, 0x1000 | READING)
+            or (command == 0x2000 | STREAMING_SAMPLES and any(payload))
+        ):
+            registers[(index, STATUS)] = INITIALIZING
+            slot.waking[index] = now_ms + SLEEPERS[slot.kind][1][index]
+
+    def _settle(self, slot, now_ms):
+        """End the waking of the services whose time has come."""
+        if slot.waking:
+            for index in list(slot.waking):
+                if now_ms - slot.waking[index] >= 0:
+                    del slot.waking[index]
+                    slot.model.wake(index)
+
+    def _set_readings(self, slot, readings, now_ms):
+        self._settle(slot, now_ms)
+        model = slot.model
+        model.true_readings = readings
+        for index in readings:
+            if model.registers[(index, STATUS)] == READY:
+                model.registers[(index, READING)] = readings[index]
+
     def _send_readings(self, out, now_ms):
         for ident, slot in self.slots.items():
             model = slot.model
+            self._settle(slot, now_ms)
             for index in list(slot.streams):
                 if now_ms - slot.streams[index] < 0:
                     continue
-                if not model.silent:
-                    out.append((ident, index, 0x1000 | READING, model.registers[(index, READING)]))
+                reading = model.registers.get((index, READING))
+                if reading is not None and not model.silent:
+                    out.append((ident, index, 0x1000 | READING, reading))
                 left = model.registers[(index, STREAMING_SAMPLES)][0] - 1
                 model.registers[(index, STREAMING_SAMPLES)] = bytes((left,))
                 if left:
@@ -286,15 +345,21 @@ class Emulator:
             raise ValueError("unknown module " + text)
         return slot
 
+    def _slot_of_kind(self, text, kind):
+        slot = self._slot(text)
+        if slot.kind != kind:
+            raise ValueError("this command needs a module of kind " + kind)
+        return slot
+
     def _argument_count(self, args, low, high):
         if len(args) < low or len(args) > high:
             raise ValueError("wrong number of arguments")
 
-    def _send_event(self, slot, index, code, now_ms, ms=None):
+    def _send_event(self, slot, index, code, now_ms, ms=None, payload=b""):
         ident = slot.model.id
         # A new event replaces the last copy of the module's previous one, as on the kit.
         self.events = [e for e in self.events if e[1] != ident or not e[5] or now_ms - e[0] >= 0]
-        index, command, payload = slot.model.event(index, code)
+        index, command, payload = slot.model.event(index, code, payload)
         for delay in COPY_MS:
             if ms is not None:  # each copy of a hold gives the time at which it leaves
                 payload = struct.pack("<I", ms + delay if code == HOLD else ms)
@@ -325,7 +390,7 @@ class Emulator:
     # Commands: each takes the words after the command name, returns a dict
 
     def cmd_hello(self, args, now_ms):
-        return {"protocol": 1, "impl": self.impl}
+        return {"protocol": PROTOCOL, "impl": self.impl}
 
     def cmd_reset(self, args, now_ms):
         self.slots = {}
@@ -364,11 +429,15 @@ class Emulator:
         return {}
 
     def cmd_replug(self, args, now_ms):
-        self._argument_count(args, 1, 1)
+        self._argument_count(args, 1, 2)
         slot = self._slot(args[0])
+        if args[1:] not in ([], ["cold"]):
+            raise ValueError("replug takes cold or nothing")
         slot.announcing = True
         slot.next_announce = now_ms
         slot.model.silent = False
+        if len(args) == 2:  # the cable also cut its supply
+            self._power_up(slot, now_ms)
         self._wake(now_ms)
         return {}
 
@@ -379,10 +448,17 @@ class Emulator:
             raise ValueError(NOT_VISIBLE)
         if not slot.announcing:
             raise ValueError("module is unplugged")
+        self._power_up(slot, now_ms)
+        return {}
+
+    def _power_up(self, slot, now_ms):
+        """The module starts again, with its registers and counters as new."""
         model = slot.model
         model.restarts = 1
         model.counter = 0
         model.registers = make_module(slot.kind, model.id).registers
+        model.pixels = b""
+        slot.waking = {}
         slot.pressed_at = slot.next_hold = None
         self._plan_holds()
         # After the restart announce, the library would take an older copy for a new event.
@@ -392,7 +468,6 @@ class Emulator:
         slot.announced = 0
         slot.next_announce = now_ms
         self._wake(now_ms)
-        return {}
 
     def cmd_press(self, args, now_ms):
         self._argument_count(args, 1, 1)
@@ -470,6 +545,41 @@ class Emulator:
             raise ValueError("magnet takes in or out")
         return {}
 
+    def cmd_climate(self, args, now_ms):
+        self._argument_count(args, 3, 3)
+        slot = self._slot_of_kind(args[0], "env")
+        readings = climate(_number(args[1], -40, 125), _number(args[2], 0, 100))
+        self._set_readings(slot, readings, now_ms)
+        return {}
+
+    def cmd_force(self, args, now_ms):
+        self._argument_count(args, 4, 4)
+        slot = self._slot_of_kind(args[0], "accelerometer")
+        self._set_readings(slot, forces(*[_number(g, -16, 16) for g in args[1:]]), now_ms)
+        return {}
+
+    def cmd_gesture(self, args, now_ms):
+        self._argument_count(args, 2, 2)
+        slot = self._slot_of_kind(args[0], "accelerometer")
+        if args[1] not in GESTURES:
+            raise ValueError("unknown gesture " + args[1])
+        self._settle(slot, now_ms)
+        told = slot.model.registers[(1, STATUS)] == READY  # asleep, the module tells nothing
+        if told:
+            self._send_event(slot, 1, GESTURES[args[1]], now_ms)
+        return {"told": told}
+
+    def cmd_power(self, args, now_ms):
+        self._argument_count(args, 2, 2)
+        slot = self._slot_of_kind(args[0], "power")
+        if args[1] not in POWER_STATUS:
+            raise ValueError("power takes " + ", ".join(POWER_STATUS))
+        status = bytes((POWER_STATUS.index(args[1]),))
+        if slot.model.registers[(1, 0x181)] != status:
+            slot.model.registers[(1, 0x181)] = status
+            self._send_event(slot, 1, 0x03, now_ms, payload=status)  # power_status_changed
+        return {}
+
     def cmd_mute(self, args, now_ms):
         self._argument_count(args, 2, 2)
         model = self._slot(args[0]).model
@@ -484,6 +594,7 @@ class Emulator:
         self._argument_count(args, 1, 1)
         slot = self._slot(args[0])
         model = slot.model
+        self._settle(slot, now_ms)
         registers = {}
         for (index, reg), value in model.registers.items():
             registers["%d:%03x" % (index, reg)] = binascii.hexlify(value).decode()
@@ -498,6 +609,9 @@ class Emulator:
             "dropped": slot.dropped,
             "gets": slot.gets,
         }
+        if slot.kind == "strip":
+            state["pixels"] = binascii.hexlify(model.pixels).decode()
+            state["shows"] = model.shows
         del model.writes[:]
         del model.commands[:]
         slot.dropped = 0

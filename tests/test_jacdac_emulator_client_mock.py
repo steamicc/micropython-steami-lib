@@ -373,6 +373,7 @@ EXACT = {
     "plug keycap 0102030405060708": {"id": "0102030405060708"},
     "unplug aa": {},
     "replug aa": {},
+    "replug aa cold": {},
     "restart aa": {},
     "press aa": {},
     "release aa": {},
@@ -383,6 +384,10 @@ EXACT = {
     "magnet aa in": {},
     "magnet aa out": {},
     "mute aa ack": {},
+    "climate aa 22.5 40": {},
+    "force aa 0 0 -1": {},
+    "gesture aa shake": {"told": True},
+    "power aa overload": {},
     "state aa": {"kind": "keycap"},
     "stats": {"frames": 1},
     "after 300 release aa": {},
@@ -408,6 +413,7 @@ def test_helpers_send_the_exact_command_text():
     assert client.plug("keycap", "0102030405060708") == "0102030405060708"
     client.unplug("aa")
     client.replug("aa")
+    client.replug("aa", cold=True)
     client.restart("aa")
     client.press("aa")
     client.release("aa")
@@ -418,6 +424,10 @@ def test_helpers_send_the_exact_command_text():
     client.magnet("aa", True)
     client.magnet("aa", False)
     client.mute("aa", "ack")
+    client.climate("aa", 22.5, 40)
+    client.force("aa", 0, 0, -1)
+    assert client.gesture("aa", "shake") is True
+    client.power("aa", "overload")
     assert client.state("aa") == {"kind": "keycap"}
     assert client.stats() == {"frames": 1}
     client.after(300, "release aa")

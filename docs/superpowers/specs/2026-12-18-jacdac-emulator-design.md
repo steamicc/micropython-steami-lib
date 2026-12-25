@@ -62,7 +62,7 @@ Each project has its own issue, branch, pull request and plan. This document fix
   not replace it.
 - Checking the tested board's physical layer timing (project 2).
 - Running in CI: there is no runner with boards. The suite is run by hand on the bench.
-- Kit B modules (servo, relay, strip, power…).
+- The Ultrasonic Sensor of the kit B. The other kit B modules came later (see "Kit B").
 - Changing the public API of `lib/jacdac`.
 
 ## Anti-goals
@@ -120,7 +120,7 @@ USB serial, text, one command per line (`\n`), ASCII. Every command gets exactly
 - `ERR <message>` on a bad command, unknown module, wrong kind for the action.
 
 Any other line the emulator prints (boot banner, tracebacks) does not start with `OK ` or
-`ERR `, and the client ignores it. The emulator prints `READY {"protocol": 1}` once, when it is
+`ERR `, and the client ignores it. The emulator prints `READY {"protocol": 2}` once, when it is
 listening; the client waits for it.
 
 Line rules, the same in both emulators:
@@ -138,11 +138,12 @@ A module is named by its device id, 16 hex digits. `plug` gives it.
 
 | Command | Effect | Answer |
 | --- | --- | --- |
-| `hello` | nothing | `{"protocol": 1, "impl": "micropython"}`; `{"protocol": 1, "impl": "arduino", "physical": true}` for the Arduino emulator (the client keeps it as `capabilities`; the MicroPython emulator has no `physical` key) |
+| `hello` | nothing | `{"protocol": 2, "impl": "micropython"}`; `{"protocol": 1, "impl": "arduino", "physical": true}` for the Arduino emulator (the client keeps it as `capabilities`; the MicroPython emulator has no `physical` key) |
 | `reset` | unplug and forget every module, clear the delayed actions; the Arduino emulator also turns the physical check off and restores its settings | `{}` |
 | `plug <kind> [<id>]` | add a module and start announcing it (first announce at once); `<id>` defaults to a fixed id per kind and per order (first Keycap, second Keycap…), so runs are repeatable. `ERR id already plugged` when a module with that id is plugged (unplugged ones included) | `{"id": "<id>"}` |
 | `unplug <id>` | stop announcing and answering; the module keeps its state | `{}` |
 | `replug <id>` | announce and answer again, same restart counter | `{}` |
+| `replug <id> cold` | as `replug`, for a module that also lost its supply: it starts again, as after a `restart` | `{}` |
 | `restart <id>` | as a power cycle: restart counter back to 1, event counter back to 0, registers back to their defaults (Rotary position 0, ring pixels off), and an announce at once. `ERR` while the module has not yet announced a counter above 1: the library sees a reset only when the counter goes down, so such a restart would be invisible. `ERR` for an unplugged module (`replug` it first) | `{}` |
 | `press <id>` / `release <id>` | button pressure 1 / 0, event down (0x01) / up (0x02) | `{}` |
 | `click <id> [<n>]` | `n` presses (default 1), 50 ms down, 50 ms up | `{}` |
@@ -159,7 +160,10 @@ A module is named by its device id, 16 hex digits. `plug` gives it.
 | `physical` | Arduino only: read the counters, then clear them | `{"on", "rx_ready_us", "panic_window_us", "frames", "unmeasured", "lost_samples", "dropped", "would_panic", "drop": {timeout, short, crc, size, uart}, "out_of_spec": {start_pulse, start_gap, byte_gap, end_gap, end_pulse, frame_gap}, "last": {start_pulse_us, start_gap_us, byte_gap_us, end_gap_us, end_pulse_us, frame_gap_us}}` (µs with two decimals, or `null`); see the Arduino design of the check |
 | `after <ms> <command>` | run `<command>` `<ms>` after now; the answer is for scheduling, the command's own answer is dropped | `{}` |
 
-Kinds: `keycap`, `rotary`, `slider`, `light`, `magnet`, `ring`.
+The kit B adds `climate`, `force`, `gesture` and `power`, described with its modules (see "Kit B").
+
+Kinds: `keycap`, `rotary`, `slider`, `light`, `magnet`, `ring`, and since protocol 2 `env`,
+`accelerometer`, `relay`, `haptic`, `servo`, `strip`, `power`.
 
 `state <id>` answers `{"kind", "plugged", "restarts", "registers": {"<index>:<reg hex>":
 "<hex bytes>"}, "writes": [[index, reg, "<hex>"], …], "commands": [[index, command, "<hex>"],
@@ -223,6 +227,42 @@ Behaviour, as `FakeJacdacDevice` today:
 - Frames with the command flag addressed to another id are ignored; broadcasts are handled as
   `FakeJacdacDevice` does (kit modules ignore the announce request); frames without the command
   flag (the emulator's own echo, other modules) are ignored.
+
+### Kit B (protocol 2)
+
+Read on the real modules on 2026-12-24, except the strip and servo registers, which follow the
+specification.
+
+| Kind | Services (index 1, 2…) | Product id | Registers (service 1 unless said) |
+| --- | --- | --- | --- |
+| env | temperature `0x1421BAC7`, humidity `0x16C810B8` | `0x3B86B4D2` | `0x101` reading i22.10 and u22.10 |
+| accelerometer | `0x1F140409` | `0x3D771E1C` | `0x101` forces, 3 x i12.20 |
+| relay | `0x183FE656` | `0x317F1A95` | `0x001` active (0) |
+| haptic | `0x183FC4A2` | `0x31F09E86` | none; the `0x80` command is recorded |
+| servo | `0x12FC9103` twice | `0x36BE6512` | both services: `0x001` enabled (0), `0x002` angle i16.16 (0) |
+| strip | `0x126F00E0` | `0x3D9D8AE4` | `0x001` brightness (15), `0x007` max_power (200 mA), `0x081` num_pixels (15), `0x180` = brightness |
+| power | `0x1FA4C95A` | `0x3C8BAEF1` | `0x181` power_status (1, powering) |
+
+- The two sensors sleep after a power-up or a restart: `0x103` is 3, the reading is zeros
+  (accelerometer) or gets no answer (env). Writing 1 to `0x001`, asking for the reading or for
+  samples wakes the service: `0x103` is 1, then 0 after 77 ms (accelerometer), 109 ms (humidity)
+  or 175 ms (temperature). Writing 0 to `0x001` puts it back to sleep.
+- A Power module is two devices, one per channel: `plug power` twice for a whole module.
+- A strip runs the program `setall` + `show` of `RgbStrip`: `state` then gives `pixels` (hex, the
+  whole strip) and `shows` (how many were drawn) instead of the programs. Any other program is
+  kept in `commands`.
+
+| Command | Effect |
+| --- | --- |
+| `climate <id> <celsius> <percent>` | the readings of an env |
+| `force <id> <x> <y> <z>` | forces in g, -16 to 16, in the axes of the library (`0 0 -1`: flat, components up); sends no gesture |
+| `gesture <id> <name>` | the event of a gesture, named as `Accelerometer.GESTURES`; answers `{"told": false}` if the module sleeps |
+| `power <id> <status>` | `disallowed`, `powering`, `overload` or `overprovision`, and its event if it changes |
+
+A `restart` keeps the climate and the forces: they belong to the room, not to the module. The
+Arduino emulator stays at protocol 1, without `replug <id> cold`, until these are added to it.
+
+### Where the model lives
 
 The model lives in one module that runs on CPython and MicroPython
 (`tests/jacdac_emulator/jacdac_model.py`): it turns a received packet into answer packets and
