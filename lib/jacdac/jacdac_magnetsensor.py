@@ -25,11 +25,13 @@ class MagnetSensor(Module):
     _came = False
 
     def _configure(self):
-        self._unbound()
         service = self._services[0]
-        self._heard = (service._device.id, service._index)
+        key = (service._device.id, service._index)
+        if key != self._heard:  # else keep the counter: late copies of an event
+            self._unbound()
+            self._heard = key
         self._state = None
-        get_bus().subscribe(self._heard[0], self._heard[1], self._event)
+        get_bus().subscribe(key[0], key[1], self._event)
 
     def _unbound(self):
         if self._heard is not None:

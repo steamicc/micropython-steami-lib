@@ -144,3 +144,20 @@ def test_rotary_button_is_not_a_keycap_mock(jd, line, capsys):
     line.plug(FakeJacdacDevice("f09666b4eb3f157c", [ROTARY, BUTTON]))
     assert jd.KeycapButton().is_connected() is False
     assert "(J01)" in capsys.readouterr().out
+
+
+def test_late_copy_of_a_press_after_a_restart_mock(jd, line):
+    # Issue #879: the configuration after the announce forgot the event counter.
+    fake = _keycap(restarts=5)
+    line.plug(fake)
+    button = jd.KeycapButton()
+    button.is_connected()
+    fake.restarts = 1
+    fake.counter = 0
+    line.announce_all()
+    data = fake.event(1, DOWN)
+    line.inject(data)
+    jd._bus.poll()  # heard by the background listening, before the program calls
+    assert button.get_presses() == 1
+    line.inject(data)
+    assert button.get_presses() == 0
