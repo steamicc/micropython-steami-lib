@@ -69,7 +69,7 @@ def ratio(percent):
 
 
 def range_cm(cm):
-    """The reading of a Sonar Sensor, u16.16 metres."""
+    """The reading of a Sonar or an Ultrasonic Sensor, u16.16 metres."""
     return {1: struct.pack("<I", round(cm * 65536 / 100))}
 
 
@@ -104,6 +104,8 @@ SLEEPERS = {
     "moisture": (ratio(50), {1: 100}),
     "solar": (ratio(50), {1: 100}),
     "sonar": (range_cm(50), {1: 100}),
+    # The same assumption: on the bench the real one goes silent (micropython-steami-lib#866).
+    "ultrasonic": (range_cm(50), {1: 100}),
 }
 
 # kind: (number, service classes, product id, default registers), as read on the kits.
@@ -150,6 +152,8 @@ KINDS = {
     "moisture": (14, (0x1D4AA3B3,), 870361737, _sleeper(1, b"\x00\x00")),
     "solar": (15, (0x17DC9A1C,), 1005257879, _sleeper(1, b"\x00\x00")),
     "sonar": (16, (0x141A6B8A,), 926591985, _sleeper(1, bytes(4))),
+    # Kit B: product id of the catalog; one real reading, nothing else read on the module.
+    "ultrasonic": (17, (0x141A6B8A,), 983895657, _sleeper(1, bytes(4))),
 }
 
 

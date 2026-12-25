@@ -39,8 +39,10 @@ Design: `docs/superpowers/specs/2026-12-18-jacdac-emulator-design.md`.
   codes of the Accelerometer were read on the modules. Neither a servo nor an LED strip was
   plugged in yet: their registers follow the specification, the module applies no limit to an
   angle, and the strip only runs the light program `RgbStrip` sends. The shutdown broadcasts of
-  the Power module are not sent. The Ultrasonic Sensor is not emulated
-  ([micropython-steami-lib#866](https://github.com/steamicc/micropython-steami-lib/issues/866)).
+  the Power module are not sent. The Ultrasonic Sensor
+  is emulated as a module that works: the real one goes silent on a STeaMi, for a reason still
+  unknown ([micropython-steami-lib#866](https://github.com/steamicc/micropython-steami-lib/issues/866)),
+  and the emulator does not show that. Its sleep is an assumption, as for the kit below.
 - Climate Action Kit: no real module was tried. The services, the product ids and the readings
   follow the Jacdac catalog and specification. The sleep after a power-up and its 100 ms are
   assumptions.
@@ -93,9 +95,10 @@ test sends the emulator its actions on that line, then the script waits and chec
 Text over USB serial, one command per line, one answer per command (`OK <json>` or
 `ERR <message>`). Commands: `hello`, `reset`, `plug <kind> [<id>]`, `unplug`, `replug`,
 `restart`, `press`, `release`, `click`, `turn`, `level`, `magnet`, `mute`, `state`, `stats`,
-`after <ms> <command>`, for the kit B `climate`, `force`, `gesture`, `power`, and for the Sonar
-Sensor `distance`. Kinds: `keycap`, `rotary`, `slider`, `light`, `magnet`, `ring`, `env`,
-`accelerometer`, `relay`, `haptic`, `servo`, `strip`, `power`, `moisture`, `solar`, `sonar`. The
+`after <ms> <command>`, for the kit B `climate`, `force`, `gesture`, `power`, and for the Sonar and
+Ultrasonic Sensors `distance`. Kinds: `keycap`, `rotary`, `slider`, `light`, `magnet`, `ring`, `env`,
+`accelerometer`, `relay`, `haptic`, `servo`, `strip`, `power`, `moisture`, `solar`, `sonar`,
+`ultrasonic`. The
 table, the answers and the value conversions are in the "Control protocol" section of the
 design document above; that section is the contract (a change bumps `protocol`).
 

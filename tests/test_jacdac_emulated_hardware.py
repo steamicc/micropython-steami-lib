@@ -742,3 +742,27 @@ def test_climate_action_kit_sensors_hardware(emu, bridge):
     )
     result, _ = run(bridge, script)
     assert result == pytest.approx([42, 80, 150], abs=0.01)
+
+
+def test_ultrasonic_sensor_hardware(emu, bridge):
+    ident = plug_or_skip(emu, "ultrasonic")
+    emu.distance(ident, 87.5)
+    script = (
+        "from time import sleep_ms\n"
+        "from jacdac import UltrasonicSensor\n"
+        "sensor = UltrasonicSensor()\n"
+        "result = [sensor.distance()]\n"
+        "print('SYNC unplug')\n"
+        "sleep_ms(3000)\n"
+        "result.append(sensor.distance() != sensor.distance())\n"
+        "print('SYNC replug')\n"
+        "sleep_ms(1500)\n"
+        "result.append(sensor.distance())\n"
+    )
+    actions = {
+        "unplug": lambda: emu.unplug(ident),
+        "replug": lambda: emu.replug(ident, cold=True),
+    }
+    result, _ = run(bridge, script, actions)
+    assert result[1] is True
+    assert [result[0], result[2]] == pytest.approx([87.5, 87.5], abs=0.01)
