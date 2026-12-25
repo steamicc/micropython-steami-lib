@@ -21,6 +21,7 @@ POTENTIOMETER = 0x1F274746
 MAGNETIC_FIELD_LEVEL = 0x12FE180F
 TEMPERATURE = 0x1421BAC7
 DISTANCE = 0x141A6B8A
+SOIL_MOISTURE = 0x1D4AA3B3
 ACCELEROMETER = 0x1F140409
 RELAY = 0x183FE656
 VIBRATION_MOTOR = 0x183FC4A2
@@ -131,6 +132,27 @@ def test_ultrasonic_sensor_hardware(bench, mpremote_bridge_module):
     if not _has(bench, DISTANCE):
         pytest.skip("no Ultrasonic Sensor on the bench")
     script = "from jacdac import UltrasonicSensor\nresult = UltrasonicSensor().distance()\n"
+    assert 0 <= mpremote_bridge_module.run_raw_script(script, mount_dir=JACDAC) < 1000
+
+
+def test_moisture_sensor_hardware(bench, mpremote_bridge_module):
+    if not _has(bench, SOIL_MOISTURE):
+        pytest.skip("no Moisture Sensor on the bench")
+    script = "from jacdac import MoistureSensor\nresult = MoistureSensor().moisture()\n"
+    assert 0 <= mpremote_bridge_module.run_raw_script(script, mount_dir=JACDAC) <= 100
+
+
+def test_solar_sensor_hardware(bench, mpremote_bridge_module):
+    if not _has(bench, LIGHT_LEVEL):  # a KittenBot Light Sensor has the same service
+        pytest.skip("no Solar Sensor on the bench")
+    script = "from jacdac import SolarSensor\nresult = SolarSensor().light_level()\n"
+    assert 0 <= mpremote_bridge_module.run_raw_script(script, mount_dir=JACDAC) <= 100
+
+
+def test_sonar_sensor_hardware(bench, mpremote_bridge_module):
+    if not _has(bench, DISTANCE):  # a KittenBot Ultrasonic Sensor has the same service
+        pytest.skip("no Sonar Sensor on the bench")
+    script = "from jacdac import SonarSensor\nresult = SonarSensor().distance()\n"
     assert 0 <= mpremote_bridge_module.run_raw_script(script, mount_dir=JACDAC) < 1000
 
 

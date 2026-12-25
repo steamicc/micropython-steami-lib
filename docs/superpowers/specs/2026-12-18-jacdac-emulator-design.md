@@ -120,7 +120,7 @@ USB serial, text, one command per line (`\n`), ASCII. Every command gets exactly
 - `ERR <message>` on a bad command, unknown module, wrong kind for the action.
 
 Any other line the emulator prints (boot banner, tracebacks) does not start with `OK ` or
-`ERR `, and the client ignores it. The emulator prints `READY {"protocol": 2}` once, when it is
+`ERR `, and the client ignores it. The emulator prints `READY {"protocol": 3}` once, when it is
 listening; the client waits for it.
 
 Line rules, the same in both emulators:
@@ -138,7 +138,7 @@ A module is named by its device id, 16 hex digits. `plug` gives it.
 
 | Command | Effect | Answer |
 | --- | --- | --- |
-| `hello` | nothing | `{"protocol": 2, "impl": "micropython"}`; `{"protocol": 1, "impl": "arduino", "physical": true}` for the Arduino emulator (the client keeps it as `capabilities`; the MicroPython emulator has no `physical` key) |
+| `hello` | nothing | `{"protocol": 3, "impl": "micropython"}`; `{"protocol": 1, "impl": "arduino", "physical": true}` for the Arduino emulator (the client keeps it as `capabilities`; the MicroPython emulator has no `physical` key) |
 | `reset` | unplug and forget every module, clear the delayed actions; the Arduino emulator also turns the physical check off and restores its settings | `{}` |
 | `plug <kind> [<id>]` | add a module and start announcing it (first announce at once); `<id>` defaults to a fixed id per kind and per order (first Keycap, second Keycap…), so runs are repeatable. `ERR id already plugged` when a module with that id is plugged (unplugged ones included) | `{"id": "<id>"}` |
 | `unplug <id>` | stop announcing and answering; the module keeps its state | `{}` |
@@ -163,7 +163,8 @@ A module is named by its device id, 16 hex digits. `plug` gives it.
 The kit B adds `climate`, `force`, `gesture` and `power`, described with its modules (see "Kit B").
 
 Kinds: `keycap`, `rotary`, `slider`, `light`, `magnet`, `ring`, and since protocol 2 `env`,
-`accelerometer`, `relay`, `haptic`, `servo`, `strip`, `power`.
+`accelerometer`, `relay`, `haptic`, `servo`, `strip`, `power`, and since protocol 3 `moisture`,
+`solar`, `sonar` (see "Climate Action Kit").
 
 `state <id>` answers `{"kind", "plugged", "restarts", "registers": {"<index>:<reg hex>":
 "<hex bytes>"}, "writes": [[index, reg, "<hex>"], …], "commands": [[index, command, "<hex>"],
@@ -261,6 +262,24 @@ specification.
 
 A `restart` keeps the climate and the forces: they belong to the room, not to the module. The
 Arduino emulator stays at protocol 1, without `replug <id> cold`, until these are added to it.
+
+### Climate Action Kit (protocol 3)
+
+Three sensors of Forward Education. **No real module was tried**: the services and the product ids
+come from the [Jacdac catalog](https://github.com/microsoft/jacdac/tree/0c480fa7d79025f23ec18fd5bcb2f48b3b3056c6/devices/forward-education),
+the readings from the specification of the services.
+
+| Kind | Service | Product id | Reading (`0x101`) | Command |
+| --- | --- | --- | --- | --- |
+| moisture | soil moisture `0x1D4AA3B3` | 870361737 | u0.16, 0 dry, 1 wet | `level <id> <percent>`, 0 to 100 |
+| solar | light level `0x17DC9A1C` | 1005257879 | u0.16 | `level <id> <percent>`, 0 to 100 |
+| sonar | distance `0x141A6B8A` | 926591985 | u16.16 metres | `distance <id> <cm>`, 0 to 1000 |
+
+The sleep is an **assumption**: these kinds start asleep and answer zeros until woken, as the
+reference firmware of Microsoft for STM32 (jacdac-c) does, and are ready after 100 ms, a made-up
+delay. The firmware of the modules is not public; they may as well measure all the time. No
+variant, minimum, maximum or error register is answered. A `restart` keeps the readings, as for
+the kit B.
 
 ### Where the model lives
 

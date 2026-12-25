@@ -1,7 +1,7 @@
 # jacdac
 
-MicroPython client for the Jacdac modules of the KittenBot kits, plugged on the Jacdac connector
-of the STeaMi (J5/J6). One class per module, named after it; the library finds the module on the
+MicroPython client for the Jacdac modules of the KittenBot kits, and for three sensors of the
+Climate Action Kit of Forward Education, plugged on the Jacdac connector of the STeaMi (J5/J6). One class per module, named after it; the library finds the module on the
 bus by itself.
 
 ```python
@@ -45,6 +45,9 @@ folder also run as they are (`mpremote mount lib/jacdac run main.py`), compiled 
 | `Servo(number=0, output=1)` | Servo (kit B) | `set_angle(degrees)` |
 | `RgbStrip(number=0, length=None)` | RGB Strip (kit B) | the `RgbRing` methods |
 | `PowerModule()` | Power (kit B) | `status()`, `was_overloaded()` |
+| `MoistureSensor(number=0)` | Moisture Sensor (Climate Action Kit) | `moisture()`: percent, 0 (dry) to 100 (wet) |
+| `SolarSensor(number=0)` | Solar Sensor (Climate Action Kit) | `light_level()`: percent, 0 to 100 |
+| `SonarSensor(number=0)` | Sonar Sensor (Climate Action Kit) | `distance()`: centimetres |
 
 Every module class also has `is_connected()`, `identify()` (the module blinks its status LED, if
 it has one) and `device_id()`. `jacdac.devices()` prints the modules on the bus.
@@ -69,7 +72,20 @@ it has one) and `device_id()`. `jacdac.devices()` prints the modules on the bus.
 - The Magnet Sensor tells when a magnet comes and goes: `was_detected()` is true once per
   arrival since the last call, even if the program slept.
 - The three sensors of the kit B sleep after a power-up. The library wakes them at the first call,
-  which then takes about 0.2 s, and again if the module restarts.
+  which then takes about 0.2 s, and again if the module restarts. It does the same with the
+  sensors of the Climate Action Kit, in case they sleep too.
+- The three classes of the Climate Action Kit are written from the Jacdac specification and
+  catalog: they were not tried on the real modules yet. The percentage of `moisture()` is not a
+  water content: compare it with values read in the same soil. `distance()` gives centimetres, as
+  `UltrasonicSensor` does, where the MakeCode extension of the kit gives metres.
+- The library knows a module by its services. The Solar Sensor and the KittenBot Light Sensor have
+  the same one, so `SolarSensor` and `LightSensor` accept both modules; likewise for `SonarSensor`
+  and `UltrasonicSensor`. With both modules on the bus, each object takes the first free one:
+  check which with `device_id()` and `jacdac.devices()`.
+- By their services, other modules of the Climate Action Kit match a class above, not tried
+  either: `RotaryButton` for the Dial, `KeycapButton` for the Touch Sensor, `RgbRing` for the LED
+  Lights. Do not plug its Breakout Board: it has its own battery, and nothing says yet that its
+  supply can be joined to that of the STeaMi.
 - `Accelerometer` is the Jacdac module; the accelerometer of the board is `steami.Accelerometer`.
   `was_gesture(name)` is true once if the gesture was made since the last call, even if the program
   slept. The names are in `Accelerometer.GESTURES`: `"shake"`, `"freefall"`, `"tilt_up"`,
@@ -133,7 +149,7 @@ several rings need kit B's Power module.
 The module classes are built from one class per Jacdac service (`LightLevelService`,
 `LedService`, `ButtonService`, `RotaryEncoderService`, `PotentiometerService`,
 `MagneticFieldLevelService`, `TemperatureService`, `HumidityService`, `DistanceService`,
-`AccelerometerService`, `RelayService`, `VibrationMotorService`,
+`SoilMoistureService`, `AccelerometerService`, `RelayService`, `VibrationMotorService`,
 `ServoService`, `LedStripService`, `PowerService`), bound to a device and a service index, with `get(reg)`,
 `set(reg, payload)` and `command(cmd, payload)`. They are internal, but reach a module the library
 does not know yet.

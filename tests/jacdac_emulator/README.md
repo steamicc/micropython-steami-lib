@@ -2,8 +2,9 @@
 
 A second STeaMi board (the emulator, running MicroPython) plays the modules of the KittenBot
 Jacdac kit A (Keycap Button, Rotary Button, Slider, Light Sensor, Magnet Sensor, RGB Ring) and
-kit B (Env Sensor, Accelerometer, Relay, Haptic Output, Servo, RGB Strip, Power) on the Jacdac
-line of the board under test. The PC drives the emulator with text commands over
+kit B (Env Sensor, Accelerometer, Relay, Haptic Output, Servo, RGB Strip, Power), and the
+Moisture, Solar and Sonar Sensors of the Climate Action Kit, on the Jacdac line of the board
+under test. The PC drives the emulator with text commands over
 USB serial and checks what `lib/jacdac` does on the tested board.
 
 Files:
@@ -40,6 +41,9 @@ Design: `docs/superpowers/specs/2026-12-18-jacdac-emulator-design.md`.
   angle, and the strip only runs the light program `RgbStrip` sends. The shutdown broadcasts of
   the Power module are not sent. The Ultrasonic Sensor is not emulated
   ([micropython-steami-lib#866](https://github.com/steamicc/micropython-steami-lib/issues/866)).
+- Climate Action Kit: no real module was tried. The services, the product ids and the readings
+  follow the Jacdac catalog and specification. The sleep after a power-up and its 100 ms are
+  assumptions.
 
 ## Wiring
 
@@ -89,9 +93,10 @@ test sends the emulator its actions on that line, then the script waits and chec
 Text over USB serial, one command per line, one answer per command (`OK <json>` or
 `ERR <message>`). Commands: `hello`, `reset`, `plug <kind> [<id>]`, `unplug`, `replug`,
 `restart`, `press`, `release`, `click`, `turn`, `level`, `magnet`, `mute`, `state`, `stats`,
-`after <ms> <command>`, and for the kit B `climate`, `force`, `gesture`, `power`. Kinds:
+`after <ms> <command>`, for the kit B `climate`, `force`, `gesture`, `power`, and for the Sonar
+Sensor `distance`. Kinds:
 `keycap`, `rotary`, `slider`, `light`, `magnet`, `ring`, `env`, `accelerometer`, `relay`,
-`haptic`, `servo`, `strip`, `power`. The table, the answers and the value conversions are in the "Control protocol" section of the
+`haptic`, `servo`, `strip`, `power`, `moisture`, `solar`, `sonar`. The table, the answers and the value conversions are in the "Control protocol" section of the
 design document above; that section is the contract (a change bumps `protocol`).
 
 `print()` blocks on the board's serial port (115200 baud): a large `state` answer (about 2 KB

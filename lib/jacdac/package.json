@@ -37,6 +37,10 @@
       "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_magnetsensor.mpy"
     ],
     [
+      "jacdac_moisturesensor.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_moisturesensor.mpy"
+    ],
+    [
       "jacdac_native.mpy",
       "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_native.mpy"
     ],
@@ -71,6 +75,14 @@
     [
       "jacdac_slider.mpy",
       "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_slider.mpy"
+    ],
+    [
+      "jacdac_solarsensor.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_solarsensor.mpy"
+    ],
+    [
+      "jacdac_sonarsensor.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_sonarsensor.mpy"
     ],
     [
       "jacdac_ultrasonicsensor.mpy",

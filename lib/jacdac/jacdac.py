@@ -434,7 +434,7 @@ class Module:
         self._configured = False
         self._services = []
         self._bound_once = False
-        self._missing_said = False
+        self._said = False
 
     def _match(self, device):
         for service in self._SERVICES:
@@ -451,8 +451,8 @@ class Module:
                 bus.release(self)
                 self._device = None
                 self._unbound()
-            if not self._missing_said:
-                self._missing_said = True
+            if not self._said:
+                self._said = True
                 _say(self._NAME, "not on the Jacdac bus", "J01")
             return False
         if device is not self._device:  # a new Device object after a reset too
@@ -461,7 +461,7 @@ class Module:
                 bus.release(self)
             self._device = device
             self._services = [s(bus, device, device.index_of(s.CLASS)) for s in self._SERVICES]
-            self._missing_said = False
+            self._said = False
             if not self._bound_once or moved:
                 self._tell_ignored(bus)
                 if self._HUNGRY and not any(_POWER in d.services for d in bus.devices()):
@@ -519,6 +519,7 @@ _MODULES = (
     "KeycapButton",
     "LightSensor",
     "MagnetSensor",
+    "MoistureSensor",
     "PowerModule",
     "Relay",
     "RgbRing",
@@ -526,6 +527,8 @@ _MODULES = (
     "RotaryButton",
     "Servo",
     "Slider",
+    "SolarSensor",
+    "SonarSensor",
     "UltrasonicSensor",
 )
 

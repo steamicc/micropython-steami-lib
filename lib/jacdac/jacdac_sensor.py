@@ -1,6 +1,7 @@
 # Base of the sensors of the KittenBot Jacdac kit B. They sleep after a power-up:
 # asleep, a sensor answers zeros or nothing, and tells no event. It is woken
-# before its first use, and again after a reset.
+# before its first use, and again after a reset. Also for the sensors of the
+# Climate Action Kit, which may sleep: a sensor without a status is ready.
 from jacdac import Module, sleep_ms, ticks_diff, ticks_ms
 
 _INTENSITY = 0x001  # 1: measure, 0: sleep

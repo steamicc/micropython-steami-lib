@@ -25,9 +25,11 @@ from jacdac_model import (
     climate,
     forces,
     make_module,
+    range_cm,
+    ratio,
 )
 
-PROTOCOL = 2  # 2: the kit B modules and their commands
+PROTOCOL = 3  # 2: the kit B modules and their commands, 3: those of the Climate Action Kit
 MAX_LOG = 32
 ANNOUNCE_MS = 523  # the kit modules: 522 to 524
 STREAM_MS = 102  # between two readings sent by a module, whatever streaming_interval says
@@ -526,6 +528,8 @@ class Emulator:
             slot.model.registers[key] = struct.pack(
                 "<h", round(_percent(args[1], -100) * 32767 / 100)
             )
+        elif slot.kind in ("moisture", "solar"):
+            self._set_readings(slot, ratio(_number(args[1], 0, 100)), now_ms)
         else:
             raise ValueError("%s has no level" % slot.kind)
         return {}
@@ -550,6 +554,12 @@ class Emulator:
         slot = self._slot_of_kind(args[0], "env")
         readings = climate(_number(args[1], -40, 125), _number(args[2], 0, 100))
         self._set_readings(slot, readings, now_ms)
+        return {}
+
+    def cmd_distance(self, args, now_ms):
+        self._argument_count(args, 2, 2)
+        slot = self._slot_of_kind(args[0], "sonar")
+        self._set_readings(slot, range_cm(_number(args[1], 0, 1000)), now_ms)
         return {}
 
     def cmd_force(self, args, now_ms):

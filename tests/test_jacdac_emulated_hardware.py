@@ -713,3 +713,19 @@ def test_kit_b_modules_hardware(emu, bridge):
     assert [register(servo, i, 0x002) for i in (1, 2)] == ["00002d00", "0000e2ff"]
     assert [register(servo, i, 0x001) for i in (1, 2)] == ["01", "01"]
     assert emu.state(ids["strip"])["pixels"] == "010203" * 30
+
+
+def test_climate_action_kit_sensors_hardware(emu, bridge):
+    if emu.capabilities.get("protocol", 3) < 3:  # {} for the MicroPython emulator
+        pytest.skip("this emulator does not play the sensors of the Climate Action Kit")
+    moisture, solar, sonar = (emu.plug(kind) for kind in ("moisture", "solar", "sonar"))
+    emu.level(moisture, 42)
+    emu.level(solar, 80)
+    emu.distance(sonar, 150)
+    script = (
+        "from jacdac import MoistureSensor, SolarSensor, SonarSensor\n"
+        "result = [MoistureSensor().moisture(), SolarSensor().light_level(),\n"
+        "    SonarSensor().distance()]\n"
+    )
+    result, _ = run(bridge, script)
+    assert result == pytest.approx([42, 80, 150], abs=0.01)
