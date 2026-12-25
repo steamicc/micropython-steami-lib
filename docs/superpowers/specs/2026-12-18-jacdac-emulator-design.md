@@ -331,6 +331,10 @@ attributes (every existing mock test passes unchanged) and uses the model inside
   (each module on its own 523 ms phase, so announces do not all collide); send due event
   repeats and delayed actions; read a command line if one is complete (`select.poll` on
   `sys.stdin`, no blocking read) and print its answer. Ctrl-C stops it.
+- Printing: a write blocks at 115200 baud (about 175 ms for a 2 KB `state` answer), so the
+  lines are queued and each turn writes at most 32 characters of the first one (about 3 ms),
+  between two polls of the line. Lines never mix; a `LOG` line is dropped when 8 lines wait,
+  an answer never. The protocol does not change.
 - Before sending, `Bus._write` already waits for the line to be free; the emulator does not
   answer while a frame is arriving.
 - Collisions: the line has no arbitration, as on a real Jacdac bus, and the suite does not
