@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.88.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.87.2...v0.88.0) (2026-12-25)
+
+### Features
+
+* **jacdac:** Add the Line Sensor and the other Climate Action Kit modules. ([#890](https://github.com/steamicc/micropython-steami-lib/issues/890)) ([42bd2d4](https://github.com/steamicc/micropython-steami-lib/commit/42bd2d4a6aeb38e0411ffcb8ed567b9a52b029bc))
+
 ## [0.87.2](https://github.com/steamicc/micropython-steami-lib/compare/v0.87.1...v0.87.2) (2026-12-25)
 
 ### Bug Fixes
