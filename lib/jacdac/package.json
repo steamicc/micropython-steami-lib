@@ -33,6 +33,10 @@
       "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_lightsensor.mpy"
     ],
     [
+      "jacdac_linesensor.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_linesensor.mpy"
+    ],
+    [
       "jacdac_magnetsensor.mpy",
       "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_magnetsensor.mpy"
     ],

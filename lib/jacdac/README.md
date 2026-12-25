@@ -1,6 +1,6 @@
 # jacdac
 
-MicroPython client for the Jacdac modules of the KittenBot kits, and for three sensors of the
+MicroPython client for the Jacdac modules of the KittenBot kits, and for those of the
 Climate Action Kit of Forward Education, plugged on the Jacdac connector of the STeaMi (J5/J6).
 One class per module, named after it; the library finds the module on the bus by itself.
 
@@ -48,6 +48,8 @@ folder also run as they are (`mpremote mount lib/jacdac run main.py`), compiled 
 | `MoistureSensor(number=0)` | Moisture Sensor (Climate Action Kit) | `moisture()`: percent, 0 (dry) to 100 (wet) |
 | `SolarSensor(number=0)` | Solar Sensor (Climate Action Kit) | `light_level()`: percent, 0 to 100 |
 | `SonarSensor(number=0)` | Sonar Sensor (Climate Action Kit) | `distance()`: centimetres |
+| `LineSensor(number=0)` | Line Sensor (Climate Action Kit) | `read()`: the light sent back to its three spots, in percent; `is_bright(spot)` |
+| `RotaryButton`, `KeycapButton`, `RgbRing` | Dial Button, Touch Sensor, LED Lights (Climate Action Kit) | as for the kit A |
 
 Every module class also has `is_connected()`, `identify()` (the module blinks its status LED, if
 it has one) and `device_id()`. `jacdac.devices()` prints the modules on the bus.
@@ -78,18 +80,24 @@ it has one) and `device_id()`. `jacdac.devices()` prints the modules on the bus.
   sensors of the Climate Action Kit, in case they sleep too. A sensor that still tells after 0.5 s
   that it is not ready gives `nan`, though `is_connected()` is true; it is asked again at the next
   call.
-- The three classes of the Climate Action Kit are written from the Jacdac specification and
+- The four classes of the Climate Action Kit are written from the Jacdac specification and
   catalog: they were not tried on the real modules yet. The percentage of `moisture()` is not a
   water content: compare it with values read in the same soil. `distance()` gives centimetres, as
   `UltrasonicSensor` does, where the MakeCode extension of the kit gives metres.
 - The library knows a module by its services. The Solar Sensor and the KittenBot Light Sensor have
   the same one, so `SolarSensor` and `LightSensor` accept both modules; likewise for `SonarSensor`
-  and `UltrasonicSensor`. With both modules on the bus, each object takes the first free one:
-  check which with `device_id()` and `jacdac.devices()`.
-- By their services, other modules of the Climate Action Kit match a class above, not tried
-  either: `RotaryButton` for the Dial, `KeycapButton` for the Touch Sensor, `RgbRing` for the LED
-  Lights. Do not plug its Breakout Board: it has its own battery, and nothing says yet that its
-  supply can be joined to that of the STeaMi.
+  and `UltrasonicSensor`, and for the Dial Button, the Touch Sensor and the LED Lights with the
+  Rotary Button, the Keycap Button and the RGB Ring. With both modules on the bus, each object
+  takes the first free one: check which with `device_id()` and `jacdac.devices()`.
+- `LineSensor` numbers its spots 1, 2 and 3 in the order of the module. `is_bright(spot)` is true
+  from 50 % of light sent back: a bright surface, not a black line. Without the module, `read()`
+  gives three `nan` and `is_bright()` is false.
+- By their services, three modules of the Climate Action Kit use a class of the kit A:
+  `RotaryButton` for the Dial Button, `KeycapButton` for the Touch Sensor, `RgbRing` for the LED
+  Lights. They work with the emulated modules; the real ones were not tried. On the real Dial,
+  check the direction: the MakeCode extension of the kit takes a falling position as clockwise.
+- Do not plug the Breakout Board of the Climate Action Kit: it has its own battery, and nothing
+  says yet that its supply can be joined to that of the STeaMi.
 - `Accelerometer` is the Jacdac module; the accelerometer of the board is `steami.Accelerometer`.
   `was_gesture(name)` is true once if the gesture was made since the last call, even if the program
   slept. The names are in `Accelerometer.GESTURES`: `"shake"`, `"freefall"`, `"tilt_up"`,
@@ -153,7 +161,7 @@ several rings need kit B's Power module.
 The module classes are built from one class per Jacdac service (`LightLevelService`,
 `LedService`, `ButtonService`, `RotaryEncoderService`, `PotentiometerService`,
 `MagneticFieldLevelService`, `TemperatureService`, `HumidityService`, `DistanceService`,
-`SoilMoistureService`, `AccelerometerService`, `RelayService`, `VibrationMotorService`,
+`SoilMoistureService`, `ReflectedLightService`, `AccelerometerService`, `RelayService`, `VibrationMotorService`,
 `ServoService`, `LedStripService`, `PowerService`), bound to a device and a service index, with `get(reg)`,
 `set(reg, payload)` and `command(cmd, payload)`. They are internal, but reach a module the library
 does not know yet.

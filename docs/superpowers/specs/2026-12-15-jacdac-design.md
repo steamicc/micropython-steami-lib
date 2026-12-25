@@ -266,6 +266,10 @@ external module, not a part of the board. Internal classes follow the same rule 
 | Climate Action Kit | Moisture Sensor | `MoistureSensor` | soil moisture |
 | Climate Action Kit | Solar Sensor | `SolarSensor` | light level |
 | Climate Action Kit | Sonar Sensor | `SonarSensor` | distance |
+| Climate Action Kit | Line Sensor | `LineSensor` | reflected light, three times |
+| Climate Action Kit | Dial Button | `RotaryButton` | button + rotary encoder |
+| Climate Action Kit | Touch Sensor | `KeycapButton` | button |
+| Climate Action Kit | LED Lights | `RgbRing` | LED |
 
 ### Discovery
 

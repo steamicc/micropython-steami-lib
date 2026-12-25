@@ -226,7 +226,7 @@ def test_exception_in_a_command_keeps_the_loop(rig):
     rig.pending.append("boom\n")
     rig.clock.advance(5_000)
     assert rig.replies and rig.replies[0].startswith("ERR ")
-    assert rig.cmd("hello")["protocol"] == 3
+    assert rig.cmd("hello")["protocol"] == 4
 
 
 def test_exception_in_the_loop_does_not_escape(rig):

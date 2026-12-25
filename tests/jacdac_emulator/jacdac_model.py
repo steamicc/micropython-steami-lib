@@ -7,6 +7,7 @@ packets to answer and holds the state; it does not build frames.
 import struct
 
 BUTTON = 0x1473A263
+ENCODER = 0x10FA29C9
 # Read on the kit: status light 0x10, acks 0x100 and broadcast 0x200 supported.
 ANNOUNCE_FLAGS = 0x0310
 
@@ -63,9 +64,9 @@ def forces(x, y, z):
     return {1: struct.pack("<3i", *(round(g * 1048576) for g in (y, -x, -z)))}
 
 
-def ratio(percent):
-    """The reading of a Moisture Sensor or a Solar Sensor, u0.16."""
-    return {1: struct.pack("<H", round(percent * 65535 / 100))}
+def ratio(*percents):
+    """The readings of a Moisture, a Solar or a Line Sensor, u0.16, one per service."""
+    return {i: struct.pack("<H", round(p * 65535 / 100)) for i, p in enumerate(percents, 1)}
 
 
 def range_cm(cm):
@@ -92,6 +93,22 @@ POWER_STATUS = ("disallowed", "powering", "overload", "overprovision")
 
 _ENV = _sleeper(1, None)
 _ENV.update(_sleeper(2, None))
+_LINE = {}
+for _i in (1, 2, 3):
+    _LINE.update(_sleeper(_i, b"\x00\x00"))
+# The Dial announces its button first. Its 20 clicks per turn are those of the Rotary Button, not
+# read on the module; so are the registers of the ring for the LED Lights, whose MakeCode
+# extension names eight LEDs.
+_DIAL = _sensor(1, b"\x00\x00", _BUTTON_EXTRA)
+_DIAL.update(_sensor(2, b"\x00\x00\x00\x00", ((0x180, b"\x14\x00"), (0x181, b"\x01"))))
+_RING = {
+    (1, 0x182): b"\x08\x00",
+    (1, 0x001): b"\x64",  # brightness, u0.8
+    (1, 0x002): bytes(24),
+    (1, 0x007): b"\x4b\x00",  # max_power, 75 mA
+    (1, 0x107): b"\x02",  # variant
+    (1, 0x180): b"\x64",  # actual brightness
+}
 _SERVO = {(i, reg): bytes(size) for i in (1, 2) for reg, size in ((0x001, 1), (0x002, 4))}
 
 # The sensors that sleep: the reading they give once awake, and the ms each service takes to
@@ -104,6 +121,7 @@ SLEEPERS = {
     "moisture": (ratio(50), {1: 100}),
     "solar": (ratio(50), {1: 100}),
     "sonar": (range_cm(50), {1: 100}),
+    "line": (ratio(50, 50, 50), {1: 100, 2: 100, 3: 100}),
     # The same assumption: on the bench the real one goes silent (micropython-steami-lib#866).
     "ultrasonic": (range_cm(50), {1: 100}),
 }
@@ -113,23 +131,11 @@ SLEEPERS = {
 # product id was read: its registers hold the defaults of the specification.
 KINDS = {
     "keycap": (1, (BUTTON,), 926152985, _sensor(1, b"\x00\x00", _BUTTON_EXTRA)),
-    "rotary": (2, (0x10FA29C9, BUTTON), 984959466, _ROTARY),
+    "rotary": (2, (ENCODER, BUTTON), 984959466, _ROTARY),
     "slider": (3, (0x1F274746,), 1054684252, _sensor(1, b"\x00\x00", _VARIANT_1)),
     "light": (4, (0x17DC9A1C,), 1017391393, _sensor(1, b"\x00\x00")),
     "magnet": (5, (0x12FE180F,), 1018441315, _sensor(1, b"\x00\x00", _VARIANT_1)),
-    "ring": (
-        6,
-        (0x1609D4F0,),
-        924243657,
-        {
-            (1, 0x182): b"\x08\x00",
-            (1, 0x001): b"\x64",  # brightness, u0.8
-            (1, 0x002): bytes(24),
-            (1, 0x007): b"\x4b\x00",  # max_power, 75 mA
-            (1, 0x107): b"\x02",  # variant
-            (1, 0x180): b"\x64",  # actual brightness
-        },
-    ),
+    "ring": (6, (0x1609D4F0,), 924243657, _RING),
     "env": (7, (0x1421BAC7, 0x16C810B8), 0x3B86B4D2, _ENV),
     "accelerometer": (8, (0x1F140409,), 0x3D771E1C, _sleeper(1, bytes(12))),
     "relay": (9, (0x183FE656,), 0x317F1A95, {(1, 0x001): b"\x00"}),
@@ -154,6 +160,11 @@ KINDS = {
     "sonar": (16, (0x141A6B8A,), 926591985, _sleeper(1, bytes(4))),
     # Kit B: product id of the catalog; one real reading, nothing else read on the module.
     "ultrasonic": (17, (0x141A6B8A,), 983895657, _sleeper(1, bytes(4))),
+    # Climate Action Kit again.
+    "dial": (18, (BUTTON, ENCODER), 932148851, _DIAL),
+    "touch": (19, (BUTTON,), 1064434129, _sensor(1, b"\x00\x00", _BUTTON_EXTRA)),
+    "lights": (20, (0x1609D4F0,), 1054009247, _RING),
+    "line": (21, (0x126C4CB2,) * 3, 1000568338, _LINE),
 }
 
 
@@ -231,7 +242,7 @@ class ModuleModel:
                 self.writes.append((index, reg, payload))
                 if (index, reg) in self.registers:  # else acked and dropped, as the kit does
                     self.registers[(index, reg)] = payload
-                    if self.kind in ("ring", "strip") and reg == 0x001:
+                    if self.kind in ("ring", "lights", "strip") and reg == 0x001:
                         self.registers[(1, 0x180)] = payload  # the power cap is not modelled
                 if flags & 0x02 and self.acks:
                     out.append((0x3F, crc, b""))

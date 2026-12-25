@@ -11,6 +11,8 @@ import json
 import struct
 
 from jacdac_model import (
+    BUTTON,
+    ENCODER,
     GESTURES,
     INITIALIZING,
     INTENSITY,
@@ -29,7 +31,9 @@ from jacdac_model import (
     ratio,
 )
 
-PROTOCOL = 3  # 2: the kit B modules and their commands, 3: those of the Climate Action Kit
+# 2: the kit B modules and their commands, 3: three sensors of the Climate Action Kit, 4: its
+# Dial, Touch Sensor, LED Lights and Line Sensor.
+PROTOCOL = 4
 MAX_LOG = 32
 ANNOUNCE_MS = 523  # the kit modules: 522 to 524
 STREAM_MS = 102  # between two readings sent by a module, whatever streaming_interval says
@@ -401,11 +405,9 @@ class Emulator:
             self.events.append([now_ms + delay, ident, index, command, payload, last])
 
     def _button_index(self, slot):
-        if slot.kind == "keycap":
-            return 1
-        if slot.kind == "rotary":
-            return 2
-        raise ValueError("%s has no button" % slot.kind)
+        if BUTTON not in slot.model.services:
+            raise ValueError("%s has no button" % slot.kind)
+        return slot.model.services.index(BUTTON) + 1
 
     def _press(self, slot, down, now_ms):
         index = self._button_index(slot)
@@ -536,10 +538,10 @@ class Emulator:
     def cmd_turn(self, args, now_ms):
         self._argument_count(args, 2, 2)
         slot = self._slot(args[0])
-        if slot.kind != "rotary":
-            raise ValueError("turn needs a rotary")
+        if ENCODER not in slot.model.services:
+            raise ValueError("turn needs a rotary or a dial")
         clicks = int(args[1])
-        key = (1, 0x101)
+        key = (slot.model.services.index(ENCODER) + 1, READING)
         position = struct.unpack("<i", slot.model.registers[key])[0] + clicks
         position = (position + 0x80000000) % 0x100000000 - 0x80000000
         slot.model.registers[key] = struct.pack("<i", position)
@@ -592,6 +594,12 @@ class Emulator:
         self._argument_count(args, 2, 2)
         slot = self._slot_of_kind(args[0], "sonar", "ultrasonic")
         self._set_readings(slot, range_cm(_number(args[1], 0, 1000)), now_ms)
+        return {}
+
+    def cmd_line(self, args, now_ms):
+        self._argument_count(args, 4, 4)
+        slot = self._slot_of_kind(args[0], "line")
+        self._set_readings(slot, ratio(*[_number(p, 0, 100) for p in args[1:]]), now_ms)
         return {}
 
     def cmd_force(self, args, now_ms):

@@ -164,7 +164,7 @@ class Bus:
         self._write(pack_frame(device_id, flags, service_index, command, payload))
 
     def broadcast(self, service_class: int, command: int, payload: bytes | bytearray = b"") -> None:
-        device_id = bytes((service_class >> s) & 0xFF for s in (0, 8, 16, 24)) + _MARK
+        device_id = service_class.to_bytes(4, "little") + _MARK
         self._write(pack_frame(device_id, CMD_FLAG | _CLASS_FLAG, _BROADCAST, command, payload))
 
     def command(self, device: "Device", service_index: int, command: int, payload: bytes | bytearray = b"") -> None:
@@ -518,6 +518,7 @@ _MODULES = (
     "Haptic",
     "KeycapButton",
     "LightSensor",
+    "LineSensor",
     "MagnetSensor",
     "MoistureSensor",
     "PowerModule",

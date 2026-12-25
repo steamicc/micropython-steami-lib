@@ -744,6 +744,34 @@ def test_climate_action_kit_sensors_hardware(emu, bridge):
     assert result == pytest.approx([42, 80, 150], abs=0.01)
 
 
+def test_climate_action_kit_other_modules_hardware(emu, bridge):
+    kinds = ("dial", "touch", "lights", "line")
+    dial, touch, lights, line = (plug_or_skip(emu, kind) for kind in kinds)
+    emu.line(line, 90, 5, 80)
+    script = (
+        "from time import sleep_ms\n"
+        "from jacdac import KeycapButton, LineSensor, RgbRing, RotaryButton\n"
+        "dial, touch, ring, line = RotaryButton(), KeycapButton(), RgbRing(), LineSensor()\n"
+        "ring.fill((1, 2, 3))\n"
+        "result = [dial.position(), touch.is_connected(), ring.num_pixels(), line.read()]\n"
+        "print('SYNC gestures')\n"
+        "sleep_ms(2000)\n"
+        "result += [dial.position(), dial.get_presses(), touch.get_presses()]\n"
+        "result.append([line.is_bright(spot) for spot in (1, 2, 3)])\n"
+    )
+
+    def gestures():
+        emu.turn(dial, -7)
+        emu.click(dial, 2)
+        emu.click(touch, 3)
+
+    result, _ = run(bridge, script, {"gestures": gestures})
+    assert result[:3] == [0, True, 8]
+    assert list(result[3]) == pytest.approx([90, 5, 80], abs=0.01)
+    assert result[4:] == [-7, 2, 3, [True, False, True]]
+    assert register(emu.state(lights), 1, 0x002) == "010203" * 8
+
+
 def test_ultrasonic_sensor_hardware(emu, bridge):
     ident = plug_or_skip(emu, "ultrasonic")
     emu.distance(ident, 87.5)

@@ -172,6 +172,12 @@ def test_sonar_sensor_hardware(mpremote_bridge_module):
     assert 0 < value < 1000  # with an obstacle in front
 
 
+def test_line_sensor_hardware(mpremote_bridge_module):
+    values = _read_by_name(mpremote_bridge_module, "Line Sensor", "LineSensor", "read")
+    assert len(values) == 3
+    assert all(0 <= value <= 100 for value in values)
+
+
 def test_accelerometer_hardware(bench, mpremote_bridge_module):
     if not _has(bench, ACCELEROMETER):
         pytest.skip("no Accelerometer on the bench")
