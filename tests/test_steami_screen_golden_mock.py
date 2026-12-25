@@ -47,6 +47,10 @@ The circle, compass and watch entries were re-recorded when the circles and
 the triangles took the fill_rect of the driver with the colour converted once:
 each horizontal line and each pixel is now a fill_rect of the same pixels; no
 other entry changed.
+The face_normal and face_compact entries were re-recorded when the built-in
+faces became vector shapes in the style of the idle eyes, with nine new faces
+and the skull (#891). face_bitmap, a custom 8x8 bitmap, is unchanged, and so is
+every other entry.
 
 Regenerate (only on purpose): STEAMI_GOLDEN_WRITE=1 python3 -m pytest <this file>
 The writer rewrites every entry the same way, so `git diff` must show only the
@@ -121,7 +125,24 @@ class _GlyphFrameBuffer:
 
 
 AT_POSITIONS = ("N", "NE", "E", "SE", "S", "SW", "W", "NW", "CENTER")
-FACES = ("happy", "sad", "surprised", "sleeping", "angry", "love")
+FACES = (
+    "happy",
+    "sad",
+    "surprised",
+    "sleeping",
+    "angry",
+    "love",
+    "skull",
+    "neutral",
+    "wink",
+    "joy",
+    "silly",
+    "confused",
+    "cool",
+    "yes",
+    "no",
+    "heart",
+)
 NAN = float("nan")
 
 # Each script receives a Screen and draws with fixed arguments.

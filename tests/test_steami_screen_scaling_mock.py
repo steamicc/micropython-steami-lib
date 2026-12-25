@@ -26,7 +26,7 @@ from tests.fake_machine import FakePin, FakeSPI
 from tests.runner.executor import cleanup_driver, load_driver_mock
 
 # Palette indexes of the gc9a01 frame.
-GRID_DARK, DARK, GRAY, LIGHT, WHITE, GREEN, RED = 1, 2, 3, 4, 5, 6, 7
+GRID_DARK, DARK, GRAY, LIGHT, WHITE, GREEN, RED, BLUE = 1, 2, 3, 4, 5, 6, 7, 8
 ANCHORS = ("N", "NE", "E", "SE", "S", "SW", "W", "NW", "CENTER")
 
 
@@ -854,41 +854,141 @@ def test_mock_arc_uses_the_adapter_draw_arc(panel):
 # ----- face, watch, compass -----
 
 
+FACE_NAMES = (
+    "happy",
+    "sad",
+    "surprised",
+    "sleeping",
+    "angry",
+    "love",
+    "skull",
+    "neutral",
+    "wink",
+    "joy",
+    "silly",
+    "confused",
+    "cool",
+    "yes",
+    "no",
+    "heart",
+)
+SMILEY = (0x3C, 0x42, 0xA5, 0x81, 0xA5, 0x99, 0x42, 0x3C)
+
+
+def test_mock_face_names(mods):
+    assert sorted(mods[0].FACES) == sorted(FACE_NAMES)
+
+
+@pytest.mark.parametrize("as_type", (tuple, list, bytes, bytearray))
 @pytest.mark.parametrize(
     "compact,cell,ox,oy",
     ((False, 20, 40, 40), (True, 15, 60, 53)),  # Arduino faceGrid(240)
 )
-def test_mock_face_grid_at_240(panel, mods, compact, cell, ox, oy):
-    steami_screen, _ = mods
+def test_mock_face_custom_bitmap_grid_at_240(panel, compact, cell, ox, oy, as_type):
     s, raw = panel()
-    s.face("happy", compact=compact)
-    bitmap = steami_screen.FACES["happy"]
+    s.face(as_type(SMILEY), compact=compact)
     expected = {
         (ox + c * cell + dx, oy + r * cell + dy)
         for r in range(8)
         for c in range(8)
-        if bitmap[r] & (0x80 >> c)
+        if SMILEY[r] & (0x80 >> c)
         for dx in range(cell)
         for dy in range(cell)
     }
     assert set(lit(raw)) == expected
 
 
-def test_mock_face_skull(panel, mods):
-    steami_screen, _ = mods
-    bitmap = steami_screen.FACES["skull"]
-    assert bitmap == (0x3C, 0x7E, 0xDB, 0xDB, 0xFF, 0x7E, 0x3C, 0x5A)
+def test_mock_face_unknown_name_draws_nothing(panel):
     s, raw = panel()
+    s.face("nonexistent")
+    assert not lit(raw)
+
+
+@pytest.mark.parametrize("name", FACE_NAMES)
+def test_mock_face_entry_draws_as_its_name(panel, mods, name):
+    s, raw = panel()
+    s.face(name)
+    other, raw2 = panel()
+    other.face(mods[0].FACES[name])
+    assert lit(raw) and lit(raw) == lit(raw2)
+
+
+@pytest.mark.parametrize("compact", (False, True))
+@pytest.mark.parametrize("size", (240, 128))
+@pytest.mark.parametrize("name", FACE_NAMES)
+def test_mock_face_native_and_python_rows_agree(panel, monkeypatch, name, size, compact):
+    # GC9A01Display.arc_rows (viper on the board) and the rows of
+    # Screen._arc_rows light the same pixels, all in the round panel.
+    s, raw = panel(size)
+    s.face(name, compact=compact)
+    slow, raw2 = panel(size)
+    monkeypatch.setattr(slow._d, "arc_rows", lambda *args: False)
+    slow.face(name, compact=compact)
+    assert lit(raw) == lit(raw2)
+    c = (size - 1) / 2
+    assert max(math.hypot(x - c, y - c) for x, y in lit(raw)) < size / 2
+
+
+def test_mock_face_eyes_are_the_idle_eyes_at_240(panel):
+    # steami/_boot.py: centres (61, 127) and (179, 127), radii 46 and 32.
+    s, raw = panel()
+    s.face("happy")
+    eyes = {p for p in lit(raw) if p[1] <= 118}
+    for cx in (61, 179):
+        # On the axis of the eye, the stroke only, from its top.
+        assert [y for y in range(119) if (cx, y) in eyes] == list(range(81, 96))
+    for x, y in eyes:
+        r = min(math.hypot(x - cx, y - 127) for cx in (61, 179))
+        assert 32 <= round(r) <= 46
+
+
+@pytest.mark.parametrize(
+    "name,ends",
+    (
+        ("neutral", ((84, 177), (156, 177))),
+        ("confused", ((86, 188), (154, 166))),
+        ("no", ((78, 78), (162, 162))),
+    ),
+)
+def test_mock_face_bar_has_a_constant_width(panel, name, ends):
+    (x0, y0), (x1, y1) = ends
+    half = 10 if name == "no" else 7
+    s, raw = panel()
+    s.face(name)
+    pixels = set(lit(raw))
+    length = math.hypot(x1 - x0, y1 - y0)
+    ux, uy = (x1 - x0) / length, (y1 - y0) / length
+    for step in range(10, int(length) - 10, 4):
+        if name == "no" and abs(step - length / 2) < 2 * half:
+            continue  # where the two bars cross
+        x, y = x0 + ux * step, y0 + uy * step
+        for off in range(-half + 1, half):
+            assert (round(x - uy * off), round(y + ux * off)) in pixels
+        for off in (-half - 2, half + 2):
+            assert (round(x - uy * off), round(y + ux * off)) not in pixels
+
+
+def test_mock_face_skull_holes_are_black_on_any_background(panel, mods):
+    steami_screen, _ = mods
+    s, raw = panel()
+    s.clear(steami_screen.BLUE)
     s.face("skull")
-    expected = {
-        (40 + c * 20 + dx, 40 + r * 20 + dy)
-        for r in range(8)
-        for c in range(8)
-        if bitmap[r] & (0x80 >> c)
-        for dx in range(20)
-        for dy in range(20)
-    }
-    assert set(lit(raw)) == expected
+    pixels = lit(raw)
+    for hole in ((93, 106), (147, 106)):  # the eye sockets
+        assert hole not in pixels
+    assert pixels[(120, 60)] == 9  # the forehead, yellow
+    assert pixels[(5, 120)] == BLUE
+
+
+def test_mock_face_compact_is_smaller_and_higher(panel):
+    # 8 / 11 of the full size, around a centre raised by 240 // 32 = 7 px, as
+    # the bitmaps: the top of the eyes is 39 px above the centre, then 28.
+    s, raw = panel()
+    s.face("happy")
+    assert box(raw) == (17, 81, 223, 194)
+    s, raw = panel()
+    s.face("happy", compact=True)
+    assert box(raw) == (45, 85, 195, 167)
 
 
 def test_mock_watch_numbers_at_240(panel):

@@ -98,7 +98,7 @@ Examples are available in the [`examples`](examples/) directory. They draw throu
 | `graph_demo.py` | VL53L1X distance on a scrolling graph |
 | `compass_demo.py` | Compass rose turned by the LIS2MDL heading |
 | `ddap_menu.py` | Menu moved with the D-pad |
-| `face_gallery.py` | The seven faces, one after the other, full size then compact |
+| `face_gallery.py` | The sixteen faces, one after the other, full size then compact |
 | `watch.py` | Analog watch read from the RTC |
 | `battery_demo.py` | Battery charge, bar and voltage (Arduino `ScreenBattery`) |
 | `sound_level_demo.py` | Sound level meter: gauge from 30 to 100 dB SPL, red above 85 (Arduino `ScreenSoundLevel`) |
@@ -289,7 +289,20 @@ Draws an analog clock face. A hand whose angle is NaN or infinite is not drawn; 
 screen.face("happy")
 ```
 
-Draws a pixel-art expression. Available: `"happy"`, `"sad"`, `"surprised"`, `"sleeping"`, `"angry"`, `"love"`, `"skull"`.
+Draws a face in the style of the eyes shown at boot, or a sign:
+
+- faces: `"happy"`, `"sad"`, `"surprised"`, `"sleeping"`, `"angry"`, `"love"` (heart eyes), `"neutral"`, `"wink"`, `"joy"`, `"silly"`, `"confused"`, `"cool"`, `"skull"`;
+- signs: `"heart"`, `"yes"` (a check mark), `"no"` (a cross).
+
+`compact=True` draws it smaller and a little higher, which leaves room for a line of text below. An unknown name draws nothing.
+
+The holes of `"skull"` are drawn in black, so it needs a black background. The other faces only draw their own pixels.
+
+A custom face is 8 rows of 8 pixels, the left one in bit 7, scaled up:
+
+```python
+screen.face((0x3C, 0x42, 0xA5, 0x81, 0xA5, 0x99, 0x42, 0x3C))
+```
 
 The default color is `(255, 255, 0)`, the yellow of the idle eyes shown at boot (grey level 14 on the 128 px screen). Pass `color=` to change it, for example `screen.face("sad", color=BLUE)`.
 
