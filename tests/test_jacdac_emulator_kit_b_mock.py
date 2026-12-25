@@ -335,3 +335,65 @@ def test_every_kind_answers_a_state_that_fits_a_json_line():
     emu = Emulator()
     for kind in ("env", "accelerometer", "relay", "haptic", "servo", "strip", "power"):
         assert json.dumps(run(emu, "state " + plug(emu, kind)))
+
+
+# A module that restarts, or a lost frame (issue #874)
+
+
+@pytest.mark.parametrize("age", [100, 20])
+def test_strip_gets_its_length_again_after_a_restart(rig, age):  # noqa: F811
+    rig.plug("power")
+    ident = rig.plug("strip")
+    rig.discover()
+    strip = rig.jd.RgbStrip(length=30)
+    strip.fill((1, 2, 3))
+    advance(rig, 1200)
+    strip._services[0].length()  # a reply the bus keeps for 50 ms
+    advance(rig, age)
+    rig.cmd("restart " + ident)
+    advance(rig, 10)
+    strip.fill((1, 2, 3))
+    advance(rig, 5)
+    assert rig.cmd("state " + ident)["pixels"] == "010203" * 30
+
+
+def test_accelerometer_read_before_the_announce_of_its_restart(rig):  # noqa: F811
+    ident = rig.plug("accelerometer")
+    rig.discover()
+    sensor = rig.jd.Accelerometer()
+    assert sensor.read() == pytest.approx((0, 0, -1))
+    advance(rig, 1200)
+    slot = rig.emulator.slots[bytes.fromhex(ident)]
+    rig.emulator._power_up(slot, rig.now())
+    slot.next_announce = rig.now() + 260  # the first announce of a module that starts
+    rig.emulator.next_announce = slot.next_announce
+    for _ in range(12):
+        assert sensor.read() == pytest.approx((0, 0, -1))
+        advance(rig, 60)
+
+
+@pytest.mark.parametrize("lost", ["clear", "answer"])
+def test_a_lost_strip_frame_is_sent_again(rig, lost):  # noqa: F811
+    rig.plug("power")
+    ident = rig.plug("strip")
+    rig.discover()
+    strip = rig.jd.RgbStrip(length=10)
+    strip.fill((1, 2, 3))
+    advance(rig, 5)
+    model = rig.emulator.slots[bytes.fromhex(ident)].model
+    handle = model.handle
+    dropped = []
+
+    def lossy(flags, device_id, index, command, payload, crc):
+        if command == 0x81 and not dropped:
+            dropped.append(payload)
+            if lost == "answer":
+                handle(flags, device_id, index, command, payload, crc)
+            return []
+        return handle(flags, device_id, index, command, payload, crc)
+
+    model.handle = lossy
+    strip.clear()
+    advance(rig, 5)
+    assert dropped
+    assert rig.cmd("state " + ident)["pixels"] == "000000" * 10

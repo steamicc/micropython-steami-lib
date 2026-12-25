@@ -199,9 +199,9 @@ class Bus:
         finally:
             self._wanted = None
 
-    def set(self, device: "Device", service_index: int, reg: int, payload: bytes | bytearray, timeout_ms: int = 30, retries: int = 2) -> bool:
+    def set(self, device: "Device", service_index: int, reg: int, payload: bytes | bytearray, timeout_ms: int = 30, retries: int = 2, kind: int = _SET) -> bool:
         self._kept.pop((device.id, service_index, reg), None)  # the value changes
-        frame = pack_frame(device.id, CMD_FLAG | _ACK_FLAG, service_index, _SET | reg, payload)
+        frame = pack_frame(device.id, CMD_FLAG | _ACK_FLAG, service_index, kind | reg, payload)
         self._ack = (device.id, frame[0] | frame[1] << 8)
         try:
             for _ in range(1 if device.mute else retries + 1):
@@ -295,8 +295,9 @@ class Bus:
         restarts = payload[0] & 0x0F  # climbs to 15 after a reset, then stays
         if device is None or restarts < device.restarts:  # new, or reset: configure again
             device = self._devices[device_id] = Device(device_id)
-            for key in [k for k in self._counters if k[0] == device_id]:
-                del self._counters[key]  # its events are counted from 1 again
+            for old in (self._counters, self._kept):  # events counted from 1, registers reset
+                for key in [k for k in old if k[0] == device_id]:
+                    del old[key]
         device.restarts = restarts
         if payload != device.raw:
             device.raw = payload

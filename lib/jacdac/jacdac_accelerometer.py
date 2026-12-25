@@ -64,7 +64,14 @@ class Accelerometer(SensorModule):
             self._seen |= 1 << (code - _FIRST)
 
     def read(self) -> tuple[float, float, float]:
-        return self._services[0].forces() if self._bind() else (NAN, NAN, NAN)
+        if not self._bind():
+            return (NAN, NAN, NAN)
+        forces = self._services[0].forces()
+        if self._configured and not any(forces):  # it restarted, its announce is to come
+            self._configured = False
+            if self._bind():
+                forces = self._services[0].forces()
+        return forces if any(forces) else (NAN, NAN, NAN)
 
     def x(self) -> float:
         return self.read()[0]
