@@ -263,6 +263,9 @@ external module, not a part of the board. Internal classes follow the same rule 
 | B | Servo | `Servo` | servo |
 | B | Ultrasonic Sensor | `UltrasonicSensor` | distance |
 | B | Power | `PowerModule` | power |
+| Climate Action Kit | Moisture Sensor | `MoistureSensor` | soil moisture |
+| Climate Action Kit | Solar Sensor | `SolarSensor` | light level |
+| Climate Action Kit | Sonar Sensor | `SonarSensor` | distance |
 
 ### Discovery
 

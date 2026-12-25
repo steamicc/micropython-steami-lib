@@ -1,6 +1,7 @@
 # Base of the sensors of the KittenBot Jacdac kit B. They sleep after a power-up:
 # asleep, a sensor answers zeros or nothing, and tells no event. It is woken
-# before its first use, and again after a reset.
+# before its first use, and again after a reset. Also for the sensors of the
+# Climate Action Kit, which may sleep: a sensor without a status is ready.
 from jacdac import Module, sleep_ms, ticks_diff, ticks_ms
 
 _INTENSITY = 0x001  # 1: measure, 0: sleep
@@ -10,18 +11,26 @@ _SETTLE_MS = 200  # the first forces are too small, and ready may be told too ea
 
 
 class SensorModule(Module):
+    _awake = 255  # how many services measure, from the first: all until one tells otherwise
+
+    def _measures(self, index=0):
+        """False too while the sensor tells it is not ready: its reading, often 0, is no measure."""
+        return self._bind() and index < self._awake
+
     def _configure(self):
         start = ticks_ms()
         for service in self._services:
             if not service.set(_INTENSITY, b"\x01"):
                 return False
-        for service in self._services:
+        for i, service in enumerate(self._services):
             while True:
                 status = service.get(_STATUS)
                 if not status or status[0] == 0:
                     break
                 if ticks_diff(ticks_ms(), start) > _WAKE_MS:
+                    self._awake = i  # the next ones are not asked
                     return False  # tried again at the next call
                 sleep_ms(20)
+        self._awake = 255
         sleep_ms(max(20, _SETTLE_MS - ticks_diff(ticks_ms(), start)))
         return True

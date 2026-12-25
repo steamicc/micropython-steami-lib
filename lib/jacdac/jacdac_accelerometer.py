@@ -68,14 +68,15 @@ class Accelerometer(SensorModule):
             self._seen |= 1 << (code - _FIRST)
 
     def read(self) -> tuple[float, float, float]:
-        if not self._bind():
+        if not self._measures():
             return (NAN, NAN, NAN)
         forces = self._services[0].forces()
         if any(forces) or not self._services[0].asleep():
             return forces  # three zeros from an awake module: a free fall
+        self._awake = 0  # until its status is asked again
         if self._configured:  # it restarted, its announce is to come
             self._configured = False
-            if self._bind():
+            if self._measures():
                 forces = self._services[0].forces()
         return forces if any(forces) else (NAN, NAN, NAN)
 

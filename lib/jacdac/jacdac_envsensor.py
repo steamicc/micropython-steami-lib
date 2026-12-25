@@ -30,7 +30,7 @@ class EnvSensor(SensorModule):
     _NAME = "Env sensor"
 
     def temperature(self) -> float:
-        return self._services[0].temperature() if self._bind() else NAN
+        return self._services[0].temperature() if self._measures() else NAN
 
     def humidity(self) -> float:
-        return self._services[1].humidity() if self._bind() else NAN
+        return self._services[1].humidity() if self._measures(1) else NAN

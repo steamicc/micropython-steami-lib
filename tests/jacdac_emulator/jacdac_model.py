@@ -37,7 +37,7 @@ _VARIANT_1 = ((0x107, b"\x01"),)
 
 
 def _sleeper(index, asleep):
-    """The registers of a kit B sensor after a power-up; asleep: its reading then, or None."""
+    """The registers of a sensor that sleeps after a power-up; asleep: its reading then, or None."""
     registers = _sensor(index, asleep)
     if asleep is None:
         del registers[(index, READING)]
@@ -63,6 +63,16 @@ def forces(x, y, z):
     return {1: struct.pack("<3i", *(round(g * 1048576) for g in (y, -x, -z)))}
 
 
+def ratio(percent):
+    """The reading of a Moisture Sensor or a Solar Sensor, u0.16."""
+    return {1: struct.pack("<H", round(percent * 65535 / 100))}
+
+
+def range_cm(cm):
+    """The reading of a Sonar Sensor, u16.16 metres."""
+    return {1: struct.pack("<I", round(cm * 65536 / 100))}
+
+
 # Event codes, named as the library does: the module turns the names with its axes.
 GESTURES = {
     "tilt_left": 0x81,
@@ -85,10 +95,15 @@ _ENV.update(_sleeper(2, None))
 _SERVO = {(i, reg): bytes(size) for i in (1, 2) for reg, size in ((0x001, 1), (0x002, 4))}
 
 # The sensors that sleep: the reading they give once awake, and the ms each service takes to
-# wake, read on the kit.
+# wake, read on the kit B.
 SLEEPERS = {
     "env": (climate(22, 45), {1: 175, 2: 109}),
     "accelerometer": (forces(0, 0, -1), {1: 77}),
+    # Climate Action Kit: an assumption, no module was tried. The sleep and the zeros are those
+    # of the reference firmware of Microsoft for STM32 (jacdac-c), the 100 ms are made up.
+    "moisture": (ratio(50), {1: 100}),
+    "solar": (ratio(50), {1: 100}),
+    "sonar": (range_cm(50), {1: 100}),
 }
 
 # kind: (number, service classes, product id, default registers), as read on the kits.
@@ -131,6 +146,10 @@ KINDS = {
     ),
     # One Power module is two devices on the bus, one per channel: plug two of them.
     "power": (13, (0x1FA4C95A,), 0x3C8BAEF1, {(1, 0x181): b"\x01"}),
+    # Climate Action Kit (Forward Education): services and product ids of the Jacdac catalog.
+    "moisture": (14, (0x1D4AA3B3,), 870361737, _sleeper(1, b"\x00\x00")),
+    "solar": (15, (0x17DC9A1C,), 1005257879, _sleeper(1, b"\x00\x00")),
+    "sonar": (16, (0x141A6B8A,), 926591985, _sleeper(1, bytes(4))),
 }
 
 
@@ -236,10 +255,11 @@ class ModuleModel:
 
     def sleep(self, index):
         self.registers[(index, STATUS)] = SLEEPING
-        if self.kind == "accelerometer":
-            self.registers[(index, READING)] = bytes(12)
-        else:
+        asleep = KINDS[self.kind][3].get((index, READING))
+        if asleep is None:
             self.registers.pop((index, READING), None)
+        else:
+            self.registers[(index, READING)] = asleep
 
     def wake(self, index):
         """The service has finished waking: its readings are true from now on."""

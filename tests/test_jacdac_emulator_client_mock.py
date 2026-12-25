@@ -392,6 +392,7 @@ EXACT = {
     "magnet aa out": {},
     "mute aa ack": {},
     "climate aa 22.5 40": {},
+    "distance aa 150": {},
     "force aa 0 0 -1": {},
     "gesture aa shake": {"told": True},
     "power aa overload": {},
@@ -432,6 +433,7 @@ def test_helpers_send_the_exact_command_text():
     client.magnet("aa", False)
     client.mute("aa", "ack")
     client.climate("aa", 22.5, 40)
+    client.distance("aa", 150)
     client.force("aa", 0, 0, -1)
     assert client.gesture("aa", "shake") is True
     client.power("aa", "overload")

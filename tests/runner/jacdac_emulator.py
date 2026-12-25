@@ -280,6 +280,9 @@ class JacdacEmulator:
     def climate(self, device_id, celsius, percent):
         self.command(f"climate {device_id} {celsius} {percent}")
 
+    def distance(self, device_id, cm):
+        self.command(f"distance {device_id} {cm}")
+
     def force(self, device_id, x, y, z):
         """Forces in g, in the axes of the library: (0, 0, -1) lies flat, components up."""
         self.command(f"force {device_id} {x} {y} {z}")
