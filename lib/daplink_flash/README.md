@@ -196,20 +196,23 @@ erasing the file:
 i2c = I2C("I2CINT", timeout=600_000)  # microseconds
 ```
 
-While it writes or erases, the DAPLink chip holds the bus, longer and longer
-as the file grows. Once a read has waited 500 ms, it sends one `0xFF` byte. With
+While it writes or erases, the DAPLink chip holds the bus. Up to release
+2026-11-29.5, it holds it longer and longer as the file grows; from
+[2026-12-25.6](https://github.com/steamicc/DAPLink/releases/tag/2026-12-25.6),
+the size no longer matters. Keep the timeout: it protects every release. Once a read has waited 500 ms, it sends one `0xFF` byte. With
 the default timeout (50 ms), the read is given up earlier, and the bus can stay
 blocked, sensors included. `Steami.i2c()` already uses this timeout.
 
 This protects the 1-byte reads (status and error registers, where `0xFF` means
-busy), the only ones used to write and erase. Measured once on a V1c: the longest
+busy), the only ones used to write and erase. Measured once on a V1c with 2026-11-29.5: the longest
 wait was 165 ms while writing a file up to 16,320 bytes, and 342 ms while erasing it.
 
 It does not protect the longer reads: `read()`, `read_sector()`,
 `get_filename()`, and the config zone and firmware version of `daplink_bridge`.
 If the DAPLink chip is held up for more than 500 ms, it sends one byte and the
 bus can stay blocked. This can happen while the computer reads a file of more
-than about 24 KB (by computation) from the USB drive: do not call them then.
+than about 24 KB (by computation, up to release 2026-11-29.5) from the USB drive:
+do not call them then.
 
 On a blocked bus, each access waits for the whole timeout (about 1.5 s) and `i2c.scan()` tries 112 addresses: nearly 3 minutes. Try one
 access first, for example `bridge.device_id()`: it raises `OSError` (`ETIMEDOUT`).
