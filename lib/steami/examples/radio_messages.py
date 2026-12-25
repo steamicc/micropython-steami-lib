@@ -1,15 +1,18 @@
-"""Send messages between STeaMi boards over BLE and print the ones received.
+"""Send messages between STeaMi boards over BLE and show the ones received.
 
 Works on every release with the BLE HCI Layer wireless stack installed. Run
 it on two boards or more. Each board shows its radio name (STeaMi- and the
 end of its address) on the screen and in the console, then shows a small
 radio icon at the top of the screen while a message goes out or comes in.
 Press A to send ("ping", n) with n going up by one; every message received
-is printed with its sender. Press Ctrl-C to stop.
+is printed with its sender, and the screen shows the last one (its name and
+value, cut to 16 characters). Press Ctrl-C to stop.
 
 A message of 22 bytes or less takes about 0.6 s to send, and the board hears
-nothing while it sends. Boards in different groups do not hear each other:
-change GROUP (0 to 255) on some of them to try.
+nothing while it sends. A press of A made meanwhile is not lost: the next
+was_pressed() reports it (several presses give one).
+Boards in different groups do not hear each other: change GROUP (0 to 255)
+on some of them to try.
 """
 
 from time import sleep_ms
@@ -45,11 +48,19 @@ try:
             count += 1
             print("Sending ping", count)
             radio.send_value("ping", count)
+        last = None
         message = radio.receive()
         while message:
             kind, name, value, sender = message
             print("From", sender, ":", value if name is None else (name, value))
+            last = (str(value) if name is None else "{} {}".format(name, value), sender)
             message = radio.receive()
+        if last:
+            # Only the middle: clear() would wipe the radio icon at the top.
+            h = screen.height
+            screen.rect(0, h // 4, screen.width, h // 2, color=(0, 0, 0), fill=True)
+            screen.value(last[0][:16], label="From " + last[1], scale=1)
+            screen.show()
         sleep_ms(10)
 except KeyboardInterrupt:
     pass
