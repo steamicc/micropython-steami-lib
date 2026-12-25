@@ -219,9 +219,14 @@ class ModuleModel:
     def _draw(self, program):
         """Run a light program made of one setall and one show; False for any other."""
         size = 3 * program[2] if len(program) > 2 else 0
-        if not size or program[:2] != b"\xd0\xc0" or program[3 + size : 4 + size] != b"\xd5":
+        if (
+            not size
+            or len(program) != size + 5  # setall, then show and its duration: nothing else
+            or program[:2] != b"\xd0\xc0"
+            or program[3 + size] != 0xD5
+        ):
             return False
-        total = 3 * struct.unpack("<H", self.registers[(1, 0x081)])[0]
+        total = 3 * int.from_bytes(self.registers[(1, 0x081)], "little")
         pattern = bytes(program[3 : 3 + size])
         self.pixels = (pattern * (total // size + 1))[:total]
         self.shows += 1

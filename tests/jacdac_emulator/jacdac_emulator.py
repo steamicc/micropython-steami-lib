@@ -5,7 +5,7 @@ takes text commands on stdin. Copy this file, emulator_core.py, jacdac_model.py
 and lib/jacdac to the board, then run `jacdac_emulator.run()`.
 """
 
-from emulator_core import NOTHING, Emulator, LineReader
+from emulator_core import NOTHING, PROTOCOL, Emulator, LineReader
 from jacdac import (
     Bus,
     Pin,
@@ -159,7 +159,7 @@ def run():
     # wrap (ticks_ms() wraps at 2**30 ms on the board, which would stop the announces).
     now = 0
     last = ticks_ms()
-    print('READY {"protocol": 1}')
+    print('READY {"protocol": %d}' % PROTOCOL)
     while True:
         try:
             data = ""

@@ -669,6 +669,8 @@ def test_frame_shape_of_a_reading_loop_hardware(emu, bridge):
 
 
 def test_kit_b_modules_hardware(emu, bridge):
+    if emu.capabilities.get("protocol", 2) < 2:  # {} for the MicroPython emulator
+        pytest.skip("this emulator does not play the modules of the kit B")
     kinds = ("power", "env", "accelerometer", "relay", "haptic", "servo", "strip")
     ids = {kind: emu.plug(kind) for kind in kinds}
     emu.climate(ids["env"], 26.5, 85)

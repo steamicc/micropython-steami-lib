@@ -120,7 +120,7 @@ USB serial, text, one command per line (`\n`), ASCII. Every command gets exactly
 - `ERR <message>` on a bad command, unknown module, wrong kind for the action.
 
 Any other line the emulator prints (boot banner, tracebacks) does not start with `OK ` or
-`ERR `, and the client ignores it. The emulator prints `READY {"protocol": 1}` once, when it is
+`ERR `, and the client ignores it. The emulator prints `READY {"protocol": 2}` once, when it is
 listening; the client waits for it.
 
 Line rules, the same in both emulators:
@@ -138,11 +138,12 @@ A module is named by its device id, 16 hex digits. `plug` gives it.
 
 | Command | Effect | Answer |
 | --- | --- | --- |
-| `hello` | nothing | `{"protocol": 1, "impl": "micropython"}`; `{"protocol": 1, "impl": "arduino", "physical": true}` for the Arduino emulator (the client keeps it as `capabilities`; the MicroPython emulator has no `physical` key) |
+| `hello` | nothing | `{"protocol": 2, "impl": "micropython"}`; `{"protocol": 1, "impl": "arduino", "physical": true}` for the Arduino emulator (the client keeps it as `capabilities`; the MicroPython emulator has no `physical` key) |
 | `reset` | unplug and forget every module, clear the delayed actions; the Arduino emulator also turns the physical check off and restores its settings | `{}` |
 | `plug <kind> [<id>]` | add a module and start announcing it (first announce at once); `<id>` defaults to a fixed id per kind and per order (first Keycap, second Keycap…), so runs are repeatable. `ERR id already plugged` when a module with that id is plugged (unplugged ones included) | `{"id": "<id>"}` |
 | `unplug <id>` | stop announcing and answering; the module keeps its state | `{}` |
 | `replug <id>` | announce and answer again, same restart counter | `{}` |
+| `replug <id> cold` | as `replug`, for a module that also lost its supply: it starts again, as after a `restart` | `{}` |
 | `restart <id>` | as a power cycle: restart counter back to 1, event counter back to 0, registers back to their defaults (Rotary position 0, ring pixels off), and an announce at once. `ERR` while the module has not yet announced a counter above 1: the library sees a reset only when the counter goes down, so such a restart would be invisible. `ERR` for an unplugged module (`replug` it first) | `{}` |
 | `press <id>` / `release <id>` | button pressure 1 / 0, event down (0x01) / up (0x02) | `{}` |
 | `click <id> [<n>]` | `n` presses (default 1), 50 ms down, 50 ms up | `{}` |
@@ -159,7 +160,10 @@ A module is named by its device id, 16 hex digits. `plug` gives it.
 | `physical` | Arduino only: read the counters, then clear them | `{"on", "rx_ready_us", "panic_window_us", "frames", "unmeasured", "lost_samples", "dropped", "would_panic", "drop": {timeout, short, crc, size, uart}, "out_of_spec": {start_pulse, start_gap, byte_gap, end_gap, end_pulse, frame_gap}, "last": {start_pulse_us, start_gap_us, byte_gap_us, end_gap_us, end_pulse_us, frame_gap_us}}` (µs with two decimals, or `null`); see the Arduino design of the check |
 | `after <ms> <command>` | run `<command>` `<ms>` after now; the answer is for scheduling, the command's own answer is dropped | `{}` |
 
-Kinds: `keycap`, `rotary`, `slider`, `light`, `magnet`, `ring`.
+The kit B adds `climate`, `force`, `gesture` and `power`, described with its modules (see "Kit B").
+
+Kinds: `keycap`, `rotary`, `slider`, `light`, `magnet`, `ring`, and since protocol 2 `env`,
+`accelerometer`, `relay`, `haptic`, `servo`, `strip`, `power`.
 
 `state <id>` answers `{"kind", "plugged", "restarts", "registers": {"<index>:<reg hex>":
 "<hex bytes>"}, "writes": [[index, reg, "<hex>"], …], "commands": [[index, command, "<hex>"],
@@ -254,10 +258,9 @@ specification.
 | `force <id> <x> <y> <z>` | forces in g, -16 to 16, in the axes of the library (`0 0 -1`: flat, components up); sends no gesture |
 | `gesture <id> <name>` | the event of a gesture, named as `Accelerometer.GESTURES`; answers `{"told": false}` if the module sleeps |
 | `power <id> <status>` | `disallowed`, `powering`, `overload` or `overprovision`, and its event if it changes |
-| `replug <id> cold` | as `replug`, for a module that lost its supply: it starts again |
 
 A `restart` keeps the climate and the forces: they belong to the room, not to the module. The
-Arduino emulator stays at protocol 1 until these are added to it.
+Arduino emulator stays at protocol 1, without `replug <id> cold`, until these are added to it.
 
 ### Where the model lives
 

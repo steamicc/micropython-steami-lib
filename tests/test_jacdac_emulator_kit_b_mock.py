@@ -164,6 +164,32 @@ def test_strip_keeps_the_pixels_shown_not_the_programs():
     assert state["shows"] == 40
 
 
+@pytest.mark.parametrize(
+    "program",
+    [
+        b"",
+        b"\xd0\xc0",
+        b"\xd0\xc0\x02\x01\x02\x03\xd5\x00",  # a colour is missing
+        b"\xd0\xc0\x01\x01\x02\x03\xd5",  # no duration
+        b"\xd0\xc0\x01\x01\x02\x03\xd5\x00\xd0\xc0\x01\x04\x05\x06\xd5\x00",
+    ],
+)
+def test_any_other_strip_program_is_kept_and_draws_nothing(program):
+    emu = Emulator()
+    ident = plug(emu, "strip")
+    emu.receive(1, bytes.fromhex(ident), [(1, 0x81, program)], 0, 0)
+    state = run(emu, "state " + ident)
+    assert (state["shows"], state["commands"]) == (0, [[1, 0x81, program.hex()]])
+
+
+def test_a_short_strip_length_does_not_stop_the_emulator():
+    emu = Emulator()
+    ident = plug(emu, "strip")
+    emu.receive(1, bytes.fromhex(ident), [(1, 0x2081, b"\x02")], 0, 0)
+    emu.receive(1, bytes.fromhex(ident), [(1, 0x81, b"\xd0\xc0\x01\x01\x02\x03\xd5\x00")], 0, 0)
+    assert run(emu, "state " + ident)["pixels"] == "010203" * 2
+
+
 def test_restarted_strip_is_dark():
     emu = Emulator()
     ident = plug(emu, "strip")
