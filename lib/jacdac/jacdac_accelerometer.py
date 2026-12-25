@@ -26,6 +26,10 @@ class AccelerometerService(Service):
         x, y, z = unpack("<3i", reply)
         return (-y / 1048576, x / 1048576, -z / 1048576)
 
+    def asleep(self) -> bool:
+        status = self.get(0x103)
+        return bool(status and status[0])
+
 
 class Accelerometer(SensorModule):
     GESTURES = (  # in the order of the event codes, which name them otherwise
@@ -64,7 +68,16 @@ class Accelerometer(SensorModule):
             self._seen |= 1 << (code - _FIRST)
 
     def read(self) -> tuple[float, float, float]:
-        return self._services[0].forces() if self._bind() else (NAN, NAN, NAN)
+        if not self._bind():
+            return (NAN, NAN, NAN)
+        forces = self._services[0].forces()
+        if any(forces) or not self._services[0].asleep():
+            return forces  # three zeros from an awake module: a free fall
+        if self._configured:  # it restarted, its announce is to come
+            self._configured = False
+            if self._bind():
+                forces = self._services[0].forces()
+        return forces if any(forces) else (NAN, NAN, NAN)
 
     def x(self) -> float:
         return self.read()[0]

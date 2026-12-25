@@ -11,7 +11,14 @@ from tests.runner import jacdac_emulator as client_module
 from tests.runner.jacdac_emulator import EmulatorError, JacdacEmulator
 
 READY = b'READY {"protocol": 1}\r\n'
-SOURCES = {"jacdac.py", "jacdac_model.py", "emulator_core.py", "jacdac_emulator.py"}
+# With the native code: without it the board needs 50 ms to acknowledge an LED strip frame.
+SOURCES = {
+    "jacdac.py",
+    "jacdac_native.py",
+    "jacdac_model.py",
+    "emulator_core.py",
+    "jacdac_emulator.py",
+}
 
 
 class FakeSerial:

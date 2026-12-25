@@ -214,6 +214,8 @@ class ModuleModel:
                     out.append((0x3F, crc, b""))
         elif not (self.kind == "strip" and command == 0x0081 and self._draw(payload)):
             self.commands.append((index, command, payload))
+        if kind == 0 and flags & 0x02 and self.acks:  # any frame can ask for it
+            out.append((0x3F, crc, b""))
         return out
 
     def _draw(self, program):

@@ -42,6 +42,16 @@ def test_axes_in_g_mock(jd, line):
     assert (sensor.x(), sensor.y(), sensor.z()) == pytest.approx((0.25, 0.5, 1.0))
 
 
+def test_zeros_are_not_forces_mock(jd, line):
+    # this one never wakes: its status stays at 3
+    fake = _accelerometer(0.0, 0.0, 0.0)
+    fake.registers[(1, 0x103)] = b"\x03\x00\x00\x00"
+    line.plug(fake)
+    sensor = jd.Accelerometer()
+    assert all(math.isnan(v) for v in sensor.read())
+    assert math.isnan(sensor.strength())
+
+
 def test_strength_mock(jd, line):
     line.plug(_accelerometer(3.0, 0.0, -4.0))
     assert jd.Accelerometer().strength() == pytest.approx(5.0)
