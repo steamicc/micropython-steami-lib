@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.86.1](https://github.com/steamicc/micropython-steami-lib/compare/v0.86.0...v0.86.1) (2026-12-25)
+
+### Bug Fixes
+
+* **steami:** Wait longer for the DAPLink chip on the internal bus. ([#871](https://github.com/steamicc/micropython-steami-lib/issues/871)) ([b453971](https://github.com/steamicc/micropython-steami-lib/commit/b453971da53b229b83525308ccc63419bf2927ca))
+
 # [0.86.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.85.0...v0.86.0) (2026-12-24)
 
 ### Features
