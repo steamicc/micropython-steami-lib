@@ -13,6 +13,7 @@ ROOT = Path(__file__).parent.parent
 LIB = ROOT / "lib"
 DRIVERS = sorted(p.parent.name for p in LIB.glob("*/manifest.py") if p.parent.name != "jacdac")
 GITHUB = "github:steamicc/micropython-steami-lib/lib/"
+FROZEN_PORTS = {"microbit"}  # its firmware loads no .mpy file: the library is in it
 RELEASE = "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/"
 
 _spec = importlib.util.spec_from_file_location(
@@ -162,6 +163,7 @@ def test_each_jacdac_port_has_its_package_mock():
     """package.json for the STeaMi, package-<port>.json for another one."""
     folder = LIB / "jacdac"
     ports = {path.stem[len("jacdac_port_") :] for path in folder.glob("jacdac_port_*.py")}
+    ports -= FROZEN_PORTS
     packages = {"stm32wb": folder / "package.json"}
     packages.update((port, folder / f"package-{port}.json") for port in ports - {"stm32wb"})
     assert build.packages(folder) == [
