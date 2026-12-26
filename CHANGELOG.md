@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.89.4](https://github.com/steamicc/micropython-steami-lib/compare/v0.89.3...v0.89.4) (2026-12-26)
+
+### Bug Fixes
+
+* **jacdac:** Declare the attributes of the byte base. ([#905](https://github.com/steamicc/micropython-steami-lib/issues/905)) ([f094436](https://github.com/steamicc/micropython-steami-lib/commit/f094436ef8ac8864d5f48ba8c93eb4103a23e444)), closes [#904](https://github.com/steamicc/micropython-steami-lib/issues/904)
+
 ## [0.89.3](https://github.com/steamicc/micropython-steami-lib/compare/v0.89.2...v0.89.3) (2026-12-26)
 
 ## [0.89.2](https://github.com/steamicc/micropython-steami-lib/compare/v0.89.1...v0.89.2) (2026-12-26)
