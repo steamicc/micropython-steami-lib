@@ -242,13 +242,13 @@ def test_unknown_name_is_an_attribute_error_mock(jd, name):
 class FakeBridge:
     """Runs the script of a bench test on the fake line, instead of on a board."""
 
-    def run_raw_script(self, script, mount_dir=None):
+    def run(self, script):
         scope = {}
         exec(script, scope)
         return scope["result"]
 
-    def run_raw_script_streaming(self, script, on_line, mount_dir=None, timeout=60):
-        return self.run_raw_script(script)
+    def stream(self, script, on_line):
+        return self.run(script)
 
 
 BENCH = {

@@ -446,12 +446,12 @@ def test_helpers_send_the_exact_command_text():
 
 
 class StreamingBridge:
-    """Stands in for MpremoteBridge.run_raw_script_streaming: prints scripted lines."""
+    """Stands in for JacdacBoard.stream: prints scripted lines."""
 
     def __init__(self, lines):
         self.lines = lines
 
-    def run_raw_script_streaming(self, script, on_line, mount_dir=None, timeout=None):
+    def stream(self, script, on_line):
         for line in self.lines:
             on_line(line)
         return True

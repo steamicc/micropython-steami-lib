@@ -6,8 +6,13 @@ comes from. A release holds no folders, so wsen_pads/device.mpy is attached as
 wsen_pads.device.mpy. This script writes every asset in one folder, and the zip
 of the Jacdac library.
 
+lib/jacdac has one more list for each board other than the STeaMi,
+package-<port>.json, with the port of this board in the place of the STeaMi's:
+`mpremote mip install .../lib/jacdac/package-<port>.json`. A file that several
+lists name is built once. The zip only holds the files of the STeaMi.
+
 The files are compiled by the mpy-cross of the firmware's own MicroPython:
-jacdac_native.py with viper for armv7emsp, every other file as bytecode only
+those of NATIVE with viper for their architecture, every other file as bytecode only
 (no -march), which loads on any firmware with .mpy version 6.
 
 Usage: python3 scripts/build_library_mpy.py --mpy-cross PATH [--lib lib]
@@ -22,10 +27,11 @@ import zipfile
 from pathlib import Path
 
 JACDAC = "jacdac"
-NATIVE = "jacdac_native.mpy"
-BASE = ("jacdac.mpy", "jacdac_byteport.mpy", NATIVE, "jacdac_port_stm32wb.mpy")
-ARCH_ARMV7EMSP = 7  # MP_NATIVE_ARCH_ARMV7EMSP in py/persistentcode.h
-BASE_BUDGET = 8704  # bytes, the files of BASE together: what every program loads
+# Files with native code -> -march of mpy-cross, and its number in py/persistentcode.h.
+NATIVE = {"jacdac_native.mpy": ("armv7emsp", 7)}
+# What every program loads, with the "jacdac.mpy" file: in_base().
+BASE = ("jacdac_byteport.", "jacdac_native", "jacdac_port_")
+BASE_BUDGET = 8704  # bytes, the base files of one package together
 MODULE_BUDGET = 1536  # bytes, each other file of the Jacdac library
 
 
@@ -34,10 +40,24 @@ def installable(lib):
     return sorted(package.parent for package in lib.glob("*/package.json"))
 
 
-def places(folder):
-    """Places on the board of the files of a library, from its package.json."""
-    package = json.loads((folder / "package.json").read_text(encoding="utf-8"))
-    return [place for place, _ in package["urls"]]
+def packages(folder):
+    """Lists that `mip` can read in a library: package.json, then those of other boards."""
+    return [folder / "package.json", *sorted(folder.glob("package-*.json"))]
+
+
+def places(package):
+    """Places on the board of the files of one list."""
+    return [place for place, _ in json.loads(package.read_text(encoding="utf-8"))["urls"]]
+
+
+def all_places(folder):
+    """Places of the files of a library, whatever the board, each one once."""
+    return sorted({place for package in packages(folder) for place in places(package)})
+
+
+def in_base(name):
+    """Whether every program that uses Jacdac loads this file."""
+    return name == "jacdac.mpy" or name.startswith(BASE)
 
 
 def asset(place):
@@ -58,36 +78,36 @@ def check(files):
             problems.append(f"{name}: not a .mpy file of version 6")
             continue
         arch = mpy_arch(data)
-        if name == NATIVE and arch != ARCH_ARMV7EMSP:
-            problems.append(f"{name}: arch {arch}, expected {ARCH_ARMV7EMSP} (armv7emsp)")
-        elif name != NATIVE and arch != 0:
-            problems.append(f"{name}: arch {arch}, expected 0 (bytecode only)")
+        march, expected = NATIVE.get(name, ("bytecode only", 0))
+        if arch != expected:
+            problems.append(f"{name}: arch {arch}, expected {expected} ({march})")
     return problems
 
 
 def check_jacdac_size(files):
-    """Jacdac files over their size budget; empty when all is well."""
+    """Files of one Jacdac package over their size budget; empty when all is well."""
     problems = [
         f"{name}: {len(data)} bytes, over the {MODULE_BUDGET}-byte budget"
         for name, data in sorted(files.items())
-        if name not in BASE and len(data) > MODULE_BUDGET
+        if not in_base(name) and len(data) > MODULE_BUDGET
     ]
-    base = sum(len(files.get(name, b"")) for name in BASE)
+    names = sorted(name for name in files if in_base(name))
+    base = sum(len(files[name]) for name in names)
     if base > BASE_BUDGET:
-        problems.append(f"{' + '.join(BASE)}: {base} bytes, over the {BASE_BUDGET}-byte budget")
+        problems.append(f"{' + '.join(names)}: {base} bytes, over the {BASE_BUDGET}-byte budget")
     return problems
 
 
 def compile_library(mpy_cross, folder, out):
     """Compile the files of a library into out; return asset name -> bytes."""
     files = {}
-    for place in places(folder):
+    for place in all_places(folder):
         source = folder / Path(place).with_suffix(".py")
         target = out / asset(place)
         # -s: the name shown in a traceback, the place on the board and not the path here.
         command = [str(mpy_cross), "-O3", "-s", str(Path(place).with_suffix(".py"))]
-        if target.name == NATIVE:
-            command.append("-march=armv7emsp")
+        if target.name in NATIVE:
+            command.append(f"-march={NATIVE[target.name][0]}")
         command += ["-o", str(target), str(source)]
         subprocess.run(command, check=True)
         files[target.name] = target.read_bytes()
@@ -113,15 +133,20 @@ def main(argv=None):
         for name, data in sorted(files.items()):
             print(f"  {name:28} {len(data):6} bytes  arch {mpy_arch(data)}")
         problems += check(files)
-    problems += check_jacdac_size(libraries[JACDAC])
-    for problem in problems:
+    jacdac = [  # the files of each package, the STeaMi's first
+        {asset(place): libraries[JACDAC][asset(place)] for place in places(package)}
+        for package in packages(args.lib / JACDAC)
+    ]
+    for files in jacdac:
+        problems += check_jacdac_size(files)
+    for problem in dict.fromkeys(problems):  # a file in two packages is reported once
         print(f"::error::{problem}")
     if problems:
         return 1
 
     archive = args.out / f"jacdac-mpy-{args.version}.zip"
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zipped:
-        for name, data in sorted(libraries[JACDAC].items()):
+        for name, data in sorted(jacdac[0].items()):
             zipped.writestr(name, data)
     print(f"Written {archive}")
     return 0

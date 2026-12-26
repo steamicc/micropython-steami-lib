@@ -87,6 +87,28 @@ This runs `pytest tests/test_jacdac_emulated_hardware.py --port $PORT --emulator
 $EMULATOR_PORT -v -s`. The file is skipped unless both ports are given. The emulator program
 is uploaded by mounting a temporary folder at the start of the session and stopped at its end.
 
+### Testing another board
+
+The emulator stays on a STeaMi. The tested board may be another one, or have the library installed:
+
+| Setting | `make` | pytest | Default |
+| --- | --- | --- | --- |
+| Library already on the board, nothing mounted | `INSTALLED=1` | `--jacdac-installed` | sources of `lib/jacdac` mounted |
+| Seconds for each script | `TIMEOUT=120` | `--jacdac-timeout 120` | 60 (30 for `test_jacdac_hardware.py`) |
+
+The scenarios use no pin, no `steami` module and no USB volume. What still depends on the board:
+
+- `mpremote` reaches it over its serial port, and a soft reset leaves the emulator running.
+- The waits of the scripts (hundreds of ms) were chosen on a STeaMi. `TIMEOUT` does not change them.
+- The scenarios wait with `sleep_ms()` and no call to the library: a port whose `background()`
+  returns `False` fails the one on a mute module, until the library handles that case.
+- The limits of the ring (60 mA, 30 mA for each of two rings) come from the 5 V of the STeaMi, and
+  are the same on every board for now.
+- In `tests/test_jacdac_hardware.py`, the comparison of the native code and the heap test read the
+  port of the STeaMi: they are skipped on a board that runs another port.
+- The bench rules above (firmware, volume, `battery_status`) are for STeaMi boards.
+- The wiring: TX of the other board must be open drain or released between two frames, at 3.3 V.
+
 The tested board script prints `SYNC <name>` once its objects are bound and subscribed; the
 test sends the emulator its actions on that line, then the script waits and checks.
 

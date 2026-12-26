@@ -2,6 +2,7 @@
 
 import importlib.util
 import json
+import re
 import stat
 import zipfile
 from pathlib import Path
@@ -45,7 +46,7 @@ def test_check_accepts_a_valid_set_mock():
 
 def test_check_reports_the_base_budget_mock():
     files = _valid()
-    others = sum(len(files[name]) for name in build.BASE if name != "jacdac.mpy")
+    others = sum(len(files[name]) for name in files if build.in_base(name) and name != "jacdac.mpy")
     files["jacdac.mpy"] = BYTECODE + bytes(8705 - others - 4)
     [problem] = build.check_jacdac_size(files)
     assert "8704" in problem
@@ -83,13 +84,46 @@ def test_installable_libraries_mock():
     assert [folder.name for folder in build.installable(LIB)] == sorted((*V1AB_DRIVERS, "jacdac"))
 
 
+def _jacdac_files(port, folder=LIB / "jacdac"):
+    """What a board installs: every module, its port, and the files this port imports."""
+    source = (folder / f"jacdac_port_{port}.py").read_text(encoding="utf-8")
+    names = []
+    for stem in sorted(path.stem for path in folder.glob("*.py")):
+        if stem.startswith("jacdac_port_"):
+            kept = stem == f"jacdac_port_{port}"
+        elif stem.startswith(("jacdac_native", "jacdac_byteport")):
+            kept = re.search(rf"^ *(from|import) {stem}\b", source, re.M) is not None
+        else:
+            kept = True
+        if kept:
+            names.append(f"{stem}.mpy")
+    return names
+
+
+def test_each_jacdac_port_has_its_package_mock():
+    """package.json for the STeaMi, package-<port>.json for another one."""
+    folder = LIB / "jacdac"
+    ports = {path.stem[len("jacdac_port_") :] for path in folder.glob("jacdac_port_*.py")}
+    packages = {"stm32wb": folder / "package.json"}
+    packages.update((port, folder / f"package-{port}.json") for port in ports - {"stm32wb"})
+    assert build.packages(folder) == [
+        packages["stm32wb"],
+        *sorted(path for port, path in packages.items() if port != "stm32wb"),
+    ]
+    for port, package in packages.items():
+        assert build.places(package) == _jacdac_files(port)
+        urls = json.loads(package.read_text(encoding="utf-8"))["urls"]
+        assert urls == [[place, RELEASE + build.asset(place)] for place in build.places(package)]
+
+
 @pytest.mark.parametrize("name", [*V1AB_DRIVERS, "jacdac"])
 def test_mip_package_lists_every_module_mock(name):
     folder = LIB / name
-    package = folder if name == "jacdac" else folder / name.replace("-", "_")
-    expected = sorted(
-        str(source.relative_to(folder).with_suffix(".mpy")) for source in package.glob("*.py")
-    )
+    if name == "jacdac":
+        expected = _jacdac_files("stm32wb")
+    else:
+        sources = (folder / name.replace("-", "_")).glob("*.py")
+        expected = sorted(str(s.relative_to(folder).with_suffix(".mpy")) for s in sources)
     urls = json.loads((folder / "package.json").read_text())["urls"]
     assert [place for place, _ in urls] == expected
     # A release holds no folders: wsen_pads/device.mpy is wsen_pads.device.mpy there.
@@ -97,27 +131,36 @@ def test_mip_package_lists_every_module_mock(name):
 
 
 def test_no_two_files_share_an_asset_name_mock():
-    names = [build.asset(p) for folder in build.installable(LIB) for p in build.places(folder)]
+    names = [build.asset(p) for folder in build.installable(LIB) for p in build.all_places(folder)]
     assert len(names) == len(set(names))
 
 
-def test_main_writes_the_assets_and_the_jacdac_zip_mock(tmp_path):
-    # A stand-in for mpy-cross: a valid header, then its arguments.
+def _fake_mpy_cross(tmp_path):
+    """A stand-in for mpy-cross: a valid header, then its arguments."""
     cross = tmp_path / "mpy-cross"
     cross.write_text(
         "#!/usr/bin/env python3\n"
         "import sys\n"
         "args = sys.argv[1:]\n"
-        "head = b'M\\x06\\x1f\\x1f' if '-march=armv7emsp' in args else b'M\\x06\\x00\\x1f'\n"
+        f"archs = {dict(build.NATIVE.values())!r}\n"
+        "march = [a[len('-march='):] for a in args if a.startswith('-march=')]\n"
+        "head = bytes((77, 6, archs[march[0]] << 2 | 3 if march else 0, 31))\n"
         "open(args[args.index('-o') + 1], 'wb').write(head + ' '.join(args).encode())\n"
     )
     cross.chmod(cross.stat().st_mode | stat.S_IXUSR)
+    return cross
+
+
+def test_main_writes_the_assets_and_the_jacdac_zip_mock(tmp_path):
+    cross = _fake_mpy_cross(tmp_path)
     out = tmp_path / "out"
     out.mkdir()
     (out / "gone.mpy").write_bytes(b"old")
     argv = ["--mpy-cross", str(cross), "--lib", str(LIB), "--out", str(out), "--version", "v1.2.3"]
     assert build.main(argv) == 0
-    expected = {build.asset(p) for folder in build.installable(LIB) for p in build.places(folder)}
+    expected = {
+        build.asset(p) for folder in build.installable(LIB) for p in build.all_places(folder)
+    }
     assert {path.name for path in out.glob("*.mpy")} == expected
     for name, place in (
         ("wsen_pads.device.mpy", b"wsen_pads/device.py"),
@@ -126,4 +169,42 @@ def test_main_writes_the_assets_and_the_jacdac_zip_mock(tmp_path):
     ):
         assert b"-s " + place + b" " in (out / name).read_bytes()
     with zipfile.ZipFile(out / "jacdac-mpy-v1.2.3.zip") as zipped:
-        assert sorted(zipped.namelist()) == sorted(build.places(LIB / "jacdac"))
+        assert sorted(zipped.namelist()) == sorted(build.places(LIB / "jacdac" / "package.json"))
+
+
+def _library_with_two_ports(tmp_path, port_size):
+    """A small jacdac library with a second port, over frames: no byteport, no native code."""
+    folder = tmp_path / "lib" / "jacdac"
+    folder.mkdir(parents=True)
+    common = ["jacdac.mpy", "jacdac_slider.mpy"]
+    steami = [*common, "jacdac_byteport.mpy", "jacdac_native.mpy", "jacdac_port_stm32wb.mpy"]
+    other = [*common, "jacdac_port_other.mpy"]
+    for name in {*steami, *other}:
+        (folder / name).with_suffix(".py").write_text("")
+    for package, names in (("package.json", steami), ("package-other.json", other)):
+        (folder / package).write_text(json.dumps({"urls": [[n, RELEASE + n] for n in names]}))
+    cross = _fake_mpy_cross(tmp_path)
+    if port_size:
+        cross.write_text(
+            cross.read_text() + "if args[-1].endswith('jacdac_port_other.py'):\n"
+            f"    open(args[args.index('-o') + 1], 'ab').write(bytes({port_size}))\n"
+        )
+    out = tmp_path / "out"
+    argv = ["--mpy-cross", str(cross), "--lib", str(folder.parent), "--out", str(out)]
+    return argv, out, steami
+
+
+def test_a_second_port_is_built_and_left_out_of_the_steami_zip_mock(tmp_path):
+    argv, out, steami = _library_with_two_ports(tmp_path, 0)
+    assert build.main(argv) == 0
+    assert (out / "jacdac_port_other.mpy").exists()
+    with zipfile.ZipFile(out / "jacdac-mpy-dev.zip") as zipped:
+        assert sorted(zipped.namelist()) == sorted(steami)
+
+
+def test_the_base_budget_is_for_each_package_mock(tmp_path, capsys):
+    argv, _, _ = _library_with_two_ports(tmp_path, 9000)
+    assert build.main(argv) == 1
+    errors = [e for e in capsys.readouterr().out.splitlines() if e.startswith("::error::")]
+    assert len(errors) == 1
+    assert "jacdac_port_other.mpy" in errors[0] and "stm32wb" not in errors[0]

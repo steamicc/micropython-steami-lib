@@ -67,9 +67,11 @@ test-board: ## Run board tests only (buttons, LEDs, buzzer, screen)
 	$(PYTHON) -m pytest tests/ -v --port $(PORT) -s -k "board_ and hardware"
 
 .PHONY: test-jacdac-emulated
-test-jacdac-emulated: ## Run the Jacdac scenarios against the emulator (PORT = tested board, EMULATOR_PORT = second board)
+test-jacdac-emulated: ## Run the Jacdac scenarios against the emulator (PORT = tested board, EMULATOR_PORT = second board; INSTALLED=1: library already on the tested board, TIMEOUT=s: per script)
 	@test -n "$(EMULATOR_PORT)" || { echo "Set EMULATOR_PORT (see tests/jacdac_emulator/README.md)"; exit 1; }
-	$(PYTHON) -m pytest tests/test_jacdac_emulated_hardware.py --port $(PORT) --emulator-port $(EMULATOR_PORT) -v -s
+	@case "$(INSTALLED)" in ""|0|1) ;; *) echo "INSTALLED is 0 or 1, not $(INSTALLED)"; exit 1;; esac
+	$(PYTHON) -m pytest tests/test_jacdac_emulated_hardware.py --port $(PORT) --emulator-port $(EMULATOR_PORT) \
+		$(if $(filter 1,$(INSTALLED)),--jacdac-installed) $(if $(TIMEOUT),--jacdac-timeout $(TIMEOUT)) -v -s
 
 .PHONY: test-interactive-buttons
 test-interactive-buttons: ## Interactive check of the buttons on a V1c, with a human (STEP=n: one step)

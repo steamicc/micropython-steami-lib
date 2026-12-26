@@ -13,7 +13,7 @@ import yaml
 
 ROOT = Path(__file__).parent.parent
 WORKFLOWS = ROOT / ".github" / "workflows"
-PACKAGES = sorted((ROOT / "lib").glob("*/package.json"))
+PACKAGES = sorted((ROOT / "lib").glob("*/package*.json"))
 
 
 def _steps(workflow, job):

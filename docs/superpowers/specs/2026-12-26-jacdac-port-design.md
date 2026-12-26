@@ -164,4 +164,38 @@ of a port has to read and fill the queues of whole frames.
    bytes of `.mpy`.
 3. The port is chosen when the library loads, from `sys.platform`, with the one of the STeaMi as
    the default: the simulator says `webassembly` and runs that port. Each target gets its own mip
-   package file. The scenario suite takes the tested board's settings as options.
+   package file. The scenario suite takes the tested board's settings as options. Issue:
+   https://github.com/steamicc/micropython-steami-lib/issues/903.
+
+## Choice of the port
+
+`jacdac.py` holds a table `_PORTS`, from `sys.platform` to the name of a port, and imports
+`jacdac_port_<name>`. A platform that is not in the table gets `stm32wb`. The table is empty until
+another board has its port. Set aside:
+
+- trying `jacdac_port_<platform>` and falling back on an `ImportError`: no table, but one more
+  search in the file system at each start on the STeaMi, and an import that fails inside a port
+  would be taken for a port that does not exist;
+- one file name for every port, and a package that puts the right one there: nothing to choose on
+  the board, but the sources mounted from a clone would no longer run as they are.
+
+`sys.platform` names the MicroPython port, not the board: every STM32 board says `pyboard`. Two
+boards of the same MicroPython port with another wiring would need a finer choice, for example
+`sys.implementation._machine`. Neither the Pico nor the micro:bit V2 is in that case.
+
+## Adding a board
+
+1. `jacdac_port_<name>.py`: `crc16` and `Port`, over `BytePort` for a port that works byte by byte.
+   Add it to `PORTS` in `tests/test_jacdac_port_contract_mock.py`.
+2. Its line in `_PORTS`, with the value `sys.platform` has **on the board**.
+3. `lib/jacdac/package-<name>.json`: the modules, `jacdac.mpy`, this port, and `jacdac_byteport` or
+   a native file only if the port imports it. A mock test checks the names and the addresses. A pupil installs it with
+   `mpremote mip install github:steamicc/micropython-steami-lib/lib/jacdac/package-<name>.json`.
+4. Native code goes in its own file, `jacdac_native_<name>.py`, with its architecture in `NATIVE` of
+   `scripts/build_library_mpy.py`. **The simulator of the editor only leaves out
+   `jacdac_native.py`**: its build fails on any other file with viper, so the list `NON_LIVRES` of
+   `apps/editor/scripts/simulateur.mjs` in steamicc/micropython-steami-editor changes first. The
+   mock test that allows native code in one file only changes too.
+5. The scenarios, then the real modules: see "Testing another board" in
+   `tests/jacdac_emulator/README.md`.
+
