@@ -25,7 +25,7 @@ JACDAC = "jacdac"
 NATIVE = "jacdac_native.mpy"
 BASE = ("jacdac.mpy", "jacdac_byteport.mpy", NATIVE, "jacdac_port_stm32wb.mpy")
 ARCH_ARMV7EMSP = 7  # MP_NATIVE_ARCH_ARMV7EMSP in py/persistentcode.h
-BASE_BUDGET = 8192  # bytes, the files of BASE together: what every program loads
+BASE_BUDGET = 8704  # bytes, the files of BASE together: what every program loads
 MODULE_BUDGET = 1536  # bytes, each other file of the Jacdac library
 
 

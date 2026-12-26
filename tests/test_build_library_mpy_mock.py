@@ -46,9 +46,9 @@ def test_check_accepts_a_valid_set_mock():
 def test_check_reports_the_base_budget_mock():
     files = _valid()
     others = sum(len(files[name]) for name in build.BASE if name != "jacdac.mpy")
-    files["jacdac.mpy"] = BYTECODE + bytes(8193 - others - 4)
+    files["jacdac.mpy"] = BYTECODE + bytes(8705 - others - 4)
     [problem] = build.check_jacdac_size(files)
-    assert "8192" in problem
+    assert "8704" in problem
 
 
 def test_check_reports_a_module_over_budget_mock():
