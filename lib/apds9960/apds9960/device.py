@@ -98,6 +98,7 @@ from apds9960.const import (
     APDS9960_REG_WTIME,
     APDS9960_STATE_FAR,
     APDS9960_STATE_NEAR,
+    APDS9960_TIME_BLOCKED,
     APDS9960_TIME_FIFO_PAUSE,
     APDS9960_TIME_LIGHT_TIMEOUT,
 )
@@ -136,9 +137,9 @@ class APDS9960(object):
 
         self.gesture_data_ = APDS9960.GestureData()
 
-        # when the light was last known to be measured, and if a gesture blocks it since
+        # when the light was last known to be measured, and last seen blocked by a gesture
         self._light_ms = ticks_ms()
-        self._light_blocked = False
+        self._blocked_ms = None
 
         # check device id
         self.dev_id = self._read_reg(APDS9960_REG_ID)
@@ -370,24 +371,29 @@ class APDS9960(object):
         # APDS9960_TIME_LIGHT_TIMEOUT: past it, pause the engine for one measurement.
         if not self.get_gesture_mode():
             self._light_ms = ticks_ms()
-            self._light_blocked = False
+            self._blocked_ms = None
             return
-        blocked = self._light_blocked
-        self._light_blocked = True
-        if ticks_diff(ticks_ms(), self._light_ms) < APDS9960_TIME_LIGHT_TIMEOUT:
+        now, seen = ticks_ms(), self._blocked_ms
+        self._blocked_ms = now
+        if ticks_diff(now, self._light_ms) < APDS9960_TIME_LIGHT_TIMEOUT:
             return
-        # a gesture seen for the first time may have just begun: let it end
-        if blocked or not self._wait_light():
-            self._measure_light_without_gestures()
+        # not seen blocked lately: a gesture may have just begun, let it end
+        recent = seen is not None and ticks_diff(now, seen) <= APDS9960_TIME_BLOCKED
+        if not recent and self._wait_light():
+            self._blocked_ms = None
+            return
+        self._measure_light_without_gestures()
 
     def _measure_light_without_gestures(self):
         if self.get_mode() & APDS9960_BIT_GEN:
             gesture_mode = self.get_gesture_mode()
-            self.set_mode(APDS9960_MODE_GESTURE, False)
-            self.set_gesture_mode(False)
-            ready = self._wait_light()
-            self.set_gesture_mode(gesture_mode)
-            self.set_mode(APDS9960_MODE_GESTURE, True)
+            try:
+                self.set_mode(APDS9960_MODE_GESTURE, False)
+                self.set_gesture_mode(False)
+                ready = self._wait_light()
+            finally:
+                self.set_gesture_mode(gesture_mode)
+                self.set_mode(APDS9960_MODE_GESTURE, True)
             if ready:
                 return
         raise OSError("APDS9960 light data ready timeout")

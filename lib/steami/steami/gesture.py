@@ -23,9 +23,10 @@ class Gesture(Handle):
     """Hand gestures: APDS-9960, on V1a and V1b only. A V1c reports E20.
 
     Shares the chip with Light and Color. begin() turns the gesture
-    engine on without turning the light engine off; while a hand is over the
-    sensor, the light and colour readings pause. Creating it touches no
-    hardware.
+    engine on without turning the light engine off. The chip measures no light
+    while a hand is over the sensor: past half a second, a light or colour
+    reading pauses the gestures for a new measurement (0.2 s, 0.7 s at most).
+    Creating it touches no hardware.
     """
 
     NONE = "NONE"

@@ -176,6 +176,41 @@ def test_silent_chip_raises_and_gets_its_gestures_back(sensor, chip):
     assert sensor.get_mode() & GEN and sensor.get_gesture_mode()
 
 
+def test_bus_error_during_the_pause_gives_the_gestures_back(sensor, chip, device, monkeypatch):
+    both(sensor, chip)
+    chip.held = True
+    sensor.red_light()
+    chip.now += 1000
+
+    def failing_sleep(ms):
+        raise OSError("bus")
+
+    monkeypatch.setattr(device, "sleep_ms", failing_sleep)
+    with pytest.raises(OSError):
+        sensor.red_light()
+    assert chip.paused == 1
+    assert sensor.get_mode() & GEN and sensor.get_gesture_mode()
+
+
+@pytest.mark.parametrize("light_age", [100, 1000])
+def test_second_gesture_has_time_to_end_too(sensor, chip, device, monkeypatch, light_age):
+    both(sensor, chip)
+    end = 0
+
+    def sleep_ms(ms):
+        chip.now += ms
+        chip.held = chip.now < end
+
+    monkeypatch.setattr(device, "sleep_ms", sleep_ms)
+    chip.now += light_age
+    for _ in range(3):
+        chip.held, end = True, chip.now + 300
+        sensor.red_light()
+        chip.held = False
+        chip.now += 10000
+    assert chip.paused == 0
+
+
 def test_light_without_gestures_never_waits_nor_reads_more(sensor, chip):
     sensor.enable_light_sensor(False)
     chip.now += 1000
