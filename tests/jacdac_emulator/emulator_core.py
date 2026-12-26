@@ -322,12 +322,16 @@ class Emulator:
         if command == 0x2000 | INTENSITY and not any(payload):
             slot.waking.pop(index, None)
             slot.model.sleep(index)
+            registers[(index, STREAMING_SAMPLES)] = b"\x00"
+            self._stream(slot, index, now_ms)
         elif registers[(index, STATUS)] == SLEEPING and (
             command in (0x2000 | INTENSITY, 0x1000 | READING)
             or (command == 0x2000 | STREAMING_SAMPLES and any(payload))
         ):
             registers[(index, STATUS)] = INITIALIZING
             slot.waking[index] = now_ms + SLEEPERS[slot.kind][1][index]
+        elif command == 0x1000 | READING and index not in slot.waking:
+            registers[(index, STATUS)] = READY
 
     def _settle(self, slot, now_ms):
         """End the waking of the services whose time has come."""
@@ -342,7 +346,7 @@ class Emulator:
         model = slot.model
         model.true_readings = readings
         for index in readings:
-            if model.registers[(index, STATUS)] == READY:
+            if model.registers[(index, STATUS)] != SLEEPING and index not in slot.waking:
                 model.registers[(index, READING)] = readings[index]
 
     def _send_readings(self, out, now_ms):
@@ -355,6 +359,8 @@ class Emulator:
                 reading = model.registers.get((index, READING))
                 if reading is not None and not model.silent:
                     out.append((ident, index, 0x1000 | READING, reading))
+                    if index in model.true_readings and index not in slot.waking:
+                        model.registers[(index, STATUS)] = READY
                 left = model.registers[(index, STREAMING_SAMPLES)][0] - 1
                 model.registers[(index, STREAMING_SAMPLES)] = bytes((left,))
                 if left:

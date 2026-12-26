@@ -126,6 +126,11 @@ SLEEPERS = {
     "ultrasonic": (range_cm(50), {1: 100}),
 }
 
+# Awake, the real Env Sensor still tells "initializing" until a reading is asked or streamed
+# (micropython-steami-lib#896). In jacdac-c, the source of these modules, only the services of
+# jd_env.c do so: the Accelerometer and the analog sensors take their first reading themselves.
+READY_ONCE_ASKED = ("env",)
+
 # kind: (number, service classes, product id, default registers), as read on the kits.
 # The variant of the Light Sensor was not read: it has none here. For the strip, only the
 # product id was read: its registers hold the defaults of the specification.
@@ -278,7 +283,8 @@ class ModuleModel:
 
     def wake(self, index):
         """The service has finished waking: its readings are true from now on."""
-        self.registers[(index, STATUS)] = READY
+        if self.kind not in READY_ONCE_ASKED:
+            self.registers[(index, STATUS)] = READY
         self.registers[(index, READING)] = self.true_readings[index]
 
     def event(self, index, code, payload=b""):

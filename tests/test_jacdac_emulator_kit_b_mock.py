@@ -57,9 +57,33 @@ def test_env_sensor_sleeps_until_it_is_woken():
     ask(emu, ident, 2, WAKE, 20, b"\x01")
     assert ask(emu, ident, 1, READ, 128) == []
     assert ask(emu, ident, 1, STATUS, 128) == [b"\x01\x00\x00\x00"]
-    assert ask(emu, ident, 2, STATUS, 129) == [b"\x00\x00\x00\x00"]  # humidity: 109 ms
-    assert ask(emu, ident, 1, STATUS, 195) == [b"\x00\x00\x00\x00"]  # temperature: 175 ms
-    assert len(ask(emu, ident, 1, READ, 196)) == 1
+    assert len(ask(emu, ident, 2, READ, 129)) == 1  # humidity: 109 ms
+    assert ask(emu, ident, 1, READ, 194) == []
+    assert len(ask(emu, ident, 1, READ, 195)) == 1  # temperature: 175 ms
+
+
+def test_env_sensor_is_ready_only_once_a_reading_is_asked():
+    emu = Emulator()
+    ident = plug(emu, "env")
+    ask(emu, ident, 1, WAKE, 0, b"\x01")
+    ask(emu, ident, 2, WAKE, 0, b"\x01")
+    assert ask(emu, ident, 1, STATUS, 4000) == [b"\x01\x00\x00\x00"]
+    run(emu, "climate %s 30 80" % ident, 4000)
+    assert ask(emu, ident, 1, READ, 4001) == [struct.pack("<i", 30 * 1024)]
+    assert ask(emu, ident, 1, STATUS, 4002) == [b"\x00\x00\x00\x00"]
+    assert ask(emu, ident, 2, STATUS, 4003) == [b"\x01\x00\x00\x00"]  # not asked yet
+    ask(emu, ident, 1, WAKE, 4010, b"\x00")
+    ask(emu, ident, 1, WAKE, 4020, b"\x01")
+    assert ask(emu, ident, 1, STATUS, 8000) == [b"\x01\x00\x00\x00"]  # to ask again
+
+
+def test_a_streamed_reading_makes_the_env_sensor_ready():
+    emu = Emulator()
+    ident = plug(emu, "env")
+    ask(emu, ident, 1, 0x2003, 0, b"\x02")
+    assert ask(emu, ident, 1, STATUS, 190) == [b"\x01\x00\x00\x00"]
+    emu.due(204)
+    assert ask(emu, ident, 1, STATUS, 205) == [b"\x00\x00\x00\x00"]
 
 
 def test_a_reading_asked_wakes_the_accelerometer_and_answers_zeros_meanwhile():
@@ -86,6 +110,21 @@ def test_a_streaming_request_of_a_sleeping_sensor_sends_no_missing_reading():
     ask(emu, ident, 1, 0x2003, 0, b"\x03")
     sent = [t for t in range(1, 600) for p in other(emu.due(t)) if p[2] == READ]
     assert sent == [204, 306]  # the one due at 102 ms is skipped: awake at 175 ms only
+
+
+@pytest.mark.parametrize("kind", ["accelerometer", "env", "moisture"])
+def test_sleep_ends_the_stream_and_the_sensor_can_wake_again(kind):
+    emu = Emulator()
+    ident = plug(emu, kind)
+    ask(emu, ident, 1, 0x2003, 0, b"\x09")
+    emu.due(204)
+    ask(emu, ident, 1, WAKE, 210, b"\x00")
+    assert [p for t in range(211, 700) for p in other(emu.due(t)) if p[2] == READ] == []
+    assert ask(emu, ident, 1, STATUS, 700) == [b"\x03\x00\x00\x00"]
+    assert ask(emu, ident, 1, 0x1003, 701) == [b"\x00"]
+    ask(emu, ident, 1, WAKE, 710, b"\x01")
+    reading = ask(emu, ident, 1, READ, 1000)
+    assert reading and any(reading[0])
 
 
 def test_a_restart_puts_the_sensor_back_to_sleep_and_keeps_the_room():
@@ -228,6 +267,20 @@ def test_library_reads_the_climate(rig):  # noqa: F811
     rig.cmd("climate %s 26.5 85" % ident)
     rig.discover()
     sensor = rig.jd.EnvSensor()
+    assert sensor.temperature() == pytest.approx(26.5, abs=0.01)
+    assert sensor.humidity() == pytest.approx(85, abs=0.01)
+
+
+def test_library_reads_the_climate_after_the_supply_was_cut(rig):  # noqa: F811
+    ident = rig.plug("env")
+    rig.cmd("climate %s 26.5 85" % ident)
+    rig.discover()
+    sensor = rig.jd.EnvSensor()
+    assert sensor.temperature() == pytest.approx(26.5, abs=0.01)
+    rig.cmd("unplug " + ident)
+    advance(rig, 2500)
+    rig.cmd("replug %s cold" % ident)
+    advance(rig, 50)
     assert sensor.temperature() == pytest.approx(26.5, abs=0.01)
     assert sensor.humidity() == pytest.approx(85, abs=0.01)
 
