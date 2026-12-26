@@ -55,6 +55,8 @@ class LIS2MDL(object):
         self._temp_offset = 0.0
         self._temp_base_offset = LIS2MDL_TEMP_OFFSET
 
+        self._end_measurement()
+
         # Perform a soft reset to ensure the sensor starts in a known state.
         self._write_reg(LIS2MDL_CFG_REG_A, 0x20)  # SOFT_RST=1 (not 0x10)
         sleep_ms(10)  # Small delay for reset to complete
@@ -201,6 +203,16 @@ class LIS2MDL(object):
     ##
     # --- READ functions ---
     ##
+
+    def _end_measurement(self):
+        """Go idle and leave a running measurement the time to end.
+
+        A soft reset during a measurement makes the next temperature wrong,
+        up to 280 °C on a board.
+        """
+        if not self.is_idle():
+            self.set_mode("idle")
+            sleep_ms(10)
 
     def _ensure_data(self):
         """Trigger a single conversion if the sensor is in idle mode."""
@@ -692,6 +704,7 @@ class LIS2MDL(object):
         SOFT_RST (bit5) in CFG_REG_A.
         The bit auto-clears; after reset, the sensor returns to default values (idle mode expected).
         """
+        self._end_measurement()
         r = self._read_reg(LIS2MDL_CFG_REG_A)
         r |= 1 << 5  # SOFT_RST
         self._write_reg(LIS2MDL_CFG_REG_A, r)
