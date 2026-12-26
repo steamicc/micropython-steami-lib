@@ -27,8 +27,11 @@ def frame_end(buf: bytes | bytearray, start: int, n: int) -> int:
 
 
 class BytePort:
-    # A port over it sets `_find_end` (staticmethod: frame_end above, or a faster
-    # one) and, in start(), `_uart`.
+    # A port over it sets `_uart` in start(), and may put a faster function in the
+    # place of frame_end.
+    _uart: "UART"
+    _find_end = staticmethod(frame_end)
+
     def __init__(self) -> None:
         self._rx = bytearray()
         self._at = -1  # where the reading under way goes on in _rx, -1: none
