@@ -6,6 +6,7 @@ from jacdac import Module, sleep_ms, ticks_diff, ticks_ms
 
 _INTENSITY = 0x001  # 1: measure, 0: sleep
 _STATUS = 0x103  # 0: ready, 1: initializing, 3: sleeping
+_GET_READING = 0x1101
 _WAKE_MS = 500  # 175 ms at most seen on the kit
 _SETTLE_MS = 200  # the first forces are too small, and ready may be told too early
 
@@ -30,6 +31,8 @@ class SensorModule(Module):
                 if ticks_diff(ticks_ms(), start) > _WAKE_MS:
                     self._awake = i  # the next ones are not asked
                     return False  # tried again at the next call
+                # The Env Sensor stays "initializing" until a reading is asked: the answer is dropped.
+                service.command(_GET_READING)
                 sleep_ms(20)
         self._awake = 255
         sleep_ms(max(20, _SETTLE_MS - ticks_diff(ticks_ms(), start)))

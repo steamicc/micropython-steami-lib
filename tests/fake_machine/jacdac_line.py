@@ -316,15 +316,27 @@ class SleepingSensor(FakeJacdacDevice):
 
     Asleep, it answers `stale` (None: nothing) and tells no event. Its intensity
     register (0x001) wakes it; it measures `wake_ms` later. Times seen on the kit:
-    70 ms for the Accelerometer, 175 ms for the Env Sensor.
+    70 ms for the Accelerometer, 175 ms for the Env Sensor. With `ready_once_asked`
+    it still tells "initializing" until a reading is asked, as the real Env Sensor.
     """
 
-    def __init__(self, clock, id_hex, services, registers, stale=None, wake_ms=175):
+    def __init__(
+        self,
+        clock,
+        id_hex,
+        services,
+        registers,
+        stale=None,
+        wake_ms=175,
+        ready_once_asked=False,
+    ):
         super().__init__(id_hex, services, registers)
         self._clock = clock
         self._stale = stale
         self._wake_ms = wake_ms
         self._woken = {}  # service index -> ticks_ms of the wake-up
+        self._ready_once_asked = ready_once_asked
+        self._asked = set()  # the services whose reading was asked while awake
 
     def awake(self, index=1):
         since = self._woken.get(index)
@@ -339,12 +351,15 @@ class SleepingSensor(FakeJacdacDevice):
                 else:
                     self._woken.pop(index, None)
             elif reg == 0x1103:
-                status = 0 if self.awake(index) else 1 if index in self._woken else 3
+                asked = index in self._asked or not self._ready_once_asked
+                status = 0 if self.awake(index) and asked else 1 if index in self._woken else 3
                 return [frame(self.id, 0x00, index, reg, bytes((status, 0, 0, 0)))]
             elif reg == 0x1101 and not self.awake(index):
                 if self._stale is None:
                     return []
                 return [frame(self.id, 0x00, index, reg, self._stale)]
+            elif reg == 0x1101:
+                self._asked.add(index)
         return super().handle(data)
 
 
