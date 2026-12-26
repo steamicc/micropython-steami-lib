@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.89.2](https://github.com/steamicc/micropython-steami-lib/compare/v0.89.1...v0.89.2) (2026-12-26)
+
+### Bug Fixes
+
+* **jacdac:** Ask a sensor for a reading to make it ready. ([#897](https://github.com/steamicc/micropython-steami-lib/issues/897)) ([336a5e8](https://github.com/steamicc/micropython-steami-lib/commit/336a5e8db99e60955ef621ab81fac4956ea2add8))
+
 ## [0.89.1](https://github.com/steamicc/micropython-steami-lib/compare/v0.89.0...v0.89.1) (2026-12-26)
 
 ### Bug Fixes
