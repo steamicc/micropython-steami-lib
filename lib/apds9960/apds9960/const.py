@@ -14,6 +14,9 @@ APDS9960_DEV_ID = [0xAB, 0x9C, 0xA8, -0x55]
 # APDS9960 times (FIFO pause in milliseconds)
 APDS9960_TIME_FIFO_PAUSE = const(30)
 
+# longest wait for a light measurement, and longest real gesture, in ms
+APDS9960_TIME_LIGHT_TIMEOUT = const(500)
+
 # APDS9960 register addresses
 APDS9960_REG_ENABLE = const(0x80)
 APDS9960_REG_ATIME = const(0x81)
