@@ -1,0 +1,239 @@
+"""The contract of a Jacdac port, checked on every port that runs on the PC.
+
+Specification: docs/superpowers/specs/2026-12-26-jacdac-port-design.md. A port is
+added to PORTS with the function that makes its module and its line.
+"""
+
+import pytest
+
+from tests.fake_machine import jacdac_port
+from tests.fake_machine.jacdac_line import (
+    FakeClock,
+    FakeJacdacDevice,
+    FakeLine,
+    crc16,
+    frame,
+)
+
+LIGHT = 0x17DC9A1C
+KEY = "0102030405060708"
+FRAME_MAX = 252  # 12 bytes of header, 240 of packets
+
+
+def _fake(**options):
+    line = FakeLine(FakeClock())
+    return line, jacdac_port, jacdac_port.Port(line, **options)
+
+
+PORTS = {"fake": _fake, "fake, no background": lambda: _fake(has_background=False)}
+
+
+@pytest.fixture(params=PORTS)
+def rig(request):
+    line, module, port = PORTS[request.param]()
+    port.start()
+    return line, module, port
+
+
+def received(port):
+    """Every frame waiting, as the library reads them."""
+    buf = bytearray(FRAME_MAX)
+    out = []
+    while n := port.poll(buf):
+        out.append(bytes(buf[:n]))
+    return out
+
+
+def report(value, payload=b"\x2a\x00"):
+    return frame(bytes.fromhex(KEY), 0x00, 1, 0x1100 | value, payload)
+
+
+def answers(line, port):
+    """What came back, the time for a queued frame to leave."""
+    line.clock.sleep_ms(10)
+    return received(port)
+
+
+def get_frame():
+    return frame(bytes.fromhex(KEY), 0x01, 1, 0x1101)
+
+
+def test_poll_returns_0_and_leaves_the_buffer_when_nothing_came(rig):
+    _, _, port = rig
+    buf = bytearray(b"\xa5" * FRAME_MAX)
+    assert port.poll(buf) == 0
+    assert buf == b"\xa5" * FRAME_MAX
+
+
+def test_poll_gives_the_frames_one_by_one_in_order(rig):
+    line, _, port = rig
+    line.inject(report(1))
+    line.inject(report(2))
+    assert received(port) == [report(1), report(2)]
+    assert received(port) == []
+
+
+def test_poll_writes_nothing_after_the_frame(rig):
+    line, _, port = rig
+    line.inject(report(1))
+    buf = bytearray(b"\xa5" * FRAME_MAX)
+    n = port.poll(buf)
+    assert buf[:n] == report(1)
+    assert buf[n:] == b"\xa5" * (FRAME_MAX - n)
+
+
+def test_a_frame_that_comes_between_two_polls_waits_for_the_next_reading(rig):
+    line, _, port = rig
+    buf = bytearray(FRAME_MAX)
+    line.inject(report(1))
+    assert port.poll(buf) == len(report(1))
+    line.inject(report(2))
+    assert port.poll(buf) == 0  # a busy line does not hold the program
+    assert received(port) == [report(2)]
+
+
+def test_a_reading_left_before_its_end_loses_nothing(rig):
+    line, _, port = rig
+    buf = bytearray(FRAME_MAX)
+    line.inject(report(1))
+    line.inject(report(2))
+    assert port.poll(buf) == len(report(1))  # then the library stops: an error in a handler
+    line.inject(report(3))
+    assert received(port) + received(port) == [report(2), report(3)]
+
+
+def test_poll_drops_a_frame_with_a_wrong_crc(rig):
+    line, _, port = rig
+    bad = bytearray(report(1))
+    bad[-1] ^= 0xFF
+    line.inject(bytes(bad))
+    line.inject(report(2))
+    assert received(port) == [report(2)]
+
+
+def test_poll_drops_a_cut_frame(rig):
+    line, _, port = rig
+    line.inject(report(1)[:-3])
+    line.inject(report(2))
+    assert received(port) == [report(2)]
+
+
+def test_poll_gives_the_longest_frame(rig):
+    line, _, port = rig
+    longest = frame(bytes.fromhex(KEY), 0x00, 1, 0x1101, bytes(range(236)))
+    assert len(longest) == FRAME_MAX
+    line.inject(longest)
+    assert received(port) == [longest]
+
+
+def test_poll_drops_a_frame_longer_than_the_buffer(rig):
+    line, _, port = rig
+    too_long = frame(bytes.fromhex(KEY), 0x00, 1, 0x1101, bytes(240))
+    assert len(too_long) > FRAME_MAX
+    line.inject(too_long)
+    line.inject(report(2))
+    assert received(port) == [report(2)]
+
+
+def test_the_answer_to_a_sent_frame_is_received(rig):
+    line, _, port = rig
+    line.plug(FakeJacdacDevice(KEY, [LIGHT], {0x101: b"\x2a\x00"}), announce=False)
+    port.send(get_frame())
+    # Among others: the announce of the module, and the frame sent if the port hears it.
+    assert answers(line, port).count(report(1)) == 1
+
+
+def test_a_sent_buffer_can_be_changed_at_once(rig):
+    line, _, port = rig
+    line.plug(FakeJacdacDevice(KEY, [LIGHT], {0x101: b"\x2a\x00"}), announce=False)
+    data = bytearray(get_frame())
+    port.send(data)
+    data[:] = bytes(len(data))
+    assert answers(line, port).count(report(1)) == 1
+
+
+def test_a_background_frame_is_sent_too(rig):
+    line, _, port = rig
+    line.plug(FakeJacdacDevice(KEY, [LIGHT], {0x101: b"\x2a\x00"}), announce=False)
+    port.send(get_frame(), background=True)
+    assert answers(line, port).count(report(1)) == 1
+
+
+def test_the_line_is_not_busy_once_everything_is_read(rig):
+    line, _, port = rig
+    line.inject(report(1))
+    received(port)
+    assert port.busy() is False
+
+
+def test_a_cut_frame_does_not_keep_the_line_busy(rig):
+    line, _, port = rig
+    line.inject(report(1)[:-3])
+    received(port)
+    assert port.busy() is False
+
+
+def test_the_background_callback_runs_about_every_period(rig):
+    line, _, port = rig
+    calls = []
+    told = port.background(lambda: calls.append(line.clock.ticks_ms()), 50)
+    line.clock.sleep_ms(1000)
+    assert told is True or told is False
+    if told:
+        assert 18 <= len(calls) <= 21
+    else:
+        assert calls == []
+
+
+def test_the_background_callback_is_not_entered_twice(rig):
+    line, _, port = rig
+    depth = 0
+    deepest = 0
+
+    def callback():
+        nonlocal depth, deepest
+        depth += 1
+        deepest = max(deepest, depth)
+        line.clock.sleep_ms(200)
+        depth -= 1
+
+    told = port.background(callback, 50)
+    line.clock.sleep_ms(500)
+    assert deepest == (1 if told else 0)
+
+
+def test_device_id_is_8_bytes_and_does_not_change(rig):
+    _, _, port = rig
+    assert isinstance(port.device_id(), bytes)
+    assert len(port.device_id()) == 8
+    assert port.device_id() == port.device_id()
+
+
+def test_crc16_covers_the_given_range_only(rig):
+    _, module, _ = rig
+    data = b"\xff" + b"123456789" + b"\xff"
+    assert module.crc16(data, 1, 10) == 0x29B1  # check value of CRC-16/CCITT-FALSE
+    assert module.crc16(bytearray(report(1)), 2, len(report(1))) == crc16(report(1)[2:])
+
+
+# -- what only the fake port has: the means of a test
+
+
+def test_the_fake_port_records_what_is_sent():
+    _, _, port = _fake()
+    port.send(b"one")
+    port.send(b"two", background=True)
+    assert port.sent == [(b"one", False), (b"two", True)]
+
+
+def test_the_fake_port_is_busy_when_told():
+    _, _, port = _fake()
+    port.receiving = True
+    assert port.busy() is True
+
+
+def test_start_twice_is_an_error_of_the_test():
+    _, _, port = _fake()
+    port.start()
+    with pytest.raises(AssertionError):
+        port.start()

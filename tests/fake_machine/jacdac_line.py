@@ -364,13 +364,18 @@ class SleepingSensor(FakeJacdacDevice):
 
 
 class FakeLine:
-    """The Jacdac cable, its modules, and the board's UART and TX pin on it."""
+    """The Jacdac cable, its modules, and the board's UART and TX pin on it.
+
+    A jacdac_port.Port made on the line takes the place of the UART: it sets
+    `port`, and gets whole frames.
+    """
 
     def __init__(self, clock):
         self.clock = clock
         clock.line = self
         self.log = []
         self.devices = []
+        self.port = None
         self.uart = FakeUart(self)
         self.tx = FakeTxPin(self)
         _lines[:] = [self]
@@ -386,6 +391,9 @@ class FakeLine:
         self.devices.remove(device)
 
     def inject(self, data, break_byte=True):
+        if self.port is not None:
+            self.port.deliver(data)
+            return
         if break_byte:
             self.uart.rx.extend(b"\x00")
         self.uart.rx.extend(data)
@@ -400,8 +408,9 @@ class FakeLine:
         for _ in range(repeats):
             self.inject(data)
 
-    def transmit(self, data):
-        self.inject(data)
+    def transmit(self, data, echo=True):
+        if echo:  # the UART hears what it sends
+            self.inject(data)
         for device in list(self.devices):
             for answer in device.handle(data):
                 self.inject(answer)
@@ -412,6 +421,8 @@ class FakeLine:
             if device.last_announce is None or now - device.last_announce >= 500:
                 self.inject(device.announce())
                 device.last_announce = now
+        if self.port is not None:
+            self.port.tick()
 
 
 class _WireSide:
