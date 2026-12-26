@@ -1,0 +1,167 @@
+# Jacdac ports: one library, one file per board
+
+Date: 2026-12-26. Step 1 of 3 (see "Steps"). Issue:
+https://github.com/steamicc/micropython-steami-lib/issues/899.
+
+## Intent
+
+`lib/jacdac` drives the Jacdac modules from a STeaMi. It should also run on other MicroPython
+boards (Raspberry Pi Pico, micro:bit V2) and in the simulator of python.steami.cc, by writing one
+file per target: the **port**, through which every access to the line goes. The bus, the modules,
+their messages (J01, J02, J03...) and the API of the pupils stay the same everywhere.
+
+## Goals
+
+- A contract small enough for a port written over a C driver, and for one that works byte by byte.
+- No change on the STeaMi: same frames, same breaks, same announces, same messages.
+- A test suite of the contract that every port able to run on the PC passes.
+
+## Non-goals
+
+- A port for another board. This document only checks that the contract fits them.
+- A new API for the pupils, or a way for them to choose the port.
+
+## Starting point
+
+Read in `lib/jacdac` at v0.89.2:
+
+- `jacdac.py` opens `UART(1, 1000000)` and the pins `JACDAC_DATA_TX`/`JACDAC_DATA_RX`, changes the
+  mode of TX around each frame, and holds the address of GPIOB_MODER for its plain-Python fallback.
+- `jacdac_native.py` holds the addresses of SysTick, GPIOB_MODER and USART1. `send_bytes()` sends
+  the bytes **and** the final break in one viper call: with the line idle for 63 µs in between,
+  modules restarted (micropython-steami-lib#849).
+- Before a frame, the bus reads what came, and waits at most 3 times 100 µs while bytes keep
+  coming. It then sends, **even if the line is still busy**.
+- Interrupts are off while a frame leaves, except for the client announce sent in the background:
+  the REPL UART would lose bytes and `mpremote` would hang (micropython-steami-lib#784).
+
+Read in microsoft/pxt-jacdac (commit 0fb1a4d6), the C code of the micro:bit:
+
+- `jdlow.c` checks the CRC of what it receives and tries again by itself, after a random delay,
+  when the line is taken. `hw.cpp` makes the breaks.
+- `app.cpp` has a short queue of frames to send (the next ones are dropped when it is full) and one
+  of frames received. Its queue takes a whole frame as it is, with the CRC it holds.
+- The C code only gives the rhythm of the announces. The TypeScript code builds them.
+
+## Contract
+
+A port is a module with a function `crc16` and a class `Port`.
+
+| Name | Role |
+| --- | --- |
+| `crc16(buf, start, end)` | CRC-16/CCITT-FALSE of `buf[start:end]`, with the fastest code of the target |
+| `Port.start()` | Starts the line. Called once, before anything else |
+| `Port.send(frame, background=False)` | Sends one whole frame, CRC included. The port adds the breaks |
+| `Port.poll(buf)` | Copies the next valid frame to the start of `buf` and returns its length, 0 if there is none |
+| `Port.busy()` | `True` while bytes that `poll()` has not taken yet have come from the line |
+| `Port.device_id()` | The Jacdac id of the board: 8 bytes, always the same |
+| `Port.background(callback, period_ms)` | Has `callback()` called about every `period_ms`, and returns `True`. `False` if the port cannot |
+
+The contract is at the level of **frames**. A byte, a break or a pin never crosses it.
+
+### Sending
+
+- `send()` never raises because of the state of the line, and tells nothing about the delivery.
+  Jacdac gives no such guarantee: only an acknowledged set or the answer to a get does.
+- It may return before the frame has left (queue of a C driver). The caller may change `frame` as
+  soon as it returns.
+- `background=True` marks a frame that must not hold up the rest of the board. On the STeaMi,
+  interrupts then stay on. The library gives it for its client announce, and for nothing else: a
+  frame sent by the event handler of a module, which also runs in the background, has `False`.
+- TX is released between two frames (open drain with a pull-up on the STeaMi).
+- On the STeaMi: a start break, 35 µs, the bytes at 1 Mbaud, then at once a final break of 12 µs. No
+  restart was seen with 10 µs or less before the final break, some were with 63 µs.
+
+### Receiving
+
+- `poll()` only gives whole frames whose CRC is right, one per call, in the order of arrival, and
+  writes nothing in `buf` after the frame.
+- `buf` holds at least 252 bytes, the longest Jacdac frame: 12 bytes of header and 240 of packets.
+  A longer frame is dropped.
+- `poll()` never waits. It allocates nothing when no byte came, which is the usual case.
+- The library calls it until it returns 0. A port returns 0 once it has given what had come at the
+  first of these calls, so that a busy line cannot hold the program. If the library stops before
+  the 0 (an error in a handler), the frames left are given by the next calls.
+- `busy()` does not count the bytes of an unfinished frame that `poll()` already took: a cut frame
+  must not delay the next one sent.
+- The port may give back the frames it sent (a UART hears them) or not (a C driver). The library
+  ignores them.
+
+### Background
+
+- The callback runs where Python code may allocate memory, never in a hard interrupt, and never
+  inside itself. It may run in the middle of a call of the port made by the program: the library
+  sees it and does not enter the port a second time.
+- A call may be late or skipped. The library measures the time itself.
+- A port that returns `False` leaves the reading of the line and the client announces, every
+  500 ms, to the moments when the program uses the library. The library does not do this yet: it
+  comes with the first port that needs it.
+
+## Decisions
+
+**The library computes the CRC of what it sends, the port checks the CRC of what it receives.** The
+library needs the CRC of a set, because the acknowledgement carries it. The C driver of the
+micro:bit sends a whole frame as it is, and drops the bad ones before they reach Python. Computing
+it in the port on both sides would need `send()` to give it back. As the fastest `crc16` depends on
+the target (viper, C), the port supplies the function.
+
+**The port deals with the line, the bus with the answers.** Trying again after a collision needs
+delays of some 100 µs, out of reach of Python, and the C driver does it already. The bus only sends
+again a get or a set left without an answer (3 tries, as today). The port of the STeaMi does not
+detect collisions, before or after this work.
+
+**A line still busy after the wait does not stop a frame on the STeaMi.** The bus keeps its
+short wait, with `busy()`, then calls `send()`: that is today's behaviour. A port may do better and
+hold or drop the frame. The C driver of the micro:bit can always answer `False` to `busy()`. The
+Arduino library has the same function, `JacdacPort::receiving()`.
+
+**`poll(buf)` fills a buffer of the caller**, as `readinto()` does. Set aside:
+
+- returning a `bytes` object: one allocation per frame, and a C driver would have to make it;
+- returning a `memoryview`: also an object per frame, over bytes the port may overwrite;
+- calling a function for each frame: it would run in a context the port chooses.
+
+**`background` is an argument of `send()`**, not a state of the port. A flag set by the port around
+the callback would also cover the frames sent by the event handlers, which turn interrupts off
+today.
+
+**`crc16` is a function of the module, not a method.** `pack_frame()` is a function too and needs it
+without a bus, and a port can hand over its viper or C function as it is.
+
+## Fit for the other targets
+
+Read in their code or documentation only, nothing was run.
+
+| | STeaMi | Pico | micro:bit V2 |
+| --- | --- | --- | --- |
+| Works on | bytes | bytes | frames, in C |
+| `crc16` | viper | viper | C, or Python |
+| Collisions | not detected | up to its port | tried again in C |
+| `busy()` | bytes waiting | bytes waiting | always `False` |
+
+The micro:bit needs a firmware built with this C code. Its functions called from TypeScript do not
+fit: `__physGetPacket()` cuts a frame into packets, and the CRC is not computed again. The C module
+of a port has to read and fill the queues of whole frames.
+
+## Tests
+
+- `tests/fake_machine/jacdac_port.py`: a port that works on frames, plugged on the simulated line
+  of `jacdac_line.py` with its modules. Like a C driver, it does not give back what it sends.
+- `tests/test_jacdac_port_contract_mock.py`: the contract, run on each port of its table `PORTS`.
+  The port of the STeaMi joins it in step 2.
+- Not checked on the PC: the timing of the breaks, and the memory `poll()` allocates. Both are
+  measured on a board in step 2.
+
+## Steps
+
+1. This document and the fake port. `lib/` does not change.
+2. `jacdac_port_stm32wb.py` takes the hardware out of `jacdac.py`, over `jacdac_byteport.py`, the
+   base of the ports that work byte by byte (CRC in Python, cutting into frames).
+   `jacdac_native.py` stays the only file with viper code: the simulator leaves it out, and its
+   build fails if another file has some. The emulator of `tests/jacdac_emulator/` borrows functions
+   of `jacdac.py` that move, and counts the bad CRCs: it stays below the contract, on the bytes, and
+   takes them from the new files, with the same timing. The size limit covers these four files together: 8192
+   bytes of `.mpy`.
+3. The port is chosen when the library loads, from `sys.platform`, with the one of the STeaMi as
+   the default: the simulator says `webassembly` and runs that port. Each target gets its own mip
+   package file. The scenario suite takes the tested board's settings as options.
