@@ -8,16 +8,12 @@ and lib/jacdac to the board, then run `jacdac_emulator.run()`.
 from emulator_core import NOTHING, PROTOCOL, Emulator, LineReader, Output
 from jacdac import (
     Bus,
-    Pin,
-    frame_end,
     iter_packets,
     pack_frame,
-    pause,
-    send_bytes,
-    sleep_us,
     ticks_diff,
     ticks_ms,
 )
+from jacdac_port_stm32wb import Port, frame_end
 
 # A const() name with a leading underscore is not exported by jacdac on the board.
 _KEEP = 512
@@ -27,35 +23,33 @@ READ_MAX = 256  # characters read from stdin in one turn
 
 
 class EmulatorBus(Bus):
-    """The library Bus, but every whole frame goes to the emulator, and nothing is sent by it."""
+    """The library Bus, but every whole frame goes to the emulator, and nothing is sent by it.
 
-    def __init__(self, uart, tx, emulator):
-        super().__init__(uart, tx)
+    It reads the bytes of the port itself, below its contract: it counts the broken frames.
+    """
+
+    def __init__(self, port, emulator):
+        super().__init__(port)
+        self._uart = port._uart
+        self._rx = bytearray()
         self._emulator = emulator
         self.last_rx = ticks_ms()
         self.now_ms = 0  # the emulator's clock, set by step(): not the ticks
         self._dirty = False
 
     def _write(self, frame):
-        # Bus._write without disable_irq(): the REPL UART (LPUART1, no FIFO) would lose the
-        # command characters arriving during a frame. The cut only mitigates KittenBot module
-        # restarts (issue #784), which the emulator does not have. A PC test compares the two.
-        for _ in range(3):  # let a frame being received end first
-            self.poll()
-            if not self._uart.any():
-                break
-            sleep_us(100)
-        tx = self._tx
-        tx.init(Pin.ALT, Pin.PULL_UP, value=0, alt=Pin.AF7_USART1)
-        self._uart.sendbreak()
-        pause(35, 0)
-        send_bytes(self._uart, frame, len(frame))  # and the final break
-        tx.init(Pin.ALT_OPEN_DRAIN, Pin.PULL_UP, alt=Pin.AF7_USART1)
+        # As a background frame, without disable_irq(): the REPL UART (LPUART1, no FIFO) would
+        # lose the command characters arriving during a frame. The cut only mitigates KittenBot
+        # module restarts (issue #784), which the emulator does not have. A PC test compares
+        # the two.
+        Bus._write(self, frame, True)
 
     def _poll(self):
-        if self._uart.any():
+        n = self._uart.any()
+        if n:
             self.last_rx = ticks_ms()
-        Bus._poll(self)
+            self._rx.extend(self._uart.read(n))
+            self._scan()
 
     def _scan(self):
         buf = self._rx
@@ -143,13 +137,10 @@ def run():
     import select
     import sys
 
-    from machine import UART, Pin
-
-    uart = UART(1, 1000000, rxbuf=4096, timeout=0)
-    tx = Pin("JACDAC_DATA_TX", Pin.ALT_OPEN_DRAIN, Pin.PULL_UP, alt=Pin.AF7_USART1)
-    Pin("JACDAC_DATA_RX", Pin.ALT, Pin.PULL_UP, alt=Pin.AF7_USART1)
+    port = Port()
+    port.start()
     emulator = Emulator()
-    bus = EmulatorBus(uart, tx, emulator)
+    bus = EmulatorBus(port, emulator)
     reader = LineReader()
     output = Output()
     poller = select.poll()

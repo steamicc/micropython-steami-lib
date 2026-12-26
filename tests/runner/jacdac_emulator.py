@@ -15,6 +15,8 @@ PROJECT_ROOT = Path(__file__).parent.parent.parent
 # Sources the board program needs, flat at the root of the mounted folder.
 SOURCES = (
     PROJECT_ROOT / "lib" / "jacdac" / "jacdac.py",
+    PROJECT_ROOT / "lib" / "jacdac" / "jacdac_byteport.py",
+    PROJECT_ROOT / "lib" / "jacdac" / "jacdac_port_stm32wb.py",
     PROJECT_ROOT / "lib" / "jacdac" / "jacdac_native.py",
     PROJECT_ROOT / "tests" / "jacdac_emulator" / "jacdac_model.py",
     PROJECT_ROOT / "tests" / "jacdac_emulator" / "emulator_core.py",

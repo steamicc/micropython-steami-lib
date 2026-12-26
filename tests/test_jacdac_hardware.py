@@ -6,6 +6,7 @@ whose module is not on the bench is skipped. The ring is always switched off.
 """
 
 import random
+import sys
 from pathlib import Path
 
 import pytest
@@ -291,6 +292,7 @@ def test_native_functions_match_the_reference_hardware(mpremote_bridge_module):
     rng = random.Random(772)
     buffers = [bytes(rng.randrange(256) for _ in range(rng.randrange(13, 81))) for _ in range(100)]
     reference = load_jacdac(native=False)
+    port = sys.modules["jacdac_port_stm32wb"]
     try:
         buffers += [
             reference.pack_frame(
@@ -298,9 +300,7 @@ def test_native_functions_match_the_reference_hardware(mpremote_bridge_module):
             )
             for n in range(0, 40, 4)
         ]
-        expected = [
-            [reference.crc16(b, 0, len(b)), reference.frame_end(b, 0, len(b))] for b in buffers
-        ]
+        expected = [[port.crc16(b, 0, len(b)), port.frame_end(b, 0, len(b))] for b in buffers]
     finally:
         cleanup_jacdac()
     script = (
@@ -309,3 +309,31 @@ def test_native_functions_match_the_reference_hardware(mpremote_bridge_module):
         "result = [[crc16(b, 0, len(b)), frame_end(b, 0, len(b))] for b in buffers]\n"
     )
     assert mpremote_bridge_module.run_raw_script(script, mount_dir=JACDAC) == expected
+
+
+def test_a_poll_with_nothing_new_leaves_the_heap_alone_hardware(mpremote_bridge_module):
+    """MicroPython takes the frame of a function from the heap above 11 words, and gives it
+    back at the end: the heap is read from inside the poll, in the place of UART.any()."""
+    script = (
+        "import gc, jacdac\n"
+        "class Uart:\n"
+        "    def any(self):\n"
+        "        global inside\n"
+        "        inside = gc.mem_alloc()\n"
+        "        return 0\n"
+        "port = jacdac._port.Port()\n"
+        "port._uart = Uart()\n"
+        "bus = jacdac.Bus(port)\n"
+        "gc.disable()\n"
+        "result = []\n"
+        "for _ in range(5):\n"
+        "    before = gc.mem_alloc()\n"
+        "    port._uart.any()\n"
+        "    alone = inside - before\n"
+        "    before = gc.mem_alloc()\n"
+        "    bus.poll()\n"
+        "    result.append(inside - before - alone)\n"
+        "gc.enable()\n"
+        "result = result[1:]\n"
+    )
+    assert mpremote_bridge_module.run_raw_script(script, mount_dir=JACDAC) == [0] * 4

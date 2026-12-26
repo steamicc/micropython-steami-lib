@@ -1,5 +1,5 @@
 # The hot paths of the Jacdac codec, in viper. Shipped as a .mpy file built
-# for the firmware of the same release; jacdac.py falls back to plain-Python
+# for the firmware of the same release; the port falls back to plain-Python
 # versions of the same functions when this file cannot be loaded.
 import micropython
 
