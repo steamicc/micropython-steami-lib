@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.89.1](https://github.com/steamicc/micropython-steami-lib/compare/v0.89.0...v0.89.1) (2026-12-26)
+
+### Bug Fixes
+
+* **lis2mdl:** Let the measurement end before a soft reset. ([#894](https://github.com/steamicc/micropython-steami-lib/issues/894)) ([688c7b6](https://github.com/steamicc/micropython-steami-lib/commit/688c7b6fffedb4cc0a399f8d57c598a05c190ae2))
+
 # [0.89.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.88.0...v0.89.0) (2026-12-25)
 
 ### Features
