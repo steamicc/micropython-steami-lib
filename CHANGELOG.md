@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.89.8](https://github.com/steamicc/micropython-steami-lib/compare/v0.89.7...v0.89.8) (2026-12-26)
+
+### Bug Fixes
+
+* **apds9960:** Read a recent light after an unseen gesture. ([#912](https://github.com/steamicc/micropython-steami-lib/issues/912)) ([ddffbd5](https://github.com/steamicc/micropython-steami-lib/commit/ddffbd5ea318e13b383b8ff5dba1a8d8870d7f3b))
+
 ## [0.89.7](https://github.com/steamicc/micropython-steami-lib/compare/v0.89.6...v0.89.7) (2026-12-26)
 
 ### Bug Fixes
