@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.89.6](https://github.com/steamicc/micropython-steami-lib/compare/v0.89.5...v0.89.6) (2026-12-26)
+
+### Bug Fixes
+
+* **apds9960:** Measure the light while an object holds the gestures. ([#908](https://github.com/steamicc/micropython-steami-lib/issues/908)) ([0e37ae1](https://github.com/steamicc/micropython-steami-lib/commit/0e37ae1037fd1eaf9734b09ddddd06f5e509b010))
+
 ## [0.89.5](https://github.com/steamicc/micropython-steami-lib/compare/v0.89.4...v0.89.5) (2026-12-26)
 
 ## [0.89.4](https://github.com/steamicc/micropython-steami-lib/compare/v0.89.3...v0.89.4) (2026-12-26)
