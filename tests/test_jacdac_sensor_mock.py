@@ -52,6 +52,22 @@ def test_first_temperature_and_humidity_are_measured_mock(jd, line):
     assert sensor.humidity() == pytest.approx(40.0)
 
 
+def test_env_sensor_is_ready_only_once_asked_mock(jd, line):
+    registers = {(1, 0x101): b"\x00\x50\x00\x00", (2, 0x101): b"\x00\xa0\x00\x00"}
+    line.plug(
+        SleepingSensor(
+            line.clock,
+            "a1b2c3d4e5f60718",
+            [0x1421BAC7, 0x16C810B8],
+            registers,
+            ready_once_asked=True,
+        )
+    )
+    sensor = jd.EnvSensor()
+    assert sensor.temperature() == pytest.approx(20.0)
+    assert sensor.humidity() == pytest.approx(40.0)
+
+
 def test_first_distance_is_measured_mock(jd, line):
     registers = {0x101: b"\x00\x80\x00\x00"}
     line.plug(
