@@ -26,6 +26,7 @@ class Chip(FakeI2C):
         self.measures = True
         self.since = 0  # start of the current measurement
         self.last = False  # a measurement was under way when the gesture engine started
+        self.gestures_at = 0  # when the gestures were switched on
         self.paused = 0  # how many times the gestures were switched off
 
     def sleep_ms(self, ms):
@@ -63,6 +64,15 @@ class Chip(FakeI2C):
         self._run()
         if reg == ENABLE and self._byte(ENABLE) & GEN and not buf[0] & GEN:
             self.paused += 1
+        if reg == ENABLE and buf[0] & GEN and not self._byte(ENABLE) & GEN:
+            self.gestures_at = self.now
+        if reg == ENABLE and buf[0] & AEN and not self._byte(ENABLE) & AEN:
+            # a measurement starts if the gesture engine has not (read on a V1b)
+            self.last = self.last or self.now - self.gestures_at < 5
+            self.since = self.now
+        if reg == ENABLE and not buf[0] & AEN:  # drops the measurement under way (read on a V1b)
+            self.last = False
+            self._registers[STATUS] = b"\x00"
         super().writeto_mem(addr, reg, buf, addrsize=addrsize)
 
 
@@ -121,7 +131,8 @@ def test_loop_over_a_held_sensor_gets_fresh_light_without_long_waits(sensor, chi
         value = sensor.red_light()
         waits.append(chip.now - start)
         assert chip.now - value <= 700
-    assert max(waits) <= 200
+    waits.sort()
+    assert waits[-1] <= 500 and waits[-2] <= 200  # the first gesture gets the time to end
 
 
 def test_red_green_blue_come_from_one_measurement(sensor, chip):
@@ -179,8 +190,11 @@ def test_silent_chip_raises_and_gets_its_gestures_back(sensor, chip):
 def test_bus_error_during_the_pause_gives_the_gestures_back(sensor, chip, device, monkeypatch):
     both(sensor, chip)
     chip.held = True
-    sensor.red_light()
+    for _ in range(2):
+        chip.now += 1000
+        sensor.red_light()
     chip.now += 1000
+    paused = chip.paused
 
     def failing_sleep(ms):
         raise OSError("bus")
@@ -188,8 +202,30 @@ def test_bus_error_during_the_pause_gives_the_gestures_back(sensor, chip, device
     monkeypatch.setattr(device, "sleep_ms", failing_sleep)
     with pytest.raises(OSError):
         sensor.red_light()
-    assert chip.paused == 1
+    assert chip.paused == paused + 1
     assert sensor.get_mode() & GEN and sensor.get_gesture_mode()
+    assert sensor.get_mode() & AEN
+
+
+def test_bus_error_when_stopping_the_light_gives_the_gestures_back(sensor, chip, monkeypatch):
+    both(sensor, chip)
+    chip.held = True
+    for _ in range(2):
+        chip.now += 1000
+        sensor.red_light()
+    chip.now += 1000
+    write, failed = chip.writeto_mem, []
+
+    def failing_write(addr, reg, buf, **kwargs):
+        if reg == ENABLE and not buf[0] & AEN and not failed:
+            failed.append(True)
+            raise OSError("bus")
+        write(addr, reg, buf, **kwargs)
+
+    monkeypatch.setattr(chip, "writeto_mem", failing_write)
+    with pytest.raises(OSError):
+        sensor.red_light()
+    assert failed and sensor.get_mode() & GEN and sensor.get_gesture_mode()
 
 
 @pytest.mark.parametrize("light_age", [100, 1000])
@@ -209,6 +245,148 @@ def test_second_gesture_has_time_to_end_too(sensor, chip, device, monkeypatch, l
         chip.held = False
         chip.now += 10000
     assert chip.paused == 0
+
+
+@pytest.mark.parametrize("period", range(50, 650, 50))
+def test_gesture_shorter_than_half_a_second_is_never_cut(device, monkeypatch, period):
+    for phase in range(0, period, 10):
+        chip = Chip()
+        begin = 1000 + period + phase
+
+        def sleep_ms(ms, chip=chip, begin=begin):
+            chip.now += ms
+            chip.held = begin <= chip.now < begin + 480
+
+        monkeypatch.setattr(device, "sleep_ms", sleep_ms)
+        monkeypatch.setattr(device, "ticks_ms", lambda chip=chip: chip.now)
+        monkeypatch.setattr(device, "ticks_diff", lambda a, b: a - b)
+        sensor = device.uAPDS9960(chip)
+        both(sensor, chip)
+        for _ in range(12):
+            sleep_ms(period)
+            sensor.red_light()
+        assert chip.paused == 0, phase
+
+
+def test_reading_after_a_gain_change_is_a_new_measurement(sensor, chip):
+    both(sensor, chip)
+    chip.held = True
+    chip.now += 5000
+    sensor.red_light()
+    sensor.set_ambient_light_gain(3)
+    changed = chip.now
+    assert sensor.red_light() > changed
+
+
+def play(sensor, chip, device, monkeypatch, gestures, reads):
+    """Read the light `reads` ms after now, with a hand there during the (start, end) of
+    `gestures`; the chip runs every 10 ms, as the real one does by itself."""
+    origin = chip.now
+
+    def sleep_ms(ms):
+        for _ in range(0, ms, 10):
+            chip.now += 10
+            chip.held = any(a <= chip.now - origin < b for a, b in gestures)
+            chip._run()
+
+    monkeypatch.setattr(device, "sleep_ms", sleep_ms)
+    values = []
+    for at in reads:
+        sleep_ms(max(0, origin + at - chip.now))
+        values.append((sensor.red_light(), chip.now))
+    return values
+
+
+@pytest.mark.parametrize("gap", [200, 350, 1000, 1900])
+@pytest.mark.parametrize("age", [10, 50, 100, 300, 480])
+def test_second_gesture_close_to_the_first_is_not_cut(sensor, chip, device, monkeypatch, gap, age):
+    both(sensor, chip)
+    second = 350 + gap
+    play(
+        sensor,
+        chip,
+        device,
+        monkeypatch,
+        [(100, 350), (second, second + 490)],
+        [200, second + age],
+    )
+    assert chip.paused == 0
+
+
+@pytest.mark.parametrize("age", [10, 50, 300])
+def test_gesture_after_a_long_hold_is_not_cut(sensor, chip, device, monkeypatch, age):
+    both(sensor, chip)
+    gestures = [(0, 4100), (4500, 4900)]
+    play(sensor, chip, device, monkeypatch, gestures, [1000, 2000, 3000, 4000])
+    paused = chip.paused
+    play(sensor, chip, device, monkeypatch, [(0, 60), (450, 850)], [450 + age])
+    assert paused and chip.paused == paused
+
+
+def test_slow_loop_over_a_held_sensor_waits_long_only_once(sensor, chip, device, monkeypatch):
+    both(sensor, chip)
+    reads = list(range(1000, 30000, 2500))
+    values = play(sensor, chip, device, monkeypatch, [(100, 60000)], reads)
+    spent = [end - at for (_, end), at in zip(values, reads)]
+    assert max(b - spent[1] for b in spent[1:]) <= 20
+    assert spent[0] - spent[1] >= 300  # only the first one leaves a gesture the time to end
+
+
+@pytest.mark.parametrize("leaves", range(300, 700, 10))
+def test_hand_leaving_during_the_first_reading_never_gives_an_unmeasured_light(
+    sensor, chip, device, monkeypatch, leaves
+):
+    sensor.enable_gesture_sensor(False)
+    chip.now = 5000
+    chip.held = True
+    ((value, _),) = play(sensor, chip, device, monkeypatch, [(-1, leaves)], [0])
+    assert value >= 5000
+
+
+def test_gesture_long_after_a_gain_change_has_time_to_end(sensor, chip, device, monkeypatch):
+    both(sensor, chip)
+    play(sensor, chip, device, monkeypatch, [(0, 6000)], [1000, 5000])
+    paused = chip.paused
+    sensor.set_ambient_light_gain(3)
+    play(sensor, chip, device, monkeypatch, [(20000, 20400)], [20050])
+    assert paused and chip.paused == paused
+
+
+def test_channels_read_as_a_gesture_ends_share_one_measurement(sensor, chip, device, monkeypatch):
+    both(sensor, chip)
+    play(sensor, chip, device, monkeypatch, [(600, 900)], [650])  # waits for the end
+    start = chip.now
+    sensor.green_light()
+    sensor.blue_light()
+    assert chip.now == start and chip.paused == 0
+
+
+def test_light_read_just_after_a_hold_is_a_new_measurement(sensor, chip, device, monkeypatch):
+    both(sensor, chip)
+    start = chip.now
+    values = play(sensor, chip, device, monkeypatch, [(100, 9000)], [1000, 9020])
+    assert values[1][0] >= start + 9000
+
+
+def test_light_unread_for_a_week_is_measured_again(sensor, chip, device, monkeypatch):
+    period = 1 << 30  # ticks_ms() wraps: ticks_diff() is negative after half of it
+    monkeypatch.setattr(device, "ticks_ms", lambda: chip.now % period)
+    monkeypatch.setattr(
+        device, "ticks_diff", lambda a, b: (a - b + period // 2) % period - period // 2
+    )
+    both(sensor, chip)
+    chip.held = True
+    chip.now += 5000
+    sensor.red_light()
+    paused = chip.paused
+    chip.now += 7 * 86400 * 1000
+    chip.since = chip.now  # the fake stores its times on 16 bits
+    monkeypatch.setattr(device, "sleep_ms", lambda ms: setattr(chip, "now", chip.now + ms))
+    monkeypatch.setattr(chip, "_run", lambda: None)
+    sensor._wait_light = lambda *a: True
+    start = chip.now
+    sensor.red_light()
+    assert chip.paused == paused + 1 and chip.now - start < 1000
 
 
 def test_light_without_gestures_never_waits_nor_reads_more(sensor, chip):
