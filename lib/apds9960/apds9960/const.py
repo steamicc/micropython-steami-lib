@@ -16,7 +16,7 @@ APDS9960_TIME_FIFO_PAUSE = const(30)
 
 # longest wait for a light measurement, and longest real gesture, in ms
 APDS9960_TIME_LIGHT_TIMEOUT = const(500)
-# the same object still blocks the light if it was seen doing so less than this ago, in ms
+# an object seen blocking the light is the same one if the light is not older than this, in ms
 APDS9960_TIME_BLOCKED = const(2000)
 
 # APDS9960 register addresses

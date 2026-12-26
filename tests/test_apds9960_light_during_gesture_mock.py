@@ -211,6 +211,55 @@ def test_second_gesture_has_time_to_end_too(sensor, chip, device, monkeypatch, l
     assert chip.paused == 0
 
 
+@pytest.mark.parametrize("period", range(50, 650, 50))
+def test_gesture_shorter_than_half_a_second_is_never_cut(device, monkeypatch, period):
+    for phase in range(0, period, 10):
+        chip = Chip()
+        begin = 1000 + period + phase
+
+        def sleep_ms(ms, chip=chip, begin=begin):
+            chip.now += ms
+            chip.held = begin <= chip.now < begin + 480
+
+        monkeypatch.setattr(device, "sleep_ms", sleep_ms)
+        monkeypatch.setattr(device, "ticks_ms", lambda chip=chip: chip.now)
+        monkeypatch.setattr(device, "ticks_diff", lambda a, b: a - b)
+        sensor = device.uAPDS9960(chip)
+        both(sensor, chip)
+        for _ in range(12):
+            sleep_ms(period)
+            sensor.red_light()
+        assert chip.paused == 0, phase
+
+
+def test_reading_after_a_gain_change_is_a_new_measurement(sensor, chip):
+    both(sensor, chip)
+    chip.held = True
+    chip.now += 5000
+    sensor.red_light()
+    sensor.set_ambient_light_gain(3)
+    changed = chip.now
+    assert sensor.red_light() > changed
+
+
+def test_gesture_long_after_a_gain_change_has_time_to_end(sensor, chip, device, monkeypatch):
+    both(sensor, chip)
+    chip.held = True
+    chip.now += 5000
+    sensor.red_light()  # a long hold: the gestures are paused once
+    sensor.set_ambient_light_gain(3)
+    chip.now += 20000
+    paused, end = chip.paused, chip.now + 300
+
+    def sleep_ms(ms):
+        chip.now += ms
+        chip.held = chip.now < end
+
+    monkeypatch.setattr(device, "sleep_ms", sleep_ms)
+    sensor.red_light()
+    assert chip.paused == paused
+
+
 def test_light_without_gestures_never_waits_nor_reads_more(sensor, chip):
     sensor.enable_light_sensor(False)
     chip.now += 1000
