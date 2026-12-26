@@ -112,6 +112,21 @@ def test_a_streaming_request_of_a_sleeping_sensor_sends_no_missing_reading():
     assert sent == [204, 306]  # the one due at 102 ms is skipped: awake at 175 ms only
 
 
+@pytest.mark.parametrize("kind", ["accelerometer", "env", "moisture"])
+def test_sleep_ends_the_stream_and_the_sensor_can_wake_again(kind):
+    emu = Emulator()
+    ident = plug(emu, kind)
+    ask(emu, ident, 1, 0x2003, 0, b"\x09")
+    emu.due(204)
+    ask(emu, ident, 1, WAKE, 210, b"\x00")
+    assert [p for t in range(211, 700) for p in other(emu.due(t)) if p[2] == READ] == []
+    assert ask(emu, ident, 1, STATUS, 700) == [b"\x03\x00\x00\x00"]
+    assert ask(emu, ident, 1, 0x1003, 701) == [b"\x00"]
+    ask(emu, ident, 1, WAKE, 710, b"\x01")
+    reading = ask(emu, ident, 1, READ, 1000)
+    assert reading and any(reading[0])
+
+
 def test_a_restart_puts_the_sensor_back_to_sleep_and_keeps_the_room():
     emu = Emulator()
     ident = plug(emu, "env")

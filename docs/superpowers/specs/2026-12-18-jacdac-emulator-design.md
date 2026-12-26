@@ -248,8 +248,10 @@ specification.
 
 - The two sensors sleep after a power-up or a restart: `0x103` is 3, the reading is zeros
   (accelerometer) or gets no answer (env). Writing 1 to `0x001`, asking for the reading or for
-  samples wakes the service: `0x103` is 1, then 0 after 77 ms (accelerometer), 109 ms (humidity)
-  or 175 ms (temperature). Writing 0 to `0x001` puts it back to sleep.
+  samples wakes the service: `0x103` is 1, and the readings are true after 77 ms (accelerometer),
+  109 ms (humidity) or 175 ms (temperature). `0x103` is then 0 for the accelerometer; for the env,
+  only once a reading was asked or streamed. Writing 0 to `0x001` ends the samples and puts it
+  back to sleep.
 - A Power module is two devices, one per channel: `plug power` twice for a whole module.
 - A strip runs the program `setall` + `show` of `RgbStrip`: `state` then gives `pixels` (hex, the
   whole strip) and `shows` (how many were drawn) instead of the programs. Any other program is

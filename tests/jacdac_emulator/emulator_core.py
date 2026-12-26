@@ -322,6 +322,8 @@ class Emulator:
         if command == 0x2000 | INTENSITY and not any(payload):
             slot.waking.pop(index, None)
             slot.model.sleep(index)
+            registers[(index, STREAMING_SAMPLES)] = b"\x00"
+            self._stream(slot, index, now_ms)
         elif registers[(index, STATUS)] == SLEEPING and (
             command in (0x2000 | INTENSITY, 0x1000 | READING)
             or (command == 0x2000 | STREAMING_SAMPLES and any(payload))
