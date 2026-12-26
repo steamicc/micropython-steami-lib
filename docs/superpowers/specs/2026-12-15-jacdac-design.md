@@ -2,6 +2,10 @@
 
 Status: draft, 2026-12-15, updated 2026-12-16 (design review). Issue: https://github.com/steamicc/micropython-steami-lib/issues/770.
 
+Since 2026-12-26 the hardware of the MicroPython library is in `jacdac_port_stm32wb.py`, over
+`jacdac_byteport.py`: see [Jacdac ports](2026-12-26-jacdac-port-design.md) for the files that every
+program needs, the fallback of the native code and the size limit, which replace those given here.
+
 ## Intent
 
 The STeaMi board has a Jacdac connector (J5 and J6 on V1b and V1c), but nothing in the

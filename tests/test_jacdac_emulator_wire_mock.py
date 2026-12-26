@@ -12,6 +12,7 @@ from tests.fake_machine.jacdac_line import (
     cleanup_jacdac,
     frame,
     load_jacdac,
+    stm32_port,
 )
 
 
@@ -25,9 +26,9 @@ class Rig:
         import jacdac_emulator as board  # after load_jacdac: it takes the patched clock
         from emulator_core import Emulator, LineReader
 
-        self.jd._bus = self.jd.Bus(self.wire.uart_a, self.wire.tx_a)
+        self.jd._bus = self.jd.Bus(stm32_port(self.wire.uart_a, self.wire.tx_a))
         self.emulator = Emulator()
-        self.bus = board.EmulatorBus(self.wire.uart_b, self.wire.tx_b, self.emulator)
+        self.bus = board.EmulatorBus(stm32_port(self.wire.uart_b, self.wire.tx_b), self.emulator)
         self.reader = LineReader()
         self.pending = []
         self.replies = []
@@ -243,7 +244,7 @@ def _write_log(clock, bus_class, *extra):
     from tests.fake_machine.jacdac_line import FakeLine
 
     line = FakeLine(clock)  # the clock of load_jacdac(): its sleeps are logged on this line
-    bus = bus_class(line.uart, line.tx, *extra)
+    bus = bus_class(line.stm32_port(), *extra)
     bus._write(get_frame("ee01000000000001"))
     return line.log
 

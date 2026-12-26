@@ -23,7 +23,7 @@ def line():
 @pytest.fixture
 def jd(line):
     module = load_jacdac(clock=line.clock)
-    module._bus = module.Bus(line.uart, line.tx)
+    module._bus = module.Bus(line.stm32_port())
     yield module
     cleanup_jacdac()
 
@@ -133,7 +133,7 @@ def test_hint_without_the_power_module_mock(jd, line, capsys):
     line.devices.clear()
     line.uart.rx.clear()
     line.plug(_servo())
-    jd._bus = jd.Bus(line.uart, line.tx)
+    jd._bus = jd.Bus(line.stm32_port())
     line.announce_all()
     jd.Servo().set_angle(90)
     assert "(J05)" in capsys.readouterr().out

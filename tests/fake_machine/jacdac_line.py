@@ -4,7 +4,7 @@ load_jacdac() puts lib/jacdac on sys.path, installs a fake `machine` and the
 `micropython` stub, gives `time` the MicroPython tick functions, and imports
 `jacdac` fresh. With native=False, importing `jacdac_native` raises the
 ValueError MicroPython raises for a .mpy file built for another firmware.
-With a FakeClock, the library's ticks, sleeps and frame pauses run on that
+With a FakeClock, the ticks, sleeps and frame pauses run on that
 clock; without one, the frame pauses do nothing (the PC has no SysTick).
 
 FakeLine stands for the Jacdac cable: the board's UART and TX pin, and the
@@ -34,6 +34,8 @@ from jacdac_model import ModuleModel  # noqa: E402
 
 MODULES = (
     "jacdac",
+    "jacdac_byteport",
+    "jacdac_port_stm32wb",
     "jacdac_native",
     "jacdac_devices",
     "jacdac_lightsensor",
@@ -133,6 +135,7 @@ def load_jacdac(native=True, clock=None):
     fake_machine = types.ModuleType("machine")
     fake_machine.Pin = FakeTxPin
     fake_machine.UART = FakeUart
+    fake_machine.Timer = None  # for the tests that need one to set
     fake_machine.mem32 = FakeMem32()
     fake_machine.unique_id = lambda: bytes(range(0x31, 0x3D))
     fake_machine.disable_irq = _disable_irq
@@ -144,19 +147,29 @@ def load_jacdac(native=True, clock=None):
     if not native:
         sys.meta_path.insert(0, _IncompatibleNative())
     module = importlib.import_module("jacdac")
+    port = importlib.import_module("jacdac_port_stm32wb")
     if native:  # the native pause reads real registers
-        module.pause = lambda us, flip: None
+        port.pause = lambda us, flip: None
 
         def send_bytes(uart, data, n):  # like the native one, on the fake UART
             uart.write(data[:n])
-            module.pause(12, 0x3000)
+            port.pause(12, 0x3000)
 
-        module.send_bytes = send_bytes
+        port.send_bytes = send_bytes
     if clock is not None:
-        for name in ("ticks_ms", "ticks_us", "ticks_diff", "sleep_ms", "sleep_us", "pause"):
+        port.pause = clock.pause
+        for name in ("ticks_ms", "ticks_us", "ticks_diff", "sleep_ms", "sleep_us"):
             if hasattr(module, name):
                 setattr(module, name, getattr(clock, name))
     return module
+
+
+def stm32_port(uart, tx):
+    """The STeaMi's port of the loaded library, already started on this UART and TX pin."""
+    port = sys.modules["jacdac_port_stm32wb"].Port()
+    port._uart = uart
+    port._tx = tx
+    return port
 
 
 def crc16(data):
@@ -379,6 +392,9 @@ class FakeLine:
         self.uart = FakeUart(self)
         self.tx = FakeTxPin(self)
         _lines[:] = [self]
+
+    def stm32_port(self):
+        return stm32_port(self.uart, self.tx)
 
     def plug(self, device, announce=True):
         self.devices.append(device)

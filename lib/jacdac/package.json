@@ -9,6 +9,10 @@
       "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_accelerometer.mpy"
     ],
     [
+      "jacdac_byteport.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_byteport.mpy"
+    ],
+    [
       "jacdac_choose.mpy",
       "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_choose.mpy"
     ],
@@ -47,6 +51,10 @@
     [
       "jacdac_native.mpy",
       "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_native.mpy"
+    ],
+    [
+      "jacdac_port_stm32wb.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_port_stm32wb.mpy"
     ],
     [
       "jacdac_powermodule.mpy",

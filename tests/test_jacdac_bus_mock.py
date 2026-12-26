@@ -39,7 +39,7 @@ def line(clock):
 
 @pytest.fixture
 def bus(jd, line):
-    return jd.Bus(line.uart, line.tx)
+    return jd.Bus(line.stm32_port())
 
 
 def _writes(line):
@@ -108,7 +108,7 @@ def test_receive_buffer_stays_bounded_mock(bus, line):
     for _ in range(100):
         line.inject(bytes(rng.randrange(256) for _ in range(100)), break_byte=False)
         bus.poll()
-    assert len(bus._rx) <= 4096
+    assert len(bus._port._rx) <= 512
 
 
 def test_own_echo_is_not_an_announce_mock(bus, line):
@@ -288,9 +288,9 @@ def test_idle_poll_allocates_nothing_mock(bus, line):
     line.inject(bytes.fromhex(LIGHT))
     line.inject(bytes.fromhex(RING)[:10])  # a frame still arriving
     bus.poll()
-    rx = bus._rx
+    rx = bus._port._rx
     bus.poll()
-    assert bus._rx is rx
+    assert bus._port._rx is rx
     line.inject(bytes.fromhex(RING)[10:], break_byte=False)
     bus.poll()
     assert len(bus.devices()) == 2

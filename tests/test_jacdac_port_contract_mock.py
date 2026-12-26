@@ -4,15 +4,19 @@ Specification: docs/superpowers/specs/2026-12-26-jacdac-port-design.md. A port i
 added to PORTS with the function that makes its module and its line.
 """
 
+import sys
+
 import pytest
 
-from tests.fake_machine import jacdac_port
+from tests.fake_machine import jacdac_port, micropython_stub
 from tests.fake_machine.jacdac_line import (
     FakeClock,
     FakeJacdacDevice,
     FakeLine,
+    cleanup_jacdac,
     crc16,
     frame,
+    load_jacdac,
 )
 
 LIGHT = 0x17DC9A1C
@@ -25,14 +29,87 @@ def _fake(**options):
     return line, jacdac_port, jacdac_port.Port(line, **options)
 
 
-PORTS = {"fake": _fake, "fake, no background": lambda: _fake(has_background=False)}
+def _stm32wb(native=True):
+    """The STeaMi's port: start() opens the UART and the pins, here those of the line."""
+    clock = FakeClock()
+    load_jacdac(native=native, clock=clock)
+    line = FakeLine(clock)
+    module = sys.modules["jacdac_port_stm32wb"]
+    pin = module.Pin
+
+    def open_uart(number, baud, rxbuf, timeout):
+        assert (number, baud, rxbuf, timeout) == (1, 1000000, 4096, 0)
+        return line.uart
+
+    class OpenPin(pin):
+        def __new__(cls, name, mode, pull, alt):
+            assert (pull, alt) == (pin.PULL_UP, pin.AF7_USART1)
+            assert (
+                mode
+                == {
+                    "JACDAC_DATA_TX": pin.ALT_OPEN_DRAIN,
+                    "JACDAC_DATA_RX": pin.ALT,
+                }[name]
+            )
+            return line.tx if name == "JACDAC_DATA_TX" else object()
+
+    class Timer:
+        """A soft timer on the clock of the line."""
+
+        PERIODIC = 1
+
+        def __init__(self, number, mode, period, callback):
+            assert (number, mode) == (-1, self.PERIODIC)
+            self.period, self.callback = period, callback
+            self.next = clock.ticks_ms() + period
+            timers.append(self)
+
+    timers = []
+    waiting = []  # what schedule() holds; a scheduled function never runs inside another
+    running = []
+
+    def schedule(function, arg):
+        if len(waiting) >= 4:
+            raise RuntimeError("schedule queue full")
+        waiting.append((function, arg))
+
+    line_tick = line.tick
+
+    def tick():
+        line_tick()
+        for timer in timers:
+            if clock.ticks_ms() >= timer.next:
+                timer.next += timer.period
+                timer.callback(timer)
+        if waiting and not running:
+            function, arg = waiting.pop(0)
+            running.append(function)
+            try:
+                function(arg)
+            finally:
+                running.pop()
+
+    line.tick = tick
+    module.UART, module.Timer, module.Pin = open_uart, Timer, OpenPin
+    sys.modules["micropython"].schedule = schedule
+    return line, module, module.Port()
+
+
+PORTS = {
+    "fake": _fake,
+    "fake, no background": lambda: _fake(has_background=False),
+    "stm32wb": _stm32wb,
+    "stm32wb, no native code": lambda: _stm32wb(native=False),
+}
 
 
 @pytest.fixture(params=PORTS)
 def rig(request):
     line, module, port = PORTS[request.param]()
     port.start()
-    return line, module, port
+    yield line, module, port
+    cleanup_jacdac()
+    vars(micropython_stub).pop("schedule", None)
 
 
 def received(port):

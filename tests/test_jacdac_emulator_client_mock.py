@@ -14,6 +14,8 @@ READY = b'READY {"protocol": 1}\r\n'
 # With the native code: without it the board needs 50 ms to acknowledge an LED strip frame.
 SOURCES = {
     "jacdac.py",
+    "jacdac_byteport.py",
+    "jacdac_port_stm32wb.py",
     "jacdac_native.py",
     "jacdac_model.py",
     "emulator_core.py",

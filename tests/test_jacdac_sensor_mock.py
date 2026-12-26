@@ -27,7 +27,7 @@ def line():
 @pytest.fixture
 def jd(line):
     module = load_jacdac(clock=line.clock)
-    module._bus = module.Bus(line.uart, line.tx)
+    module._bus = module.Bus(line.stm32_port())
     yield module
     cleanup_jacdac()
 

@@ -36,7 +36,7 @@ def line(clock):
 
 @pytest.fixture
 def bus(jd, line):
-    return jd.Bus(line.uart, line.tx)
+    return jd.Bus(line.stm32_port())
 
 
 @pytest.fixture
@@ -51,7 +51,7 @@ def background(jd, bus):
             assert (number, mode, period) == (-1, self.PERIODIC, 50)
             timers.append(callback)
 
-    sys.modules["machine"].Timer = Timer
+    sys.modules["jacdac_port_stm32wb"].Timer = Timer
     sys.modules["micropython"].schedule = lambda function, arg: function(arg)
     try:
         jd._start_background(bus)
@@ -111,19 +111,20 @@ def test_no_announce_while_an_answer_is_awaited_mock(bus, line, background, cloc
     assert len(_announces(line)) == 1  # late, not lost
 
 
-def test_no_announce_inside_another_frame_mock(jd, bus, line, background):
+def test_no_announce_inside_another_frame_mock(bus, line, background):
     """A callback pending when interrupts go off still runs, in the middle of _write."""
-    send_bytes = jd.send_bytes
+    port = sys.modules["jacdac_port_stm32wb"]
+    send_bytes = port.send_bytes
 
     def interrupted(*args):
         background()
         send_bytes(*args)
 
-    jd.send_bytes = interrupted
+    port.send_bytes = interrupted
     bus.send(bytes.fromhex(SLIDER), 1, 0x2001, b"\x20")
     assert _announces(line) == []
     assert [e[0] for e in line.log].count("sendbreak") == 1
-    jd.send_bytes = send_bytes
+    port.send_bytes = send_bytes
     background()
     assert len(_announces(line)) == 1
 

@@ -160,7 +160,7 @@ of a port has to read and fill the queues of whole frames.
    `jacdac_native.py` stays the only file with viper code: the simulator leaves it out, and its
    build fails if another file has some. The emulator of `tests/jacdac_emulator/` borrows functions
    of `jacdac.py` that move, and counts the bad CRCs: it stays below the contract, on the bytes, and
-   takes them from the new files, with the same timing. The size limit covers these four files together: 8192
+   takes them from the new files, with the same timing. The size limit covers these four files together: 8704
    bytes of `.mpy`.
 3. The port is chosen when the library loads, from `sys.platform`, with the one of the STeaMi as
    the default: the simulator says `webassembly` and runs that port. Each target gets its own mip

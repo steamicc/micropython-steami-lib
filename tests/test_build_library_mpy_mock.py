@@ -26,6 +26,8 @@ NATIVE = b"M\x06\x1f\x1f"  # .mpy v6, arch 7 (armv7emsp) << 2 | sub-version 3
 def _valid():
     return {
         "jacdac.mpy": BYTECODE + bytes(3000),
+        "jacdac_byteport.mpy": BYTECODE + bytes(1700),
+        "jacdac_port_stm32wb.mpy": BYTECODE + bytes(1700),
         "jacdac_native.mpy": NATIVE + bytes(500),
         "jacdac_rgbring.mpy": BYTECODE + bytes(1000),
     }
@@ -43,9 +45,10 @@ def test_check_accepts_a_valid_set_mock():
 
 def test_check_reports_the_base_budget_mock():
     files = _valid()
-    files["jacdac.mpy"] = BYTECODE + bytes(7681 - len(files["jacdac_native.mpy"]) - 4)
+    others = sum(len(files[name]) for name in build.BASE if name != "jacdac.mpy")
+    files["jacdac.mpy"] = BYTECODE + bytes(8705 - others - 4)
     [problem] = build.check_jacdac_size(files)
-    assert "7680" in problem
+    assert "8704" in problem
 
 
 def test_check_reports_a_module_over_budget_mock():

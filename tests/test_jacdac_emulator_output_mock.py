@@ -26,17 +26,17 @@ class Bench:
     def __init__(self, monkeypatch):
         self.clock = FakeClock()
         self.wire = FakeWire(self.clock)
-        jd = load_jacdac(clock=self.clock)
+        load_jacdac(clock=self.clock)
         import jacdac_emulator as board  # after load_jacdac: it takes the patched clock
 
         self.board = board
         machine = sys.modules["machine"]
-        monkeypatch.setattr(machine, "UART", lambda *args, **kwargs: self.wire.uart_b)
+        port = sys.modules["jacdac_port_stm32wb"]
+        monkeypatch.setattr(port, "UART", lambda *args, **kwargs: self.wire.uart_b)
         pin = lambda *args, **kwargs: self.wire.tx_b  # noqa: E731
-        pin.ALT, pin.ALT_OPEN_DRAIN = jd.Pin.ALT, jd.Pin.ALT_OPEN_DRAIN
-        pin.PULL_UP, pin.AF7_USART1 = jd.Pin.PULL_UP, jd.Pin.AF7_USART1
-        monkeypatch.setattr(machine, "Pin", pin)
-        monkeypatch.setattr(board, "Pin", pin)
+        pin.ALT, pin.ALT_OPEN_DRAIN = machine.Pin.ALT, machine.Pin.ALT_OPEN_DRAIN
+        pin.PULL_UP, pin.AF7_USART1 = machine.Pin.PULL_UP, machine.Pin.AF7_USART1
+        monkeypatch.setattr(port, "Pin", pin)
         monkeypatch.setitem(
             sys.modules, "select", types.SimpleNamespace(poll=lambda: self, POLLIN=1)
         )

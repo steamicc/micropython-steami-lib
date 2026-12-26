@@ -159,12 +159,13 @@ def test_bytes_then_final_pulse_in_one_native_call_mock(monkeypatch):
 
 
 def test_fallback_sends_the_bytes_then_the_pulse_mock():
-    jd = load_jacdac(native=False)
+    load_jacdac(native=False)
+    port = importlib.import_module("jacdac_port_stm32wb")
     line = FakeLine(FakeClock())
     try:
-        jd.mem32[0x48000400] = UART
+        port.mem32[0x48000400] = UART
         line.log.clear()
-        jd.send_bytes(line.uart, b"abcd", 4)
+        port.send_bytes(line.uart, b"abcd", 4)
         assert line.log == [
             ("write", b"abcd"),
             ("mem32", 0x48000400, OUTPUT),
@@ -175,12 +176,13 @@ def test_fallback_sends_the_bytes_then_the_pulse_mock():
 
 
 def test_fallback_pulse_drives_the_same_register_mock():
-    jd = load_jacdac(native=False)
+    load_jacdac(native=False)
+    port = importlib.import_module("jacdac_port_stm32wb")
     line = FakeLine(FakeClock())
     try:
-        jd.mem32[0x48000400] = UART
+        port.mem32[0x48000400] = UART
         line.log.clear()
-        jd.pause(12, 0x3000)
+        port.pause(12, 0x3000)
         assert line.log == [("mem32", 0x48000400, OUTPUT), ("mem32", 0x48000400, UART)]
     finally:
         cleanup_jacdac()

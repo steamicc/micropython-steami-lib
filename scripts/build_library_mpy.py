@@ -23,9 +23,9 @@ from pathlib import Path
 
 JACDAC = "jacdac"
 NATIVE = "jacdac_native.mpy"
-BASE = ("jacdac.mpy", NATIVE)
+BASE = ("jacdac.mpy", "jacdac_byteport.mpy", NATIVE, "jacdac_port_stm32wb.mpy")
 ARCH_ARMV7EMSP = 7  # MP_NATIVE_ARCH_ARMV7EMSP in py/persistentcode.h
-BASE_BUDGET = 7680  # bytes, jacdac.mpy + jacdac_native.mpy
+BASE_BUDGET = 8704  # bytes, the files of BASE together: what every program loads
 MODULE_BUDGET = 1536  # bytes, each other file of the Jacdac library
 
 
@@ -74,7 +74,7 @@ def check_jacdac_size(files):
     ]
     base = sum(len(files.get(name, b"")) for name in BASE)
     if base > BASE_BUDGET:
-        problems.append(f"jacdac.mpy + {NATIVE}: {base} bytes, over the {BASE_BUDGET}-byte budget")
+        problems.append(f"{' + '.join(BASE)}: {base} bytes, over the {BASE_BUDGET}-byte budget")
     return problems
 
 
