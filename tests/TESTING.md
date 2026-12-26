@@ -245,6 +245,21 @@ Only hardware tests are filtered; mock tests always run. A hardware test with `m
 
 Do not use it for the config zone: some firmwares (`2026-11-25`, `2026-11-25.3`) have the zone but no version command, and would skip the test. `DaplinkBridge.has_config_zone()` tells whether the zone is there.
 
+### External sensor of a scenario
+
+A scenario whose sensor is not on the board, but plugged into its Qwiic port, has `external: true`, and the external bus as `id` (a name, so quotes inside quotes):
+
+```yaml
+# tests/scenarios/scd4x.yaml
+driver: scd4x
+external: true
+i2c_address: 0x62
+i2c:
+  id: '"I2CEXT"'
+```
+
+Its hardware tests are skipped when nothing answers at `i2c_address` on that bus, with the reason, for example `no scd4x at 0x62 on I2C("I2CEXT")`: a full run on a board alone stays green. The bus is scanned once per session. Mock tests always run.
+
 ### Naming convention
 
 The Makefile generates a `make test-<name>` target for each YAML scenario. The target name comes from:

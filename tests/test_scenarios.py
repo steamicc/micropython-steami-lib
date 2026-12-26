@@ -16,9 +16,13 @@ from tests.runner.executor import (
     prompt_yes_no,
     run_action,
 )
+from tests.runner.external import skip_reason as external_skip_reason
 from tests.runner.release import required_releases, skip_reason
 
 SCENARIOS_DIR = Path(__file__).parent / "scenarios"
+
+# External sensors looked for in this run (tests/runner/external.py)
+_external_found = {}
 
 
 def _print_result(result, test):
@@ -127,6 +131,9 @@ def test_scenario(scenario, test, mode, port, request):
         from tests.runner.mpremote_bridge import MpremoteBridge
 
         bridge = MpremoteBridge(port=port)
+        reason = external_skip_reason(scenario, bridge, _external_found)
+        if reason is not None:
+            pytest.skip(reason)
         action = test["action"]
 
         is_board = scenario.get("type") == "board"

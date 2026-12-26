@@ -24,6 +24,7 @@ module.exports = {
         'ism330dl',
         'lis2mdl',
         'mcp23009e',
+        'scd4x',
         'ssd1327',
         'steami',
         'steami_config',
