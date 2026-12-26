@@ -16,8 +16,9 @@ APDS9960_TIME_FIFO_PAUSE = const(30)
 
 # longest wait for a light measurement, and longest real gesture, in ms
 APDS9960_TIME_LIGHT_TIMEOUT = const(500)
-# an object seen blocking the light is the same one if the light is not older than this, in ms
-APDS9960_TIME_BLOCKED = const(2000)
+# the gesture engine starts within this, in ms (2 ms were enough on a V1b): a light measurement
+# switched on earlier would run
+APDS9960_TIME_GESTURE_START = const(10)
 
 # APDS9960 register addresses
 APDS9960_REG_ENABLE = const(0x80)

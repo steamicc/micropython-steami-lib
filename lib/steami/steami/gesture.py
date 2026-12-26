@@ -26,7 +26,7 @@ class Gesture(Handle):
     engine on without turning the light engine off. The chip measures no light
     while a hand is over the sensor: past half a second, a light or colour
     reading pauses the gestures for a new measurement (0.2 s, up to about a
-    second for the first one).
+    second for the first one after the hand appeared).
     Creating it touches no hardware.
     """
 

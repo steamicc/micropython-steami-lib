@@ -98,8 +98,8 @@ from apds9960.const import (
     APDS9960_REG_WTIME,
     APDS9960_STATE_FAR,
     APDS9960_STATE_NEAR,
-    APDS9960_TIME_BLOCKED,
     APDS9960_TIME_FIFO_PAUSE,
+    APDS9960_TIME_GESTURE_START,
     APDS9960_TIME_LIGHT_TIMEOUT,
 )
 from apds9960.exceptions import APDS9960InvalidDevId, APDS9960InvalidMode
@@ -353,6 +353,7 @@ class APDS9960(object):
         enable = self.get_mode()
         if not (enable & (1 << APDS9960_MODE_AMBIENT_LIGHT)) or not (enable & APDS9960_BIT_PON):
             self.enable_light_sensor(interrupts=False)
+            self._light_known = False
             if not self._wait_light():
                 if not enable & APDS9960_BIT_GEN:
                     raise OSError("APDS9960 light data ready timeout")
@@ -375,27 +376,35 @@ class APDS9960(object):
         # The chip measures no light while its gesture engine runs, and the engine runs as long
         # as something, even a reflection, stays in front of it. A real gesture is shorter than
         # APDS9960_TIME_LIGHT_TIMEOUT: past it, pause the engine for one measurement.
-        now = ticks_ms()
         if not self.get_gesture_mode():
-            self._light_ms = now
-            self._light_known = True
+            if self._blocked_ms is None and self._light_known:
+                self._light_ms = ticks_ms()
+                return
+            # the registers date from before the gesture, the gain change or the switching on
             self._blocked_ms = None
-            return
-        age = ticks_diff(now, self._light_ms)
-        if self._blocked_ms is None or age > APDS9960_TIME_BLOCKED:
+            if self._wait_light():
+                return
+            if not self.get_gesture_mode():
+                raise OSError("APDS9960 light data ready timeout")
+        now = ticks_ms()
+        # a measurement ended since the last reading: the engine had stopped, it is a new gesture
+        if self._blocked_ms is None or self.light_ready():
             self._blocked_ms = now
-        if self._light_known and age < APDS9960_TIME_LIGHT_TIMEOUT:
+        # ticks_diff() is negative after days without a reading
+        if self._light_known and 0 <= ticks_diff(now, self._light_ms) < APDS9960_TIME_LIGHT_TIMEOUT:
             return
         # leave the gesture the time to end, counted from when it was first seen
-        left = APDS9960_TIME_LIGHT_TIMEOUT - ticks_diff(now, self._blocked_ms)
-        if left > 0 and self._wait_light(left):
-            self._blocked_ms = None
-        elif not self.get_gesture_mode():  # it has just ended: the measurement is under way
-            self._blocked_ms = None
-            if not self._wait_light():
+        seen = ticks_diff(now, self._blocked_ms)
+        if 0 <= seen < APDS9960_TIME_LIGHT_TIMEOUT:
+            ready = self._wait_light(APDS9960_TIME_LIGHT_TIMEOUT - seen)
+            if not self.get_gesture_mode():
+                self._blocked_ms = None
+                if ready or self._wait_light():  # it has just ended: a measurement is under way
+                    return
                 raise OSError("APDS9960 light data ready timeout")
-        else:
-            self._measure_light_without_gestures()
+            if ready:
+                return
+        self._measure_light_without_gestures()
 
     def _measure_light_without_gestures(self):
         try:
@@ -403,8 +412,17 @@ class APDS9960(object):
             self.set_gesture_mode(False)
             ready = self._wait_light()
         finally:
-            self.set_gesture_mode(True)
-            self.set_mode(APDS9960_MODE_GESTURE, True)
+            # Stop the light meanwhile: the measurement under way would end during the gesture,
+            # and AVALID tell of a gesture that has stopped. The registers keep the light.
+            try:
+                self.set_mode(APDS9960_MODE_AMBIENT_LIGHT, False)
+            finally:
+                self.set_gesture_mode(True)
+                self.set_mode(APDS9960_MODE_GESTURE, True)
+            try:
+                sleep_ms(APDS9960_TIME_GESTURE_START)
+            finally:
+                self.set_mode(APDS9960_MODE_AMBIENT_LIGHT, True)
         if not ready:
             raise OSError("APDS9960 light data ready timeout")
 
