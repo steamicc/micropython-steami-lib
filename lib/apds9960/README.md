@@ -88,6 +88,8 @@ mpremote mount lib/apds9960 run lib/apds9960/examples/ambient_light.py
 With the gestures enabled, the chip measures no light while something stays in front of it. After
 half a second, a light reading pauses the gestures for one measurement: that reading then takes up
 to about 0.2 s, or about a second for the first one after the object appeared.
+With nothing in front, a reading made more than half a second after the last one waits for a new
+measurement, about 0.1 s.
 
 #### Control
 
