@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.89.7](https://github.com/steamicc/micropython-steami-lib/compare/v0.89.6...v0.89.7) (2026-12-26)
+
+### Bug Fixes
+
+* **apds9960:** Count the time left to a gesture from its start. ([#910](https://github.com/steamicc/micropython-steami-lib/issues/910)) ([9444af0](https://github.com/steamicc/micropython-steami-lib/commit/9444af0330b3a1bd781541a8cc1e12fa3fc16630))
+
 ## [0.89.6](https://github.com/steamicc/micropython-steami-lib/compare/v0.89.5...v0.89.6) (2026-12-26)
 
 ### Bug Fixes
