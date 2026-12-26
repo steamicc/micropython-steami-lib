@@ -372,15 +372,22 @@ class APDS9960(object):
             sleep_ms(10)
         return False
 
+    def _light_is_recent(self):
+        # ticks_diff() is negative after days without a reading
+        age = ticks_diff(ticks_ms(), self._light_ms)
+        return self._light_known and 0 <= age < APDS9960_TIME_LIGHT_TIMEOUT
+
     def _refresh_light_during_gesture(self):
         # The chip measures no light while its gesture engine runs, and the engine runs as long
         # as something, even a reflection, stays in front of it. A real gesture is shorter than
         # APDS9960_TIME_LIGHT_TIMEOUT: past it, pause the engine for one measurement.
         if not self.get_gesture_mode():
-            if self._blocked_ms is None and self._light_known:
-                self._light_ms = ticks_ms()
+            if self._blocked_ms is None and self._light_is_recent():
+                if self.light_ready():
+                    self._light_ms = ticks_ms()
                 return
-            # the registers date from before the gesture, the gain change or the switching on
+            # The registers may date from before a gesture, even one that no reading saw, a gain
+            # change or the switching on. AVALID does not tell how old they are.
             self._blocked_ms = None
             if self._wait_light():
                 return
@@ -390,8 +397,7 @@ class APDS9960(object):
         # a measurement ended since the last reading: the engine had stopped, it is a new gesture
         if self._blocked_ms is None or self.light_ready():
             self._blocked_ms = now
-        # ticks_diff() is negative after days without a reading
-        if self._light_known and 0 <= ticks_diff(now, self._light_ms) < APDS9960_TIME_LIGHT_TIMEOUT:
+        if self._light_is_recent():
             return
         # leave the gesture the time to end, counted from when it was first seen
         seen = ticks_diff(now, self._blocked_ms)

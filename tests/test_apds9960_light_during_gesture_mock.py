@@ -389,6 +389,36 @@ def test_light_unread_for_a_week_is_measured_again(sensor, chip, device, monkeyp
     assert chip.paused == paused + 1 and chip.now - start < 1000
 
 
+@pytest.mark.parametrize("hold", [600, 2000, 10000])
+def test_light_read_just_after_an_unseen_gesture_is_recent(
+    sensor, chip, device, monkeypatch, hold
+):
+    both(sensor, chip)
+    start = chip.now
+    gestures = [(100, 100 + hold), (hold + 140, hold + 440)]
+    values = play(sensor, chip, device, monkeypatch, gestures, [hold + 120, hold + 170])
+    assert all(value >= start + hold for value, _ in values)
+    assert chip.paused == 0
+
+
+def test_short_unseen_gesture_leaves_a_light_under_half_a_second_old(
+    sensor, chip, device, monkeypatch
+):
+    both(sensor, chip)
+    gestures = [(a, a + 300) for a in range(50, 20000, 400)]  # between the readings
+    values = play(sensor, chip, device, monkeypatch, gestures, range(400, 20000, 400))
+    assert max(end - value for value, end in values) <= 700
+
+
+def test_loop_with_nothing_in_front_never_waits(sensor, chip, device, monkeypatch):
+    both(sensor, chip)
+    values = play(sensor, chip, device, monkeypatch, [], range(20, 5000, 20))
+    assert [end for _, end in values] == list(
+        range(values[0][1], values[0][1] + 20 * len(values), 20)
+    )
+    assert max(end - value for value, end in values) <= 2 * MEASURE_MS
+
+
 def test_light_without_gestures_never_waits_nor_reads_more(sensor, chip):
     sensor.enable_light_sensor(False)
     chip.now += 1000
