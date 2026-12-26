@@ -85,6 +85,10 @@ mpremote mount lib/apds9960 run lib/apds9960/examples/ambient_light.py
 * `sensor.blue_light()` — read blue channel
 * `sensor.light_ready()` — `True` when light data is available
 
+With the gestures enabled, the chip measures no light while something stays in front of it. After
+half a second, a light reading pauses the gestures for one measurement: that reading then takes up
+to about 0.2 s, or 0.7 s when the light had not been read for a while.
+
 #### Control
 
 * `sensor.enable_light_sensor(interrupts=True)` — enable ALS
