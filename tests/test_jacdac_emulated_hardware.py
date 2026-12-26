@@ -1,8 +1,9 @@
-"""Scenarios of lib/jacdac on a STeaMi against the Jacdac module emulator.
+"""Scenarios of lib/jacdac against the Jacdac module emulator.
 
-Two STeaMi boards are wired Jacdac to Jacdac (see tests/jacdac_emulator/README.md). The
-tested board runs the sources of lib/jacdac, mounted with mpremote. The second board runs
-the emulator, which plays KittenBot kit A modules; the PC drives it with text commands.
+Two boards are wired Jacdac to Jacdac (see tests/jacdac_emulator/README.md). The tested
+board, a STeaMi or another one, runs the sources of lib/jacdac mounted with mpremote, or the
+library installed on it (tests/runner/jacdac_board.py). The second board, a STeaMi, runs the
+emulator, which plays KittenBot kit A modules; the PC drives it with text commands.
 
 Run: make test-jacdac-emulated PORT=<tested board> EMULATOR_PORT=<emulator board>
 or: python -m pytest tests/test_jacdac_emulated_hardware.py --port P --emulator-port E -v -s
@@ -26,13 +27,11 @@ more than 50 ms, because `Bus.get` reuses a reply younger than 50 ms (micropytho
 
 import json
 import time
-from pathlib import Path
 
 import pytest
 
+from tests.runner.jacdac_board import JacdacBoard
 from tests.runner.jacdac_emulator import EmulatorError
-
-JACDAC = Path(__file__).parent.parent / "lib" / "jacdac"
 
 LIGHT_LEVEL = 0x17DC9A1C
 LED = 0x1609D4F0
@@ -41,7 +40,6 @@ ROTARY = 0x10FA29C9
 POTENTIOMETER = 0x1F274746
 MAGNETIC_FIELD_LEVEL = 0x12FE180F
 
-SCRIPT_TIMEOUT = 60  # seconds for one board script, startup included
 TOLERANCE = 0.5  # percentage points (slider and light), strength points (magnet)
 
 pytestmark = pytest.mark.hardware
@@ -90,9 +88,7 @@ def emu(request, jacdac_emulator):
 
 @pytest.fixture
 def bridge(request, emu):
-    from tests.runner.mpremote_bridge import MpremoteBridge
-
-    board = MpremoteBridge(port=request.config.getoption("--port"))
+    board = JacdacBoard.from_options(request.config)
     check_line_is_clean(board)  # the emulator is reset and empty here
     return board
 
@@ -116,9 +112,7 @@ def run(bridge, script, on_sync=None):
             if handler is not None:
                 handler()
 
-    result = bridge.run_raw_script_streaming(
-        script, on_line, mount_dir=JACDAC, timeout=SCRIPT_TIMEOUT
-    )
+    result = bridge.stream(script, on_line)
     for line in lines:
         print(line)
     missing = sorted(set(handlers) - seen)

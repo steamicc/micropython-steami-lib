@@ -2,9 +2,9 @@
 # Frames, bus, and the Service and Module bases; each module class lives in
 # its own file (jacdac_<module>.py), loaded on first use. The line itself is
 # behind a port, the only file that knows the board (jacdac_port_<board>.py).
+import sys
 from time import sleep_ms, sleep_us, ticks_diff, ticks_ms
 
-import jacdac_port_stm32wb as _port
 from micropython import const
 
 CMD_FLAG = const(0x01)
@@ -25,6 +25,11 @@ _CHECK_MS = const(200)
 _FRESH_MS = const(50)  # a get reuses a younger reply: 20 GET/s per register at most
 _ANNOUNCE_MS = const(500)
 _TICK_MS = const(50)  # background poll period: 4.9 % CPU with 6 modules (20 ms: 5.6 %)
+
+# sys.platform -> name of the port. Any other platform gets the port of the STeaMi,
+# which also runs in the simulator of the editor ("webassembly").
+_PORTS = {}
+_port = __import__("jacdac_port_" + _PORTS.get(sys.platform, "stm32wb"))
 
 
 def _say(who, detail, code):

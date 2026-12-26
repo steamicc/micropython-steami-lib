@@ -35,6 +35,17 @@ def pytest_addoption(parser):
         help="Serial port of the second STeaMi board that emulates the Jacdac modules "
         "(e.g. /dev/ttyACM1); Jacdac scenario tests are skipped without it",
     )
+    parser.addoption(
+        "--jacdac-installed",
+        action="store_true",
+        help="Jacdac tests: use the library installed on the board, mount nothing",
+    )
+    parser.addoption(
+        "--jacdac-timeout",
+        type=int,
+        default=None,
+        help="Jacdac tests: seconds for each script on the board (default: 30, scenarios 60)",
+    )
 
 
 def pytest_collection_modifyitems(config, items):

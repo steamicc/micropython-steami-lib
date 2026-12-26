@@ -47,15 +47,18 @@ class MpremoteBridge:
         cmd += ["exec", code]
         return cmd
 
-    def _run(self, code, mount_dir=None):
+    def _run(self, code, mount_dir=None, timeout=30):
         """Execute MicroPython code on the board and return stdout.
 
         Args:
             mount_dir: local directory to mount on the board before exec.
+            timeout: seconds allowed for the whole run.
         """
         cmd = self._command(code, mount_dir)
 
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=30, check=False)
+        result = subprocess.run(
+            cmd, capture_output=True, text=True, timeout=timeout, check=False
+        )
         if result.returncode != 0:
             stderr = result.stderr.strip()
             stdout = result.stdout.strip()
@@ -168,7 +171,7 @@ class MpremoteBridge:
             f"print(json.dumps(result))"
         )
 
-    def run_raw_script(self, script, mount_dir=None):
+    def run_raw_script(self, script, mount_dir=None, timeout=30):
         """Run a raw MicroPython script on the board without driver context.
 
         The script must set a ``result`` variable.  Returns the
@@ -176,9 +179,10 @@ class MpremoteBridge:
 
         Args:
             mount_dir: optional local directory to mount on the board.
+            timeout: seconds allowed for the whole run.
         """
         code = self._raw_script_code(script)
-        output = self._run(code, mount_dir=mount_dir)
+        output = self._run(code, mount_dir=mount_dir, timeout=timeout)
         lines = output.strip().splitlines()
         # Print non-JSON lines (diagnostic output from the script)
         for line in lines[:-1]:
