@@ -221,6 +221,7 @@ def test_unacked_new_angle_after_a_restart_is_set_again_mock(jd, line):
     _restart(line, fake)
     fake.acks = False
     servo.set_angle(90)  # the module just restarted does not acknowledge it
+    assert ON not in fake.writes  # no power on an angle that did not arrive
     fake.acks = True
     fake.writes.clear()
     servo.is_connected()
