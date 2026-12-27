@@ -1672,6 +1672,21 @@ def test_an_angle_asked_without_the_module_by_another_object_drops_the_old_one_m
     assert fake.writes == [ANGLE_90, ON]
 
 
+def test_an_angle_asked_without_a_module_that_also_held_a_ring_object_mock(jd, line, port):
+    # A module with a LED service and servo outputs: the ring object that asked last on
+    # it has no output, and is left alone.
+    fake = FakeJacdacDevice("a3b2c3d4e5f60718", [LED, SERVO], {0x182: bytes((8, 0))})
+    line.plug(fake)
+    ring = jd.RgbRing()
+    ring.fill((1, 0, 0))
+    ring.release()
+    servo = jd.Servo()
+    servo.set_angle(30)
+    line.unplug(fake)
+    line.clock.advance(3_000_000)
+    servo.set_angle(90)  # lost: no module, and no error
+
+
 def test_an_angle_asked_without_the_module_for_the_other_output_drops_nothing_mock(jd, line, port):
     fake = _servo()
     line.plug(fake)

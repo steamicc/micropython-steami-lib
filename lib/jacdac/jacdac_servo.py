@@ -62,7 +62,7 @@ class Servo(Module):
             held = bus._holders.get((type(self), self._number))
             for key in last:
                 other = last[key]
-                if key[0] == held and other._output == self._output:
+                if key[0] == held and getattr(other, "_output", 0) == self._output:
                     for service in other._services:
                         if service._device.id == held:  # not once it went to another module
                             service._lose()
