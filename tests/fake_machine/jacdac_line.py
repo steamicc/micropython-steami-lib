@@ -50,6 +50,7 @@ MODULES = (
     "jacdac_ultrasonicsensor",
     "jacdac_accelerometer",
     "jacdac_moisturesensor",
+    "jacdac_phsensor",
     "jacdac_solarsensor",
     "jacdac_sonarsensor",
     "jacdac_linesensor",

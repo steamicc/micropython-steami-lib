@@ -9,7 +9,8 @@
     {"service": "humidity", "register": "humidity", "class": "HumidityService", "file": "jacdac_envsensor.py", "note": " percent"},
     {"service": "distance", "register": "distance", "class": "DistanceService", "file": "jacdac_ultrasonicsensor.py", "scale": 100, "note": " metres"},
     {"service": "soilmoisture", "register": "moisture", "class": "SoilMoistureService", "file": "jacdac_moisturesensor.py", "scale": 100, "note": ": 0 dry, 1 wet"},
-    {"service": "reflectedlight", "register": "brightness", "class": "ReflectedLightService", "file": "jacdac_linesensor.py", "scale": 100, "note": ": 0 dark, 1 bright"}
+    {"service": "reflectedlight", "register": "brightness", "class": "ReflectedLightService", "file": "jacdac_linesensor.py", "scale": 100, "note": ": 0 dark, 1 bright"},
+    {"service": "acidity", "register": "acidity", "class": "AcidityService", "file": "jacdac_phsensor.py", "note": ": pH, 7 is neutral, less is acidic"}
   ],
   "products": {
     "926152985": null,
@@ -35,6 +36,7 @@
     "932148851": null,
     "1064434129": null,
     "1054009247": null,
-    "1000568338": null
+    "1000568338": null,
+    "931094303": null
   }
 }
