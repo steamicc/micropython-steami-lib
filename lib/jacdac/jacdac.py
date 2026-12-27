@@ -14,6 +14,7 @@ _VNEXT_FLAG = const(0x80)
 CONTROL = const(0)
 _BROADCAST = const(0x3D)
 _ACK_INDEX = const(0x3F)
+_INDEX_MASK = const(0x3F)
 _GET = const(0x1000)
 _SET = const(0x2000)
 NAN = float("nan")
@@ -299,6 +300,7 @@ class Bus:
         # is a service class: no device sent a report. vNext: another layout (jacdac-c).
         if flags & (CMD_FLAG | _CLASS_FLAG | _VNEXT_FLAG):
             return
+        service_index &= _INDEX_MASK  # the two high bits are reserved (jacdac-ts)
         if service_index == CONTROL and command == 0x0000:
             if len(payload) > 4:  # no service: a brain, or the board's own echo
                 self._announce(device_id, payload)

@@ -1,7 +1,7 @@
 """Mock tests of the checks on a received frame (issue #936).
 
-The rule is the one of jacdac-ts (frameToPackets) and of jacdac-c (jd_shift_frame, the
-vNext test of jd_physical.c, jd_client_handle_packet).
+The rule is the one of jacdac-ts (frameToPackets, Packet.serviceIndex) and of jacdac-c
+(jd_shift_frame, the vNext test of jd_physical.c, jd_client_handle_packet).
 """
 
 import struct
@@ -215,3 +215,53 @@ def test_frames_without_these_flags_do_change_something_mock(jd, bus, line):
         bus._handlers.clear()
         bus._counters.clear()
         bus._kept.clear()
+
+
+# -- the high bits of the service index
+
+
+@pytest.mark.parametrize("high", [0x40, 0x80, 0xC0])
+def test_event_with_a_high_bit_in_its_service_index_is_heard_mock(bus, line, high):
+    fake, seen = _keycap(bus, line)
+    line.inject(frame(fake.id, 0x00, packet(high | 1, 0x8101, b"\x07")))
+    bus.poll()
+    assert seen == [(0x01, b"\x07")]
+
+
+@pytest.mark.parametrize("high", [0x40, 0x80, 0xC0])
+def test_reply_with_a_high_bit_in_its_service_index_is_taken_mock(bus, line, high):
+    fake = Answering(LIGHT, [LIGHT_LEVEL])
+    fake.answer = lambda data: [frame(fake.id, 0x00, packet(high | 1, 0x1101, b"\x00\x80"))]
+    light = _plugged(bus, line, fake)
+    assert bus.get(light, 1, 0x101) == b"\x00\x80"
+
+
+@pytest.mark.parametrize("high", [0x40, 0x80, 0xC0])
+def test_ack_with_a_high_bit_in_its_service_index_is_taken_mock(bus, line, high):
+    fake = Answering(LIGHT, [LIGHT_LEVEL])
+    fake.answer = lambda data: [
+        frame(fake.id, 0x00, packet((high | 0x3F) & 0xFF, data[0] | data[1] << 8))
+    ]
+    light = _plugged(bus, line, fake)
+    assert bus.set(light, 1, 0x01, b"\x01") is True
+    assert len(_writes(line)) == 1
+
+
+@pytest.mark.parametrize("high", [0x40, 0x80, 0xC0])
+def test_announce_with_a_high_bit_in_its_service_index_is_read_mock(bus, line, high):
+    fake = FakeJacdacDevice(KEYCAP, [BUTTON])
+    line.inject(frame(fake.id, 0x00, packet(high, 0x0000, fake.announce_payload())))
+    bus.poll()
+    assert [(d.id.hex(), d.services) for d in bus.devices()] == [(KEYCAP, (BUTTON,))]
+
+
+def test_acks_and_the_control_service_keep_their_index_mock(bus, line):
+    # 0x3F and 0 are not changed by the mask; 0x3E (pipes) is no ack.
+    fake = Answering(LIGHT, [LIGHT_LEVEL])
+    fake.answer = lambda data: [frame(fake.id, 0x00, packet(0x3E, data[0] | data[1] << 8))]
+    light = _plugged(bus, line, fake)
+    assert light.services == (LIGHT_LEVEL,)
+    assert bus.set(light, 1, 0x01, b"\x01") is False
+    fake.answer = lambda data: [frame(fake.id, 0x00, packet(0x3F, data[0] | data[1] << 8))]
+    light.mute = False
+    assert bus.set(light, 1, 0x01, b"\x01") is True
