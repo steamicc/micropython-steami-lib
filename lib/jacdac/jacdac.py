@@ -113,13 +113,13 @@ class Bus:
         self._busy = False
         self._checked = ticks_ms()  # last look for devices gone
         self._kept = {}  # (device id, service index, register) -> (ticks_ms, reply)
-        self._ended = ticks_us() - _APART_US  # end of the last frame, sent or read
+        self._ended = ticks_us() - _APART_US  # end of the last frame sent
 
     # -- sending
     def _write(self, frame, background=False):
         # Real modules restart when a frame starts less than 1 ms after the end
         # of another one (bench of 2026-12-27, issue #917). So: wait for the
-        # line to be free, then for 1 ms since the last frame, then look again,
+        # line to be free, then for 1 ms since the last frame sent, then look again,
         # a module may have started a frame meanwhile. A limited number of
         # times: a line that never rests must not hold the frame.
         busy = self._busy
@@ -287,7 +287,6 @@ class Bus:
     def _poll(self):
         # Few locals: see BytePort.poll().
         while n := self._port.poll(self._buf):
-            self._ended = ticks_us()  # read now: it ended before
             for packet in iter_packets(self._buf, 0, n):
                 self._packet(*packet)
         n = ticks_ms()

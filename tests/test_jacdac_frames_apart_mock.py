@@ -55,11 +55,17 @@ def test_two_frames_in_a_row_are_1_ms_apart_mock(bus, sent):
     assert sent[1][0] - sent[0][1] >= 1000
 
 
-def test_a_frame_waits_1_ms_after_a_frame_received_mock(bus, line, clock, sent):
-    line.inject(bytes.fromhex(RING))
-    heard = clock.us  # read by the poll that comes before the frame
+def test_a_frame_does_not_wait_after_a_frame_received_mock(bus, line, clock, sent):
+    """As in Arduino: only the frames of the board are kept 1 ms apart (issue #924)."""
     bus.send(SLIDER, 1, 0x2001, b"\x20")
-    assert sent[0][0] - heard >= 1000
+    bus.poll()  # the echo of the frame
+    clock.advance(1000)
+    line.inject(bytes.fromhex(RING))
+    line.log.clear()
+    before = clock.us  # the announce is read by the poll that comes before the frame
+    bus.send(SLIDER, 1, 0x2001, b"\x21")
+    assert sent[1][0] == before
+    assert not [entry for entry in line.log if entry[0] == "sleep_us"]
 
 
 def test_a_background_frame_waits_too_mock(bus, sent):
@@ -138,7 +144,7 @@ def test_a_frame_heard_during_the_wait_is_read_before_sending_mock(
     bus.send(SLIDER, 1, 0x2001, b"\x21")
     assert len(heard_while_waiting) == 1
     assert unread == [0, 0]
-    assert sent[1][0] - heard_while_waiting[0] >= 1000
+    assert sent[1][0] - sent[0][1] >= 1000  # from the frame of the board, not from the one heard
 
 
 def test_a_line_that_never_rests_does_not_hold_a_frame_for_long_mock(
