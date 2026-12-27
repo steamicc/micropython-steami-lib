@@ -39,9 +39,9 @@ Design: `docs/superpowers/specs/2026-12-18-jacdac-emulator-design.md`.
   codes of the Accelerometer were read on the modules. Neither a servo nor an LED strip was
   plugged in then: their registers follow the specification, and the strip only runs the light
   program `RgbStrip` sends. The limits of the Servo, 0 and 180 degrees, were read on the module
-  later, and it treats a negative angle as 0. Two assumptions: it treats an angle above 180 as 180, and
-  its angle register then gives the limit. The shutdown broadcasts of
-  the Power module are not sent. As the real one, the Env Sensor tells "initializing" until a
+  later, without a servo: asked for -30 or -45, its angle register gives 0. That 180 is given back
+  for an angle above it is an assumption. The shutdown broadcasts of the Power module are not
+  sent. As the real one, the Env Sensor tells "initializing" until a
   reading is asked. The Ultrasonic Sensor
   is emulated as a module that works: the real one goes silent on a STeaMi, for a reason still
   unknown ([micropython-steami-lib#866](https://github.com/steamicc/micropython-steami-lib/issues/866)),
