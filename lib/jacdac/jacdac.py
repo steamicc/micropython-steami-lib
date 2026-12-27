@@ -27,6 +27,11 @@ _ANNOUNCE_MS = const(500)
 _TICK_MS = const(50)  # background poll period: 4.9 % CPU with 6 modules (20 ms: 5.6 %)
 _APART_US = const(1000)  # between the end of a frame and the start of the next one
 _TRIES = const(10)  # looks at the line before a frame, each up to 1 ms apart
+# A module sends an event at 0, 20 and 120 ms (kit, bench of 2026-12-23). The time of
+# a copy is the time it is read: 50 ms later at most with the background poll, 100 ms
+# in choose(), which reads the last copy 220 ms after the first. 400 ms leaves 280 ms
+# to read it, for a program that holds the board meanwhile (a screen, a long call).
+_COPIES_MS = const(400)
 
 # sys.platform -> name of the port. Any other platform gets the port of the STeaMi,
 # which also runs in the simulator of the editor ("webassembly").
@@ -95,13 +100,13 @@ class Bus:
         self._port = port
         self._buf = bytearray(_FRAME_MAX)  # the frame being handled
         self._devices = {}
-        self._handlers = {}  # (device id, service index) -> handler(code, payload)
-        self._counters = {}  # (device id, service index) -> last event counter
+        self._handlers = {}  # (device id, service index) -> {owner: handler(code, payload)}
+        self._counters = {}  # (device id, service index) -> (last event command, ticks_ms)
         self._wanted = None  # (device id, service index, command) of the pending get
         self._reply = None
         self._ack = None  # (device id, crc) of the pending acked set
         self._acked = False
-        self._holders = {}  # device id -> (module class, number) bound to it
+        self._holders = {}  # (module class, number) -> id of the device kept for its objects
         self._busy = False
         self._checked = ticks_ms()  # last look for devices gone
         self._kept = {}  # (device id, service index, register) -> (ticks_ms, reply)
@@ -214,13 +219,50 @@ class Bus:
             self._ack = None
 
     def subscribe(
-        self, device_id: bytes, service_index: int, handler: "JacdacEventCallback"
+        self,
+        device_id: bytes,
+        service_index: int,
+        handler: "JacdacEventCallback",
+        owner: object = None,
     ) -> None:
-        self._handlers[(device_id, service_index)] = handler
+        """Hand the events of a service to `handler`, with those who hear it already.
 
-    def unsubscribe(self, device_id: bytes, service_index: int) -> None:
-        self._handlers.pop((device_id, service_index), None)
-        self._counters.pop((device_id, service_index), None)
+        `owner` is the object the handler is a method of: it subscribes once, and must
+        take the attributes `_idle` and `_configured` (no `__slots__`). No object
+        tells that it is dropped, and the board must not keep those made in a loop. So
+        when a new owner comes to four listeners or more, those that made no call since
+        the last time are taken away, and the others are marked: a call takes the mark
+        off. The mark `_idle` is the new owner, which may come to several services of
+        one object. Eight listeners at most. An owner taken away though still in use
+        (`_configured` set to False) subscribes again at its next call. A handler
+        without owner stays until it is unsubscribed.
+        """
+        heard = self._handlers.setdefault((device_id, service_index), {})
+        owner = owner or handler
+        if len(heard) > 3 and owner not in heard:
+            for who in list(heard):
+                if who is not heard[who]:  # an object: a function takes no mark
+                    if getattr(who, "_idle", False) not in (False, owner) or len(heard) > 7:
+                        del heard[who]
+                        who._configured = False
+                    who._idle = owner  # by whom: an object may listen to several services
+        heard[owner] = handler
+
+    def unsubscribe(
+        self, device_id: bytes, service_index: int, who: object, late: bool = False
+    ) -> None:
+        """Take away what `who` subscribed: an owner, or a handler without owner.
+
+        `late`: the next listener must not hear the late copies of the last event.
+        """
+        key = (device_id, service_index)
+        heard = self._handlers.get(key, {})
+        heard.pop(who, None)
+        if not heard:  # the last one: the event counter goes too
+            self._handlers.pop(key, None)
+            last = self._counters.pop(key, None)
+            if late and last:  # kept as after a restart: only its copies are dropped
+                self._counters[key] = (last[0] & 0x7FFF, last[1])
 
     def start(self) -> None:
         self.broadcast(CONTROL, 0x0000)
@@ -261,13 +303,21 @@ class Bus:
                 self._acked = True
         elif command & 0x8000:
             key = (device_id, service_index)
-            handler = self._handlers.get(key)
-            counter = (command >> 8) & 0x7F
             last = self._counters.get(key)
+            if last and last[0] < 0x8000:
+                # Counted from 1 again since a restart, or kept by a release(): any
+                # event is new, but the late copies of the last one heard (same counter,
+                # same code), which leave up to 120 ms after it (issue #918).
+                if command ^ 0x8000 == last[0] and ticks_diff(ticks_ms(), last[1]) < _COPIES_MS:
+                    return
+                last = None
             # A repeat, or a late repeat of an older event (counter behind): dropped.
-            if handler is not None and (last is None or 0 < (counter - last) & 0x7F < 64):
-                self._counters[key] = counter
-                handler(command & 0xFF, payload)
+            if key in self._handlers and (
+                last is None or 0 < ((command >> 8) - (last[0] >> 8)) & 0x7F < 64
+            ):
+                self._counters[key] = (command, ticks_ms())
+                for handler in self._handlers[key].values():
+                    handler(command & 0xFF, payload)
         elif self._wanted == (device_id, service_index, command):
             self._reply = payload
 
@@ -276,9 +326,13 @@ class Bus:
         restarts = payload[0] & 0x0F  # climbs to 15 after a reset, then stays
         if device is None or restarts < device.restarts:  # new, or reset: configure again
             device = self._devices[device_id] = Device(device_id)
-            for old in (self._counters, self._kept):  # events counted from 1, registers reset
-                for key in [k for k in old if k[0] == device_id]:
-                    del old[key]
+            for key in list(self._kept):  # registers reset
+                if key[0] == device_id:
+                    del self._kept[key]
+            for key in self._counters:  # events counted from 1 again: marked by the bit 15 off
+                if key[0] == device_id:
+                    last = self._counters[key]
+                    self._counters[key] = (last[0] & 0x7FFF, last[1])
         device.restarts = restarts
         if payload != device.raw:
             device.raw = payload
@@ -303,39 +357,35 @@ class Bus:
 
     # -- binding modules
     def claim(self, module: "Module") -> "Device | None":
-        """The device `module` is bound to, a free one of its kind, or None."""
+        """The device the number of `module` holds, a free one of its kind, or None."""
         key = (type(module), module._number)
-        current = module._device
-        if current is not None:
-            device = self._devices.get(current.id)  # one lookup: _forget may run in between
-            if device is not None:
-                return device
-        candidates = [d for d in self.devices() if module._match(d)]
-        for d in candidates:
-            if self._holders.get(d.id) == key:
-                return d  # an object with the same number holds it
-        free = [d for d in candidates if d.id not in self._holders]
-        pick = None
-        if current is None and not module._bound_once and module._number < len(candidates):
-            first = candidates[module._number]
-            if first in free:
-                pick = first
-        if pick is None and free:
-            pick = free[0]
-        if pick is not None:
-            self._holders[pick.id] = key
+        pick = self._devices.get(self._holders.get(key))  # one lookup: _forget may run in between
+        if pick is None or not module._match(pick):
+            pick = None  # unplugged, or not of the kind any more: kept, unless a free one is taken
+            candidates = []
+            free = []
+            for d in self.devices():  # loops, here and below: a comprehension costs more bytes
+                if module._match(d):
+                    candidates.append(d)
+                    if d.id not in self._holders.values():
+                        free.append(d)
+            lost = module._bound_once
+            if free and (lost or 0 <= key[1] < len(candidates)):  # chosen and released: none
+                pick = free[0]  # lost, or its own one is held: any free one
+                if not lost and candidates[key[1]] in free:
+                    pick = candidates[key[1]]
+                if module._device in free:  # given back by another object of the number
+                    pick = module._device
+                self._holders[key] = pick.id  # the only one of the key: the old module is free
         return pick
-
-    def release(self, module: "Module") -> None:
-        device = module._device
-        if device is not None and self._holders.get(device.id) == (type(module), module._number):
-            del self._holders[device.id]
 
     def ignored(self, module: "Module") -> int:
         """How many modules of the kind of `module` no object holds."""
-        return sum(
-            1 for d in self._devices.values() if module._match(d) and d.id not in self._holders
-        )
+        n = 0
+        for d in self._devices.values():
+            if module._match(d) and d.id not in self._holders.values():
+                n += 1
+        return n
 
 
 _bus = None
@@ -414,12 +464,12 @@ class Module:
         return all(c not in device.services for c in self._EXCLUDES)
 
     def _bind(self):
+        self._idle = False  # in use: see Bus.subscribe()
         bus = get_bus()
         bus.poll()
         device = bus.claim(self)
         if device is None:
             if self._device is not None:
-                bus.release(self)
                 self._device = None
                 self._unbound()
             if not self._said:
@@ -428,8 +478,6 @@ class Module:
             return False
         if device is not self._device:  # a new Device object after a reset too
             moved = self._device is not None and device.id != self._device.id
-            if moved:
-                bus.release(self)
             self._device = device
             self._services = [s(bus, device, device.index_of(s.CLASS)) for s in self._SERVICES]
             self._said = False
@@ -457,8 +505,16 @@ class Module:
     def _configure(self):
         pass
 
-    def _unbound(self):
+    def _unbound(self, forget=False):
         pass
+
+    def release(self) -> None:
+        """Give the module back: free at once, and nothing it told is kept."""
+        if self._bound_once:  # it took a module once: maybe unplugged, still held
+            get_bus()._holders.pop((type(self), self._number), None)
+        self._device = None
+        self._bound_once = False  # a number binds as a new object, a chosen one never
+        self._unbound(True)
 
     def is_connected(self) -> bool:
         return self._bind()

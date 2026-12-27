@@ -124,6 +124,54 @@ def test_budget_is_shared_mock(jd, line):
     assert (1, 0x07, (60).to_bytes(2, "little")) in a.writes[-2:]
 
 
+def _caps(fake):
+    return [payload[0] for index, reg, payload in fake.writes if (index, reg) == (1, 0x07)]
+
+
+def test_two_objects_of_one_ring_get_the_whole_budget_mock(jd, line):
+    # Issue #929: the budget is shared between modules, not between objects.
+    a = _ring("aa00000000000001")
+    line.plug(a)
+    first, second = jd.RgbRing(), jd.RgbRing()
+    first.num_pixels()
+    second.num_pixels()
+    first.clear()
+    assert set(_caps(a)) == {60}
+    b = _ring("bb00000000000002")
+    line.plug(b)
+    jd.RgbRing(1).num_pixels()
+    first.clear()
+    second.clear()
+    assert _caps(a)[-2:] == [60, 30]  # written once for the module, not once per object
+    assert _caps(b) == [30]
+
+
+def test_rings_made_again_and_again_are_not_kept_mock(jd, line):
+    # Issue #929: nothing tells that an object is dropped; the share ended at 0 mA.
+    fake = _ring()
+    line.plug(fake)
+    for _ in range(100):
+        jd.RgbRing().fill((0, 0, 255))
+    assert set(_caps(fake)) == {60}
+    assert len(sys.modules["jacdac_rgbring"]._rings) == 1
+
+
+def test_a_ring_left_by_its_object_takes_no_share_mock(jd, line):
+    a, b = _ring("aa00000000000001"), _ring("bb00000000000002")
+    line.plug(a)
+    line.plug(b)
+    ring = jd.RgbRing()
+    ring.num_pixels()
+    line.unplug(a)
+    line.clock.advance(2_001_000)
+    ring.clear()  # the object goes to the other ring
+    line.plug(a)
+    ring.clear()
+    assert ring.device_id() == "bb00000000000002"
+    assert set(_caps(b)) == {60}
+    assert len(sys.modules["jacdac_rgbring"]._rings) == 1
+
+
 def test_missing_ring_does_nothing_mock(jd, line, capsys):
     ring = jd.RgbRing()
     ring.fill((255, 0, 0))

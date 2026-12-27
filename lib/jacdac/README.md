@@ -56,13 +56,20 @@ folder also run as they are (`mpremote mount lib/jacdac run main.py`), compiled 
 | `RotaryButton`, `KeycapButton`, `RgbRing` | Dial Button, Touch Sensor, LED Lights (Climate Action Kit) | as for the kit A |
 
 Every module class also has `is_connected()`, `identify()` (the module blinks its status LED, if
-it has one) and `device_id()`. `jacdac.devices()` prints the modules on the bus.
+it has one), `device_id()` and `release()` (the object gives its module back, see below).
+`jacdac.devices()` prints the modules on the bus.
 
 - Button presses are heard in the background from the first call of one of the object's methods
   on, as with the board's own `Buttons`: `was_pressed()` and `was_released()` are true once per
   press or release since the last call, and `get_presses()` gives the presses since its last call
   (at most 255). A press made while the program sleeps counts; call `is_connected()` first in a
   program that sleeps before it reads the button.
+- A module sends each event several times, the last copy up to 120 ms after it, and counts its
+  events from 1 again when it restarts. So, across a restart or a `release()`, an event with the
+  same count and the same kind as the last one heard, less than 400 ms after it, is taken for a
+  copy and dropped. That time is counted when the board reads the bus, which it does in the
+  background every 50 ms: a program that holds the board for more than 280 ms in one call just
+  after such an event may get its last copy as a new event.
 - As long as the program runs, the status LED of the modules blinks briefly twice a second: they
   hear the board. A slow glow means that a module does not hear it.
 - The Ultrasonic Sensor of the kit B does not stay on the bus of the STeaMi yet: it goes silent
@@ -74,7 +81,40 @@ it has one) and `device_id()`. `jacdac.devices()` prints the modules on the bus.
 - The ring starts at about 10 % brightness, and its LED current is capped (60 mA shared between
   the rings): the connector gives 100 mA in all.
 - Several modules of the same kind: `RgbRing(0)` and `RgbRing(1)` are two rings, taken in the
-  order of their device identifiers. An object keeps its module as long as it answers.
+  order of their device identifiers. An object keeps its module as long as it answers. A number
+  past the modules on the bus gives a missing module (J01) until enough modules are plugged.
+- A module that is unplugged stays kept for its object: plugged back, it is its again, and no
+  other object takes it meanwhile. With a free module of the kind on the bus, the object takes
+  that one instead and the unplugged one is free again. An object that goes to another module
+  forgets what the first one told it and it did not read yet (a press, a magnet, a gesture); a
+  module plugged back keeps them.
+- Two objects with the same number use the same module, and each one hears its events:
+  `KeycapButton()` made in a function and the one of the main program both count a press.
+  MicroPython does not tell the library that an object is dropped, so the library drops the
+  listeners that made no call while two other objects of the module were made. An object the
+  program keeps stays listened to as long as one of its methods is called in between:
+
+  ```python
+  button = KeycapButton()
+
+
+  def held():
+      return KeycapButton().is_pressed()  # a new object at each call
+
+
+  while True:
+      if held():
+          ...
+      if button.was_pressed():  # one call per turn: no press is lost
+          ...
+  ```
+
+  If `held()` ran twice or more with no call on `button` in between, `button` could be taken
+  for a dropped object: the presses made from then until its next call are lost for it, and it
+  listens again from that call on. An object taken away is set up again at that call, as at its
+  first one: a sensor gets its settings again, and `MagnetSensor.is_detected()` reads the
+  strength until the next event. Eight objects at most listen to one module: a ninth one takes
+  the place of another, even one in use, which listens again at its next call.
 - The Magnet Sensor tells when a magnet comes and goes: `was_detected()` is true once per
   arrival since the last call, even if the program slept. A magnet already there when the program
   starts is not an arrival: `is_detected()` tells it, `was_detected()` waits for the module to
@@ -141,6 +181,25 @@ it has one) and `device_id()`. `jacdac.devices()` prints the modules on the bus.
   It waits as long as it takes and reminds every 5 s while no free module of the kind is on the
   bus (J04); `choose(text, timeout_ms=10000)` gives up after the delay, and the object then
   behaves as a missing module.
+  A module chosen by `choose()` stays held by its object, even when the program drops that
+  object. `release()` gives it back: the module is free at once for another object or another
+  `choose()`. A game that one button starts again for each player:
+
+  ```python
+  button = KeycapButton.choose("Press your button")
+  while True:
+      play(button)
+      button.release()
+      button = KeycapButton.choose("Next player")
+  ```
+- Every object has `release()`. It stops listening to its module and forgets what the module
+  told it (presses, magnet, gestures, overload). Afterwards an object made with a number takes
+  its module again at its next call, as a new object would, with the message J02 again each
+  time when other modules of the kind are on the bus; an object made by `choose()` stays
+  without module (J01). `release()` on an object that never took a module does nothing. When two
+  objects share a module (same number) and one releases it, the other one takes it again at its
+  next call, unless another object or `choose()` took it meanwhile. A ring that is released
+  keeps its part of the LED current as long as it is plugged in.
 
 ## Missing module
 

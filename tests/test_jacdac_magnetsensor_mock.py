@@ -29,8 +29,8 @@ def jd(line):
     cleanup_jacdac()
 
 
-def _magnet(strength=b"\x00\x00"):
-    return FakeJacdacDevice("9fd8c3df4f628820", [MAGNETIC_FIELD_LEVEL], {0x101: strength})
+def _magnet(strength=b"\x00\x00", id_hex="9fd8c3df4f628820"):
+    return FakeJacdacDevice(id_hex, [MAGNETIC_FIELD_LEVEL], {0x101: strength})
 
 
 @pytest.mark.parametrize(
@@ -100,3 +100,84 @@ def test_late_copy_of_an_arrival_after_a_restart_mock(jd, line):
     assert sensor.was_detected() is True
     line.inject(data)
     assert sensor.was_detected() is False
+
+
+def test_two_objects_both_hear_an_arrival_mock(jd, line):
+    # Issue #929: the second object took the events of the first one.
+    fake = _magnet()
+    line.plug(fake)
+    first, second = jd.MagnetSensor(), jd.MagnetSensor()
+    assert (first.was_detected(), second.was_detected()) == (False, False)
+    line.emit(fake, 1, ACTIVE)
+    assert (first.was_detected(), second.was_detected()) == (True, True)
+    second._unbound()  # what an object does when it leaves its module
+    line.emit(fake, 1, INACTIVE)
+    assert (first.is_detected(), second._state) == (False, True)
+    assert list(jd._bus._handlers[(fake.id, 1)]) == [first]
+
+
+def test_a_sensor_kept_keeps_its_state_beside_those_of_a_helper_mock(jd, line):
+    # Issue #929, review: taken away by a fifth object, the sensor of the main program was
+    # configured again, forgot the last event and read the strength instead.
+    fake = _magnet(b"\x00\x00")  # the strength read says "no magnet": only the event tells
+    line.plug(fake)
+    sensor = jd.MagnetSensor()
+    assert sensor.is_detected() is False
+    line.emit(fake, 1, ACTIVE)
+    assert sensor.is_detected() is True
+    for turn in range(20):
+        assert jd.MagnetSensor().strength() == 0.0  # made in a helper, then dropped
+        assert sensor.is_detected() is True, turn
+    assert sensor.was_detected() is True
+
+
+def test_a_magnet_at_the_module_left_is_not_one_at_the_new_module_mock(jd, line):
+    # Review of #929: see the same test of the Keycap Button.
+    aa, bb = _magnet(id_hex="aa00000000000001"), _magnet(id_hex="bb00000000000002")
+    line.plug(aa)
+    line.plug(bb)
+    first, second = jd.MagnetSensor(), jd.MagnetSensor()
+    assert (first.device_id(), second.device_id()) == ("aa00000000000001",) * 2
+    line.unplug(aa)
+    line.clock.advance(2_001_000)
+    assert first.device_id() == "bb00000000000002"
+    line.plug(aa)
+    line.emit(aa, 1, ACTIVE)
+    jd._bus.poll()
+    assert (second.was_detected(), second.is_detected()) == (False, False)
+    line.emit(bb, 1, ACTIVE)
+    assert (second.was_detected(), second.is_detected()) == (True, True)
+
+
+def test_a_magnet_waits_for_the_module_that_is_plugged_back_mock(jd, line):
+    # Only a move to another module forgets the arrival not read yet.
+    fake = _magnet()
+    line.plug(fake)
+    sensor = jd.MagnetSensor()
+    assert sensor.is_connected()
+    line.emit(fake, 1, ACTIVE)
+    jd._bus.poll()
+    line.unplug(fake)
+    line.clock.advance(2_001_000)
+    assert sensor.is_connected() is False
+    line.plug(fake)
+    assert sensor.was_detected() is True
+
+
+def test_a_magnet_at_the_module_gone_is_not_one_at_a_module_taken_later_mock(jd, line):
+    # See the same test of the Keycap Button.
+    aa, bb = _magnet(id_hex="aa00000000000001"), _magnet(id_hex="bb00000000000002")
+    line.plug(aa)
+    sensor = jd.MagnetSensor()
+    assert sensor.is_connected()
+    line.emit(aa, 1, ACTIVE)
+    jd._bus.poll()
+    line.unplug(aa)
+    line.clock.advance(2_001_000)
+    assert sensor.is_detected() is False  # J01
+    line.plug(bb)
+    assert sensor.device_id() == "bb00000000000002"
+    assert sensor.was_detected() is False
+    line.emit(bb, 1, ACTIVE)
+    assert sensor.was_detected() is True
+    assert list(jd._bus._handlers) == [(bb.id, 1)]

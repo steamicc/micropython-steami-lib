@@ -31,9 +31,9 @@ def jd(line):
     cleanup_jacdac()
 
 
-def _accelerometer(x=0.0, y=0.0, z=-1.0):
+def _accelerometer(x=0.0, y=0.0, z=-1.0, id_hex="c1b2c3d4e5f60718"):
     forces = struct.pack("<3i", *(int(v * (1 << 20)) for v in (x, y, z)))
-    return FakeJacdacDevice("c1b2c3d4e5f60718", [ACCELEROMETER], {0x101: forces})
+    return FakeJacdacDevice(id_hex, [ACCELEROMETER], {0x101: forces})
 
 
 def test_axes_in_g_mock(jd, line):
@@ -262,3 +262,84 @@ def test_free_fall_of_an_awake_module_mock(jd, line):
     fake.registers[(1, 0x103)] = b"\x00\x00\x00\x00"
     line.plug(fake)
     assert jd.Accelerometer().read() == (0.0, 0.0, 0.0)
+
+
+def test_two_objects_both_hear_a_gesture_mock(jd, line):
+    # Issue #929: the second object took the events of the first one.
+    fake = _accelerometer()
+    line.plug(fake)
+    first, second = jd.Accelerometer(), jd.Accelerometer()
+    assert (first.was_gesture("shake"), second.was_gesture("shake")) == (False, False)
+    line.emit(fake, 1, SHAKE)
+    assert (first.was_gesture("shake"), second.was_gesture("shake")) == (True, True)
+    second._unbound()  # what an object does when it leaves its module
+    line.emit(fake, 1, SHAKE)
+    assert (first.was_gesture("shake"), second._seen) == (True, 0)
+    assert list(jd._bus._handlers[(fake.id, 1)]) == [first]
+
+
+def test_a_sensor_kept_is_not_configured_again_beside_those_of_a_helper_mock(jd, line):
+    # Issue #929, review: taken away by a fifth object, the sensor of the main program
+    # wrote its settings again (and waited 0.2 s) though its module had not restarted.
+    fake = _accelerometer()
+    line.plug(fake)
+    sensor = jd.Accelerometer()
+    assert sensor.was_gesture("shake") is False
+    for turn in range(20):
+        assert jd.Accelerometer().was_gesture("shake") is False  # made in a helper
+        mine = len(fake.writes)
+        line.emit(fake, 1, SHAKE)
+        assert sensor.was_gesture("shake") is True, turn
+        assert len(fake.writes) == mine, turn  # no setting written by the one kept
+
+
+def test_a_gesture_of_the_module_left_is_not_one_of_the_new_module_mock(jd, line):
+    # Review of #929: see the same test of the Keycap Button.
+    aa, bb = _accelerometer(id_hex="aa00000000000001"), _accelerometer(id_hex="bb00000000000002")
+    line.plug(aa)
+    line.plug(bb)
+    first, second = jd.Accelerometer(), jd.Accelerometer()
+    assert (first.device_id(), second.device_id()) == ("aa00000000000001",) * 2
+    line.unplug(aa)
+    line.clock.advance(2_001_000)
+    assert first.device_id() == "bb00000000000002"
+    line.plug(aa)
+    line.emit(aa, 1, SHAKE)
+    jd._bus.poll()
+    assert second.was_gesture("shake") is False
+    line.emit(bb, 1, SHAKE)
+    assert second.was_gesture("shake") is True
+
+
+def test_a_gesture_waits_for_the_module_that_is_plugged_back_mock(jd, line):
+    # Only a move to another module forgets the gestures not read yet.
+    fake = _accelerometer()
+    line.plug(fake)
+    sensor = jd.Accelerometer()
+    assert sensor.is_connected()
+    line.emit(fake, 1, SHAKE)
+    jd._bus.poll()
+    line.unplug(fake)
+    line.clock.advance(2_001_000)
+    assert sensor.is_connected() is False
+    line.plug(fake)
+    assert sensor.was_gesture("shake") is True
+
+
+def test_a_gesture_of_the_module_gone_is_not_one_of_a_module_taken_later_mock(jd, line):
+    # See the same test of the Keycap Button.
+    aa, bb = _accelerometer(id_hex="aa00000000000001"), _accelerometer(id_hex="bb00000000000002")
+    line.plug(aa)
+    sensor = jd.Accelerometer()
+    assert sensor.is_connected()
+    line.emit(aa, 1, SHAKE)
+    jd._bus.poll()
+    line.unplug(aa)
+    line.clock.advance(2_001_000)
+    assert sensor.is_connected() is False  # J01
+    line.plug(bb)
+    assert sensor.device_id() == "bb00000000000002"
+    assert sensor.was_gesture("shake") is False
+    line.emit(bb, 1, SHAKE)
+    assert sensor.was_gesture("shake") is True
+    assert list(jd._bus._handlers) == [(bb.id, 1)]

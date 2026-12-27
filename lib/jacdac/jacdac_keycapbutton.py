@@ -24,7 +24,7 @@ class _Presses:
     """The button methods, shared by the Keycap Button and the Rotary Button."""
 
     _BUTTON = 0  # index of the button service in _SERVICES
-    _heard = None  # (device id, service index) the object listens to
+    _heard = None  # (device id, service index) of the last module the object listened to
     _pressed = False
     _released = False
     _presses = 0
@@ -34,16 +34,18 @@ class _Presses:
         service = self._services[self._BUTTON]
         key = (service._device.id, service._index)
         # On the same device, keep the event counter, for the late copies of an
-        # event. After a restart, the bus forgot it at the announce.
-        if key != self._heard:
-            self._unbound()
+        # event. After a restart, the bus started a new count at the announce.
+        if key != self._heard:  # another module: what the last one told is not for this one
+            self._unbound(True)
             self._heard = key
-        get_bus().subscribe(key[0], key[1], self._event)
+        get_bus().subscribe(key[0], key[1], self._event, self)
 
-    def _unbound(self):
-        if self._heard is not None:
-            get_bus().unsubscribe(*self._heard)
-            self._heard = None
+    def _unbound(self, forget=False):
+        if self._heard:  # kept: the module may be plugged back
+            get_bus().unsubscribe(*self._heard, self, forget)
+        if forget:  # release(), or another module
+            self._pressed = self._released = False
+            self._presses = 0
 
     def _event(self, code, payload):
         if code == 0x01:  # down

@@ -15,7 +15,7 @@ def _reading(bus, device, index):
 
 
 def _watch(bus, cls, device, picked):
-    """Listen to the button of `device`: its key, and the readings to compare later."""
+    """Listen to the button of `device`: its key, the readings to compare later, and it."""
     key = None
     first = []
     for service in cls._SERVICES:
@@ -26,11 +26,11 @@ def _watch(bus, cls, device, picked):
                 if code == 0x01:
                     picked.append(device)
 
-            key = (device.id, index)
-            bus.subscribe(device.id, index, pressed)
+            key = (device.id, index, pressed)
+            bus.subscribe(*key)
         else:
             first.append([index, _MOVES[service.CLASS], _reading(bus, device, index)])
-    return key, first
+    return [key, first, device]
 
 
 def _moved(bus, device, first):
@@ -50,7 +50,7 @@ def choose(cls: "JacdacModuleClass", text: str, timeout_ms: int | None = None) -
     _numbers[cls] = number
     module = cls(number)
     module._bound_once = True  # never a pick by number, no J02
-    watched = {}  # device id -> (button key, readings to compare)
+    watched = {}  # device id -> [button key, readings to compare, Device read]
     picked = []
     chosen = None
     start = quiet = ticks_ms()
@@ -58,7 +58,9 @@ def choose(cls: "JacdacModuleClass", text: str, timeout_ms: int | None = None) -
         while not picked:
             bus.poll()
             now = ticks_ms()
-            free = [d for d in bus.devices() if module._match(d) and d.id not in bus._holders]
+            free = [
+                d for d in bus.devices() if module._match(d) and d.id not in bus._holders.values()
+            ]
             if free:
                 quiet = now
             elif ticks_diff(now, quiet) >= _REMIND_MS:
@@ -68,23 +70,32 @@ def choose(cls: "JacdacModuleClass", text: str, timeout_ms: int | None = None) -
                 seen = watched.get(device.id)
                 if seen is None:
                     watched[device.id] = _watch(bus, cls, device, picked)
-                elif _moved(bus, device, seen[1]):
-                    picked.append(device)
+                elif seen[2] is not device:
+                    seen[2] = device  # restarted: counted from 0 again, which is no gesture
+                    for watch in seen[1]:
+                        watch[2] = None
+                elif _moved(bus, device, seen[1]) and bus._devices.get(device.id) is device:
+                    picked.append(device)  # not one that restarted while it was read
             if picked or (timeout_ms is not None and ticks_diff(now, start) >= timeout_ms):
                 break
             sleep_ms(_STEP_MS)
         if picked:
             chosen = picked[0].id
     finally:  # also on Ctrl-C
-        # Not the key of the chosen device: the object listens to it next, and
-        # its counter drops the late repeats of the choosing press.
-        for key, _ in watched.values():
+        # Not the key of the chosen device yet: its event counter goes with its last
+        # listener, and it drops the late repeats of the choosing press.
+        for key, _, _ in watched.values():
             if key is not None and key[0] != chosen:
                 bus.unsubscribe(*key)
     if chosen is None:
         module._match = lambda device: False  # timed out: stays missing
         return module
-    bus._holders[chosen] = (cls, number)
+    bus._holders[cls, number] = chosen
     module._chosen = True
-    module._bind()
+    try:
+        module._bind()
+    finally:  # the object listens now, and keeps the counter
+        key = watched[chosen][0]
+        if key is not None:
+            bus.unsubscribe(*key)
     return module

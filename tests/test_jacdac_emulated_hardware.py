@@ -518,6 +518,28 @@ def test_choose_binds_the_clicked_one_hardware(emu, bridge):
     assert result == [True, clicked]
 
 
+def test_one_button_is_chosen_again_after_release_hardware(emu, bridge):
+    only = emu.plug("keycap")
+    # The loop of the README with one button: release() frees it for the next choose().
+    # Each click goes 600 ms after the sentence. A choose() that returned sooner would
+    # have taken a late copy of the click of the turn before (issue #929).
+    script = (
+        "import jacdac\n"
+        "from time import ticks_ms, ticks_diff\n"
+        "from jacdac import KeycapButton\n"
+        "bus = jacdac.get_bus()\n"
+        "turns = []\n"
+        "for turn in range(4):\n"
+        "    start = ticks_ms()\n"
+        "    button = KeycapButton.choose('SYNC choose', timeout_ms=20000)\n"
+        "    turns.append([button.device_id(), ticks_diff(ticks_ms(), start) >= 500])\n"
+        "    button.release()\n"
+        "result = [turns, len(bus._holders), len(bus._handlers)]\n"
+    )
+    result, _ = run(bridge, script, {"choose": lambda: emu.after(600, f"click {only}")})
+    assert result == [[[only, True]] * 4, 0, 0]
+
+
 def test_faults_mute_get_gives_nan_until_next_announce_hardware(emu, bridge):
     sensor_id = emu.plug("light")
     emu.level(sensor_id, 40)

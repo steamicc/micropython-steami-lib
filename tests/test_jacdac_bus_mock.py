@@ -220,6 +220,24 @@ def test_set_forgets_the_kept_reply_mock(bus, line):
     assert bus.get(ring, 1, 0x01) == b"\x1a"
 
 
+def test_restart_of_a_module_leaves_the_kept_replies_of_the_others_mock(bus, line):
+    first = FakeJacdacDevice("e031165675cb77ef", [LIGHT_LEVEL], {0x101: b"\x00\x80"})
+    second = FakeJacdacDevice("943aa9036cc36b98", [LED], {0x01: b"\x10"}, restarts=5)
+    light = _plugged(bus, line, first)
+    ring = _plugged(bus, line, second)
+    assert (bus.get(light, 1, 0x101), bus.get(ring, 1, 0x01)) == (b"\x00\x80", b"\x10")
+    first.registers[(1, 0x101)] = b"\x00\x40"
+    second.registers[(1, 0x01)] = b"\x20"
+    second.restarts = 1
+    line.inject(second.announce())
+    bus.poll()
+    ring = next(d for d in bus.devices() if d.id == second.id)
+    sent = len(_writes(line))
+    assert bus.get(light, 1, 0x101) == b"\x00\x80"  # still the reply kept: it did not restart
+    assert len(_writes(line)) == sent
+    assert bus.get(ring, 1, 0x01) == b"\x20"  # asked again
+
+
 def test_get_ignores_own_echo_mock(bus, line):
     silent = FakeJacdacDevice("e031165675cb77ef", [LIGHT_LEVEL])
     light = _plugged(bus, line, silent)
@@ -277,8 +295,12 @@ def test_events_of_unsubscribed_devices_are_dropped_mock(bus, line):
     fake = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263])
     _plugged(bus, line, fake)
     seen = []
-    bus.subscribe(fake.id, 1, lambda code, payload: seen.append(code))
-    bus.unsubscribe(fake.id, 1)
+
+    def handler(code, payload):
+        seen.append(code)
+
+    bus.subscribe(fake.id, 1, handler)
+    bus.unsubscribe(fake.id, 1, handler)
     line.emit(fake, 1, 0x01)
     bus.poll()
     assert seen == []
@@ -368,3 +390,411 @@ def test_restart_forgets_the_event_counters_mock(bus, line):
     line.inject(fake.event(1, 0x01))  # counter 1, older than 3 before the restart
     bus.poll()
     assert seen == [0x01] * 4
+
+
+class Listener:
+    """An object that listens, as a module object does: its handler is a method.
+
+    A new handler at each look, equal to no other: a bound method on MicroPython.
+    """
+
+    def __init__(self):
+        self.codes = []
+        self._configured = True
+        self._idle = False
+
+    @property
+    def _event(self):
+        return lambda code, payload: self.codes.append(code)
+
+    def call(self, bus, fake):
+        """What any method of a module object starts with: Module._bind()."""
+        self._idle = False
+        if not self._configured:
+            bus.subscribe(fake.id, 1, self._event, self)
+            self._configured = True
+
+
+class Plain:
+    """A handler without owner. As a function on MicroPython, it takes no attribute."""
+
+    __slots__ = ("codes",)
+
+    def __init__(self):
+        self.codes = []
+
+    def __call__(self, code, payload):
+        self.codes.append(code)
+
+
+def _listening(bus, fake, count):
+    listeners = [Listener() for _ in range(count)]
+    for listener in listeners:
+        bus.subscribe(fake.id, 1, listener._event, listener)
+    return listeners
+
+
+def test_two_listeners_both_hear_an_event_mock(bus, line, clock):
+    # Issue #929: two objects of the same module, each one hears the event, once.
+    fake = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263])
+    _plugged(bus, line, fake)
+    first, second = _listening(bus, fake, 2)
+    assert list(bus._handlers) == [(fake.id, 1)]  # one service heard, by two
+    event = fake.event(1, 0x01)
+    line.inject(event)
+    line.inject(event)  # the copy the module sends
+    bus.poll()
+    assert (first.codes, second.codes) == ([0x01], [0x01])
+    clock.advance(250_000)  # past the copies: only the event counter tells it is a repeat
+    line.inject(event)
+    bus.poll()
+    assert (first.codes, second.codes) == ([0x01], [0x01])
+    line.inject(fake.event(1, 0x02))
+    bus.poll()
+    assert (first.codes, second.codes) == ([0x01, 0x02], [0x01, 0x02])
+
+
+def test_unsubscribing_one_listener_leaves_the_other_mock(bus, line, clock):
+    fake = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263])
+    _plugged(bus, line, fake)
+    first, second = _listening(bus, fake, 2)
+    event = fake.event(1, 0x01)
+    line.inject(event)
+    bus.poll()
+    bus.unsubscribe(fake.id, 1, second)
+    clock.advance(250_000)
+    line.inject(event)  # a late repeat: the event counter stayed with the listener left
+    bus.poll()
+    assert first.codes == [0x01]
+    line.inject(fake.event(1, 0x02))
+    bus.poll()
+    assert (first.codes, second.codes) == ([0x01, 0x02], [0x01])
+    bus.unsubscribe(fake.id, 1, second)  # gone already: nothing changes
+    assert [last[0] for last in bus._counters.values()] == [0x8202]  # counter 2, code 2
+    bus.unsubscribe(fake.id, 1, first)
+    assert (bus._handlers, bus._counters) == ({}, {})  # the last one: the counter goes too
+
+
+def test_the_same_listener_twice_hears_once_mock(bus, line):
+    # An object configured again after a restart of its module subscribes again, with
+    # another handler object: the owner tells that it is the same listener.
+    fake = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263])
+    _plugged(bus, line, fake)
+    (listener,) = _listening(bus, fake, 1)
+    bus.subscribe(fake.id, 1, listener._event, listener)
+    line.inject(fake.event(1, 0x01))
+    bus.poll()
+    assert listener.codes == [0x01]
+    bus.unsubscribe(fake.id, 1, listener)
+    assert bus._handlers == {}
+
+
+def test_a_handler_without_owner_is_its_own_mock(bus, line):
+    fake = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263])
+    _plugged(bus, line, fake)
+    seen = []
+
+    def first(code, payload):
+        seen.append(("first", code))
+
+    def second(code, payload):
+        seen.append(("second", code))
+
+    bus.subscribe(fake.id, 1, first)
+    bus.subscribe(fake.id, 1, second)
+    bus.subscribe(fake.id, 1, first)
+    bus.unsubscribe(fake.id, 1, second)
+    line.inject(fake.event(1, 0x01))
+    bus.poll()
+    assert seen == [("first", 0x01)]
+
+
+def _heard_by(bus, fake):
+    return set(bus._handlers[(fake.id, 1)])
+
+
+def test_a_new_listener_takes_away_those_that_made_no_call_mock(bus, line):
+    # No object tells that it is dropped, and a board must not keep the handler of each
+    # button made in a loop. From four listeners on, a new one marks those present, and
+    # takes away those still marked from the time before: they made no call since.
+    fake = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263])
+    _plugged(bus, line, fake)
+    kept, silent, dropped, last = listeners = _listening(bus, fake, 4)
+    bus.subscribe(fake.id, 1, last._event, last)  # the same again: nobody new
+    assert [listener._idle for listener in listeners] == [False] * 4
+    fifth, sixth = Listener(), Listener()
+    bus.subscribe(fake.id, 1, fifth._event, fifth)
+    assert [listener._idle for listener in listeners] == [fifth] * 4  # marked by it, and kept
+    assert _heard_by(bus, fake) == {kept, silent, dropped, last, fifth}
+    line.inject(fake.event(1, 0x01))
+    bus.poll()
+    assert [listener.codes for listener in [*listeners, fifth]] == [[0x01]] * 5
+    kept.call(bus, fake)
+    last.call(bus, fake)
+    assert (kept._idle, kept._configured) == (False, True)  # the mark went, nothing else
+    bus.subscribe(fake.id, 1, sixth._event, sixth)
+    assert _heard_by(bus, fake) == {kept, last, fifth, sixth}
+    assert (silent._configured, dropped._configured) == (False, False)
+    assert (kept._configured, last._configured, fifth._configured) == (True, True, True)
+    line.inject(fake.event(1, 0x02))
+    bus.poll()
+    kept.call(bus, fake)
+    silent.call(bus, fake)  # still in use after all: it listens again, from now on
+    line.inject(fake.event(1, 0x01))
+    bus.poll()
+    assert (kept.codes, silent.codes, dropped.codes) == ([1, 2, 1], [1, 1], [1])
+
+
+def test_a_handler_without_owner_is_never_taken_away_mock(bus, line):
+    # choose() listens with plain functions, and removes them itself.
+    fake = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263])
+    _plugged(bus, line, fake)
+    plain = Plain()
+    bus.subscribe(fake.id, 1, plain)
+    for _ in range(12):
+        listener = Listener()
+        bus.subscribe(fake.id, 1, listener._event, listener)
+    line.inject(fake.event(1, 0x01))
+    bus.poll()
+    assert plain.codes == [0x01]
+    assert len(bus._handlers[(fake.id, 1)]) <= 5
+
+
+def test_an_owner_that_is_no_module_object_is_taken_away_as_well_mock(bus, line):
+    # Any object may own a handler: it carries no mark before the bus gives it one.
+    class Bare:
+        def __init__(self):
+            self.codes = []
+
+        def event(self, code, payload):
+            self.codes.append(code)
+
+    fake = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263])
+    _plugged(bus, line, fake)
+    owners = [Bare() for _ in range(9)]
+    for owner in owners:
+        bus.subscribe(fake.id, 1, owner.event, owner)
+    line.inject(fake.event(1, 0x01))
+    bus.poll()
+    assert owners[-1].codes == [0x01]
+    assert owners[0].codes == []  # made no call: taken away, and told so
+    assert owners[0]._configured is False
+    assert len(bus._handlers[(fake.id, 1)]) <= 5
+
+
+def test_eight_listeners_at_most_even_when_all_are_in_use_mock(bus, line):
+    fake = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263])
+    _plugged(bus, line, fake)
+    listeners = [Listener() for _ in range(12)]
+    most = 0
+    for i, listener in enumerate(listeners):
+        for other in listeners[:i]:
+            other.call(bus, fake)  # all of them make a call before each new one
+        listener.call(bus, fake)
+        bus.subscribe(fake.id, 1, listener._event, listener)
+        most = max(most, len(bus._handlers[(fake.id, 1)]))
+    assert most == 8
+    # Those taken away were told: each one listens again at its next call.
+    away = [listener for listener in listeners if listener not in _heard_by(bus, fake)]
+    assert away and not any(listener._configured for listener in away)
+
+
+def _restarted(fake):
+    """The module restarts: it counts its events from 1 again, and will announce it."""
+    fake.restarts = 1
+    fake.counter = 0
+
+
+@pytest.mark.parametrize("copies_before", [0, 1, 2, 3])
+def test_event_around_the_announce_of_a_restart_is_counted_once_mock(
+    bus, line, clock, copies_before
+):
+    # Issue #918: the announce forgot the counter between two copies of the same event,
+    # and the next copy was a new event. The copies leave at 0, 20 and 120 ms.
+    # Cases 1 and 2 are the defect: the announce comes between two copies. Cases 0 and 3
+    # are baselines that the counter alone settles: 0, the announce before the first copy
+    # (the copies meet a known counter); 3, the announce after the last one (the next
+    # event, with another counter, must not be taken for a copy).
+    fake = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263], restarts=5)
+    _plugged(bus, line, fake)
+    seen = []
+    bus.subscribe(fake.id, 1, lambda code, payload: seen.append(code))
+    _restarted(fake)
+    down = fake.event(1, 0x01)
+    for copy, wait_ms in enumerate((0, 20, 100)):
+        clock.advance(wait_ms * 1000)
+        if copy == copies_before:
+            line.inject(fake.announce())
+        line.inject(down)
+        bus.poll()
+    if copies_before == 3:
+        line.inject(fake.announce())
+        bus.poll()
+    assert seen == [0x01]
+    line.inject(fake.event(1, 0x02))  # another counter: heard at once
+    bus.poll()
+    assert seen == [0x01, 0x02]
+
+
+def test_event_before_the_announce_of_a_module_plugged_again_mock(bus, line, clock):
+    fake = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263])
+    _plugged(bus, line, fake)
+    seen = []
+    bus.subscribe(fake.id, 1, lambda code, payload: seen.append(code))
+    line.unplug(fake)
+    clock.advance(2_500_000)
+    bus.poll()
+    assert bus.devices() == []
+    _restarted(fake)
+    down = fake.event(1, 0x01)
+    line.inject(down)
+    bus.poll()
+    line.inject(fake.announce())
+    line.inject(down)
+    bus.poll()
+    assert seen == [0x01]
+
+
+def test_same_counter_after_a_restart_is_a_new_event_once_the_copies_are_over_mock(
+    bus, line, clock
+):
+    # One press, a restart, one press: both have the counter 1 and the same code.
+    fake = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263], restarts=5)
+    _plugged(bus, line, fake)
+    seen = []
+    bus.subscribe(fake.id, 1, lambda code, payload: seen.append(code))
+    line.inject(fake.event(1, 0x01))
+    bus.poll()
+    _restarted(fake)
+    line.inject(fake.announce())
+    bus.poll()
+    clock.advance(400_000)
+    down = fake.event(1, 0x01)
+    line.inject(down)
+    line.inject(down)
+    bus.poll()
+    assert seen == [0x01, 0x01]
+
+
+def _down_heard(bus, line, fake):
+    """One event heard, with the counter 1; its frame, to send copies of it."""
+    seen = []
+    bus.subscribe(fake.id, 1, lambda code, payload: seen.append(code))
+    down = fake.event(1, 0x01)
+    line.inject(down)
+    bus.poll()
+    assert seen == [0x01]
+    return seen, down
+
+
+def test_copies_are_dropped_for_400_ms_after_the_event_heard_mock(bus, line, clock):
+    # After a restart, an event is a late copy when it has the counter and the code of
+    # the last one heard, less than 400 ms after THAT EVENT, wherever the announce fell.
+    # The third copy leaves 120 ms after the first; the rest is the time to read it. The
+    # Arduino library does the same with 200 ms (JACDAC_COPIES_MS).
+    fake = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263], restarts=5)
+    _plugged(bus, line, fake)
+    seen, down = _down_heard(bus, line, fake)
+    clock.advance(10_000)
+    _restarted(fake)
+    line.inject(fake.announce())
+    bus.poll()
+    for wait_ms in (110, 279):  # 120 ms after the event: the third copy; then 399 ms
+        clock.advance(wait_ms * 1000)
+        line.inject(down)
+        bus.poll()
+        assert seen == [0x01], wait_ms
+    # The price: a new press with the same counter is lost in that window.
+    clock.advance(1000)  # 400 ms after the event: no copy is read that late, a new press
+    line.inject(down)
+    bus.poll()
+    assert seen == [0x01, 0x01]
+
+
+def test_the_last_copy_read_late_after_a_restart_is_no_new_event_mock(bus, line, clock):
+    # The time is counted when the bus is read, not when the module sends: a program
+    # that looks every 100 ms reads the copy of 120 ms 200 ms after the first one.
+    fake = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263], restarts=5)
+    _plugged(bus, line, fake)
+    seen = []
+    bus.subscribe(fake.id, 1, lambda code, payload: seen.append(code))
+    _restarted(fake)
+    down = fake.event(1, 0x01)
+    line.inject(down)
+    bus.poll()
+    line.inject(fake.announce())
+    clock.advance(20_000)
+    line.inject(down)
+    clock.advance(80_000)
+    bus.poll()
+    clock.advance(20_000)
+    line.inject(down)
+    clock.advance(80_000)
+    bus.poll()
+    assert seen == [0x01]
+
+
+def test_another_code_after_a_restart_is_no_copy_mock(bus, line):
+    # A press held, the module restarts, the release comes with the same counter: heard.
+    fake = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263], restarts=5)
+    _plugged(bus, line, fake)
+    seen, _ = _down_heard(bus, line, fake)
+    _restarted(fake)
+    line.inject(fake.announce())
+    line.inject(fake.event(1, 0x02))  # counter 1 again, at once
+    bus.poll()
+    assert seen == [0x01, 0x02]
+
+
+def test_same_event_long_after_the_last_one_is_new_at_the_announce_mock(bus, line, clock):
+    # The window starts at the event heard, not at the announce: a press made seconds
+    # after the last one, just after the announce of a restart, is a new press.
+    fake = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263], restarts=5)
+    _plugged(bus, line, fake)
+    seen, down = _down_heard(bus, line, fake)
+    clock.advance(1_500_000)
+    _restarted(fake)
+    line.inject(fake.announce())
+    line.inject(down)  # same counter, same code
+    line.inject(down)
+    bus.poll()
+    assert seen == [0x01, 0x01]
+
+
+def test_two_restarts_in_a_row_still_drop_the_late_copy_mock(bus, line, clock):
+    # Review: each restart wrapped the counter once more, and a second restart with no
+    # event in between let the late copy through.
+    fake = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263], restarts=5)
+    _plugged(bus, line, fake)
+    seen, down = _down_heard(bus, line, fake)
+    for restarts in (4, 3, 2):
+        fake.restarts = restarts
+        line.inject(fake.announce())
+        bus.poll()
+    clock.advance(120_000)
+    line.inject(down)
+    bus.poll()
+    assert seen == [0x01]
+
+
+def test_restart_of_a_module_leaves_the_counters_of_the_others_mock(bus, line, clock):
+    # Review: nothing told that only the counters of the module that restarted start a
+    # new count. Else a late copy from another module is a new event 400 ms later.
+    aa = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263])
+    bb = FakeJacdacDevice("910e2ad0aa3f41c0", [0x1473A263], restarts=5)
+    _plugged(bus, line, aa)
+    line.plug(bb)
+    bus.poll()
+    seen, down = _down_heard(bus, line, aa)
+    heard_b = []
+    bus.subscribe(bb.id, 1, lambda code, payload: heard_b.append(code))
+    line.inject(bb.event(1, 0x01))
+    bus.poll()
+    _restarted(bb)
+    line.inject(bb.announce())
+    bus.poll()
+    clock.advance(450_000)
+    line.inject(down)  # a repeat of the event of A: its counter is still known
+    line.inject(bb.event(1, 0x01))  # while B counts from 1 again
+    bus.poll()
+    assert (seen, heard_b) == ([0x01], [0x01, 0x01])
