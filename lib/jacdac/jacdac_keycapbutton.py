@@ -36,6 +36,9 @@ class _Presses:
         # On the same device, keep the event counter, for the late copies of an
         # event. After a restart, the bus started a new count at the announce.
         if key != self._heard:
+            if self._heard:  # from another module: what it told is not for this one
+                self._pressed = self._released = False
+                self._presses = 0
             self._unbound()
             self._heard = key
         get_bus().subscribe(key[0], key[1], self._event, self)

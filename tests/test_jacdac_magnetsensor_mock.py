@@ -29,8 +29,8 @@ def jd(line):
     cleanup_jacdac()
 
 
-def _magnet(strength=b"\x00\x00"):
-    return FakeJacdacDevice("9fd8c3df4f628820", [MAGNETIC_FIELD_LEVEL], {0x101: strength})
+def _magnet(strength=b"\x00\x00", id_hex="9fd8c3df4f628820"):
+    return FakeJacdacDevice(id_hex, [MAGNETIC_FIELD_LEVEL], {0x101: strength})
 
 
 @pytest.mark.parametrize(
@@ -129,3 +129,21 @@ def test_a_sensor_kept_keeps_its_state_beside_those_of_a_helper_mock(jd, line):
         assert jd.MagnetSensor().strength() == 0.0  # made in a helper, then dropped
         assert sensor.is_detected() is True, turn
     assert sensor.was_detected() is True
+
+
+def test_a_magnet_at_the_module_left_is_not_one_at_the_new_module_mock(jd, line):
+    # Review of #929: see the same test of the Keycap Button.
+    aa, bb = _magnet(id_hex="aa00000000000001"), _magnet(id_hex="bb00000000000002")
+    line.plug(aa)
+    line.plug(bb)
+    first, second = jd.MagnetSensor(), jd.MagnetSensor()
+    assert (first.device_id(), second.device_id()) == ("aa00000000000001",) * 2
+    line.unplug(aa)
+    line.clock.advance(2_001_000)
+    assert first.device_id() == "bb00000000000002"
+    line.plug(aa)
+    line.emit(aa, 1, ACTIVE)
+    jd._bus.poll()
+    assert (second.was_detected(), second.is_detected()) == (False, False)
+    line.emit(bb, 1, ACTIVE)
+    assert (second.was_detected(), second.is_detected()) == (True, True)

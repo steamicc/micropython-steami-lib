@@ -32,6 +32,8 @@ class MagnetSensor(Module):
         service = self._services[0]
         key = (service._device.id, service._index)
         if key != self._heard:  # else keep the counter: late copies of an event
+            if self._heard:  # from another module: what it told is not for this one
+                self._came = False
             self._unbound()
             self._heard = key
         self._state = None
