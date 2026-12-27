@@ -91,7 +91,8 @@ def test_one_button_is_chosen_again_at_each_turn_mock(jd, line, capsys):
         button.release()
         assert (bus._holders, bus._handlers) == ({}, {}), turn
         at(line, 500, lambda: _press(line, fake))
-        button = jd.KeycapButton.choose("Next player")
+        # A delay, so that a module still held fails the test and does not hang it.
+        button = jd.KeycapButton.choose("Next player", timeout_ms=6000)
         assert button.get_presses() == 0, turn  # the choosing press is no press of the game
     assert capsys.readouterr().out == "Press your button\n" + "Next player\n" * 12  # no J04
     assert len(bus._handlers) == 1
@@ -123,7 +124,7 @@ def test_the_press_that_ended_a_turn_does_not_choose_for_the_next_one_mock(
     assert clock.ticks_ms() - start >= 1000
     assert button.is_connected() is False
     at(line, 300, lambda: line.emit(fake, 1, DOWN))
-    assert jd.KeycapButton.choose("Next player").device_id() == A
+    assert jd.KeycapButton.choose("Next player", timeout_ms=6000).device_id() == A
 
 
 def test_a_late_copy_is_no_press_after_release_mock(jd, line, clock):
@@ -321,9 +322,23 @@ def test_the_other_object_loses_the_module_chosen_meanwhile_mock(jd, line):
     assert first.is_connected() and second.is_connected()
     first.release()
     at(line, 500, lambda: _press(line, fake))
-    chosen = jd.KeycapButton.choose("Press")
+    chosen = jd.KeycapButton.choose("Press", timeout_ms=6000)
     assert chosen.device_id() == A
     assert second.is_connected() is False
+
+
+def test_the_other_object_takes_a_free_module_not_the_one_chosen_meanwhile_mock(jd, line):
+    # Its old module is on the bus, but held by the chosen object: it is a lost object.
+    aa, bb = _keycap(A), _keycap(B)
+    line.plug(aa)
+    line.plug(bb)
+    first, second = jd.KeycapButton(), jd.KeycapButton()
+    assert (first.device_id(), second.device_id()) == (A, A)
+    first.release()
+    at(line, 500, lambda: _press(line, aa))
+    chosen = jd.KeycapButton.choose("Press", timeout_ms=6000)
+    assert (chosen.device_id(), second.device_id()) == (A, B)
+    assert jd._bus._holders == {(jd.KeycapButton, -1): aa.id, (jd.KeycapButton, 0): bb.id}
 
 
 def _rotary():
@@ -445,3 +460,35 @@ def test_a_released_ring_keeps_its_part_of_the_current_mock(jd, line):
     second.fill((0, 255, 0))
     assert (_caps(aa)[-1], _caps(bb)[-1]) == (30, 30)
     assert jd._bus._holders == {(jd.RgbRing, 1): bb.id}
+
+
+@pytest.mark.parametrize(
+    ("name", "make", "code", "payload", "heard"),
+    [
+        ("KeycapButton", _keycap, DOWN, b"", lambda module: module.was_pressed()),
+        ("MagnetSensor", _magnet, 0x01, b"", lambda module: module.was_detected()),
+        ("Accelerometer", _accelerometer, SHAKE, b"", lambda module: module.was_gesture("shake")),
+        ("PowerModule", _power, 0x03, b"\x02", lambda module: module.was_overloaded()),
+    ],
+)
+def test_a_copy_that_leaves_after_release_is_no_event_of_any_kind_mock(
+    jd, line, clock, name, make, code, payload, heard
+):
+    # The second copy leaves 20 ms after the event: the object that listens again by
+    # then must not take it for a new one.
+    fake = make()
+    line.plug(fake)
+    module = getattr(jd, name)()
+    assert heard(module) is False  # it listens
+    event = fake.event(1, code, payload)
+    line.inject(event)
+    assert heard(module) is True
+    line.inject(event)
+    assert heard(module) is False  # the counter is known
+    module.release()
+    assert heard(module) is False  # it listens again
+    clock.advance(20_000)
+    line.inject(event)
+    assert heard(module) is False
+    line.emit(fake, 1, code, payload)
+    assert heard(module) is True

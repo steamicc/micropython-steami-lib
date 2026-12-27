@@ -227,7 +227,8 @@ class Bus:
     ) -> None:
         """Hand the events of a service to `handler`, with those who hear it already.
 
-        `owner` is the object the handler is a method of: it subscribes once. No object
+        `owner` is the object the handler is a method of: it subscribes once, and must
+        take the attributes `_idle` and `_configured` (no `__slots__`). No object
         tells that it is dropped, and the board must not keep those made in a loop. So
         when a new owner comes to four listeners or more, those that made no call since
         the last time are taken away, and the others are marked: a call takes the mark
