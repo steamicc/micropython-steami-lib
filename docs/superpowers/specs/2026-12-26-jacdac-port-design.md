@@ -66,10 +66,16 @@ The contract is at the level of **frames**. A byte, a break or a pin never cross
 - It may return before the frame has left (queue of a C driver). The caller may change `frame` as
   soon as it returns.
 - `background=True` marks a frame that must not hold up the rest of the board. On the STeaMi,
-  interrupts then stay on. The library gives it for its client announce, and for nothing else: a
-  frame sent by the event handler of a module, which also runs in the background, has `False`.
+  the interrupt of the serial port then stays on, and no other (micropython-steami-lib#916: an
+  interrupt that runs during a frame leaves a silence in it, and modules restart on 60 µs). The
+  library gives it for its client announce, and for nothing else: a frame sent by the event
+  handler of a module, which also runs in the background, has `False`.
+- A port that turns interrupts off for a frame turns them back on whatever happens, a Ctrl-C
+  included: in MicroPython, the `try` right after the call that turns them off, and no test in
+  its `finally` (a pending exception is raised at a jump of the bytecode).
 - TX is released between two frames (open drain with a pull-up on the STeaMi).
-- On the STeaMi: a start break, 35 µs, the bytes at 1 Mbaud, then at once a final break of 12 µs. No
+- On the STeaMi: a start break, 73 µs of idle (60 to 89 by the Jacdac specification; a pause of
+  45 µs in the code), the bytes at 1 Mbaud, then at once a final break of 12 µs. No
   restart was seen with 10 µs or less before the final break, some were with 63 µs.
 
 ### Receiving

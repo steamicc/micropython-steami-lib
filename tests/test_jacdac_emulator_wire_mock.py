@@ -249,20 +249,24 @@ def _write_log(clock, bus_class, *extra):
     return line.log
 
 
-def test_emulator_write_is_the_library_write_without_the_interrupt_cut(rig):
-    """C1: the emulator sends a frame exactly as Bus._write does, but never cuts interrupts.
+def test_emulator_write_is_the_library_write_with_the_repl_interrupt_on(rig):
+    """C1: the emulator sends a frame exactly as Bus._write does, as a background frame.
 
-    The REPL UART has no FIFO: with interrupts off for a frame, command characters were lost.
+    The REPL UART has no FIFO: with every interrupt off for a frame, command characters were
+    lost. A background frame keeps the interrupt of the REPL on, and no other.
     """
     import jacdac_emulator as board
     from emulator_core import Emulator
 
     library = _write_log(rig.clock, rig.jd.Bus)
     emulator = _write_log(rig.clock, board.EmulatorBus, Emulator())
-    assert ("pause", 35, 0) in library and ("pause", 12, 0x3000) in library
+    assert ("pause", 45, 0) in library and ("pause", 12, 0x3000) in library
     assert ("disable_irq",) in library  # the library keeps its cut (issue #784)
-    irq = ("disable_irq", "enable_irq")
-    assert emulator == [entry for entry in library if entry[0] not in irq]
+    assert ("irqs_off", -1, -33) in emulator  # every interrupt off but the one of its REPL
+    irq = ("disable_irq", "enable_irq", "irqs_off", "irqs_on")
+    assert [entry for entry in emulator if entry[0] not in irq] == [
+        entry for entry in library if entry[0] not in irq
+    ]
 
 
 def test_idle_step_returns_the_shared_empty_value(rig):

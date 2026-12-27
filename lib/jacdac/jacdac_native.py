@@ -61,3 +61,22 @@ def send_bytes(uart, p: ptr8, n: int):  # noqa: F821 (a viper type)
             if u[7] & 0x40:  # TC: the byte is out
                 break
     pause(12, 0x3000)
+
+
+# Turns off the interrupts of the NVIC named by two masks, one bit each (`low`: 0
+# to 31, `high`: 32 to 63), after giving back those an earlier call turned off:
+# with 0 and 0 it only gives back. Around a frame sent from the background (see
+# the port). `saved` (8 bytes, zeros at first) holds the ones turned off. NVIC:
+# n[0] and n[1] ISER, n[32] and n[33] ICER (a 1 stored turns an interrupt on, or
+# off). SysTick and PendSV are not in there. One function, for the size.
+@micropython.viper
+def irqs(saved: ptr32, low: int, high: int):  # noqa: F821 (a viper type)
+    n = ptr32(0xE000E100)  # noqa: F821 (a viper type)
+    n[0] = saved[0]
+    n[1] = saved[1]
+    low &= n[0]
+    high &= n[1]
+    saved[0] = low
+    saved[1] = high
+    n[32] = low
+    n[33] = high

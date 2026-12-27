@@ -156,6 +156,12 @@ def load_jacdac(native=True, clock=None):
             port.pause(12, 0x3000)
 
         port.send_bytes = send_bytes
+
+        def irqs(saved, low, high):  # the native one stores in the NVIC
+            if _lines:
+                _lines[-1].log.append(("irqs_off", low, high) if low or high else ("irqs_on",))
+
+        port.irqs = irqs
     if clock is not None:
         port.pause = clock.pause
         for name in ("ticks_ms", "ticks_us", "ticks_diff", "sleep_ms", "sleep_us"):
