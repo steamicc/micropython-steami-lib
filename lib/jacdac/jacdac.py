@@ -311,8 +311,9 @@ class Bus:
         restarts = payload[0] & 0x0F  # climbs to 15 after a reset, then stays
         if device is None or restarts < device.restarts:  # new, or reset: configure again
             device = self._devices[device_id] = Device(device_id)
-            for key in [k for k in self._kept if k[0] == device_id]:  # registers reset
-                del self._kept[key]
+            for key in list(self._kept):  # registers reset
+                if key[0] == device_id:
+                    del self._kept[key]
             for key in self._counters:  # events counted from 1 again: marked by the bit 15 off
                 if key[0] == device_id:
                     last = self._counters[key]
@@ -346,22 +347,28 @@ class Bus:
         pick = self._devices.get(self._holders.get(key))  # one lookup: _forget may run in between
         if pick is None or not module._match(pick):
             pick = None  # unplugged, or not of the kind any more: kept, unless a free one is taken
-            candidates = [d for d in self.devices() if module._match(d)]
-            free = [d for d in candidates if d.id not in self._holders.values()]
-            if free and (module._bound_once or module._number < len(candidates)):
+            candidates = []
+            free = []
+            for d in self.devices():  # loops, here and below: a comprehension costs more bytes
+                if module._match(d):
+                    candidates.append(d)
+                    if d.id not in self._holders.values():
+                        free.append(d)
+            lost = module._bound_once
+            if free and (lost or key[1] < len(candidates)):
                 pick = free[0]  # lost, or its own one is held: any free one
-                if not module._bound_once and candidates[module._number] in free:
-                    pick = candidates[module._number]
+                if not lost and candidates[key[1]] in free:
+                    pick = candidates[key[1]]
                 self._holders[key] = pick.id  # the only one of the key: the old module is free
         return pick
 
     def ignored(self, module: "Module") -> int:
         """How many modules of the kind of `module` no object holds."""
-        return sum(
-            1
-            for d in self._devices.values()
-            if module._match(d) and d.id not in self._holders.values()
-        )
+        n = 0
+        for d in self._devices.values():
+            if module._match(d) and d.id not in self._holders.values():
+                n += 1
+        return n
 
 
 _bus = None

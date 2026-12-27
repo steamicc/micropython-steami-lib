@@ -102,9 +102,10 @@ class RgbRing(Module):
 def _share():
     """Give each ring on the bus its part of the budget: one per module, whatever the objects."""
     devices = get_bus()._devices
-    for gone in [i for i in _rings if i not in devices]:
-        del _rings[gone]  # an object that went to another ring leaves nothing behind
-    share = LED_BUDGET_MA // max(1, len(_rings))
+    for gone in list(_rings):
+        if gone not in devices:
+            del _rings[gone]  # an object that went to another ring leaves nothing behind
+    share = LED_BUDGET_MA // (len(_rings) or 1)
     for led in _rings.values():
         if getattr(led, "cap", 0) != share and led.set_max_power(share):
             led.cap = share  # only once acknowledged: written again otherwise
