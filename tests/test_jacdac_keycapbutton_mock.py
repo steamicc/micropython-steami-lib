@@ -194,15 +194,55 @@ def test_an_object_that_stops_listening_leaves_the_other_hearing_mock(jd, line):
     assert list(jd._bus._handlers[(fake.id, 1)]) == [button]
 
 
+def _read_in_a_helper(jd):
+    """What a program does when it reads the button in a function: an object made, then dropped."""
+    return jd.KeycapButton().is_pressed()
+
+
+@pytest.mark.parametrize("when", ["before", "after", "both"])
+def test_a_button_kept_hears_every_press_beside_those_of_a_helper_mock(jd, line, when):
+    # Issue #929, review: a fifth object took the four others away, the one of the main
+    # program too, which lost the presses made until its next call: one loop in three.
+    fake = _keycap()
+    line.plug(fake)
+    main = jd.KeycapButton()
+    assert main.get_presses() == 0
+    for turn in range(20):
+        if when != "after":
+            _press(line, fake)
+        assert _read_in_a_helper(jd) is False
+        if when != "before":
+            _press(line, fake)
+        assert main.get_presses() == (2 if when == "both" else 1), turn
+
+
 def test_buttons_made_in_a_loop_are_not_kept_mock(jd, line):
-    # MicroPython tells nobody that an object is dropped: the bus keeps four listeners at most.
+    # MicroPython tells nobody that an object is dropped: the bus takes away those that
+    # made no call since two others came. Here five listeners at most; eight in any case.
     fake = _keycap()
     line.plug(fake)
     button = jd.KeycapButton()
     assert button.is_connected()
-    for _ in range(9):
-        assert jd.KeycapButton().is_pressed() is False  # "read the button in a helper"
-    assert len(jd._bus._handlers[(fake.id, 1)]) <= 4
-    button.is_connected()  # the one still in use listens again at its next call
+    most = 0
+    for _ in range(50):
+        _read_in_a_helper(jd)
+        button.is_connected()
+        most = max(most, len(jd._bus._handlers[(fake.id, 1)]))
+    assert most == 5
+    assert button in jd._bus._handlers[(fake.id, 1)]
+
+
+def test_a_button_silent_while_others_are_made_hears_again_at_its_next_call_mock(jd, line):
+    # The window left: an object that makes no call while others are made cannot be told
+    # from a dropped one. It may be taken away, and listens again at its next call.
+    fake = _keycap()
+    line.plug(fake)
+    main = jd.KeycapButton()
+    assert main.get_presses() == 0
+    for _ in range(6):
+        _read_in_a_helper(jd)
+    assert main not in jd._bus._handlers[(fake.id, 1)]  # as deaf as a dropped one
+    _press(line, fake)  # lost for it
+    assert main.get_presses() == 0
     _press(line, fake)
-    assert button.get_presses() == 1
+    assert (main.get_presses(), main.was_released()) == (1, True)

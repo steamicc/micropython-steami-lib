@@ -383,10 +383,18 @@ class Listener:
     def __init__(self):
         self.codes = []
         self._configured = True
+        self._idle = False
 
     @property
     def _event(self):
         return lambda code, payload: self.codes.append(code)
+
+    def call(self, bus, fake):
+        """What any method of a module object starts with: Module._bind()."""
+        self._idle = False
+        if not self._configured:
+            bus.subscribe(fake.id, 1, self._event, self)
+            self._configured = True
 
 
 class Plain:
@@ -483,32 +491,72 @@ def test_a_handler_without_owner_is_its_own_mock(bus, line):
     assert seen == [("first", 0x01)]
 
 
-def test_a_fifth_listener_makes_the_others_subscribe_again_mock(bus, line):
+def _heard_by(bus, fake):
+    return set(bus._handlers[(fake.id, 1)])
+
+
+def test_a_new_listener_takes_away_those_that_made_no_call_mock(bus, line):
     # No object tells that it is dropped, and a board must not keep the handler of each
-    # button made in a loop. So four at most: a fifth one takes them all away, and those
-    # still in use are told to subscribe again at their next call.
+    # button made in a loop. From four listeners on, a new one marks those present, and
+    # takes away those still marked from the time before: they made no call since.
     fake = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263])
     _plugged(bus, line, fake)
-    listeners = _listening(bus, fake, 4)
-    bus.subscribe(fake.id, 1, listeners[2]._event, listeners[2])  # the same again: no fifth
-    assert [listener._configured for listener in listeners] == [True] * 4
-    plain = Plain()
-    bus.subscribe(fake.id, 1, plain)
-    assert [listener._configured for listener in listeners] == [False] * 4
+    kept, silent, dropped, last = listeners = _listening(bus, fake, 4)
+    bus.subscribe(fake.id, 1, last._event, last)  # the same again: nobody new
+    assert [listener._idle for listener in listeners] == [False] * 4
+    fifth, sixth = Listener(), Listener()
+    bus.subscribe(fake.id, 1, fifth._event, fifth)
+    assert [listener._idle for listener in listeners] == [True] * 4  # marked, and kept
+    assert _heard_by(bus, fake) == {kept, silent, dropped, last, fifth}
     line.inject(fake.event(1, 0x01))
     bus.poll()
-    assert ([listener.codes for listener in listeners], plain.codes) == ([[]] * 4, [0x01])
-    for listener in listeners[:3]:  # those in use come back, as their next call does
-        bus.subscribe(fake.id, 1, listener._event, listener)
+    assert [listener.codes for listener in [*listeners, fifth]] == [[0x01]] * 5
+    kept.call(bus, fake)
+    last.call(bus, fake)
+    assert (kept._idle, kept._configured) == (False, True)  # the mark went, nothing else
+    bus.subscribe(fake.id, 1, sixth._event, sixth)
+    assert _heard_by(bus, fake) == {kept, last, fifth, sixth}
+    assert (silent._configured, dropped._configured) == (False, False)
+    assert (kept._configured, last._configured, fifth._configured) == (True, True, True)
     line.inject(fake.event(1, 0x02))
     bus.poll()
-    assert [listener.codes for listener in listeners] == [[2], [2], [2], []]
-    assert plain.codes == [1, 2]
-    bus.subscribe(fake.id, 1, listeners[3]._event, listeners[3])  # a fifth again
+    kept.call(bus, fake)
+    silent.call(bus, fake)  # still in use after all: it listens again, from now on
     line.inject(fake.event(1, 0x01))
     bus.poll()
-    assert [listener.codes for listener in listeners] == [[2], [2], [2], [1]]
-    assert plain.codes == [1, 2]  # taken away too, and told nothing: it has no owner
+    assert (kept.codes, silent.codes, dropped.codes) == ([1, 2, 1], [1, 1], [1])
+
+
+def test_a_handler_without_owner_is_never_taken_away_mock(bus, line):
+    # choose() listens with plain functions, and removes them itself.
+    fake = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263])
+    _plugged(bus, line, fake)
+    plain = Plain()
+    bus.subscribe(fake.id, 1, plain)
+    for _ in range(12):
+        listener = Listener()
+        bus.subscribe(fake.id, 1, listener._event, listener)
+    line.inject(fake.event(1, 0x01))
+    bus.poll()
+    assert plain.codes == [0x01]
+    assert len(bus._handlers[(fake.id, 1)]) <= 5
+
+
+def test_eight_listeners_at_most_even_when_all_are_in_use_mock(bus, line):
+    fake = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263])
+    _plugged(bus, line, fake)
+    listeners = [Listener() for _ in range(12)]
+    most = 0
+    for i, listener in enumerate(listeners):
+        for other in listeners[:i]:
+            other.call(bus, fake)  # all of them make a call before each new one
+        listener.call(bus, fake)
+        bus.subscribe(fake.id, 1, listener._event, listener)
+        most = max(most, len(bus._handlers[(fake.id, 1)]))
+    assert most == 8
+    # Those taken away were told: each one listens again at its next call.
+    away = [listener for listener in listeners if listener not in _heard_by(bus, fake)]
+    assert away and not any(listener._configured for listener in away)
 
 
 def _restarted(fake):

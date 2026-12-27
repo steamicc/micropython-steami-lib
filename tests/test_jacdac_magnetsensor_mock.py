@@ -114,3 +114,18 @@ def test_two_objects_both_hear_an_arrival_mock(jd, line):
     line.emit(fake, 1, INACTIVE)
     assert (first.is_detected(), second._state) == (False, True)
     assert list(jd._bus._handlers[(fake.id, 1)]) == [first]
+
+
+def test_a_sensor_kept_keeps_its_state_beside_those_of_a_helper_mock(jd, line):
+    # Issue #929, review: taken away by a fifth object, the sensor of the main program was
+    # configured again, forgot the last event and read the strength instead.
+    fake = _magnet(b"\x00\x00")  # the strength read says "no magnet": only the event tells
+    line.plug(fake)
+    sensor = jd.MagnetSensor()
+    assert sensor.is_detected() is False
+    line.emit(fake, 1, ACTIVE)
+    assert sensor.is_detected() is True
+    for turn in range(20):
+        assert jd.MagnetSensor().strength() == 0.0  # made in a helper, then dropped
+        assert sensor.is_detected() is True, turn
+    assert sensor.was_detected() is True

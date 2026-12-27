@@ -276,3 +276,18 @@ def test_two_objects_both_hear_a_gesture_mock(jd, line):
     line.emit(fake, 1, SHAKE)
     assert (first.was_gesture("shake"), second._seen) == (True, 0)
     assert list(jd._bus._handlers[(fake.id, 1)]) == [first]
+
+
+def test_a_sensor_kept_is_not_configured_again_beside_those_of_a_helper_mock(jd, line):
+    # Issue #929, review: taken away by a fifth object, the sensor of the main program
+    # wrote its settings again (and waited 0.2 s) though its module had not restarted.
+    fake = _accelerometer()
+    line.plug(fake)
+    sensor = jd.Accelerometer()
+    assert sensor.was_gesture("shake") is False
+    for turn in range(20):
+        assert jd.Accelerometer().was_gesture("shake") is False  # made in a helper
+        mine = len(fake.writes)
+        line.emit(fake, 1, SHAKE)
+        assert sensor.was_gesture("shake") is True, turn
+        assert len(fake.writes) == mine, turn  # no setting written by the one kept

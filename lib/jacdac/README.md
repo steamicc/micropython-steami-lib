@@ -80,9 +80,29 @@ it has one) and `device_id()`. `jacdac.devices()` prints the modules on the bus.
   other object takes it meanwhile. With a free module of the kind on the bus, the object takes
   that one instead and the unplugged one is free again.
 - Two objects with the same number use the same module, and each one hears its events:
-  `KeycapButton()` made in a function and the one of the main program both count a press. Keep
-  at most four objects for one module: a fifth one makes the others listen again at their next
-  call only, and an event that comes in between is lost for them.
+  `KeycapButton()` made in a function and the one of the main program both count a press.
+  MicroPython does not tell the library that an object is dropped, so the library drops the
+  listeners that made no call while two other objects of the module were made. An object the
+  program keeps stays listened to as long as one of its methods is called in between:
+
+  ```python
+  button = KeycapButton()
+
+
+  def held():
+      return KeycapButton().is_pressed()  # a new object at each call
+
+
+  while True:
+      if held():
+          ...
+      if button.was_pressed():  # one call per turn: no press is lost
+          ...
+  ```
+
+  If `held()` ran twice or more with no call on `button` in between, `button` could be taken
+  for a dropped object: the presses made from then until its next call are lost for it, and it
+  listens again from that call on. Eight objects at most listen to one module.
 - The Magnet Sensor tells when a magnet comes and goes: `was_detected()` is true once per
   arrival since the last call, even if the program slept. A magnet already there when the program
   starts is not an arrival: `is_detected()` tells it, `was_detected()` waits for the module to

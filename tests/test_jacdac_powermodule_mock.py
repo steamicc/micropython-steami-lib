@@ -128,7 +128,8 @@ def test_objects_made_in_a_loop_are_not_kept_mock(jd, line):
     assert power.was_overloaded() is False
     for _ in range(9):
         assert jd.PowerModule().status() == "POWERING"
-    assert len(jd._bus._handlers[(fake.id, 1)]) <= 4
+    assert len(jd._bus._handlers[(fake.id, 1)]) <= 5
+    assert power not in jd._bus._handlers[(fake.id, 1)]  # no call meanwhile: taken away
     assert power.was_overloaded() is False  # still in use: it listens again
     line.emit(fake, 1, CHANGED, bytes((OVERLOAD,)))
     assert power.was_overloaded() is True

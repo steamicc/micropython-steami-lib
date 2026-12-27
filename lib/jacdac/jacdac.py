@@ -222,18 +222,22 @@ class Bus:
     ) -> None:
         """Hand the events of a service to `handler`, with those who hear it already.
 
-        `owner` is the object the handler is a method of: it subscribes once. Four
-        listeners at most: no object tells that it is dropped, and the board must not
-        keep those made in a loop. A fifth one takes them all away: an owner still in
-        use subscribes again at its next call.
+        `owner` is the object the handler is a method of: it subscribes once. No object
+        tells that it is dropped, and the board must not keep those made in a loop. So
+        when a new owner comes to four listeners or more, those that made no call since
+        the last time are taken away, and the others are marked: a call takes the mark
+        off. Eight listeners at most. An owner taken away though still in use subscribes
+        again at its next call. A handler without owner stays until it is unsubscribed.
         """
         heard = self._handlers.setdefault((device_id, service_index), {})
         owner = owner or handler
         if len(heard) > 3 and owner not in heard:
-            for who in heard:
-                if who is not heard[who]:
-                    who._configured = False
-            heard.clear()
+            for who in list(heard):
+                if who is not heard[who]:  # an object: a function takes no mark
+                    if who._idle or len(heard) > 7:
+                        del heard[who]
+                        who._configured = False
+                    who._idle = True
         heard[owner] = handler
 
     def unsubscribe(self, device_id: bytes, service_index: int, who: object) -> None:
@@ -433,6 +437,7 @@ class Module:
         return all(c not in device.services for c in self._EXCLUDES)
 
     def _bind(self):
+        self._idle = False  # in use: see Bus.subscribe()
         bus = get_bus()
         bus.poll()
         device = bus.claim(self)
