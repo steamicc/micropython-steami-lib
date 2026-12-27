@@ -116,6 +116,12 @@ static const int16_t ST_FIR_TAPS[7][37] = {
 #define SAMPLE_RATE 16000u
 // Warm-up, detection and settling: blocks before the first sample.
 #define STARTUP_BLOCKS (IM34DT05_WARMUP_BLOCKS + IM34DT05_DETECT_BLOCKS + IM34DT05_SETTLE_BLOCKS)
+// Warm-up and settling of the driver that gave the level lines of golden.txt.
+// The blocks dropped since then come first: the samples are then the same.
+#define GOLDEN_START_BLOCKS 30
+#define LATER_WARMUP_BLOCKS (IM34DT05_WARMUP_BLOCKS + IM34DT05_SETTLE_BLOCKS - GOLDEN_START_BLOCKS)
+// Bytes per slot of the block pipeline cases (250 ms).
+#define STREAM_BYTES (IM34DT05_PDM_BYTES_PER_BLOCK * 250)
 // Bytes per slot of the level inputs of Annex A.2 (420 ms).
 #define LEVEL_BYTES (IM34DT05_PDM_BYTES_PER_BLOCK * 420)
 
@@ -615,6 +621,13 @@ static level_run_t run_level(const uint8_t* mic, uint8_t volume, uint32_t window
     uint32_t last_seq = 0;
     size_t step = halves ? IM34DT05_BLOCKS_PER_HALF * IM34DT05_SAI_BYTES_PER_BLOCK
                          : IM34DT05_SAI_BYTES_PER_BLOCK;
+    for (size_t pos = 0; pos < LATER_WARMUP_BLOCKS * IM34DT05_SAI_BYTES_PER_BLOCK; pos += step) {
+        if (halves) {
+            im34dt05_isr_half(&stream, frames + pos, 0, false);
+        } else {
+            im34dt05_isr_block(&stream, frames + pos, 0);
+        }
+    }
     uint32_t now = 0;
     for (size_t pos = 0; run.windows < wanted && pos + step <= 2 * LEVEL_BYTES; pos += step) {
         if (halves) {
@@ -772,7 +785,7 @@ static int case_dropped(void) {
 
     // The same stream with one half-buffer lost (its data skipped) once
     // the samples flow, in the middle of a level window.
-    const size_t lost = 15;
+    const size_t lost = (STARTUP_BLOCKS + 14) / IM34DT05_BLOCKS_PER_HALF;
     im34dt05_stream_init(&stream, &tables, 1, IM34DT05_SLOT_AUTO, 0);
     im34dt05_level_set_window(&stream.level, 160);
     last_seq = 0;
@@ -791,7 +804,7 @@ static int case_dropped(void) {
         im34dt05_isr_half(&stream, frames + h * half, (uint32_t)(4 * h), loss);
         if (loss) {
             CHECK(stream.dropped == 1, "dropped %u", (unsigned)stream.dropped);
-            // Restarted at 10, then the 4 blocks of this half-buffer.
+            // Restarted, then the 4 blocks of this half-buffer.
             CHECK(stream.settle == IM34DT05_SETTLE_BLOCKS - IM34DT05_BLOCKS_PER_HALF, "settle %u",
                   stream.settle);
             CHECK(!im34dt05_stream_ready(&stream), "ready right after the loss");
@@ -799,18 +812,21 @@ static int case_dropped(void) {
                   (unsigned)stream.level.acc_count);
             CHECK(stream.level.seq == seq_before, "window published by the loss");
         }
-        if (h == lost + 5) {
-            // 20 blocks since the loss: 10 settling, then 160 samples equal
-            // to those of a filter restarted at the loss.
-            int16_t reference[2 * 160 + 1];
-            size_t n = filter_all(1, frames + (lost + 1) * half, 20 * IM34DT05_PDM_BYTES_PER_BLOCK,
-                                  2, reference);
+        if (h == lost + (IM34DT05_SETTLE_BLOCKS + 10) / IM34DT05_BLOCKS_PER_HALF) {
+            // 10 blocks after the settling: 160 samples equal to those of a
+            // filter restarted at the loss.
+            enum { SETTLE_SAMPLES = IM34DT05_SETTLE_BLOCKS * IM34DT05_SAMPLES_PER_BLOCK };
+            int16_t reference[SETTLE_SAMPLES + 160 + 1];
+            size_t n = filter_all(1, frames + (lost + 1) * half,
+                                  (IM34DT05_SETTLE_BLOCKS + 10) * IM34DT05_PDM_BYTES_PER_BLOCK, 2,
+                                  reference);
             int16_t got[161];
-            CHECK(n == 320 && im34dt05_ring_read(&stream, got, 161) == 160,
+            CHECK(n == SETTLE_SAMPLES + 160 && im34dt05_ring_read(&stream, got, 161) == 160,
                   "samples after the loss: %zu", im34dt05_ring_available(&stream));
             for (int i = 0; i < 160; i++) {
-                CHECK(got[i] == reference[160 + i], "sample %d after the loss: %d, restarted %d", i,
-                      got[i], reference[160 + i]);
+                CHECK(got[i] == reference[SETTLE_SAMPLES + i],
+                      "sample %d after the loss: %d, restarted %d", i, got[i],
+                      reference[SETTLE_SAMPLES + i]);
             }
         }
         float mean_square;
@@ -839,7 +855,7 @@ static int case_window_change(void) {
     float mean_square = 0.0f;
     uint16_t peak = 0;
     while (im34dt05_level_read(&stream.level, &mean_square, &peak) == 0) {
-        CHECK(block < 200, "no window after %zu blocks", block);
+        CHECK(block < STARTUP_BLOCKS + 101, "no window after %zu blocks", block);
         im34dt05_isr_block(&stream, frames + block * IM34DT05_SAI_BYTES_PER_BLOCK, (uint32_t)block);
         block++;
     }
@@ -907,16 +923,16 @@ static int case_window_clamp(void) {
 }
 
 static int case_ring(void) {
-    uint8_t* mic = pdm_sine(1000.0f, 0.25f, 16000, 0.0f);
-    uint8_t* frames = sai_frames(mic, 16000, 0, 0x00);
-    const size_t block_count = 16000 / IM34DT05_PDM_BYTES_PER_BLOCK;  // 100 blocks
-    // Forced slot 0: the main filter starts at block 21 (after the
-    // warm-up), the first 10 blocks settle. Reference: that filter alone.
+    uint8_t* mic = pdm_sine(1000.0f, 0.25f, STREAM_BYTES, 0.0f);
+    uint8_t* frames = sai_frames(mic, STREAM_BYTES, 0, 0x00);
+    const size_t block_count = STREAM_BYTES / IM34DT05_PDM_BYTES_PER_BLOCK;
+    // Forced slot 0: the main filter starts after the
+    // warm-up, the first 10 blocks settle. Reference: that filter alone.
     int16_t* expected = malloc(block_count * IM34DT05_SAMPLES_PER_BLOCK * sizeof(int16_t));
     size_t start = IM34DT05_WARMUP_BLOCKS * IM34DT05_SAI_BYTES_PER_BLOCK;
-    size_t n =
-        filter_all(IM34DT05_VOLUME_DEFAULT, frames + start,
-                   16000 - IM34DT05_WARMUP_BLOCKS * IM34DT05_PDM_BYTES_PER_BLOCK, 2, expected);
+    size_t n = filter_all(IM34DT05_VOLUME_DEFAULT, frames + start,
+                          STREAM_BYTES - IM34DT05_WARMUP_BLOCKS * IM34DT05_PDM_BYTES_PER_BLOCK, 2,
+                          expected);
     const int16_t* delivered = expected + IM34DT05_SETTLE_BLOCKS * IM34DT05_SAMPLES_PER_BLOCK;
 
     im34dt05_stream_init(&stream, &tables, IM34DT05_VOLUME_DEFAULT, 0, 0);
@@ -924,7 +940,7 @@ static int case_ring(void) {
     for (; block < IM34DT05_WARMUP_BLOCKS + IM34DT05_SETTLE_BLOCKS; block++) {
         im34dt05_isr_block(&stream, frames + block * IM34DT05_SAI_BYTES_PER_BLOCK, 0);
     }
-    CHECK(im34dt05_stream_ready(&stream), "forced slot: not ready after 30 blocks");
+    CHECK(im34dt05_stream_ready(&stream), "forced slot: not ready after the settling");
     CHECK(im34dt05_ring_available(&stream) == 0, "samples during the settling");
     for (int i = 0; i < 4; i++, block++) {
         im34dt05_isr_block(&stream, frames + block * IM34DT05_SAI_BYTES_PER_BLOCK, 0);
@@ -988,10 +1004,10 @@ static void feed_blocks(const uint8_t* frames, size_t blocks) {
 }
 
 static int case_slot_detect(void) {
-    uint8_t* mic = pdm_sine(1000.0f, 0.25f, 16000, 0.0f);
+    uint8_t* mic = pdm_sine(1000.0f, 0.25f, STREAM_BYTES, 0.0f);
     for (int slot = 0; slot < 2; slot++) {
         for (int idle = 0; idle < 2; idle++) {
-            uint8_t* frames = sai_frames(mic, 16000, slot, idle ? 0xFF : 0x00);
+            uint8_t* frames = sai_frames(mic, STREAM_BYTES, slot, idle ? 0xFF : 0x00);
             im34dt05_stream_init(&stream, &tables, 5, IM34DT05_SLOT_AUTO, 0);
             feed_blocks(frames, STARTUP_BLOCKS - 1);
             CHECK(!im34dt05_stream_ready(&stream), "ready before %d blocks", STARTUP_BLOCKS);
@@ -1009,11 +1025,11 @@ static int case_slot_detect(void) {
 
     // A loud random stream on the undriven slot (bytes never flat): the
     // quieter slot is the microphone.
-    uint8_t* quiet = pdm_sine(500.0f, 0.001f, 16000, 0.0f);
+    uint8_t* quiet = pdm_sine(500.0f, 0.001f, STREAM_BYTES, 0.0f);
     for (int slot = 0; slot < 2; slot++) {
-        uint8_t* frames = sai_frames(quiet, 16000, slot, 0x00);
+        uint8_t* frames = sai_frames(quiet, STREAM_BYTES, slot, 0x00);
         uint32_t seed = 1234;
-        for (size_t i = 0; i < 16000; i++) {
+        for (size_t i = 0; i < STREAM_BYTES; i++) {
             frames[2 * i + 1 - slot] = (uint8_t)(1 + next_random(&seed) % 254);
         }
         im34dt05_stream_init(&stream, &tables, 5, IM34DT05_SLOT_AUTO, 0);
@@ -1024,7 +1040,7 @@ static int case_slot_detect(void) {
     }
 
     // Both slots flat: no microphone.
-    uint8_t* flat = calloc(2 * 16000, 1);
+    uint8_t* flat = calloc(2 * STREAM_BYTES, 1);
     im34dt05_stream_init(&stream, &tables, 5, IM34DT05_SLOT_AUTO, 0);
     feed_blocks(flat, STARTUP_BLOCKS + 2);
     CHECK(stream.slot_locked, "flat: detection not finished");
@@ -1035,6 +1051,55 @@ static int case_slot_detect(void) {
     CHECK(!im34dt05_stream_alive(&stream, STARTUP_BLOCKS + 2 + IM34DT05_ALIVE_MS), "not alive");
     free(flat);
     free(quiet);
+    free(mic);
+    return 0;
+}
+
+// The start measured on the boards: the output of the microphone begins far
+// from zero, then comes back with a time constant of about 25 ms to a constant
+// offset, over the noise of a quiet room. The first window reads the level of the
+// next ones, with the detection of the slot or a known slot.
+static int case_first_level(void) {
+    uint8_t* mic = calloc(LEVEL_BYTES, 1);
+    double integrator1 = 0.0;
+    double integrator2 = 0.0;
+    double feedback = 0.0;
+    for (size_t n = 0; n < LEVEL_BYTES * 8; n++) {
+        double t = (double)n / (double)PDM_RATE;
+        double x = -0.07 - 0.16 * exp(-t / 0.025) + 0.0005 * sin(2.0 * PI_D * 500.0 * t);
+        integrator1 += x - feedback;
+        integrator2 += integrator1 - feedback;
+        int bit = integrator2 >= 0.0;
+        feedback = bit ? 1.0 : -1.0;
+        if (bit) {
+            mic[n / 8] |= (uint8_t)(0x80 >> (n % 8));
+        }
+    }
+    uint8_t* frames = sai_frames(mic, LEVEL_BYTES, 0, 0x00);
+    const uint8_t modes[2] = {IM34DT05_SLOT_AUTO, 0};
+    for (int m = 0; m < 2; m++) {
+        im34dt05_stream_init(&stream, &tables, IM34DT05_VOLUME_DEFAULT, modes[m], 0);
+        im34dt05_level_set_window(&stream.level, 1600);
+        float first = 0.0f;
+        float second = 0.0f;
+        uint32_t seq = 0;
+        for (size_t block = 0; block < 420 && seq < 2; block++) {
+            im34dt05_isr_block(&stream, frames + block * IM34DT05_SAI_BYTES_PER_BLOCK, 0);
+            float mean_square;
+            uint16_t peak;
+            seq = im34dt05_level_read(&stream.level, &mean_square, &peak);
+            if (seq == 1) {
+                first = mean_square;
+            } else if (seq == 2) {
+                second = mean_square;
+            }
+        }
+        CHECK(seq == 2, "mode %u: %u windows", modes[m], (unsigned)seq);
+        float gap = 10.0f * log10f(first / second);
+        CHECK(fabsf(gap) < 1.0f, "mode %u: first level %.1f dB above the next", modes[m],
+              (double)gap);
+    }
+    free(frames);
     free(mic);
     return 0;
 }
@@ -1052,8 +1117,8 @@ static int filter_is_clear(const im34dt05_filter_t* f) {
 }
 
 static int case_slot_forced(void) {
-    uint8_t* mic = pdm_sine(1000.0f, 0.25f, 16000, 0.0f);
-    uint8_t* frames = sai_frames(mic, 16000, 0, 0x00);
+    uint8_t* mic = pdm_sine(1000.0f, 0.25f, STREAM_BYTES, 0.0f);
+    uint8_t* frames = sai_frames(mic, STREAM_BYTES, 0, 0x00);
 
     im34dt05_stream_init(&stream, &tables, 5, IM34DT05_SLOT_AUTO, 0);
     feed_blocks(frames, STARTUP_BLOCKS + 2);
@@ -1107,7 +1172,7 @@ static int case_volume_change(void) {
     float mean_square = 0.0f;
     uint16_t peak = 0;
     while (im34dt05_level_read(&stream.level, &mean_square, &peak) == 0) {
-        CHECK(block < 200, "no window after %zu blocks", block);
+        CHECK(block < STARTUP_BLOCKS + 101, "no window after %zu blocks", block);
         im34dt05_isr_block(&stream, frames + block * IM34DT05_SAI_BYTES_PER_BLOCK, (uint32_t)block);
         block++;
     }
@@ -1166,7 +1231,7 @@ static int case_slot_change_level(void) {
     float mean_square;
     uint16_t peak;
     while (im34dt05_level_read(&stream.level, &mean_square, &peak) == 0) {
-        CHECK(block < 200, "no window after %zu blocks", block);
+        CHECK(block < STARTUP_BLOCKS + 101, "no window after %zu blocks", block);
         im34dt05_isr_block(&stream, frames + block * IM34DT05_SAI_BYTES_PER_BLOCK, (uint32_t)block);
         block++;
     }
@@ -1237,6 +1302,7 @@ static const test_case_t CASES[] = {
     {"window_clamp", case_window_clamp},
     {"ring", case_ring},
     {"slot_detect", case_slot_detect},
+    {"first_level", case_first_level},
     {"slot_forced", case_slot_forced},
     {"volume_change", case_volume_change},
     {"slot_change_level", case_slot_change_level},

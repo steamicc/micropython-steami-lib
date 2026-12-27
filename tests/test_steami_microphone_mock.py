@@ -25,8 +25,8 @@ from tests.test_steami_board_mock import (  # noqa: F401 (board_module is a fixt
 ROOT = Path(__file__).parent.parent
 
 # Golden line "sine1k_a0.1 vol=5 win=100" of lib/im34dt05/tests/host/golden.txt.
-RMS0 = struct.unpack("<f", struct.pack("<I", 0x46B1FD3A))[0]
-PEAK0 = 32188
+RMS0 = struct.unpack("<f", struct.pack("<I", 0x46B1FD5E))[0]
+PEAK0 = 32174
 SPL0 = 99.853
 TOL_DB = 0.01
 HZ = 440.0

@@ -6,7 +6,7 @@
 // stream (im34dt05_isr.c) through im34dt05_sai.c.
 //
 // Errors: OSError(ETIMEDOUT) when no DMA interrupt brings the stream up
-// within 200 ms, OSError(ENODEV) when the data line stays flat (no
+// within 300 ms, OSError(ENODEV) when the data line stays flat (no
 // microphone answers), MemoryError when the heap lacks the buffers (after
 // a full ordered stop), ValueError for an argument out of range and
 // TypeError for a buffer that is not array('h').
@@ -20,8 +20,8 @@
 #include "py/mphal.h"
 #include "py/runtime.h"
 
-// Start: the stream must be up within this delay (46 blocks are needed).
-#define IM34DT05_START_TIMEOUT_MS 200
+// Start: the stream must be up within this delay (146 blocks are needed).
+#define IM34DT05_START_TIMEOUT_MS 300
 // Blocking reads wait for their samples plus this margin.
 #define IM34DT05_READ_MARGIN_MS 100
 #define IM34DT05_SAMPLES_PER_MS 16
