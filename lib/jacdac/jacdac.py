@@ -337,7 +337,8 @@ class Bus:
         """The device the number of `module` holds, a free one of its kind, or None."""
         key = (type(module), module._number)
         pick = self._devices.get(self._holders.get(key))  # one lookup: _forget may run in between
-        if pick is None:  # unplugged: kept, unless a free one can be taken instead
+        if pick is None or not module._match(pick):
+            pick = None  # unplugged, or not of the kind any more: kept, unless a free one is taken
             candidates = [d for d in self.devices() if module._match(d)]
             free = [d for d in candidates if d.id not in self._holders.values()]
             if free and (module._bound_once or module._number < len(candidates)):

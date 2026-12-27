@@ -171,6 +171,22 @@ def test_holders_do_not_pile_up_when_modules_change_mock(jd, demo, line, clock):
     assert demo(1).device_id() == devices[0].id.hex()
 
 
+def test_a_module_that_changed_kind_is_left_mock(demo, line, capsys):
+    # Issue #929: the object went back to its device by its id alone.
+    aa, bb = _device("aa00000000000001"), _device("bb00000000000002")
+    line.plug(aa)
+    obj = demo()
+    assert obj.device_id() == "aa00000000000001"
+    capsys.readouterr()
+    aa.services = (BUTTON,)  # the same id announces other services: not its kind any more
+    line.announce_all()
+    assert obj.is_connected() is False
+    assert obj.level() is None
+    assert capsys.readouterr().out == "[STeaMi] Demo: not on the Jacdac bus (J01)\n"
+    line.plug(bb)
+    assert obj.device_id() == "bb00000000000002"
+
+
 def test_a_number_past_the_modules_takes_nothing_mock(demo, line, capsys):
     # Issue #929: demo(2) with two modules took the first free one.
     line.plug(_device("aa00000000000001"))
