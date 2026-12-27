@@ -122,6 +122,55 @@ def test_lost_object_takes_a_free_one_mock(demo, line, clock):
     assert one.device_id() == "bb00000000000002"
 
 
+def test_unplugged_module_is_kept_for_its_object_mock(demo, line, clock):
+    # Issue #929: the object freed its holder when its module left.
+    aa, bb = _device("aa00000000000001"), _device("bb00000000000002")
+    line.plug(aa)
+    line.plug(bb)
+    zero, one = demo(0), demo(1)
+    assert (zero.is_connected(), one.is_connected()) == (True, True)
+    line.unplug(aa)
+    line.unplug(bb)
+    clock.advance(2_001_000)
+    assert (zero.is_connected(), one.is_connected()) == (False, False)
+    line.plug(bb)  # the second one comes back first: the first object leaves it alone
+    assert zero.is_connected() is False
+    assert one.device_id() == "bb00000000000002"
+    line.plug(aa)
+    assert (zero.device_id(), one.device_id()) == ("aa00000000000001", "bb00000000000002")
+
+
+def test_replugged_module_wins_over_a_free_one_mock(demo, line, clock):
+    aa, bb, cc = (_device(h) for h in ("aa00000000000001", "bb00000000000002", "cc00000000000003"))
+    line.plug(bb)
+    line.plug(cc)
+    zero, one = demo(0), demo(1)
+    assert (zero.device_id(), one.device_id()) == ("bb00000000000002", "cc00000000000003")
+    line.unplug(bb)
+    clock.advance(2_001_000)
+    assert zero.is_connected() is False
+    line.plug(aa)  # a free one, first by its id, arrives with the module coming back
+    line.plug(bb)
+    assert (zero.device_id(), one.device_id()) == ("bb00000000000002", "cc00000000000003")
+
+
+def test_holders_do_not_pile_up_when_modules_change_mock(jd, demo, line, clock):
+    devices = [_device("aa000000000000%02x" % k) for k in range(6)]
+    zero = demo(0)
+    line.plug(devices[0])
+    assert zero.is_connected() is True
+    for k in range(1, len(devices)):
+        new = devices[k]
+        line.unplug(devices[k - 1])
+        clock.advance(2_001_000)
+        assert zero.is_connected() is False
+        line.plug(new)
+        assert zero.device_id() == new.id.hex()
+        assert len(jd._bus._holders) == 1  # the old holder is not left
+    line.plug(devices[0])  # the first one is free again: an object of another number takes it
+    assert demo(1).device_id() == devices[0].id.hex()
+
+
 def test_a_number_past_the_modules_takes_nothing_mock(demo, line, capsys):
     # Issue #929: demo(2) with two modules took the first free one.
     line.plug(_device("aa00000000000001"))
@@ -167,12 +216,13 @@ def test_a_shared_module_stays_held_while_an_object_is_left_mock(jd, demo, line,
     line.unplug(aa)
     clock.advance(2_001_000)
     assert (first.is_connected(), second.is_connected()) == (False, False)
-    assert jd._bus._holders == {}  # the last one left: free for anyone
+    assert sorted(jd._bus._holders.values()) == [aa.id, bb.id]  # unplugged: kept all the same
     line.plug(aa)
-    assert lost.device_id() == aa.id.hex()
+    assert lost.device_id() is None  # even once every object of the number saw it gone
+    assert (first.device_id(), second.device_id()) == (aa.id.hex(), aa.id.hex())
 
 
-def test_a_shared_module_stays_held_when_one_object_moves_mock(jd, demo, line, clock):
+def test_objects_of_one_number_move_together_mock(jd, demo, line, clock):
     aa, bb, cc = (_device(h) for h in ("aa00000000000001", "bb00000000000002", "cc00000000000003"))
     line.plug(aa)
     line.plug(bb)
@@ -184,9 +234,10 @@ def test_a_shared_module_stays_held_when_one_object_moves_mock(jd, demo, line, c
     clock.advance(2_001_000)
     assert first.device_id() == cc.id.hex()  # it moved: the second one did not look yet
     line.plug(aa)
-    assert lost.device_id() is None
-    assert second.device_id() == aa.id.hex()
-    assert sorted(jd._bus._holders) == [aa.id, cc.id]
+    assert second.device_id() == cc.id.hex()  # it follows, even with its old module back
+    assert sorted(jd._bus._holders.values()) == [bb.id, cc.id]
+    assert lost.device_id() == aa.id.hex()  # left by both: free for a lost object
+    assert (first.device_id(), second.device_id()) == (cc.id.hex(), cc.id.hex())
 
 
 def test_j02_when_a_module_of_the_kind_is_ignored_mock(demo, line, capsys):

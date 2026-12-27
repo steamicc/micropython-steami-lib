@@ -58,7 +58,9 @@ def choose(cls: "JacdacModuleClass", text: str, timeout_ms: int | None = None) -
         while not picked:
             bus.poll()
             now = ticks_ms()
-            free = [d for d in bus.devices() if module._match(d) and d.id not in bus._holders]
+            free = [
+                d for d in bus.devices() if module._match(d) and d.id not in bus._holders.values()
+            ]
             if free:
                 quiet = now
             elif ticks_diff(now, quiet) >= _REMIND_MS:
@@ -84,7 +86,7 @@ def choose(cls: "JacdacModuleClass", text: str, timeout_ms: int | None = None) -
     if chosen is None:
         module._match = lambda device: False  # timed out: stays missing
         return module
-    bus._holders[chosen] = (cls, number)
+    bus._holders[cls, number] = chosen
     module._chosen = True
     try:
         module._bind()

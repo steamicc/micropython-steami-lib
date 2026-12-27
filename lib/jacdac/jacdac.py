@@ -101,8 +101,7 @@ class Bus:
         self._reply = None
         self._ack = None  # (device id, crc) of the pending acked set
         self._acked = False
-        self._holders = {}  # device id -> (module class, number) bound to it
-        self._users = {}  # device id -> how many objects of that number are on it
+        self._holders = {}  # (module class, number) -> id of the device kept for its objects
         self._busy = False
         self._checked = ticks_ms()  # last look for devices gone
         self._kept = {}  # (device id, service index, register) -> (ticks_ms, reply)
@@ -335,41 +334,25 @@ class Bus:
 
     # -- binding modules
     def claim(self, module: "Module") -> "Device | None":
-        """The device `module` is bound to, a free one of its kind, or None."""
+        """The device the number of `module` holds, a free one of its kind, or None."""
         key = (type(module), module._number)
-        current = module._device
-        if current is not None:
-            device = self._devices.get(current.id)  # one lookup: _forget may run in between
-            if device is not None:
-                return device
-        candidates = [d for d in self.devices() if module._match(d)]
-        pick = None
-        for d in candidates:
-            if self._holders.get(d.id) == key:
-                pick = d  # an object with the same number holds it
-                break
-        else:
-            free = [d for d in candidates if d.id not in self._holders]
+        pick = self._devices.get(self._holders.get(key))  # one lookup: _forget may run in between
+        if pick is None:  # unplugged: kept, unless a free one can be taken instead
+            candidates = [d for d in self.devices() if module._match(d)]
+            free = [d for d in candidates if d.id not in self._holders.values()]
             if free and (module._bound_once or module._number < len(candidates)):
                 pick = free[0]  # lost, or its own one is held: any free one
                 if not module._bound_once and candidates[module._number] in free:
                     pick = candidates[module._number]
-        if pick is not None:
-            self._holders[pick.id] = key
-            self._users[pick.id] = self._users.get(pick.id, 0) + 1
+                self._holders[key] = pick.id  # the only one of the key: the old module is free
         return pick
-
-    def release(self, module: "Module") -> None:
-        device = module._device
-        if device is not None and self._holders.get(device.id) == (type(module), module._number):
-            self._users[device.id] -= 1
-            if not self._users[device.id]:  # else another object of the number is still on it
-                del self._holders[device.id]
 
     def ignored(self, module: "Module") -> int:
         """How many modules of the kind of `module` no object holds."""
         return sum(
-            1 for d in self._devices.values() if module._match(d) and d.id not in self._holders
+            1
+            for d in self._devices.values()
+            if module._match(d) and d.id not in self._holders.values()
         )
 
 
@@ -454,7 +437,6 @@ class Module:
         device = bus.claim(self)
         if device is None:
             if self._device is not None:
-                bus.release(self)
                 self._device = None
                 self._unbound()
             if not self._said:
@@ -463,8 +445,6 @@ class Module:
             return False
         if device is not self._device:  # a new Device object after a reset too
             moved = self._device is not None and device.id != self._device.id
-            if moved:
-                bus.release(self)
             self._device = device
             self._services = [s(bus, device, device.index_of(s.CLASS)) for s in self._SERVICES]
             self._said = False
