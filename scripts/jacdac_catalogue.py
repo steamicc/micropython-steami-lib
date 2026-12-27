@@ -3,8 +3,9 @@
 The catalogue is published by https://github.com/microsoft/jacdac in dist/:
 services.json (the services, with their registers, commands and events) and
 devices.json (the modules, with their product identifiers and services). This
-script keeps the services whose class a driver names, the control service, and
-the devices whose product identifier jacdac_devices.py names, and writes them to
+script keeps the services that a driver or scripts/jacdac_modules.json names, the
+control service, and the devices whose product identifier is in that table, and
+writes them to
 tests/golden/jacdac_catalogue.json, which tests/test_jacdac_catalogue_mock.py
 reads. The excerpt is never edited by hand.
 
@@ -15,7 +16,6 @@ local copies of them instead (the commit is still recorded).
 """
 
 import argparse
-import ast
 import hashlib
 import json
 import re
@@ -26,6 +26,7 @@ ROOT = Path(__file__).resolve().parent.parent
 LIB = ROOT / "lib" / "jacdac"
 EXCERPT = ROOT / "tests" / "golden" / "jacdac_catalogue.json"
 REPOSITORY = "https://github.com/microsoft/jacdac"
+TABLE = ROOT / "scripts" / "jacdac_modules.json"
 RAW = "https://raw.githubusercontent.com/microsoft/jacdac/{commit}/dist/{name}"
 CONTROL = 0
 
@@ -42,24 +43,25 @@ def service_classes(lib=LIB):
     return classes
 
 
-def product_identifiers(lib=LIB):
-    """The keys of _NAMES in jacdac_devices.py."""
-    tree = ast.parse((lib / "jacdac_devices.py").read_text())
-    for node in tree.body:
-        if isinstance(node, ast.Assign) and node.targets[0].id == "_NAMES":
-            return set(ast.literal_eval(node.value))
-    raise ValueError("no _NAMES in jacdac_devices.py")
+def product_identifiers(table=TABLE):
+    """The products that jacdac_modules.json names."""
+    return {int(product) for product in json.loads(table.read_text())["products"]}
+
+
+def service_names(table=TABLE):
+    """The services whose reading jacdac_modules.json asks to generate."""
+    return {reading["service"] for reading in json.loads(table.read_text())["readings"]}
 
 
 def _kept(mapping, keys):
     return {key: mapping[key] for key in keys if key in mapping}
 
 
-def excerpt(services, devices, classes, products, source):
+def excerpt(services, devices, classes, products, source, names=()):
     """The pinned file, as a dict: only what the test compares."""
     kept_services = []
     for service in services:
-        if service["classIdentifier"] not in classes:
+        if service["classIdentifier"] not in classes and service["shortId"] not in names:
             continue
         packets = [
             {**_kept(p, _PACKET_KEYS), "fields": [_kept(f, _FIELD_KEYS) for f in p["fields"]]}
@@ -79,11 +81,40 @@ def excerpt(services, devices, classes, products, source):
     }
 
 
-def _read(path, commit, name):
-    if path is not None:
-        return Path(path).read_bytes()
-    with urllib.request.urlopen(RAW.format(commit=commit, name=name)) as reply:
-        return reply.read()
+def download(commit):
+    """The bytes of services.json and devices.json at this commit."""
+    files = []
+    for name in ("services.json", "devices.json"):
+        with urllib.request.urlopen(RAW.format(commit=commit, name=name)) as reply:
+            files.append(reply.read())
+    return files
+
+
+def pin(commit, services, devices, output=EXCERPT):
+    """Write the excerpt of the two files (bytes)."""
+    source = {
+        "repository": REPOSITORY,
+        "commit": commit,
+        "license": "CC-BY-4.0",
+        "sha256": {
+            "dist/services.json": hashlib.sha256(services).hexdigest(),
+            "dist/devices.json": hashlib.sha256(devices).hexdigest(),
+        },
+    }
+    pinned = excerpt(
+        json.loads(services),
+        json.loads(devices),
+        service_classes(),
+        product_identifiers(),
+        source,
+        service_names(),
+    )
+    output.write_text(json.dumps(pinned, indent=1, ensure_ascii=False) + "\n")
+    print(
+        "{}: {} services, {} devices".format(
+            output, len(pinned["services"]), len(pinned["devices"])
+        )
+    )
 
 
 def main():
@@ -93,26 +124,13 @@ def main():
     parser.add_argument("--devices", help="local copy of dist/devices.json")
     parser.add_argument("--output", default=EXCERPT, type=Path)
     args = parser.parse_args()
-    services = _read(args.services, args.commit, "services.json")
-    devices = _read(args.devices, args.commit, "devices.json")
-    source = {
-        "repository": REPOSITORY,
-        "commit": args.commit,
-        "license": "CC-BY-4.0",
-        "sha256": {
-            "dist/services.json": hashlib.sha256(services).hexdigest(),
-            "dist/devices.json": hashlib.sha256(devices).hexdigest(),
-        },
-    }
-    pinned = excerpt(
-        json.loads(services), json.loads(devices), service_classes(), product_identifiers(), source
-    )
-    args.output.write_text(json.dumps(pinned, indent=1, ensure_ascii=False) + "\n")
-    print(
-        "{}: {} services, {} devices".format(
-            args.output, len(pinned["services"]), len(pinned["devices"])
-        )
-    )
+    if bool(args.services) != bool(args.devices):
+        parser.error("--services and --devices go together")
+    if args.services:
+        files = [Path(args.services).read_bytes(), Path(args.devices).read_bytes()]
+    else:
+        files = download(args.commit)
+    pin(args.commit, *files, output=args.output)
 
 
 if __name__ == "__main__":
