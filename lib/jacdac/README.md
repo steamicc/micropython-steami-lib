@@ -64,6 +64,9 @@ it has one), `device_id()` and `release()` (the object gives its module back, se
   press or release since the last call, and `get_presses()` gives the presses since its last call
   (at most 255). A press made while the program sleeps counts; call `is_connected()` first in a
   program that sleeps before it reads the button.
+- A module sends each event several times, the last copy up to 120 ms after it, and counts its
+  events from 1 again when it restarts. So, across a restart, an event with the same count and
+  the same kind as the last one heard, less than 200 ms after it, is taken for a copy and dropped.
 - As long as the program runs, the status LED of the modules blinks briefly twice a second: they
   hear the board. A slow glow means that a module does not hear it.
 - The Ultrasonic Sensor of the kit B does not stay on the bus of the STeaMi yet: it goes silent
@@ -79,7 +82,9 @@ it has one), `device_id()` and `release()` (the object gives its module back, se
   past the modules on the bus gives a missing module (J01) until enough modules are plugged.
 - A module that is unplugged stays kept for its object: plugged back, it is its again, and no
   other object takes it meanwhile. With a free module of the kind on the bus, the object takes
-  that one instead and the unplugged one is free again.
+  that one instead and the unplugged one is free again. An object that goes to another module
+  forgets what the first one told it and it did not read yet (a press, a magnet, a gesture); a
+  module plugged back keeps them.
 - Two objects with the same number use the same module, and each one hears its events:
   `KeycapButton()` made in a function and the one of the main program both count a press.
   MicroPython does not tell the library that an object is dropped, so the library drops the
@@ -103,7 +108,10 @@ it has one), `device_id()` and `release()` (the object gives its module back, se
 
   If `held()` ran twice or more with no call on `button` in between, `button` could be taken
   for a dropped object: the presses made from then until its next call are lost for it, and it
-  listens again from that call on. Eight objects at most listen to one module.
+  listens again from that call on. An object taken away is set up again at that call, as at its
+  first one: a sensor gets its settings again, and `MagnetSensor.is_detected()` reads the
+  strength until the next event. Eight objects at most listen to one module: a ninth one takes
+  the place of another, even one in use, which listens again at its next call.
 - The Magnet Sensor tells when a magnet comes and goes: `was_detected()` is true once per
   arrival since the last call, even if the program slept. A magnet already there when the program
   starts is not an arrival: `is_detected()` tells it, `was_detected()` waits for the module to
