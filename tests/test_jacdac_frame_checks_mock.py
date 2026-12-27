@@ -1,6 +1,7 @@
 """Mock tests of the checks on a received frame (issue #936).
 
-The rule is the one of jacdac-ts (frameToPackets) and of jacdac-c (jd_shift_frame).
+The rule is the one of jacdac-ts (frameToPackets) and of jacdac-c (jd_shift_frame, the
+vNext test of jd_physical.c, jd_client_handle_packet).
 """
 
 import struct
@@ -20,6 +21,8 @@ BUTTON = 0x1473A263
 LIGHT_LEVEL = 0x17DC9A1C
 KEYCAP = "5bed83affb0c5dae"
 LIGHT = "e031165675cb77ef"
+VNEXT = 0x80
+CLASS = 0x04
 STALE = b"\xee" * 32  # what an earlier frame leaves in the buffer of the bus
 
 
@@ -151,3 +154,64 @@ def test_get_is_not_answered_by_a_packet_longer_than_its_frame_mock(bus, line):
     line.inject(frame(bytes(8), 0x01, packet(1, 0x0080, STALE)))
     bus.poll()
     assert bus.get(light, 1, 0x101) is None
+
+
+# -- the flags of a frame
+
+
+def _flagged(bus, line, jd, flag):
+    """What frames carrying `flag` change: nothing may be in the result."""
+    changed = []
+    # An announce: no device made.
+    new = FakeJacdacDevice("943aa9036cc36b98", [0x1609D4F0])
+    line.inject(frame(new.id, flag, packet(0, 0x0000, new.announce_payload())))
+    bus.poll()
+    changed += [("device", d.id.hex()) for d in bus.devices()]
+    # An event of a module heard: no handler called, no counter kept.
+    fake, seen = _keycap(bus, line)
+    line.inject(frame(fake.id, flag, packet(1, 0x8101, b"\x07")))
+    bus.poll()
+    changed += [("event", code) for code, _ in seen]
+    line.emit(fake, 1, 0x01, repeats=1)  # the real one, same counter: still new
+    bus.poll()
+    if seen != [(0x01, b"")]:
+        changed.append(("counter", seen))
+    # The reply to a get, and the ack of a set: neither taken.
+    sensor = Answering(LIGHT, [LIGHT_LEVEL])
+    sensor.answer = lambda data: [
+        frame(sensor.id, flag, packet(1, 0x1101, b"\x00\x80")) if data[15] == 0x11 else None,
+        frame(sensor.id, flag, packet(0x3F, data[0] | data[1] << 8)),
+    ]
+    light = _plugged(bus, line, sensor)
+    sent = len(_writes(line))
+    if bus.get(light, 1, 0x101) is not None:
+        changed.append(("reply",))
+    light.mute = False
+    if bus.set(light, 1, 0x01, b"\x01") is not False:
+        changed.append(("ack",))
+    # Nothing sent but the three tries of the get and of the set.
+    if len(_writes(line)) - sent != 6:
+        changed.append(("sent", _writes(line)[sent:]))
+    return changed
+
+
+def test_frame_with_the_vnext_flag_changes_nothing_mock(jd, bus, line):
+    assert _flagged(bus, line, jd, VNEXT) == []
+
+
+def test_report_with_the_service_class_flag_changes_nothing_mock(jd, bus, line):
+    assert _flagged(bus, line, jd, CLASS) == []
+
+
+def test_frames_without_these_flags_do_change_something_mock(jd, bus, line):
+    # The same frames with the flags a module sets (none), and with the loopback flag,
+    # which says nothing of the layout: the test above is not green for another reason.
+    for flag in (0x00, 0x40):
+        changed = _flagged(bus, line, jd, flag)
+        assert [c[0] for c in changed] == ["device", "event", "counter", "reply", "ack", "sent"]
+        for device in line.devices[:]:
+            line.unplug(device)
+        bus._devices.clear()
+        bus._handlers.clear()
+        bus._counters.clear()
+        bus._kept.clear()

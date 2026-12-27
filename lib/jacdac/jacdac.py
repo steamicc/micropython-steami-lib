@@ -10,6 +10,7 @@ from micropython import const
 CMD_FLAG = const(0x01)
 _ACK_FLAG = const(0x02)
 _CLASS_FLAG = const(0x04)
+_VNEXT_FLAG = const(0x80)
 CONTROL = const(0)
 _BROADCAST = const(0x3D)
 _ACK_INDEX = const(0x3F)
@@ -294,8 +295,10 @@ class Bus:
             self._forget(n)
 
     def _packet(self, flags, device_id, service_index, command, payload):
-        if flags & CMD_FLAG:
-            return  # a command: the board's own echo, or between other devices
+        # A command: the board's own echo, or between other devices. The identifier
+        # is a service class: no device sent a report. vNext: another layout (jacdac-c).
+        if flags & (CMD_FLAG | _CLASS_FLAG | _VNEXT_FLAG):
+            return
         if service_index == CONTROL and command == 0x0000:
             if len(payload) > 4:  # no service: a brain, or the board's own echo
                 self._announce(device_id, payload)
