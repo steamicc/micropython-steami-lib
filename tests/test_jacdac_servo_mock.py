@@ -28,8 +28,14 @@ def jd(line):
     cleanup_jacdac()
 
 
-def _servo(outputs=2, **kwargs):
-    return FakeJacdacDevice("a2b2c3d4e5f60718", [SERVO] * outputs, **kwargs)
+def _servo(outputs=2, id_hex="a2b2c3d4e5f60718", **kwargs):
+    return FakeJacdacDevice(id_hex, [SERVO] * outputs, **kwargs)
+
+
+def _restart(line, fake):
+    fake.writes.clear()
+    fake.restarts = 1
+    line.announce_all()
 
 
 @pytest.fixture(autouse=True)
@@ -137,3 +143,115 @@ def test_hint_without_the_power_module_mock(jd, line, capsys):
     line.announce_all()
     jd.Servo().set_angle(90)
     assert "(J05)" in capsys.readouterr().out
+
+
+ANGLE_30 = (1, 0x02, b"\x00\x00\x1e\x00")
+ON = (1, 0x01, b"\x01")
+
+
+def test_restart_sets_the_angle_again_mock(jd, line):
+    # Issue #940: a servo module that restarts lets its arm go; back at the next call.
+    fake = _servo(restarts=5)
+    line.plug(fake)
+    servo = jd.Servo()
+    servo.set_angle(30)
+    _restart(line, fake)
+    assert servo.is_connected()
+    assert fake.writes == [ANGLE_30, ON]  # the angle first: the arm goes straight to it
+    servo.is_connected()
+    assert fake.writes == [ANGLE_30, ON]  # once per restart
+
+
+def test_restart_sets_the_angle_of_each_output_mock(jd, line):
+    fake = _servo(restarts=5)
+    line.plug(fake)
+    first, second = jd.Servo(output=1), jd.Servo(output=2)
+    first.set_angle(30)
+    second.set_angle(90)
+    _restart(line, fake)
+    second.is_connected()
+    assert fake.writes == [(2, 0x02, b"\x00\x00\x5a\x00"), (2, 0x01, b"\x01")]
+    first.is_connected()
+    assert fake.writes[2:] == [ANGLE_30, ON]
+
+
+def test_restart_before_a_first_angle_writes_nothing_mock(jd, line):
+    fake = _servo(restarts=5)
+    line.plug(fake)
+    servo = jd.Servo()
+    servo.is_connected()
+    _restart(line, fake)
+    servo.is_connected()
+    assert fake.writes == []
+
+
+def test_a_new_angle_after_a_restart_is_written_alone_mock(jd, line):
+    fake = _servo(restarts=5)
+    line.plug(fake)
+    servo = jd.Servo()
+    servo.set_angle(30)
+    _restart(line, fake)
+    servo.set_angle(90)  # the arm does not start towards the old angle
+    assert fake.writes == [(1, 0x02, b"\x00\x00\x5a\x00"), ON]
+
+
+def test_unacked_angle_is_set_again_mock(jd, line):
+    fake = _servo(restarts=5)
+    line.plug(fake)
+    servo = jd.Servo()
+    servo.set_angle(30)
+    _restart(line, fake)
+    fake.acks = False
+    servo.is_connected()
+    assert ON not in fake.writes  # not enabled on an angle that may not be there
+    fake.acks = True
+    fake.writes.clear()
+    servo.is_connected()
+    assert fake.writes == [ANGLE_30, ON]
+
+
+def test_release_forgets_the_angle_mock(jd, line):
+    fake = _servo(restarts=5)
+    line.plug(fake)
+    servo = jd.Servo()
+    servo.set_angle(30)
+    servo.release()
+    _restart(line, fake)
+    servo.is_connected()  # the same object, bound again
+    jd.Servo().is_connected()  # and a new one
+    assert fake.writes == []
+
+
+def test_angle_is_not_set_on_a_replacement_module_mock(jd, line):
+    a, b = _servo(), _servo(id_hex="b2b2c3d4e5f60718")
+    line.plug(a)
+    servo = jd.Servo()
+    servo.set_angle(30)
+    line.unplug(a)
+    line.clock.advance(2_001_000)
+    servo.is_connected()
+    line.plug(b)
+    assert servo.is_connected()
+    assert servo.device_id() == "b2b2c3d4e5f60718"
+    assert b.writes == []
+    line.unplug(b)
+    line.clock.advance(2_001_000)
+    servo.is_connected()
+    line.plug(a)
+    a.writes.clear()
+    assert servo.is_connected()
+    assert a.writes == []  # it went elsewhere in between: nothing is kept
+
+
+def test_angle_is_set_again_on_the_same_module_plugged_back_mock(jd, line):
+    fake = _servo()
+    line.plug(fake)
+    servo = jd.Servo()
+    servo.set_angle(30)
+    line.unplug(fake)
+    line.clock.advance(2_001_000)
+    assert not servo.is_connected()
+    fake.writes.clear()
+    line.plug(fake)
+    assert servo.is_connected()
+    assert fake.writes == [ANGLE_30, ON]

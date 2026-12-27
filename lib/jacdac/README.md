@@ -156,9 +156,24 @@ it has one), `device_id()` and `release()` (the object gives its module back, se
   readable: flat with the components up gives z = -1 g and `"face_up"`, the left edge down gives
   x = -1 g and `"tilt_left"`, the bottom edge down gives y = 1 g and `"tilt_up"`. The KittenBot
   module itself uses other axes and names, which the library corrects.
-- `Relay.is_on()` reads the module. A relay that restarts opens its contact: the program closes it
-  again if it needs to. KittenBot gives 5 V and 1 A at most for the contact: never the mains.
-- `Haptic.vibrate()` does not wait for the end of the vibration.
+- A module that restarts forgets what the board wrote to it: a ring or a strip goes dark, a servo
+  lets its arm go. At the next call of one of the object's methods (any of them, `is_connected()`
+  too), the library writes it again:
+  - `RgbRing` and `RgbStrip`: the brightness and the LED current cap, then the image last shown
+    by `fill()`, `clear()` or `show()`, not the pixels changed by `set_pixel()` since. The image
+    follows the object to another module with the same number of LEDs.
+  - `Servo`: the last angle, then the power of the output. Only on the module that got that angle:
+    the arm of a module plugged in its place does not move before the next `set_angle()`.
+  - `release()` forgets the image and the angle.
+
+  Nothing is written while the program does not call the object: a ring filled once stays dark
+  after a restart until its next call.
+- `Relay.is_on()` reads the module. A relay that restarts opens its contact, and the library never
+  closes it again by itself: that would switch on a pump or a lamp that nobody asked for at that
+  time. The program closes it again if it needs to. KittenBot gives 5 V and 1 A at most for the
+  contact: never the mains.
+- `Haptic.vibrate()` does not wait for the end of the vibration. A vibration cut by a restart of
+  the module is not played again.
 - The Servo module drives two servos: `Servo(output=1)` and `Servo(output=2)`, one object each.
 - `RgbStrip` waits for the module to acknowledge each image, as `RgbRing` does, and sends a lost one
   again.
