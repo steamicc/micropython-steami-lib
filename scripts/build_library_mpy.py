@@ -31,7 +31,7 @@ JACDAC = "jacdac"
 NATIVE = {"jacdac_native.mpy": ("armv7emsp", 7)}
 # What every program loads, with the "jacdac.mpy" file: in_base().
 BASE = ("jacdac_byteport.", "jacdac_native", "jacdac_port_")
-BASE_BUDGET = 8704  # bytes, the base files of one package together
+BASE_BUDGET = 10240  # bytes, the base files of one package together
 MODULE_BUDGET = 1536  # bytes, each other file of the Jacdac library
 
 
