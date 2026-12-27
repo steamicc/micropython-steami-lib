@@ -238,7 +238,11 @@ it has one), `device_id()` and `release()` (the object gives its module back, se
     again: the library keeps what was written, by module, and not the objects.
   - A new image or angle asked while the module is unplugged is lost, and the old one is
     forgotten: nothing is shown or moved when the module comes back, until the next `fill()`,
-    `show()` or `set_angle()`. A ring still gets its brightness and its cap.
+    `show()` or `set_angle()`. A ring still gets its brightness and its cap. For a servo this
+    holds whichever object asks the new angle, when it can tell which output it means: it took
+    that output before, or another object with the same number and the same output asked the
+    angle kept. A `Servo` object with a number that never took a module cannot tell: the
+    angle kept is left, and the arm goes back to it when the module comes back.
   - Two objects on the same module (the same output, for a servo): one state is kept for it.
     The module gets the image or the angle asked last, once. The object that did not ask last
     forgets its own image or angle: its next call after a restart writes the settings, never
