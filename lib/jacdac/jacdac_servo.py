@@ -3,7 +3,7 @@
 # A module that restarts lets its arms go: the angle goes back, on that module only.
 from struct import pack
 
-from jacdac import Module, Service, _say, has_nan
+from jacdac import Module, Service, _say, get_bus, has_nan
 
 OUTPUTS = 2
 
@@ -55,6 +55,18 @@ class Servo(Module):
             return
         self._lose()  # a new angle: the old one is not set first
         if not self._bind() or not self._services:
+            # Without the module: the angle another object asked last for this output
+            # is dropped too. The module the number holds tells which output it is.
+            bus = get_bus()
+            last = bus._last
+            held = bus._holders.get((type(self), self._number))
+            for key in last:
+                other = last[key]
+                if key[0] == held and other._output == self._output:
+                    for service in other._services:
+                        if service._device.id == held:  # not once it went to another module
+                            service._lose()
+                    last[key] = self  # and the other object forgets its own
             return
         servo = self._services[0]
         self._ask((self._device.id, degrees))  # set again after a restart, there only

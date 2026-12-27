@@ -1634,6 +1634,85 @@ def test_an_angle_not_acknowledged_drops_the_angle_of_the_other_object_mock(jd, 
     assert fake.writes == [ANGLE_90, ON]
 
 
+def _angle_asked_without_the_module(jd, line, fake, other, bound):
+    """30 acknowledged, module unplugged, 90 asked by `other`, module plugged back."""
+    first = jd.Servo()
+    first.set_angle(30)
+    assert fake.writes == [ANGLE_30, ON]
+    if bound:
+        assert other.is_connected()
+    line.unplug(fake)
+    line.clock.advance(3_000_000)
+    other.set_angle(90)  # lost: no module
+    fake.writes.clear()
+    line.plug(fake)
+    line.clock.advance(5_000_000)
+    return first
+
+
+@pytest.mark.parametrize("bound", [True, False])
+def test_an_angle_asked_without_the_module_by_another_object_drops_the_old_one_mock(
+    jd, line, port, bound
+):
+    # Last writer wins, also for an object that never took the module: the holder of
+    # its number and the object that asked last tell which output it means.
+    fake = _servo()
+    line.plug(fake)
+    second = jd.Servo()
+    first = _angle_asked_without_the_module(jd, line, fake, second, bound)
+    assert fake.writes == []  # the arm does not go back to the 30 already replaced
+    assert _replayed(port) == []
+    assert first.is_connected()  # and the first object does not set its own again
+    assert fake.writes == []
+    second.set_angle(90)  # acknowledged: kept from there on
+    assert fake.writes == [ANGLE_90, ON]
+    line.clock.advance(5_000_000)
+    _restart(line, fake)
+    line.clock.advance(8 * TICK)
+    assert fake.writes == [ANGLE_90, ON]
+
+
+def test_an_angle_asked_without_the_module_for_the_other_output_drops_nothing_mock(jd, line, port):
+    fake = _servo()
+    line.plug(fake)
+    _angle_asked_without_the_module(jd, line, fake, jd.Servo(output=2), False)
+    assert fake.writes == [ANGLE_30, ON]
+
+
+def test_an_angle_asked_without_the_module_for_another_number_drops_nothing_mock(jd, line, port):
+    # Servo(1) never took a module: it cannot tell which one it means.
+    fake = _servo()
+    line.plug(fake)
+    first = _angle_asked_without_the_module(jd, line, fake, jd.Servo(1), False)
+    assert fake.writes == [ANGLE_30, ON]
+    line.clock.advance(5_000_000)
+    _restart(line, fake)
+    assert first.is_connected()  # before the background: the first object kept its angle
+    assert fake.writes == [ANGLE_30, ON]
+
+
+def test_an_angle_asked_without_the_module_leaves_the_one_of_another_module_mock(jd, line, port):
+    # The object that asked last on the module gone drives another module now: the
+    # angle it asked there is not the one replaced.
+    a, b = _servo(), _servo(id_hex="b2b2c3d4e5f60718")
+    line.plug(b)
+    moved = jd.Servo()
+    moved.set_angle(30)  # on b
+    line.unplug(b)
+    line.clock.advance(3_000_000)
+    line.plug(a)
+    moved.set_angle(90)  # its module is gone: it takes a
+    assert a.writes == [ANGLE_90, ON]
+    line.plug(b)
+    assert jd.Servo(1).is_connected()  # b again, held by another number
+    line.unplug(b)
+    line.clock.advance(3_000_000)
+    jd.Servo(1).set_angle(45)  # lost: no module
+    _restart(line, a)
+    line.clock.advance(8 * TICK)
+    assert a.writes == [ANGLE_90, ON]
+
+
 def test_an_object_of_the_other_output_displaces_nothing_mock(jd, line, port):
     fake = _servo()
     line.plug(fake)
