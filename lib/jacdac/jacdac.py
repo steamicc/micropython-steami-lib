@@ -29,6 +29,7 @@ _ANNOUNCE_MS = const(500)
 _TICK_MS = const(50)  # background poll period: 4.9 % CPU with 6 modules (20 ms: 5.6 %)
 _APART_US = const(1000)  # between the end of a frame and the start of the next one
 _TRIES = const(10)  # looks at the line before a frame, each up to 1 ms apart
+_AGAIN_MS = const(2000)  # between two replays to one module: one that restarts on them
 # A module sends an event at 0, 20 and 120 ms (kit, bench of 2026-12-23). The time of
 # a copy is the time it is read: 50 ms later at most with the background poll, 100 ms
 # in choose(), which reads the last copy 220 ms after the first. 400 ms leaves 280 ms
@@ -114,6 +115,9 @@ class Bus:
         self._checked = ticks_ms()  # last look for devices gone
         self._kept = {}  # (device id, service index, register) -> (ticks_ms, reply)
         self._ended = ticks_us() - _APART_US  # end of the last frame sent
+        # What a module that restarts gets again, by itself and in the order written:
+        # (device id, service index) -> [slots to send, begun, ticks_ms, commands, payload...]
+        self._plays = {}
 
     # -- sending
     def _write(self, frame, background=False):
@@ -210,20 +214,54 @@ class Bus:
         timeout_ms: int = 30,
         retries: int = 2,
         kind: int = _SET,
+        again: tuple = (),
     ) -> bool:
+        """`again`: the commands of the service that a module which restarts gets again."""
         self._kept.pop((device.id, service_index, reg), None)  # the value changes
         frame = pack_frame(device.id, CMD_FLAG | _ACK_FLAG, service_index, kind | reg, payload)
+        play = None
+        if kind | reg in again:
+            key = (device.id, service_index)
+            play = self._plays.get(key)
+            if play is None:
+                play = [0, True, ticks_ms() - _AGAIN_MS, again] + [None] * len(again)
+                self._plays[key] = play
+            slot = again.index(kind | reg)
+            play[4 + slot] = payload  # even without an answer: it is what the program asked
         self._ack = (device.id, frame[0] | frame[1] << 8)
         try:
             for _ in range(1 if device.mute else retries + 1):
                 self._acked = False
                 self._write(frame)
                 if self._wait(timeout_ms, lambda: self._acked):
+                    if play:
+                        play[0] &= ~(1 << slot)  # the module has it: not sent again
                     return True
             device.mute = True
             return False
         finally:
             self._ack = None
+
+    def _replay(self, now):
+        # One frame, the next of a module that restarted. Not acknowledged: nothing
+        # waits in the background. A module gets them 2 s after the last time at
+        # the earliest, also when it restarts meanwhile: one that restarts because
+        # of them (an overload) must not do so without end.
+        for key in self._plays:
+            play = self._plays[key]
+            # Held only for 2 s: a time kept for days, past the range of the ticks, lets it go.
+            if play[0] and (play[1] or not 0 <= ticks_diff(now, play[2]) < _AGAIN_MS):
+                play[1] = True
+                play[2] = now
+                for slot in range(len(play) - 4):
+                    if play[0] >> slot & 1:
+                        play[0] &= ~(1 << slot)  # first: a frame that fails is not sent for ever
+                        payload = play[4 + slot]
+                        if payload is not None:
+                            frame = pack_frame(key[0], CMD_FLAG, key[1], play[3][slot], payload)
+                            self._write(frame, True)
+                            return
+                play[0] = 0
 
     def subscribe(
         self,
@@ -342,6 +380,10 @@ class Bus:
                 if key[0] == device_id:
                     last = self._counters[key]
                     self._counters[key] = (last[0] & 0x7FFF, last[1])
+            for key in self._plays:  # all it was written goes again, from the first one
+                if key[0] == device_id:
+                    self._plays[key][0] = -1
+                    self._plays[key][1] = False
         device.restarts = restarts
         if payload != device.raw:
             device.raw = payload
@@ -423,19 +465,24 @@ def _start_background(bus):
         # connected: slow status LED, and more restarts (issue #847). Not in a
         # frame, nor while an answer is awaited: the next tick will do.
         now = ticks_ms()
-        if ticks_diff(now, announced) >= _ANNOUNCE_MS and not (
-            bus._busy or bus._wanted or bus._ack
-        ):
+        if bus._busy or bus._wanted or bus._ack:
+            return
+        if ticks_diff(now, announced) >= _ANNOUNCE_MS:
             announced = now
             restarts = min(restarts + 1, 15)
             # Client, frames, broadcast and acks; then one packet sent.
             bus._write(pack_frame(board, 0, CONTROL, 0x0000, bytes((restarts, 0x0F, 1, 0))), True)
+        else:  # one frame per tick: the announce, or what a restarted module lost
+            bus._replay(now)
 
     bus._port.background(scheduled, _TICK_MS)
 
 
 class Service:
     CLASS = 0
+    # The commands written again to a module that restarted, in this order. After
+    # None: what the program asked last (an image, an angle), that _lose() forgets.
+    _AGAIN = ()
 
     def __init__(self, bus: "Bus", device: "Device", index: int) -> None:
         self._bus = bus
@@ -445,8 +492,20 @@ class Service:
     def get(self, reg: int) -> bytes | None:
         return self._bus.get(self._device, self._index, reg)
 
-    def set(self, reg: int, payload: bytes | bytearray) -> bool:
-        return self._bus.set(self._device, self._index, reg, payload)
+    def set(self, reg: int, payload: bytes | bytearray, kind: int = _SET) -> bool:
+        return self._bus.set(self._device, self._index, reg, payload, kind=kind, again=self._AGAIN)
+
+    def _lose(self, whole=False):
+        """Not written again by itself: what the program asked last, or all of it."""
+        plays = self._bus._plays
+        key = (self._device.id, self._index)
+        play = plays.get(key)
+        if play:
+            if whole:
+                del plays[key]
+            else:
+                for slot in range(4 + play[3].index(None), len(play)):
+                    play[slot] = None
 
     def command(self, command: int, payload: bytes | bytearray = b"") -> None:
         self._bus.command(self._device, self._index, command, payload)
@@ -457,6 +516,7 @@ class Module:
     _EXCLUDES = ()
     _NAME = "module"
     _HUNGRY = False  # needs more current than the connector of the board gives
+    _asked = None  # what the program asked last and a restart loses: an image, an angle
 
     def __init__(self, number: int = 0) -> None:
         self._number = number
@@ -486,6 +546,9 @@ class Module:
                 _say(self._NAME, "not on the Jacdac bus", "J01")
             return False
         if device is not self._device:  # a new Device object after a reset too
+            for service in self._services:  # of the last module: no object for it now
+                if service._device.id != device.id:
+                    service._lose(True)
             moved = self._device is not None and device.id != self._device.id
             self._device = device
             self._services = [s(bus, device, device.index_of(s.CLASS)) for s in self._SERVICES]
@@ -523,6 +586,13 @@ class Module:
             get_bus()._holders.pop((type(self), self._number), None)
         self._device = None
         self._bound_once = False  # a number binds as a new object, a chosen one never
+        self._lose()
+
+    def _lose(self):
+        """Forget what the program asked last: the bus does not write it again either."""
+        for service in self._services:
+            service._lose()
+        self._asked = None
         self._unbound(True)
 
     def is_connected(self) -> bool:

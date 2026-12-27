@@ -23,6 +23,7 @@ def _rgb(color):
 
 class LedService(Service):
     CLASS = 0x1609D4F0
+    _AGAIN = (0x2001, 0x2007, None, 0x2002)  # brightness, cap; then the pixels
 
     def set_pixels(self, data: bytes | bytearray) -> bool:
         return self.set(0x02, data)
@@ -47,7 +48,6 @@ class RgbRing(Module):
         self._brightness = DEFAULT_BRIGHTNESS
         self._count = 0
         self._buffer = bytearray()
-        self._shown = None  # the image the ring shows: sent again after a restart
 
     def _configure(self):
         led = self._services[0]
@@ -61,18 +61,14 @@ class RgbRing(Module):
         _rings[self._device.id] = led  # a new or restarted ring: write the cap again
         _share()
         ok = ok and hasattr(led, "cap")  # the cap before the pixels: never lit without it
-        shown = self._shown
+        shown = self._asked
         if ok and shown and len(shown) == 3 * count:
             ok = led.set_pixels(shown)
         return ok
 
-    def _unbound(self, forget=False):
-        if forget:
-            self._shown = None
-
     def _send(self):
-        self._shown = bytes(self._buffer)
-        if not self._services[0].set_pixels(self._shown):
+        self._asked = bytes(self._buffer)  # the image shown: goes back after a restart
+        if not self._services[0].set_pixels(self._asked):
             self._configured = False  # not acknowledged: sent again at the next call
 
     def _ready(self):
@@ -88,7 +84,7 @@ class RgbRing(Module):
         rgb = _rgb(color)
         if rgb is None:
             return
-        self._shown = None  # a new image: the old one is not sent first
+        self._lose()  # a new image: the old one is not sent first
         if self._ready():
             self._buffer = bytearray(rgb * self._count)
             self._send()
@@ -105,7 +101,7 @@ class RgbRing(Module):
             self._buffer[3 * i : 3 * i + 3] = rgb
 
     def show(self) -> None:
-        self._shown = None
+        self._lose()
         if self._ready():
             self._send()
 
@@ -122,7 +118,9 @@ def _share():
     devices = get_bus()._devices
     for gone in list(_rings):
         if gone not in devices:
-            del _rings[gone]  # an object that went to another ring leaves nothing behind
+            # An object that went to another ring leaves nothing behind. And the
+            # cap kept for a ring unplugged is stale: not written if it comes back.
+            _rings.pop(gone)._lose(True)
     share = LED_BUDGET_MA // (len(_rings) or 1)
     for led in _rings.values():
         if getattr(led, "cap", 0) != share and led.set_max_power(share):
