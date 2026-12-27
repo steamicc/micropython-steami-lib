@@ -326,6 +326,17 @@ def test_library_asks_for_the_power_module_only_without_it(rig, capsys):  # noqa
     assert relay_id != "ee0a0000000000ff"
 
 
+@pytest.mark.parametrize("output", [1, 2])
+def test_servo_tells_its_limits_and_keeps_to_them(output):
+    emu = Emulator()
+    ident = plug(emu, "servo")
+    limits = [ask(emu, ident, output, reg, 10)[0] for reg in (0x1110, 0x1111)]
+    assert limits == [struct.pack("<i", 0), struct.pack("<i", 180 << 16)]
+    for asked, kept in ((-45, 0), (0, 0), (90.5, 90.5), (180, 180), (270, 180)):
+        ask(emu, ident, output, 0x2002, 20, struct.pack("<i", int(asked * 65536)))
+        assert ask(emu, ident, output, 0x1002, 20) == [struct.pack("<i", int(kept * 65536))]
+
+
 def test_library_drives_two_servos_again_after_a_restart(rig):  # noqa: F811
     rig.plug("power")
     ident = rig.plug("servo")
@@ -335,7 +346,7 @@ def test_library_drives_two_servos_again_after_a_restart(rig):  # noqa: F811
     two.set_angle(-30)
     registers = rig.cmd("state " + ident)["registers"]
     assert registers["1:002"] == struct.pack("<i", 45 << 16).hex()
-    assert registers["2:002"] == struct.pack("<i", -30 * 65536).hex()
+    assert registers["2:002"] == "00000000"  # -30 is under its lowest angle
     assert registers["1:001"] == registers["2:001"] == "01"
     advance(rig, 1200)
     rig.cmd("restart " + ident)

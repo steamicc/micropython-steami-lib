@@ -242,7 +242,7 @@ specification.
 | accelerometer | `0x1F140409` | `0x3D771E1C` | `0x101` forces, 3 x i12.20 |
 | relay | `0x183FE656` | `0x317F1A95` | `0x001` active (0) |
 | haptic | `0x183FC4A2` | `0x31F09E86` | none; the `0x80` command is recorded |
-| servo | `0x12FC9103` twice | `0x36BE6512` | both services: `0x001` enabled (0), `0x002` angle i16.16 (0) |
+| servo | `0x12FC9103` twice | `0x36BE6512` | both services: `0x001` enabled (0), `0x002` angle i16.16 (0), kept between `0x110` min_angle (0) and `0x111` max_angle (180) |
 | strip | `0x126F00E0` | `0x3D9D8AE4` | `0x001` brightness (15), `0x007` max_power (200 mA), `0x081` num_pixels (15), `0x180` = brightness |
 | power | `0x1FA4C95A` | `0x3C8BAEF1` | `0x181` power_status (1, powering) |
 
