@@ -118,8 +118,9 @@ it has one) and `device_id()`. `jacdac.devices()` prints the modules on the bus.
 - The Servo module drives two servos: `Servo(output=1)` and `Servo(output=2)`, one object each.
 - `RgbStrip` waits for the module to acknowledge each image, as `RgbRing` does, and sends a lost one
   again.
-- `RgbStrip(length=10)` tells the module how many LEDs the strip has, 75 at most; without `length`,
-  the module keeps its own setting. The LED current cap is shared with the rings.
+- `RgbStrip(length=10)` tells the module how many LEDs the strip has; without `length`, the module
+  keeps its own setting. The module drives 32 LEDs at most: a longer length becomes 32, without a
+  message, and `num_pixels()` tells it. The LED current cap is shared with the rings.
 - `PowerModule.status()` is `"POWERING"`, `"OVERLOAD"`, `"OVERPROVISION"` (another source already
   feeds the bus), `"DISALLOWED"`, or `""` without a module. `was_overloaded()` is true once if an
   overload happened since the last call. There is no way to switch the module off: when it feeds
