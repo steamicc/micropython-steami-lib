@@ -482,32 +482,13 @@ def has_nan(*values: float | tuple | list) -> bool:
 
 
 # Loaded on first use, each from its own file: RgbRing from jacdac_rgbring.
-_MODULES = (
-    "devices",
-    "Accelerometer",
-    "EnvSensor",
-    "Haptic",
-    "KeycapButton",
-    "LightSensor",
-    "LineSensor",
-    "MagnetSensor",
-    "MoistureSensor",
-    "PowerModule",
-    "Relay",
-    "RgbRing",
-    "RgbStrip",
-    "RotaryButton",
-    "Servo",
-    "Slider",
-    "SolarSensor",
-    "SonarSensor",
-    "UltrasonicSensor",
-)
-
-
 def __getattr__(name: str) -> "LazyName":
-    if name not in _MODULES:
-        raise AttributeError(name)
-    value = getattr(__import__("jacdac_" + name.lower()), name)
+    file = "jacdac_" + name.lower()
+    try:
+        value = getattr(__import__(file), name)
+    except ImportError as error:
+        if file in str(error):  # else a file that the module needs is missing: say which
+            raise AttributeError(name)  # noqa: B904 (no chaining in MicroPython)
+        raise
     globals()[name] = value
     return value

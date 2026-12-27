@@ -24,6 +24,9 @@ release of micropython-steami-lib attaches the precompiled files (`jacdac*.mpy` 
 - Thonny: download the `.mpy` files of the release and copy them to the root of the board.
 - Vittascience: the editor copies the library when a program uses it.
 
+Copy every file: `from jacdac import Slider` looks for `jacdac_slider`, and without this file it
+raises `AttributeError: Slider`, as for a name that does not exist.
+
 A firmware flash erases `/flash`: copy the library again afterwards. The `.py` sources of this
 folder also run as they are (`mpremote mount lib/jacdac run main.py`), compiled on the board.
 
