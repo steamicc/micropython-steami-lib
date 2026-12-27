@@ -1,0 +1,40 @@
+{
+  "readings": [
+    {"service": "potentiometer", "register": "position", "class": "PotentiometerService", "file": "jacdac_slider.py", "scale": 100, "note": " (8-bit resolution on the kit slider)"},
+    {"service": "lightlevel", "register": "light_level", "class": "LightLevelService", "file": "jacdac_lightsensor.py", "scale": 100},
+    {"service": "button", "register": "pressure", "class": "ButtonService", "file": "jacdac_keycapbutton.py", "note": ": 0 or 1 on the kit buttons"},
+    {"service": "rotaryencoder", "register": "position", "class": "RotaryEncoderService", "file": "jacdac_rotarybutton.py", "note": " clicks"},
+    {"service": "magneticfieldlevel", "register": "strength", "class": "MagneticFieldLevelService", "file": "jacdac_magnetsensor.py", "scale": 100, "absolute": true, "note": ": -1 to 1, the sign gives the pole"},
+    {"service": "temperature", "register": "temperature", "class": "TemperatureService", "file": "jacdac_envsensor.py", "note": " degrees Celsius"},
+    {"service": "humidity", "register": "humidity", "class": "HumidityService", "file": "jacdac_envsensor.py", "note": " percent"},
+    {"service": "distance", "register": "distance", "class": "DistanceService", "file": "jacdac_ultrasonicsensor.py", "scale": 100, "note": " metres"},
+    {"service": "soilmoisture", "register": "moisture", "class": "SoilMoistureService", "file": "jacdac_moisturesensor.py", "scale": 100, "note": ": 0 dry, 1 wet"},
+    {"service": "reflectedlight", "register": "brightness", "class": "ReflectedLightService", "file": "jacdac_linesensor.py", "scale": 100, "note": ": 0 dark, 1 bright"}
+  ],
+  "products": {
+    "926152985": null,
+    "984959466": null,
+    "1054684252": null,
+    "973683863": null,
+    "1017391393": null,
+    "881631743": null,
+    "1018441315": null,
+    "924243657": null,
+    "946180442": "RGB Ring",
+    "1031216668": null,
+    "998683858": null,
+    "837852806": "Haptic",
+    "1015787249": null,
+    "830413461": null,
+    "1033734884": null,
+    "918447378": null,
+    "983895657": null,
+    "870361737": null,
+    "1005257879": null,
+    "926591985": null,
+    "932148851": null,
+    "1064434129": null,
+    "1054009247": null,
+    "1000568338": null
+  }
+}
