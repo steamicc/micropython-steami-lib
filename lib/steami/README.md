@@ -622,7 +622,7 @@ activates it.
 | `value(name)` | the value of the last frame of `name`: an `int`, a text, or `None` (no value, a format it does not know, or silent for longer than the maximum age) |
 | `rssi(name)` | the signal strength of the last frame of `name`, in dBm, or `None` when silent for longer than the maximum age |
 | `received(name)` | `True` when a frame of `name` came since the previous call, as `Buttons.was_pressed()` |
-| `set_max_age(ms=3000)` | age after which a silent device is left out of `devices()`, `value()` and `rssi()` |
+| `set_max_age(ms=3000)` | age after which a silent device is left out of `devices()`, `value()` and `rssi()`; a message counts as a sign of life, and the time this board spends sending one does not count |
 | `name()` | the default name, `STeaMi-` and the last two bytes of the address in hexadecimal (`STeaMi-37DE`), as the BLE activities; `""` without radio |
 | `end()` | stops advertising and listening and gives `ble.irq` back; the radio stays active |
 

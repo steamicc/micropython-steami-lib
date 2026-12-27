@@ -10,6 +10,8 @@ during a scan raises OSError -524 until _IRQ_SCAN_DONE. So when the program
 both advertises and listens, Radio alternates in the background: it
 advertises for a random 100 to 355 ms (one interval at least), stops, scans
 for another random 100 to 355 ms, and advertises again on _IRQ_SCAN_DONE.
+While another board sends a message, it only listens (3.6 s at most): an
+advertising turn would miss a part of it, or take its middle for its end.
 Both turns are short and drawn at random: with turns of nearly the same
 length, two boards stay in step and miss each other for seconds (measured:
 190 silences of more than 3 s an hour between two boards 40 cm apart). The switches run in the ble.irq handler
@@ -71,6 +73,7 @@ _MSG_ROUNDS = const(3)
 _MSG_INTERVAL_MS = const(30)
 _MSG_QUIET_MS = const(300)  # silence of the other boards required before a send
 _MSG_WAIT_MAX_MS = const(3000)  # the wait for it ends there: the send goes out anyway
+_MSG_LISTEN_MAX_MS = const(3600)  # listening without a break: the longest message
 _MSG_MAX = const(128)  # bytes of body
 _MSG_QUEUE = const(8)  # messages kept for receive()
 _FRAME_QUEUE = const(16)  # raw kit frames kept for receive_frame()
@@ -221,6 +224,7 @@ class Radio(Handle):
         self._msgid = getrandbits(8)  # a rebooted board rarely repeats its last number
         self._sending = False
         self._last_msg = None  # ticks_ms of the last message frame of another board
+        self._turn_since = 0  # ticks_ms when the last advertising turn ended
         self._queue = []  # (kind, name, value, sender) heard, oldest first
         self._sniffing = False
         self._frames = []  # (data, rssi) heard in sniff mode, oldest first
@@ -608,6 +612,7 @@ class Radio(Handle):
         try:
             self._icon(True)
             self._halt()
+            deaf_since = ticks_ms()
             taken = 0  # bit i: the frame i went out
             for _ in range(_MSG_ROUNDS):
                 for i, f in enumerate(frames):
@@ -621,6 +626,10 @@ class Radio(Handle):
                 self._ble.gap_advertise(None)
             except OSError:
                 pass
+            # Nothing was heard meanwhile: this time does not make the others older.
+            deaf = ticks_diff(ticks_ms(), deaf_since)
+            for device in list(self._table.values()):
+                device[_TICKS] = ticks_add(device[_TICKS], deaf)
         finally:
             self._sending = False
             self._hold = held
@@ -725,7 +734,7 @@ class Radio(Handle):
             return
         if self._sniffing:
             self._listen()
-        elif self._frame is not None:
+        elif self._frame is not None and not self._hearing():
             if not self._send():
                 self._arm(_RETRY_MS)
                 return
@@ -734,6 +743,19 @@ class Radio(Handle):
                 self._arm(self._advertise_ms())
         elif self._listening:
             self._listen()
+
+    def _hearing(self):
+        # True while another board sends a message: advertising now would make
+        # this board deaf to the next frames, and to the end of the message,
+        # which _wait_quiet() needs. Bounded, or a talkative room would silence it.
+        last = self._last_msg
+        if last is None or not self._listening:
+            return False
+        now = ticks_ms()
+        return (
+            0 <= ticks_diff(now, last) < _MSG_QUIET_MS
+            and 0 <= ticks_diff(now, self._turn_since) < _MSG_LISTEN_MAX_MS
+        )
 
     def _listen(self):
         self._phase = _LISTENING
@@ -770,6 +792,7 @@ class Radio(Handle):
         if self._phase == _ADVERTISING:
             if self._listening:
                 self._quiet()
+                self._turn_since = ticks_ms()
                 self._listen()
         elif self._phase == _IDLE:
             self._start()  # a start the stack refused
@@ -830,7 +853,12 @@ class Radio(Handle):
         # A message frame (marker, then 6 bytes of header) is no state frame:
         # the 1 and 2 bytes of a value, or 0x02 of a text, never look like it.
         if payload is not None and len(payload) >= _MSG_MIN and payload[0] == radio_msg.MARKER:
-            self._last_msg = ticks_ms()
+            now = ticks_ms()
+            self._last_msg = now
+            device = self._table.get(key)
+            if device is not None:  # a board that sends a message is still there
+                device[_RSSI] = rssi
+                device[_TICKS] = now
             self._message(payload)
             return
         now = ticks_ms()

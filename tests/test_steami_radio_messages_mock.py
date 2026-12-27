@@ -1117,3 +1117,98 @@ def test_mock_sniff_without_radio(rig):
     radio = rig.Radio()
     radio.sniff(True)
     assert radio.receive_frame() is None
+
+
+# --------------------------------------------------
+# Advertising while the others send messages
+# --------------------------------------------------
+
+
+def on_air(rig, frames, start, addr=OTHER, rounds=3):
+    """Another board sends frames from start: 200 ms each, one advertisement every 40 ms."""
+
+    def tick():
+        at = rig.now - start
+        if at >= 0 and at % 40 == 0 and at < rounds * len(frames) * 200:
+            rig.ble.hear(addr, -50, frames[at // 200 % len(frames)])
+
+    rig.on_ms = tick
+    return start + rounds * len(frames) * 200
+
+
+def alternating(rig):
+    """A radio that advertises and listens in turn, at the start of a listening turn."""
+    radio = rig.Radio()
+    radio.advertise("STeaMi-S", 7)
+    radio.listen()
+    while rig.ble.scanning is None:
+        rig.advance(1)
+    return radio
+
+
+def test_mock_listens_to_the_end_of_a_message(rig):
+    # The turns of 300 ms would miss a part of the frames: the board stops
+    # advertising from the first frame heard, until the air is quiet.
+    alternating(rig)
+    end = on_air(rig, frames_of(0, SENDER, 1, 0, b"0" * 60), rig.now + 250)
+    rig.advance(260)
+    while rig.now < end:
+        assert rig.ble.advertising is None
+        rig.advance(1)
+    rig.advance(700)
+    assert rig.ble.refused == []
+    seen = set()
+    for _ in range(20):
+        rig.advance(50)
+        seen.add("A" if rig.ble.advertising is not None else "L")
+    assert seen == {"A", "L"}  # both turns are back
+
+
+def test_mock_reply_of_an_advertising_board_waits_for_the_end(rig):
+    radio = alternating(rig)
+    frames = frames_of(0, SENDER, 1, 0, b"0" * 60)
+    end = on_air(rig, frames, rig.now + 10)
+    while radio.receive() is None:
+        rig.advance(10)
+        assert rig.now < end - 1000  # the other board still repeats its frames
+    rig.advance(100)
+    log = advertise_log(rig)
+    assert radio.send("back")
+    first = next(at for at, _, data in log if data in frames_of(0, OWN, 0, 0, b"back"))
+    assert end - 40 + 300 <= first <= end + 350
+
+
+def test_mock_advertises_even_when_the_others_never_stop(rig):
+    alternating(rig)
+    on_air(rig, frames_of(0, SENDER, 1, 0, b"x"), rig.now, rounds=100)
+    longest = quiet = 0
+    for _ in range(12000):
+        rig.advance(1)
+        quiet = 0 if rig.ble.advertising is not None else quiet + 1
+        longest = max(longest, quiet)
+    assert 3000 <= longest <= 4000
+
+
+def test_mock_a_message_keeps_its_board_in_the_list(rig):
+    radio = listening(rig)
+    rig.ble.hear(OTHER, -60, frame("KA", b"\x07"))
+    assert radio.received("KA")
+    rig.advance(2500)
+    hear_message(rig, SENDER, 1, 0, b"hi")
+    rig.advance(2500)
+    assert radio.devices() == ["KA"]
+    assert radio.value("KA") == 7
+    assert radio.rssi("KA") == -50
+    assert not radio.received("KA")  # no new value came
+    rig.advance(600)
+    assert radio.devices() == []
+
+
+def test_mock_sending_does_not_age_the_others(rig):
+    # The board hears nothing while it sends: this time does not count.
+    radio = listening(rig)
+    rig.ble.hear(OTHER, -60, frame("KA", b"\x07"))
+    radio.send("0" * 120)  # 6 frames, 3 rounds: 3.6 s
+    assert radio.devices() == ["KA"]
+    rig.advance(3100)
+    assert radio.devices() == []
