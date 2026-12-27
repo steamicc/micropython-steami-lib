@@ -157,9 +157,11 @@ These would make the project a failure even if it works:
   300 µs, Slider 73f2 restarted 6 to 47 times in 120 pairs and Rotary Button f096 up to 30
   times; with 1 ms, Slider 73f2 never did. MakeCode waits 87 to 214 µs before a frame
   (`jd_random_around(150)` in `jdlow.c`), inside that range: not copied. `Bus._write()` now
-  waits until 1 ms has passed since the last frame ended, sent or read. For a frame read, the
-  time counts from the poll that read it, which is later than its end. Modules answer a
-  question about 1.8 ms after it, so their replies already come later than that. After the
+  waits until 1 ms has passed since the end of the last frame the board sent. A frame read
+  from a module does not start the wait (issue #924): in Arduino, waiting 0.3 to 2 ms after
+  a frame of the Haptic of the kit B made it restart three times more, and the two libraries
+  keep the same rule; in MicroPython the kit B counts the same with either rule (29 to 45
+  Haptic restarts in 5 minutes of reads). Modules answer a question about 1.8 ms after it. After the
   wait it looks at the line again, a module may have started a frame meanwhile, ten times at
   most: a line that never rests does not hold a frame for more than about 10 ms. The bus is
   marked busy from the first look, so the background callback cannot put its announce
