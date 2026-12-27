@@ -162,3 +162,22 @@ def test_a_magnet_waits_for_the_module_that_is_plugged_back_mock(jd, line):
     assert sensor.is_connected() is False
     line.plug(fake)
     assert sensor.was_detected() is True
+
+
+def test_a_magnet_at_the_module_gone_is_not_one_at_a_module_taken_later_mock(jd, line):
+    # See the same test of the Keycap Button.
+    aa, bb = _magnet(id_hex="aa00000000000001"), _magnet(id_hex="bb00000000000002")
+    line.plug(aa)
+    sensor = jd.MagnetSensor()
+    assert sensor.is_connected()
+    line.emit(aa, 1, ACTIVE)
+    jd._bus.poll()
+    line.unplug(aa)
+    line.clock.advance(2_001_000)
+    assert sensor.is_detected() is False  # J01
+    line.plug(bb)
+    assert sensor.device_id() == "bb00000000000002"
+    assert sensor.was_detected() is False
+    line.emit(bb, 1, ACTIVE)
+    assert sensor.was_detected() is True
+    assert list(jd._bus._handlers) == [(bb.id, 1)]

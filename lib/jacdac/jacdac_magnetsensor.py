@@ -24,23 +24,22 @@ class MagneticFieldLevelService(Service):
 class MagnetSensor(Module):
     _SERVICES = (MagneticFieldLevelService,)
     _NAME = "Magnet sensor"
-    _heard = None  # (device id, service index) the object listens to
+    _heard = None  # (device id, service index) of the last module the object listened to
     _state = None  # last event: True (active) or False (inactive), None before any
     _came = False
 
     def _configure(self):
         service = self._services[0]
         key = (service._device.id, service._index)
-        if key != self._heard:  # else keep the counter: late copies of an event
-            self._unbound(self._heard)  # from another module: what it told is not for this one
+        if key != self._heard:  # another module: what the last one told is not for this one
+            self._unbound(True)
             self._heard = key
         self._state = None
         get_bus().subscribe(key[0], key[1], self._event, self)
 
     def _unbound(self, forget=False):
-        if self._heard is not None:
+        if self._heard:  # kept: the module may be plugged back
             get_bus().unsubscribe(*self._heard, self, forget)
-            self._heard = None
         if forget:  # release(), or another module
             self._came = False
 

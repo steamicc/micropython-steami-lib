@@ -284,3 +284,23 @@ def test_a_press_waits_for_the_module_that_is_plugged_back_mock(jd, line, clock)
     assert button.is_connected() is False
     line.plug(fake)
     assert (button.was_pressed(), button.was_released(), button.get_presses()) == (True, True, 1)
+
+
+def test_a_press_of_the_module_gone_is_not_one_of_a_module_taken_later_mock(jd, line, clock):
+    # The object saw its module gone (J01) before another one was plugged: the press of
+    # the first one is not told on the second one either.
+    aa, bb = _keycap("aa00000000000001"), _keycap("bb00000000000002")
+    line.plug(aa)
+    button = jd.KeycapButton()
+    assert button.is_connected()
+    _press(line, aa)
+    jd._bus.poll()
+    line.unplug(aa)
+    clock.advance(2_001_000)
+    assert button.is_pressed() is False  # J01
+    line.plug(bb)
+    assert button.device_id() == "bb00000000000002"
+    assert (button.was_pressed(), button.was_released(), button.get_presses()) == (False, False, 0)
+    _press(line, bb)
+    assert (button.was_pressed(), button.was_released(), button.get_presses()) == (True, True, 1)
+    assert list(jd._bus._handlers) == [(bb.id, 1)]
