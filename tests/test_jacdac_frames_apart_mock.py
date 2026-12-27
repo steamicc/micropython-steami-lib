@@ -4,6 +4,8 @@ Real modules restart when a frame starts less than 1 ms after the end of another
 (bench of 2026-12-27: a slider and a rotary button of the kit A, with 60 to 300 us).
 """
 
+import sys
+
 import pytest
 
 from tests.fake_machine.jacdac_line import FakeClock, FakeLine, cleanup_jacdac, load_jacdac
@@ -64,7 +66,8 @@ def test_a_frame_does_not_wait_after_a_frame_received_mock(bus, line, clock, sen
     line.log.clear()
     before = clock.us  # the announce is read by the poll that comes before the frame
     bus.send(SLIDER, 1, 0x2001, b"\x21")
-    assert sent[1][0] == before
+    # Only the look at the line (100 us of silence) is left before the frame.
+    assert sent[1][0] == before + 100
     assert not [entry for entry in line.log if entry[0] == "sleep_us"]
 
 
@@ -82,7 +85,7 @@ def test_no_wait_once_the_line_was_quiet_for_1_ms_mock(bus, line, clock, sent):
     line.log.clear()
     before = clock.us
     bus.send(SLIDER, 1, 0x2001, b"\x21")
-    assert sent[1][0] == before
+    assert sent[1][0] - before == 100  # the look at the line
     assert not [entry for entry in line.log if entry[0] == "sleep_us"]
 
 
@@ -91,7 +94,7 @@ def test_only_the_time_missing_is_waited_mock(bus, line, clock, sent):
     bus.poll()  # the echo of the frame
     clock.advance(600)
     bus.send(SLIDER, 1, 0x2001, b"\x21")
-    assert 1000 <= sent[1][0] - sent[0][1] < 1100
+    assert 1000 <= sent[1][0] - sent[0][1] <= 1100  # with the last look at the line
 
 
 def test_a_wrapped_tick_counter_does_not_hang_the_frame_mock(jd, bus, clock, sent, monkeypatch):
@@ -157,12 +160,28 @@ def test_a_line_that_never_rests_does_not_hold_a_frame_for_long_mock(
     assert sent[1][0] - sent[0][1] <= 11000
 
 
-def test_a_frame_from_a_handler_waits_for_the_frame_it_cannot_read_mock(bus, line, clock, sent):
+def test_a_frame_from_a_handler_asks_silence_after_the_frame_it_cannot_read_mock(
+    bus, line, clock, sent
+):
     """A handler runs inside poll(): a frame arrived meanwhile stays in the UART, and its
-    end is not known. A frame sent then leaves 1 ms after that one was seen."""
+    end is not known. A frame sent then leaves once the line was seen silent for 100 us.
+    Before the look at the line, it left 1 ms after that one was seen (10 looks at bytes
+    nobody could read), then without any look. Prototype: to be measured on the bench
+    (issues #917 and #924)."""
     bus.poll()
     clock.advance(5000)
     bus._busy = True  # as inside a handler
+    line.inject(bytes.fromhex(RING))
+    seen = clock.us
+    bus._write(b"\x00" * 16)
+    assert 100 <= sent[0][0] - seen < 1000
+
+
+def test_with_a_window_of_0_a_handler_waits_1_ms_as_before_mock(bus, line, clock, sent):
+    sys.modules["jacdac_port_stm32wb"].QUIET_US = 0
+    bus.poll()
+    clock.advance(5000)
+    bus._busy = True
     line.inject(bytes.fromhex(RING))
     seen = clock.us
     bus._write(b"\x00" * 16)

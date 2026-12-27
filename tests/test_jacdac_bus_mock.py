@@ -55,6 +55,7 @@ def test_send_drives_the_line_in_order_mock(jd, bus, line):
     # Interrupts off from the break to the release: fewer KittenBot module
     # restarts under board traffic (bench, issue #784).
     assert line.log == [
+        ("quiet", 100),  # the line is watched first: a module may be starting a frame
         ("disable_irq",),
         ("init", FakeTxPin.ALT, FakeTxPin.PULL_UP, 0, FakeTxPin.AF7_USART1),
         ("sendbreak",),

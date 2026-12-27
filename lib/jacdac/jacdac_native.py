@@ -48,6 +48,25 @@ def pause(us: int, flip: int):
     moder[0] = mode
 
 
+# Watches PB7 (RX: g[0] is GPIOB_IDR) for `us`, below 1000: False as soon as it is
+# low, True if it stayed high. Before a frame: a module that sent its start pulse
+# leaves the line idle 46 to 89 us before its first byte, and the UART holds no
+# byte meanwhile. Timed and bounded as pause(); interrupts stay on.
+@micropython.viper
+def quiet(us: int) -> bool:
+    st = ptr32(0xE000E010)  # noqa: F821 (a viper type)
+    g = ptr32(0x48000410)  # noqa: F821 (a viper type)
+    r = st[1] + 1
+    n = r * us // 1000
+    t = st[2]
+    for _ in range(n):
+        if not g[0] & 0x80:
+            return False
+        if (t - st[2]) % r >= n:
+            break
+    return True
+
+
 # The bytes of a frame, then its final break (PB6 low for 12 us): modules end a
 # frame on it. In one call: from Python the line stayed idle 63 us in between,
 # and some modules restarted (issue #849). USART1: u[7] ISR, u[10] TDR; the

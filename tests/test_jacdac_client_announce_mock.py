@@ -163,6 +163,7 @@ def test_announce_keeps_only_the_serial_port_interrupt_mock(bus, line, backgroun
     background()
     assert len(_announces(line)) == 1
     assert [e[0] for e in line.log] == [
+        "quiet",  # the look at the line, interrupts on
         "disable_irq",  # only while the interrupts are turned off one by one
         "irqs_off",
         "enable_irq",

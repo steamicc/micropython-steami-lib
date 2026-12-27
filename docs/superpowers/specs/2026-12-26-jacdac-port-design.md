@@ -53,7 +53,7 @@ A port is a module with a function `crc16` and a class `Port`.
 | `Port.start()` | Starts the line. Called once, before anything else |
 | `Port.send(frame, background=False)` | Sends one whole frame, CRC included. The port adds the breaks |
 | `Port.poll(buf)` | Copies the next valid frame to the start of `buf` and returns its length, 0 if there is none |
-| `Port.busy()` | `True` while bytes that `poll()` has not taken yet have come from the line |
+| `Port.busy()` | `True` when a frame must not start now: another one is on the line, as far as the port can tell |
 | `Port.device_id()` | The Jacdac id of the board: 8 bytes, always the same |
 | `Port.background(callback, period_ms)` | Has `callback()` called about every `period_ms`, and returns `True`. `False` if the port cannot |
 
@@ -88,8 +88,19 @@ The contract is at the level of **frames**. A byte, a break or a pin never cross
 - The library calls it until it returns 0. A port returns 0 once it has given what had come at the
   first of these calls, so that a busy line cannot hold the program. If the library stops before
   the 0 (an error in a handler), the frames left are given by the next calls.
+- `busy()` is the look at the line that comes before each frame. It tells a frame under way as well
+  as the target can, and may last the time of that look, well under 1 ms. It takes nothing from
+  `poll()`: the frames that wait are still given.
 - `busy()` does not count the bytes of an unfinished frame that `poll()` already took: a cut frame
   must not delay the next one sent.
+- On the STeaMi (since 2026-12-27, a prototype to be measured on the bench): `busy()` watches the
+  RX pin for `QUIET_US`, 100 µs, and is `True` if the pin went low or if a byte came meanwhile. A
+  module leaves the line idle 46 µs (KittenBot, measured) to 89 µs (Jacdac specification) between
+  its start pulse and its first byte; `poll()` has taken the byte of the pulse by then, and a count
+  of the bytes waiting sees a free line. Bytes that waited before the look do not count: they are
+  old, and the event handler of a module, which cannot read them, would wait for nothing and then
+  send without a look. With `QUIET_US` at 0, or without native code (the simulator, a `.mpy` file
+  of another firmware), `busy()` is the former test: bytes waiting.
 - The port may give back the frames it sent (a UART hears them) or not (a C driver). The library
   ignores them.
 
@@ -114,12 +125,16 @@ the target (viper, C), the port supplies the function.
 **The port deals with the line, the bus with the answers.** Trying again after a collision needs
 delays of some 100 µs, out of reach of Python, and the C driver does it already. The bus only sends
 again a get or a set left without an answer (3 tries, as today). The port of the STeaMi does not
-detect collisions, before or after this work.
+detect collisions. Since 2026-12-27 it avoids the most likely one, a frame started in the gap
+after the start pulse of a module (see "Receiving"). A module that starts between the look and the
+start pulse of the board, some tens of microseconds of Python, is still not seen: `send()` would
+have to refuse a frame, which this contract does not allow.
 
 **A line still busy after the wait does not stop a frame on the STeaMi.** The bus keeps its
 short wait, with `busy()`, then calls `send()`: that is today's behaviour. A port may do better and
 hold or drop the frame. The C driver of the micro:bit can always answer `False` to `busy()`. The
-Arduino library has the same function, `JacdacPort::receiving()`.
+Arduino library has the same function, `JacdacPort::receiving()`. How a port tells a busy line is
+its own business: bytes waiting, the level of a pin, a flag of its C driver.
 
 **`poll(buf)` fills a buffer of the caller**, as `readinto()` does. Set aside:
 
@@ -142,8 +157,8 @@ Read in their code or documentation only, nothing was run.
 | --- | --- | --- | --- |
 | Works on | bytes | bytes | frames, in C |
 | `crc16` | viper | viper | C, or Python |
-| Collisions | not detected | up to its port | tried again in C |
-| `busy()` | bytes waiting | bytes waiting | always `False` |
+| Collisions | not detected; 100 µs of silence asked before a frame | up to its port | tried again in C |
+| `busy()` | RX pin watched for 100 µs, and bytes that come meanwhile | bytes waiting | always `False` |
 
 The micro:bit needs a firmware built with this C code. Its functions called from TypeScript do not
 fit: `__physGetPacket()` cuts a frame into packets, and the CRC is not computed again. The C module
@@ -156,7 +171,8 @@ of a port has to read and fill the queues of whole frames.
 - `tests/test_jacdac_port_contract_mock.py`: the contract, run on each port of its table `PORTS`.
   The port of the STeaMi joins it in step 2.
 - Not checked on the PC: the timing of the breaks, and the memory `poll()` allocates. Both are
-  measured on a board in step 2.
+  measured on a board in step 2. Nor the look of `busy()` at the real line: the fake line of
+  `tests/test_jacdac_quiet_mock.py` only says when a module pulls it low.
 
 ## Steps
 

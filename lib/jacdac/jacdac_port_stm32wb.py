@@ -4,7 +4,7 @@ from jacdac_byteport import BytePort
 from machine import UART, Pin, Timer, disable_irq, enable_irq, mem32, unique_id
 
 try:
-    from jacdac_native import crc16, frame_end, irqs, pause, send_bytes
+    from jacdac_native import crc16, frame_end, irqs, pause, quiet, send_bytes
 
     NATIVE = True
 except (ImportError, ValueError) as error:
@@ -31,6 +31,9 @@ except (ImportError, ValueError) as error:
 
 
 _saved = bytearray(8)  # the interrupts turned off for a background frame
+# Silence asked on the line before a frame, in us (below 1000). 0: no look at the
+# line, only the bytes waiting, as before.
+QUIET_US = 100
 
 
 class Port(BytePort):
@@ -43,6 +46,18 @@ class Port(BytePort):
 
     def device_id(self) -> bytes:
         return unique_id()[:8]
+
+    def busy(self) -> bool:
+        # A module is silent 46 to 89 us between its start pulse and its first
+        # byte, and poll() took the byte of the pulse: no byte waits then. So
+        # the line itself is watched, and the bytes counted around the look (an
+        # interrupt may hide a pulse of 10 us). Bytes that waited before say
+        # nothing of the line now: the event handler of a module cannot read
+        # them. Without native code (the simulator), the old test.
+        n = self._uart.any()
+        if not (NATIVE and QUIET_US):
+            return n > 0
+        return not quiet(QUIET_US) or self._uart.any() != n
 
     def send(self, frame: bytes, background: bool = False) -> None:
         # Interrupts off until the line is released: real modules restart on a

@@ -6,6 +6,8 @@ load_jacdac() puts lib/jacdac on sys.path, installs a fake `machine` and the
 ValueError MicroPython raises for a .mpy file built for another firmware.
 With a FakeClock, the ticks, sleeps and frame pauses run on that
 clock; without one, the frame pauses do nothing (the PC has no SysTick).
+The native look at the line before a frame, quiet(), becomes one at what the
+FakeLine has coming (FakeLine.later), and lasts the time asked on the clock.
 
 FakeLine stands for the Jacdac cable: the board's UART and TX pin, and the
 modules plugged on it (FakeJacdacDevice). Like the real line, it sends back
@@ -163,6 +165,19 @@ def load_jacdac(native=True, clock=None):
                 _lines[-1].log.append(("irqs_off", low, high) if low or high else ("irqs_on",))
 
         port.irqs = irqs
+
+        def quiet(us):  # the native one reads PB7 and SysTick
+            line = _lines[-1] if _lines else None
+            low = False
+            if line is not None:
+                line.log.append(("quiet", us))
+                if clock is not None:
+                    low = line.arrive(clock.us + us)
+            if clock is not None:
+                clock.advance(us)
+            return not low
+
+        port.quiet = quiet
     if clock is not None:
         port.pause = clock.pause
         for name in ("ticks_ms", "ticks_us", "ticks_diff", "sleep_ms", "sleep_us"):
@@ -396,6 +411,7 @@ class FakeLine:
         self.log = []
         self.devices = []
         self.port = None
+        self.coming = []  # (clock time in us, bytes, whether the line is seen low)
         self.uart = FakeUart(self)
         self.tx = FakeTxPin(self)
         _lines[:] = [self]
@@ -421,6 +437,20 @@ class FakeLine:
             self.uart.rx.extend(b"\x00")
         self.uart.rx.extend(data)
 
+    def later(self, us, data=b"", low=True):
+        """What a module puts on the line `us` from now: bytes as they are (no break
+        byte added), or a low level alone. With low=False the bytes come without the
+        line being seen low, as when an interrupt hides them from the look."""
+        self.coming.append((self.clock.us + us, bytes(data), low))
+
+    def arrive(self, until):
+        """Receives what was due up to `until`; True if the line was seen low."""
+        due = [entry for entry in self.coming if entry[0] <= until]
+        self.coming = [entry for entry in self.coming if entry[0] > until]
+        for _, data, _ in sorted(due):
+            self.uart.rx.extend(data)
+        return any(low for _, _, low in due)
+
     def announce_all(self):
         for device in self.devices:
             self.inject(device.announce())
@@ -439,6 +469,7 @@ class FakeLine:
                 self.inject(answer)
 
     def tick(self):
+        self.arrive(self.clock.us)
         now = self.clock.ticks_ms()
         for device in self.devices:
             if device.last_announce is None or now - device.last_announce >= 500:
