@@ -65,8 +65,11 @@ it has one), `device_id()` and `release()` (the object gives its module back, se
   (at most 255). A press made while the program sleeps counts; call `is_connected()` first in a
   program that sleeps before it reads the button.
 - A module sends each event several times, the last copy up to 120 ms after it, and counts its
-  events from 1 again when it restarts. So, across a restart, an event with the same count and
-  the same kind as the last one heard, less than 200 ms after it, is taken for a copy and dropped.
+  events from 1 again when it restarts. So, across a restart or a `release()`, an event with the
+  same count and the same kind as the last one heard, less than 400 ms after it, is taken for a
+  copy and dropped. That time is counted when the board reads the bus, which it does in the
+  background every 50 ms: a program that holds the board for more than 280 ms in one call just
+  after such an event may get its last copy as a new event.
 - As long as the program runs, the status LED of the modules blinks briefly twice a second: they
   hear the board. A slow glow means that a module does not hear it.
 - The Ultrasonic Sensor of the kit B does not stay on the bus of the STeaMi yet: it goes silent

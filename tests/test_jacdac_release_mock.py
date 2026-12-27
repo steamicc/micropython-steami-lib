@@ -98,9 +98,15 @@ def test_one_button_is_chosen_again_at_each_turn_mock(jd, line, capsys):
     assert len(bus._counters) == 1
 
 
-def test_the_press_that_ended_a_turn_does_not_choose_for_the_next_one_mock(jd, line, clock):
-    # A press is sent three times, up to 120 ms after it: the copies that leave after
-    # release() are not a gesture of the next player.
+@pytest.mark.parametrize("held_ms", [60, 150, 400])
+def test_the_press_that_ended_a_turn_does_not_choose_for_the_next_one_mock(
+    jd, line, clock, held_ms
+):
+    # A press is sent three times, at 0, 20 and 120 ms: the copies that leave after
+    # release() are not a gesture of the next player. choose() looks every 100 ms, so
+    # the last copy is read 200 ms after the first. Held less than 120 ms, the release
+    # of the button comes first and the counter alone drops the copy; held longer, only
+    # the time tells the copy from a new press.
     fake = _keycap()
     line.plug(fake)
     at(line, 500, lambda: _press(line, fake))
@@ -110,7 +116,8 @@ def test_the_press_that_ended_a_turn_does_not_choose_for_the_next_one_mock(jd, l
     assert button.was_pressed() is True
     button.release()
     at(line, 20, lambda: line.inject(down))
-    at(line, 100, lambda: line.inject(down))  # choose() looks every 100 ms
+    at(line, 120, lambda: line.inject(down))
+    at(line, held_ms, lambda: line.emit(fake, 1, UP, b"\x8c\x00\x00\x00"))
     start = clock.ticks_ms()
     button = jd.KeycapButton.choose("Next player", timeout_ms=1000)
     assert clock.ticks_ms() - start >= 1000
@@ -146,7 +153,7 @@ def test_any_event_is_new_long_after_release_mock(jd, line, clock):
     line.emit(fake, 1, DOWN)
     assert button.get_presses() == 1
     button.release()
-    clock.advance(250_000)
+    clock.advance(400_000)
     assert button.is_connected()
     fake.counter -= 1  # as if it had counted 128 events meanwhile: the same counter again
     line.emit(fake, 1, DOWN)

@@ -668,7 +668,7 @@ def test_same_counter_after_a_restart_is_a_new_event_once_the_copies_are_over_mo
     _restarted(fake)
     line.inject(fake.announce())
     bus.poll()
-    clock.advance(200_000)
+    clock.advance(400_000)
     down = fake.event(1, 0x01)
     line.inject(down)
     line.inject(down)
@@ -687,10 +687,11 @@ def _down_heard(bus, line, fake):
     return seen, down
 
 
-def test_copies_are_dropped_for_200_ms_after_the_event_heard_mock(bus, line, clock):
-    # As the Arduino library (JACDAC_COPIES_MS): after a restart, an event is a late copy
-    # when it has the counter and the code of the last one heard, less than 200 ms after
-    # THAT EVENT, wherever the announce fell. The third copy leaves 120 ms after the first.
+def test_copies_are_dropped_for_400_ms_after_the_event_heard_mock(bus, line, clock):
+    # After a restart, an event is a late copy when it has the counter and the code of
+    # the last one heard, less than 400 ms after THAT EVENT, wherever the announce fell.
+    # The third copy leaves 120 ms after the first; the rest is the time to read it. The
+    # Arduino library does the same with 200 ms (JACDAC_COPIES_MS).
     fake = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263], restarts=5)
     _plugged(bus, line, fake)
     seen, down = _down_heard(bus, line, fake)
@@ -698,16 +699,39 @@ def test_copies_are_dropped_for_200_ms_after_the_event_heard_mock(bus, line, clo
     _restarted(fake)
     line.inject(fake.announce())
     bus.poll()
-    for wait_ms in (110, 79):  # 120 ms after the event: the third copy; then 199 ms
+    for wait_ms in (110, 279):  # 120 ms after the event: the third copy; then 399 ms
         clock.advance(wait_ms * 1000)
         line.inject(down)
         bus.poll()
         assert seen == [0x01], wait_ms
-    # The price, as in Arduino: a new press with the same counter is lost in that window.
-    clock.advance(1000)  # 200 ms after the event: no copy comes that late, a new press
+    # The price: a new press with the same counter is lost in that window.
+    clock.advance(1000)  # 400 ms after the event: no copy is read that late, a new press
     line.inject(down)
     bus.poll()
     assert seen == [0x01, 0x01]
+
+
+def test_the_last_copy_read_late_after_a_restart_is_no_new_event_mock(bus, line, clock):
+    # The time is counted when the bus is read, not when the module sends: a program
+    # that looks every 100 ms reads the copy of 120 ms 200 ms after the first one.
+    fake = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263], restarts=5)
+    _plugged(bus, line, fake)
+    seen = []
+    bus.subscribe(fake.id, 1, lambda code, payload: seen.append(code))
+    _restarted(fake)
+    down = fake.event(1, 0x01)
+    line.inject(down)
+    bus.poll()
+    line.inject(fake.announce())
+    clock.advance(20_000)
+    line.inject(down)
+    clock.advance(80_000)
+    bus.poll()
+    clock.advance(20_000)
+    line.inject(down)
+    clock.advance(80_000)
+    bus.poll()
+    assert seen == [0x01]
 
 
 def test_another_code_after_a_restart_is_no_copy_mock(bus, line):
@@ -755,7 +779,7 @@ def test_two_restarts_in_a_row_still_drop_the_late_copy_mock(bus, line, clock):
 
 def test_restart_of_a_module_leaves_the_counters_of_the_others_mock(bus, line, clock):
     # Review: nothing told that only the counters of the module that restarted start a
-    # new count. Else a late copy from another module is a new event 200 ms later.
+    # new count. Else a late copy from another module is a new event 400 ms later.
     aa = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263])
     bb = FakeJacdacDevice("910e2ad0aa3f41c0", [0x1473A263], restarts=5)
     _plugged(bus, line, aa)
@@ -769,7 +793,7 @@ def test_restart_of_a_module_leaves_the_counters_of_the_others_mock(bus, line, c
     _restarted(bb)
     line.inject(bb.announce())
     bus.poll()
-    clock.advance(250_000)
+    clock.advance(450_000)
     line.inject(down)  # a repeat of the event of A: its counter is still known
     line.inject(bb.event(1, 0x01))  # while B counts from 1 again
     bus.poll()

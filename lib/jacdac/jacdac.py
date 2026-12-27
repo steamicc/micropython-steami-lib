@@ -27,6 +27,11 @@ _ANNOUNCE_MS = const(500)
 _TICK_MS = const(50)  # background poll period: 4.9 % CPU with 6 modules (20 ms: 5.6 %)
 _APART_US = const(1000)  # between the end of a frame and the start of the next one
 _TRIES = const(10)  # looks at the line before a frame, each up to 1 ms apart
+# A module sends an event at 0, 20 and 120 ms (kit, bench of 2026-12-23). The time of
+# a copy is the time it is read: 50 ms later at most with the background poll, 100 ms
+# in choose(), which reads the last copy 220 ms after the first. 400 ms leaves 280 ms
+# to read it, for a program that holds the board meanwhile (a screen, a long call).
+_COPIES_MS = const(400)
 
 # sys.platform -> name of the port. Any other platform gets the port of the STeaMi,
 # which also runs in the simulator of the editor ("webassembly").
@@ -299,10 +304,10 @@ class Bus:
             key = (device_id, service_index)
             last = self._counters.get(key)
             if last and last[0] < 0x8000:
-                # Counted from 1 again since a restart: any event is new, but the late
-                # copies of the last one heard (same counter, same code), which leave
-                # up to 120 ms after it (issue #918).
-                if command ^ 0x8000 == last[0] and ticks_diff(ticks_ms(), last[1]) < 200:
+                # Counted from 1 again since a restart, or kept by a release(): any
+                # event is new, but the late copies of the last one heard (same counter,
+                # same code), which leave up to 120 ms after it (issue #918).
+                if command ^ 0x8000 == last[0] and ticks_diff(ticks_ms(), last[1]) < _COPIES_MS:
                     return
                 last = None
             # A repeat, or a late repeat of an older event (counter behind): dropped.
