@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.91.4](https://github.com/steamicc/micropython-steami-lib/compare/v0.91.3...v0.91.4) (2026-12-27)
+
+### Bug Fixes
+
+* **im34dt05:** Wait for the output to settle before the first level. ([#949](https://github.com/steamicc/micropython-steami-lib/issues/949)) ([f29d654](https://github.com/steamicc/micropython-steami-lib/commit/f29d654c154a17bb7fabcaf58fa89a571efe7361))
+
 ## [0.91.3](https://github.com/steamicc/micropython-steami-lib/compare/v0.91.2...v0.91.3) (2026-12-27)
 
 ### Bug Fixes
