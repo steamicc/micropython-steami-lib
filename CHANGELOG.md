@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.91.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.90.0...v0.91.0) (2026-12-27)
+
+### Features
+
+* **jacdac:** Let objects share, keep and give back their modules. ([#935](https://github.com/steamicc/micropython-steami-lib/issues/935)) ([adb9d00](https://github.com/steamicc/micropython-steami-lib/commit/adb9d00ffe3d5390321922c758d25bb9e3d55107)), closes [#929](https://github.com/steamicc/micropython-steami-lib/issues/929) [#918](https://github.com/steamicc/micropython-steami-lib/issues/918)
+
 # [0.90.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.89.12...v0.90.0) (2026-12-27)
 
 ### Features
