@@ -3,7 +3,7 @@
 # its own file (jacdac_<module>.py), loaded on first use. The line itself is
 # behind a port, the only file that knows the board (jacdac_port_<board>.py).
 import sys
-from time import sleep_ms, sleep_us, ticks_diff, ticks_ms
+from time import sleep_ms, sleep_us, ticks_diff, ticks_ms, ticks_us
 
 from micropython import const
 
@@ -25,6 +25,8 @@ _CHECK_MS = const(200)
 _FRESH_MS = const(50)  # a get reuses a younger reply: 20 GET/s per register at most
 _ANNOUNCE_MS = const(500)
 _TICK_MS = const(50)  # background poll period: 4.9 % CPU with 6 modules (20 ms: 5.6 %)
+_APART_US = const(1000)  # between the end of a frame and the start of the next one
+_TRIES = const(10)  # looks at the line before a frame, each up to 1 ms apart
 
 # sys.platform -> name of the port. Any other platform gets the port of the STeaMi,
 # which also runs in the simulator of the editor ("webassembly").
@@ -103,19 +105,31 @@ class Bus:
         self._busy = False
         self._checked = ticks_ms()  # last look for devices gone
         self._kept = {}  # (device id, service index, register) -> (ticks_ms, reply)
+        self._ended = ticks_us() - _APART_US  # end of the last frame, sent or read
 
     # -- sending
     def _write(self, frame, background=False):
-        for _ in range(3):  # let a frame being received end first
-            self.poll()
-            if not self._port.busy():
-                break
-            sleep_us(100)
+        # Real modules restart when a frame starts less than 1 ms after the end
+        # of another one (bench of 2026-12-27, issue #917). So: wait for the
+        # line to be free, then for 1 ms since the last frame, then look again,
+        # a module may have started a frame meanwhile. A limited number of
+        # times: a line that never rests must not hold the frame.
         busy = self._busy
-        self._busy = True  # the background callback may run inside the frame
+        self._busy = True  # the background callback may run from here on
         try:
+            for _ in range(_TRIES):
+                if not busy:
+                    self._poll()
+                if self._port.busy():  # a frame being received, or one a handler cannot read
+                    sleep_us(100)
+                    continue
+                wait = _APART_US - ticks_diff(ticks_us(), self._ended)
+                if not 0 < wait <= _APART_US:  # two ticks far apart: anything
+                    break
+                sleep_us(wait)
             self._port.send(frame, background)
         finally:
+            self._ended = ticks_us()
             self._busy = busy
 
     def send(
@@ -228,6 +242,7 @@ class Bus:
     def _poll(self):
         # Few locals: see BytePort.poll().
         while n := self._port.poll(self._buf):
+            self._ended = ticks_us()  # read now: it ended before
             for packet in iter_packets(self._buf, 0, n):
                 self._packet(*packet)
         n = ticks_ms()
