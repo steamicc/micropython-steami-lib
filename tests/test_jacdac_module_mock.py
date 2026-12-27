@@ -128,6 +128,45 @@ def test_same_number_same_device_mock(demo, line):
     assert demo(1).device_id() == demo(1).device_id() == "bb00000000000002"
 
 
+def test_a_shared_module_stays_held_while_an_object_is_left_mock(jd, demo, line, clock):
+    # Issue #929: the first object that saw the module gone freed it for both.
+    aa, bb = _device("aa00000000000001"), _device("bb00000000000002")
+    line.plug(aa)
+    line.plug(bb)
+    first, second, lost = demo(0), demo(0), demo(1)
+    assert [obj.device_id() for obj in (first, second, lost)] == [aa.id.hex()] * 2 + [bb.id.hex()]
+    line.unplug(aa)
+    line.unplug(bb)
+    clock.advance(2_001_000)
+    assert (first.is_connected(), lost.is_connected()) == (False, False)
+    line.plug(aa)  # back before the second object looked: it is still on it
+    assert lost.device_id() is None  # a lost object takes a free module, and this one is not
+    assert (second.device_id(), first.device_id()) == (aa.id.hex(), aa.id.hex())
+    line.unplug(aa)
+    clock.advance(2_001_000)
+    assert (first.is_connected(), second.is_connected()) == (False, False)
+    assert jd._bus._holders == {}  # the last one left: free for anyone
+    line.plug(aa)
+    assert lost.device_id() == aa.id.hex()
+
+
+def test_a_shared_module_stays_held_when_one_object_moves_mock(jd, demo, line, clock):
+    aa, bb, cc = (_device(h) for h in ("aa00000000000001", "bb00000000000002", "cc00000000000003"))
+    line.plug(aa)
+    line.plug(bb)
+    first, second, lost = demo(0), demo(0), demo(1)
+    assert [obj.device_id() for obj in (first, second, lost)] == [aa.id.hex()] * 2 + [bb.id.hex()]
+    line.unplug(aa)
+    line.unplug(bb)
+    line.plug(cc)
+    clock.advance(2_001_000)
+    assert first.device_id() == cc.id.hex()  # it moved: the second one did not look yet
+    line.plug(aa)
+    assert lost.device_id() is None
+    assert second.device_id() == aa.id.hex()
+    assert sorted(jd._bus._holders) == [aa.id, cc.id]
+
+
 def test_j02_when_a_module_of_the_kind_is_ignored_mock(demo, line, capsys):
     line.plug(_device("aa00000000000001"))
     line.plug(_device("bb00000000000002"))

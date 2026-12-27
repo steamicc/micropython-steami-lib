@@ -102,6 +102,7 @@ class Bus:
         self._ack = None  # (device id, crc) of the pending acked set
         self._acked = False
         self._holders = {}  # device id -> (module class, number) bound to it
+        self._users = {}  # device id -> how many objects of that number are on it
         self._busy = False
         self._checked = ticks_ms()  # last look for devices gone
         self._kept = {}  # (device id, service index, register) -> (ticks_ms, reply)
@@ -334,25 +335,30 @@ class Bus:
             if device is not None:
                 return device
         candidates = [d for d in self.devices() if module._match(d)]
+        pick = None
         for d in candidates:
             if self._holders.get(d.id) == key:
-                return d  # an object with the same number holds it
-        free = [d for d in candidates if d.id not in self._holders]
-        pick = None
-        if current is None and not module._bound_once and module._number < len(candidates):
-            first = candidates[module._number]
-            if first in free:
-                pick = first
-        if pick is None and free:
-            pick = free[0]
+                pick = d  # an object with the same number holds it
+                break
+        else:
+            free = [d for d in candidates if d.id not in self._holders]
+            if current is None and not module._bound_once and module._number < len(candidates):
+                first = candidates[module._number]
+                if first in free:
+                    pick = first
+            if pick is None and free:
+                pick = free[0]
         if pick is not None:
             self._holders[pick.id] = key
+            self._users[pick.id] = self._users.get(pick.id, 0) + 1
         return pick
 
     def release(self, module: "Module") -> None:
         device = module._device
         if device is not None and self._holders.get(device.id) == (type(module), module._number):
-            del self._holders[device.id]
+            self._users[device.id] -= 1
+            if not self._users[device.id]:  # else another object of the number is still on it
+                del self._holders[device.id]
 
     def ignored(self, module: "Module") -> int:
         """How many modules of the kind of `module` no object holds."""
