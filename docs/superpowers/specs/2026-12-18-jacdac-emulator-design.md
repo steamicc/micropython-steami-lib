@@ -139,7 +139,7 @@ A module is named by its device id, 16 hex digits. `plug` gives it.
 
 | Command | Effect | Answer |
 | --- | --- | --- |
-| `hello` | nothing | `{"protocol": 3, "impl": "micropython"}`; `{"protocol": 1, "impl": "arduino", "physical": true}` for the Arduino emulator (the client keeps it as `capabilities`; the MicroPython emulator has no `physical` key) |
+| `hello` | nothing | `{"protocol": 5, "impl": "micropython"}`; `{"protocol": 5, "impl": "arduino", "physical": true}` for the Arduino emulator (the client keeps it as `capabilities`; the MicroPython emulator has no `physical` key) |
 | `reset` | unplug and forget every module, clear the delayed actions; the Arduino emulator also turns the physical check off and restores its settings | `{}` |
 | `plug <kind> [<id>]` | add a module and start announcing it (first announce at once); `<id>` defaults to a fixed id per kind and per order (first Keycap, second Keycap…), so runs are repeatable. `ERR id already plugged` when a module with that id is plugged (unplugged ones included) | `{"id": "<id>"}` |
 | `unplug <id>` | stop announcing and answering; the module keeps its state | `{}` |
@@ -265,7 +265,8 @@ specification.
 | `power <id> <status>` | `disallowed`, `powering`, `overload` or `overprovision`, and its event if it changes |
 
 A `restart` keeps the climate and the forces: they belong to the room, not to the module. The
-Arduino emulator stays at protocol 1, without `replug <id> cold`, until these are added to it.
+Arduino emulator plays these modules in the same way, `replug <id> cold` included, since
+[arduino-steami-lib#724](https://github.com/steamicc/arduino-steami-lib/pull/724).
 
 ### Climate Action Kit (protocol 3)
 
@@ -285,8 +286,8 @@ delay. The firmware of the modules is not public; they may as well measure all t
 variant, minimum, maximum or error register is answered. A `restart` keeps the readings, as for
 the kit B.
 
-The Arduino emulator gets these three kinds without those of the kit B, so it still answers
-protocol 1: the number does not tell which kinds an emulator plays. A test plugs the kind it needs,
+The Arduino emulator got these three kinds before those of the kit B, and answered protocol 1 until
+it had them all: the number does not tell which kinds an emulator plays. A test plugs the kind it needs,
 and is skipped on `ERR unknown kind <kind>`. The two emulators take the opposite assumption about
 the sleep, so that the library meets both:
 
