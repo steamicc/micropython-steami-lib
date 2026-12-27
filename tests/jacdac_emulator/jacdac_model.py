@@ -114,7 +114,13 @@ _RING = {
     (1, 0x107): b"\x02",  # variant
     (1, 0x180): b"\x64",  # actual brightness
 }
-_SERVO = {(i, reg): bytes(size) for i in (1, 2) for reg, size in ((0x001, 1), (0x002, 4))}
+ANGLE, MIN_ANGLE, MAX_ANGLE = 0x002, 0x110, 0x111
+_SERVO = {}
+for _i in (1, 2):
+    _SERVO[(_i, 0x001)] = b"\x00"  # enabled
+    _SERVO[(_i, ANGLE)] = bytes(4)
+    _SERVO[(_i, MIN_ANGLE)] = bytes(4)
+    _SERVO[(_i, MAX_ANGLE)] = b"\x00\x00\xb4\x00"  # 180 degrees, i16.16
 
 # The sensors that sleep: the reading they give once awake, and the ms each service takes to
 # wake, read on the kit B.
@@ -255,6 +261,8 @@ class ModuleModel:
             if self.attempts > self.ack_after:
                 self.writes.append((index, reg, payload))
                 if (index, reg) in self.registers:  # else acked and dropped, as the kit does
+                    if self.kind == "servo" and reg == ANGLE and len(payload) == 4:
+                        payload = self._within_limits(index, payload)
                     self.registers[(index, reg)] = payload
                     if self.kind in ("ring", "lights", "strip") and reg == 0x001:
                         self.registers[(1, 0x180)] = payload  # the power cap is not modelled
@@ -265,6 +273,12 @@ class ModuleModel:
         if kind == 0 and flags & 0x02 and self.acks:  # any frame can ask for it
             out.append((0x3F, crc, b""))
         return out
+
+    def _within_limits(self, index, angle):
+        """The angle a servo keeps: the one asked, or its nearest limit."""
+        low, high = self.registers[(index, MIN_ANGLE)], self.registers[(index, MAX_ANGLE)]
+        asked, lowest, highest = (struct.unpack("<i", a)[0] for a in (angle, low, high))
+        return struct.pack("<i", min(highest, max(lowest, asked)))
 
     def _draw(self, program):
         """Run a light program made of one setall and one show; False for any other."""

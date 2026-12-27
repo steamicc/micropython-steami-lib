@@ -740,7 +740,7 @@ def test_kit_b_modules_hardware(emu, bridge):
     assert register(emu.state(ids["relay"]), 1, 0x001) == "01"
     assert emu.state(ids["haptic"])["commands"] == [[1, 0x80, "32ff"]]
     servo = emu.state(ids["servo"])
-    assert [register(servo, i, 0x002) for i in (1, 2)] == ["00002d00", "0000e2ff"]
+    assert [register(servo, i, 0x002) for i in (1, 2)] == ["00002d00", "00000000"]
     assert [register(servo, i, 0x001) for i in (1, 2)] == ["01", "01"]
     assert emu.state(ids["strip"])["pixels"] == "010203" * 30
 
