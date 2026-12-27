@@ -509,7 +509,8 @@ class Module:
 
     def release(self) -> None:
         """Give the module back: free at once, and nothing it told is kept."""
-        get_bus()._holders.pop((type(self), self._number), None)
+        if self._bound_once:  # it took a module once: maybe unplugged, still held
+            get_bus()._holders.pop((type(self), self._number), None)
         self._device = None
         self._bound_once = False  # a number binds as a new object, a chosen one never
         self._unbound(True)

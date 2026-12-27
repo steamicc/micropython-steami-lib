@@ -247,6 +247,34 @@ def test_release_of_an_object_never_bound_or_twice_is_harmless_mock(jd, line, ca
     assert capsys.readouterr().out.count("(J0") == 1  # the J01 of the timed out one
 
 
+def test_release_of_an_object_never_bound_leaves_the_module_of_its_number_mock(jd, line, capsys):
+    # It has nothing to give back: the object of the same number that holds a module
+    # keeps it, and another choose() does not take it.
+    fake = _keycap()
+    line.plug(fake)
+    game = jd.KeycapButton()
+    assert game.is_connected()
+    never = jd.KeycapButton()
+    never.release()
+    assert jd._bus._holders == {(jd.KeycapButton, 0): fake.id}
+    at(line, 300, lambda: _press(line, fake))
+    chosen = jd.KeycapButton.choose("Press", timeout_ms=600)
+    assert chosen.is_connected() is False  # held by the object of the game
+    assert game.device_id() == A
+    assert capsys.readouterr().out.count("(J0") == 1  # the J01 of the chosen one
+
+
+def test_release_of_an_object_never_bound_does_not_start_the_bus_mock(jd, line):
+    jd._bus = None
+    started = []
+    jd.get_bus = lambda: started.append(1)
+    for name in ("KeycapButton", "RotaryButton", "MagnetSensor", "Accelerometer"):
+        getattr(jd, name)().release()
+    for name in ("PowerModule", "RgbRing", "Slider"):
+        getattr(jd, name)().release()
+    assert started == []
+
+
 def test_release_of_an_unplugged_module_leaves_no_holder_mock(jd, line, clock):
     fake = _keycap()
     line.plug(fake)
