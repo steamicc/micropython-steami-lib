@@ -738,6 +738,13 @@ def test_climate_action_kit_sensors_hardware(emu, bridge):
     assert result == pytest.approx([42, 80, 150], abs=0.01)
 
 
+def test_ph_sensor_hardware(emu, bridge):
+    sensor = plug_or_skip(emu, "ph")
+    emu.ph(sensor, 6.5)
+    result, _ = run(bridge, "from jacdac import PhSensor\nresult = PhSensor().ph()\n")
+    assert result == pytest.approx(6.5, abs=0.001)
+
+
 def test_climate_action_kit_other_modules_hardware(emu, bridge):
     kinds = ("dial", "touch", "lights", "line")
     dial, touch, lights, line = (plug_or_skip(emu, kind) for kind in kinds)

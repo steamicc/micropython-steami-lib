@@ -285,6 +285,9 @@ class JacdacEmulator:
     def distance(self, device_id, cm):
         self.command(f"distance {device_id} {cm}")
 
+    def ph(self, device_id, value):
+        self.command(f"ph {device_id} {value}")
+
     def line(self, device_id, first, second, third):
         """The light sent back to each spot of a Line Sensor, in percent."""
         self.command(f"line {device_id} {first} {second} {third}")

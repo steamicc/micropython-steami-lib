@@ -319,6 +319,16 @@ Services, order and product ids come from the Jacdac catalog, the eight pixels o
 MakeCode extension of the kit. **Nothing was read on a real module**: the 20 clicks per turn and the
 other registers are those of the kit A. The `line` sleeps as the three sensors above do.
 
+### pH Sensor (protocol 5)
+
+| Kind | Service | Product id | Reading (`0x101`) | Command |
+| --- | --- | --- | --- | --- |
+| ph | acidity `0x1E9778C5` | 931094303 | u4.12 | `ph <id> <value>`, 0 to 14 |
+
+A module of Forward Education, from the Jacdac catalog: **nothing was read on a real module**. It
+sleeps as the three sensors above do, with the same assumption, and reads 7 before any command (0 on
+the Arduino emulator, which measures at once).
+
 ### Where the model lives
 
 The model lives in one module that runs on CPython and MicroPython
