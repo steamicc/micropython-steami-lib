@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.91.3](https://github.com/steamicc/micropython-steami-lib/compare/v0.91.2...v0.91.3) (2026-12-27)
+
+### Bug Fixes
+
+* **steami_config:** Refuse to save an infinite or NaN calibration. ([#947](https://github.com/steamicc/micropython-steami-lib/issues/947)) ([4735430](https://github.com/steamicc/micropython-steami-lib/commit/4735430fee1a1634d94027f69ab1ea9743e6ba88))
+
 ## [0.91.2](https://github.com/steamicc/micropython-steami-lib/compare/v0.91.1...v0.91.2) (2026-12-27)
 
 ### Bug Fixes
