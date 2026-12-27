@@ -95,3 +95,21 @@ def test_no_hint_for_a_module_the_connector_can_feed_mock(jd, line, capsys):
     line.plug(FakeJacdacDevice("e031165675cb77ef", [0x17DC9A1C], {0x101: b"\x00\x80"}))
     jd.LightSensor().light_level()
     assert capsys.readouterr().out == ""
+
+
+def test_restart_never_closes_the_contact_again_mock(jd, line):
+    # Issue #940: the ring and the servo get their state back, never the relay.
+    # It would switch a pump or a lamp on by itself, long after the program asked.
+    fake = FakeJacdacDevice("d1b2c3d4e5f60718", [RELAY], {0x001: b"\x00"}, restarts=5)
+    line.plug(fake)
+    line.plug(_power())
+    relay = jd.Relay()
+    relay.on()
+    fake.writes.clear()
+    fake.restarts = 1
+    fake.registers[(1, 0x001)] = b"\x00"  # restarted: the contact is released
+    line.announce_all()
+    line.clock.advance(50_000)  # past the reply kept by get
+    assert relay.is_on() is False
+    assert relay.is_connected()
+    assert fake.writes == []

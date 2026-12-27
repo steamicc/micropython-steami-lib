@@ -74,3 +74,18 @@ def test_nan_is_ignored_mock(jd, line):
 def test_missing_haptic_mock(jd, capsys):
     jd.Haptic().vibrate(400)
     assert capsys.readouterr().out == "[STeaMi] Haptic: not on the Jacdac bus (J01)\n"
+
+
+def test_restart_never_vibrates_again_mock(jd, line):
+    # Issue #940: a vibration cut by a restart is not played again.
+    fake = FakeJacdacDevice("f1b2c3d4e5f60718", [VIBRATION_MOTOR], restarts=5)
+    line.plug(fake)
+    haptic = jd.Haptic()
+    haptic.vibrate(400)
+    fake.commands.clear()
+    fake.restarts = 1
+    line.announce_all()
+    assert haptic.is_connected()
+    assert haptic.device_id() == "f1b2c3d4e5f60718"
+    assert fake.commands == []
+    assert fake.writes == []
