@@ -160,6 +160,86 @@ def test_choose_rotary_by_pressing_it_mock(jd, line):
     assert jd.RotaryButton.choose("Appuie").device_id() == A
 
 
+def _rotary(position, **kwargs):
+    registers = {(1, 0x101): struct.pack("<i", position), (2, 0x101): b"\x00\x00"}
+    return FakeJacdacDevice(A, [ROTARY, BUTTON], registers, **kwargs)
+
+
+def _restart(line, device):
+    def action():
+        device.restarts = 1
+        device.registers[(1, 0x101)] = struct.pack("<i", 0)  # counted from 0 again
+        line.announce_all()
+
+    return action
+
+
+def test_rotary_that_restarts_is_not_taken_for_a_turn_mock(jd, line):
+    # Issue #929: a new Device of the same id, and a position back to 0, are no gesture.
+    one = _rotary(7, restarts=5)
+    line.plug(one)
+    at(line, 800, _restart(line, one))
+    knob = jd.RotaryButton.choose("Tourne", timeout_ms=2000)
+    assert knob.is_connected() is False
+    assert jd._bus._handlers == {}  # the listener of its button went with the others
+
+
+def test_rotary_turned_after_a_restart_is_chosen_mock(jd, line, clock):
+    one = _rotary(7, restarts=5)
+    line.plug(one)
+    at(line, 800, _restart(line, one))
+
+    def turn():
+        one.registers[(1, 0x101)] = struct.pack("<i", 1)
+
+    at(line, 1600, turn)
+    start = clock.ticks_ms()
+    assert jd.RotaryButton.choose("Tourne", timeout_ms=3000).device_id() == A
+    assert clock.ticks_ms() - start >= 1600
+
+
+def test_rotary_pressed_after_a_restart_is_chosen_mock(jd, line):
+    one = _rotary(7, restarts=5)
+    line.plug(one)
+    at(line, 800, _restart(line, one))
+
+    def press():
+        one.counter = 0
+        _press(line, one, index=2)()
+
+    at(line, 1600, press)
+    knob = jd.RotaryButton.choose("Appuie", timeout_ms=3000)
+    assert knob.device_id() == A
+    assert list(jd._bus._handlers[bytes.fromhex(A), 2]) == [knob]
+
+
+class _RestartsWhenAsked(FakeJacdacDevice):
+    """Restarts just as its position is asked: the announce comes with the answer."""
+
+    armed = False
+
+    def handle(self, data):
+        if not self.armed or bytes(data[13:16]) != b"\x01\x01\x11":
+            return super().handle(data)
+        self.armed = False
+        self.restarts = 1
+        self.registers[(1, 0x101)] = struct.pack("<i", 0)
+        return [self.announce(), *super().handle(data)]
+
+
+def test_rotary_that_restarts_while_asked_is_not_taken_for_a_turn_mock(jd, line):
+    registers = {(1, 0x101): struct.pack("<i", 7), (2, 0x101): b"\x00\x00"}
+    one = _RestartsWhenAsked(A, [ROTARY, BUTTON], registers, restarts=5)
+    line.plug(one)
+
+    def arm():
+        one.armed = True
+
+    at(line, 800, arm)
+    assert jd.RotaryButton.choose("Tourne", timeout_ms=2000).is_connected() is False
+    assert one.armed is False
+
+
 def test_keycap_choose_ignores_a_rotary_button_mock(jd, line):
     registers = {(1, 0x101): struct.pack("<i", 0), (2, 0x101): b"\x00\x00"}
     rotary = FakeJacdacDevice(B, [ROTARY, BUTTON], registers)
