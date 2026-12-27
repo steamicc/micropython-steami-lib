@@ -110,6 +110,15 @@ NAMES = {
     946180442: "JM RGB-Ring",  # the Microsoft Research ring, shown as the one of the kit
 }
 
+# Product identifier -> the service classes of the module, when they are not
+# those of the catalogue. The Microsoft Research ring is described there with
+# the service of a strip (ledstrip); the one of the bench was driven as a ring
+# (led), and devices() names it so (design of 2026-12-15). To be confirmed on
+# the module.
+MODULE_SERVICES = {
+    946180442: (0x1609D4F0,),
+}
+
 # Registers the library writes that the catalogue does not give to the service.
 # 0x001 is "intensity" in the Jacdac system registers: the sensors of the
 # KittenBot kit B sleep until it is written, although their services do not
@@ -547,6 +556,11 @@ def _classes(module):
     return {service.CLASS for service in module._SERVICES}
 
 
+def _services(product):
+    """The service classes of a product: those of the catalogue, but for MODULE_SERVICES."""
+    return set(MODULE_SERVICES.get(product, _device(product)["services"]))
+
+
 @pytest.mark.parametrize("product", sorted(PRODUCTS))
 def test_product_is_in_the_catalogue_mock(product):
     device = _device(product)
@@ -565,7 +579,11 @@ def test_a_class_drives_the_product_mock(product):
     """One class of the library asks for exactly the services of the module."""
     device = _device(product)
     assert device is not None
-    services = set(device["services"])
+    services = _services(product)
+    if product in MODULE_SERVICES:
+        assert services != set(device["services"]), "{}: MODULE_SERVICES is no difference".format(
+            product
+        )
     assert any(_classes(module) == services for module in MODULES), (
         "{}: no class for the services {}".format(
             device["name"], sorted(SERVICES[c]["shortId"] for c in services)
@@ -575,8 +593,10 @@ def test_a_class_drives_the_product_mock(product):
 
 @pytest.mark.parametrize("module", MODULES, ids=_id)
 def test_a_product_is_named_for_the_class_mock(module):
-    devices = [_device(product) for product in PRODUCTS]
-    assert any(d is not None and set(d["services"]) == _classes(module) for d in devices)
+    assert any(
+        _device(product) is not None and _services(product) == _classes(module)
+        for product in PRODUCTS
+    )
 
 
 # --- The tables of differences are still about the library -------------------
@@ -588,3 +608,4 @@ def test_differences_name_methods_mock():
     assert set(SHORT_REPLIES) <= known
     assert set(PACKETS) <= {_key(method) for method in METHODS}
     assert set(NAMES) <= set(PRODUCTS)
+    assert set(MODULE_SERVICES) <= set(PRODUCTS)
