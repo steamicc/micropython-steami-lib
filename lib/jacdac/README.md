@@ -169,6 +169,10 @@ it has one) and `device_id()`. `jacdac.devices()` prints the modules on the bus.
   It waits as long as it takes and reminds every 5 s while no free module of the kind is on the
   bus (J04); `choose(text, timeout_ms=10000)` gives up after the delay, and the object then
   behaves as a missing module.
+  A module chosen by `choose()` stays held by its object, even when the program drops that
+  object: calling `choose()` again for the same kind (in a loop that starts a game again,
+  say) needs another free module, and waits (J04) when there is none. Call it once per
+  object, at the start of the program.
 
 ## Missing module
 
