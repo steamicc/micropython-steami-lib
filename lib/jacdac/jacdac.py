@@ -67,8 +67,9 @@ def iter_packets(buf: bytes | bytearray, start: int, end: int) -> "JacdacPackets
     flags = buf[start + 3]
     device_id = bytes(buf[start + 4 : start + 12])
     p = start + 12
-    while p + 4 <= end:
-        n = buf[p]
+    # A packet that passes the end of its frame ends it: it would carry the bytes
+    # of an earlier frame (as jacdac-ts does; the packets before it are good).
+    while p < end and p + 4 + (n := buf[p]) <= end:
         yield (
             flags,
             device_id,
