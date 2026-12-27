@@ -122,6 +122,20 @@ def test_lost_object_takes_a_free_one_mock(demo, line, clock):
     assert one.device_id() == "bb00000000000002"
 
 
+def test_lost_object_takes_the_first_free_one_whatever_its_number_mock(demo, line, clock):
+    # The number picks a module only for an object that never had one. Once lost, demo(1)
+    # takes the first free module, not the second one of those on the bus.
+    aa, bb, cc = (_device(h) for h in ("aa00000000000001", "bb00000000000002", "cc00000000000003"))
+    line.plug(aa)
+    line.plug(bb)
+    one = demo(1)
+    assert one.device_id() == "bb00000000000002"
+    line.unplug(bb)
+    line.plug(cc)
+    clock.advance(2_001_000)
+    assert one.device_id() == "aa00000000000001"  # of aa and cc, both free
+
+
 def test_unplugged_module_is_kept_for_its_object_mock(demo, line, clock):
     # Issue #929: the object freed its holder when its module left.
     aa, bb = _device("aa00000000000001"), _device("bb00000000000002")

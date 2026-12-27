@@ -391,3 +391,20 @@ def test_ctrl_c_after_the_press_removes_the_listeners_too_mock(jd, line):
     with pytest.raises(KeyboardInterrupt):
         jd.KeycapButton.choose("Appuie")
     assert jd._bus._handlers == {}
+
+
+def test_ctrl_c_while_the_chosen_object_binds_leaves_no_listener_mock(jd, line):
+    # The press is heard and the module is chosen, but Ctrl-C comes while the object is
+    # configured (0.2 s and more for a sensor): the listener of choose() must go too.
+    keycap = _keycap(A)
+    line.plug(keycap)
+    at(line, 500, _press(line, keycap))
+    buttons = __import__("jacdac_keycapbutton")
+
+    def interrupted(self):
+        raise KeyboardInterrupt
+
+    buttons._Presses._configure = interrupted
+    with pytest.raises(KeyboardInterrupt):
+        jd.KeycapButton.choose("Appuie")
+    assert jd._bus._handlers == {}
