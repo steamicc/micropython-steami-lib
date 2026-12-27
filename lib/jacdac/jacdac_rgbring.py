@@ -109,8 +109,9 @@ class RgbRing(Module):
         if has_nan(percent):
             return
         self._brightness = _byte(min(100, max(0, percent)) * 255 / 100)
-        if self._ready():
-            self._services[0].set_brightness(self._brightness)
+        self._ready()
+        for led in self._services:  # without the ring too: kept for its return
+            led.set_brightness(self._brightness)
 
 
 def _share():

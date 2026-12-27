@@ -24,6 +24,8 @@ LED_STRIP = 0x126F00E0
 SERVO = 0x12FC9103
 POWER = 0x1FA4C95A
 ACCELEROMETER = 0x1F140409
+TEMPERATURE = 0x1421BAC7
+HUMIDITY = 0x16C810B8
 BOARD = b"\x31\x32\x33\x34\x35\x36\x37\x38"
 BLUE = bytes([0, 0, 255] * 8)
 RED = bytes([255, 0, 0] * 8)
@@ -31,6 +33,7 @@ DEFAULT_BRIGHTNESS = (1, 0x01, bytes([26]))
 CAP_60 = (1, 0x07, b"\x3c\x00")
 CAP_30 = (1, 0x07, b"\x1e\x00")
 ANGLE_30 = (1, 0x02, b"\x00\x00\x1e\x00")
+ANGLE_90 = (1, 0x02, b"\x00\x00\x5a\x00")
 ON = (1, 0x01, b"\x01")
 RING = "943aa9036cc36b98"
 TICK = 50_000
@@ -135,13 +138,17 @@ def test_replayed_frames_ask_for_no_acknowledgement_mock(jd, line, port):
 def test_one_frame_per_tick_and_never_with_an_announce_mock(jd, line, port):
     fake = _ring()
     line.plug(fake)
-    jd.RgbRing().fill((0, 0, 255))
+    ring = jd.RgbRing()
+    ring.fill((0, 0, 255))
     line.clock.advance(30_000)
     del port.sent[:]
     times = _timed(line, port)
-    for _ in range(11):  # 50 ms later in the period of the announces each time
+    begin = line.clock.us
+    for turn in range(1, 12):  # 50 ms later in the period of the announces each time
         _restart(line, fake)
-        line.clock.advance(2_500_000)
+        line.clock.advance(2_400_000)
+        ring.fill((0, 0, 255))  # a write of the program: the replays go on
+        line.clock.advance(begin + turn * 2_550_000 - line.clock.us)
     background = [ms for ms, frame, flag in times if flag]
     assert len(_replayed(port)) == 33
     assert all(b - a >= 50 for a, b in itertools.pairwise(background))
@@ -277,8 +284,9 @@ def test_ring_plugged_back_after_the_budget_was_shared_again_mock(jd, line, port
     assert a.writes[-1] == CAP_30
 
 
-def test_two_restarts_within_2_s_make_one_replay_mock(jd, line, port):
-    # A restart caused by the image itself (an overload) must not loop.
+def test_a_second_restart_within_2_s_is_replayed_2_s_later_mock(jd, line, port):
+    # A plug that bounces: the ring must not stay dark. Not at once either: a
+    # restart caused by the image itself (an overload) would come back as fast.
     fake = _ring()
     line.plug(fake)
     jd.RgbRing().fill((0, 0, 255))
@@ -297,7 +305,7 @@ def test_two_restarts_within_2_s_make_one_replay_mock(jd, line, port):
     assert pixels[1] - pixels[0] >= 2000
 
 
-def test_a_restart_in_the_middle_of_a_replay_does_not_start_it_again_mock(jd, line, port):
+def test_a_restart_in_the_middle_of_a_replay_makes_a_whole_one_later_mock(jd, line, port):
     fake = _ring()
     line.plug(fake)
     jd.RgbRing().fill((0, 0, 255))
@@ -368,15 +376,47 @@ def test_a_new_image_asked_without_the_ring_forgets_the_old_one_mock(jd, line, p
     assert fake.writes == [DEFAULT_BRIGHTNESS, CAP_60]
 
 
-def test_a_released_ring_gets_no_image_back_mock(jd, line, port):
+def test_a_released_ring_gets_nothing_back_mock(jd, line, port):
     fake = _ring()
     line.plug(fake)
     ring = jd.RgbRing()
     ring.fill((0, 0, 255))
     ring.release()
+    assert jd.get_bus()._plays == {}  # nothing stays kept
     _restart(line, fake)
     line.clock.advance(5_000_000)
-    assert _pixels(fake) == []
+    assert fake.writes == []  # no image, and no setting either
+
+
+def test_a_ring_released_after_its_restart_gets_nothing_back_mock(jd, line, port):
+    fake = _ring()
+    line.plug(fake)
+    ring = jd.RgbRing()
+    ring.fill((0, 0, 255))
+    port._next = line.clock.ticks_ms() + 1000  # the timer far: released before the replay
+    _restart(line, fake)
+    jd.get_bus().poll()
+    ring.release()
+    line.clock.advance(5_000_000)
+    assert fake.writes == []
+    assert _replayed(port) == []
+
+
+def test_a_released_ring_keeps_nothing_when_the_budget_is_shared_again_mock(jd, line, port):
+    # Its cap still follows the other rings, written by their calls: it may be lit.
+    a, b = _ring("aa00000000000001"), _ring("bb00000000000002")
+    line.plug(a)
+    first = jd.RgbRing(0)
+    first.fill((0, 0, 255))
+    first.release()
+    line.plug(b)
+    a.writes.clear()
+    jd.RgbRing(1).fill((255, 0, 0))
+    assert a.writes == [CAP_30]
+    assert (a.id, 1) not in jd.get_bus()._plays
+    _restart(line, a)
+    line.clock.advance(5_000_000)
+    assert a.writes == []
 
 
 def test_a_ring_its_object_left_gets_nothing_back_mock(jd, line, port):
@@ -429,8 +469,11 @@ class _Deaf(FakeJacdacDevice):
     """A ring that takes the writes of one register without the acknowledgement asked."""
 
     deaf = 0  # the register, 0 for none
+    lost = 0  # the register whose writes do not even arrive
 
     def handle(self, data):
+        if self.lost and data[14] | data[15] << 8 == 0x2000 | self.lost:
+            return []
         out = super().handle(data)
         return [] if self.deaf and data[14] | data[15] << 8 == 0x2000 | self.deaf else out
 
@@ -449,6 +492,258 @@ def test_what_a_call_wrote_without_an_answer_is_replayed_mock(jd, line, port):
     line.clock.advance(5_000_000)
     assert _replayed(port) != []
     assert fake.writes[-2:] == [CAP_60, (1, 0x02, BLUE)]  # the cap once more, then the image
+
+
+def test_four_restarts_in_a_row_without_a_call_make_three_replays_mock(jd, line, port):
+    # A module that restarts because of what it gets (an overload) must not do so for
+    # ever, also once the program is over: after three replays the bus waits for a call.
+    fake = _ring()
+    line.plug(fake)
+    ring = jd.RgbRing()
+    ring.fill((0, 0, 255))
+    for _ in range(3):
+        _restart(line, fake)
+        line.clock.advance(2_500_000)
+        assert fake.writes == [DEFAULT_BRIGHTNESS, CAP_60, (1, 0x02, BLUE)]
+    for _ in range(3):
+        _restart(line, fake)
+        line.clock.advance(10_000_000)
+        assert fake.writes == []
+    assert ring.num_pixels() == 8  # a call of the object: all written, acknowledged
+    assert fake.writes == [DEFAULT_BRIGHTNESS, CAP_60, (1, 0x02, BLUE)]
+    _restart(line, fake)
+    line.clock.advance(2_500_000)
+    assert fake.writes == [DEFAULT_BRIGHTNESS, CAP_60, (1, 0x02, BLUE)]  # counted again
+
+
+def test_a_write_of_the_program_starts_the_count_of_the_replays_again_mock(jd, line, port):
+    fake = _ring()
+    line.plug(fake)
+    ring = jd.RgbRing()
+    ring.fill((0, 0, 255))
+    for _ in range(2):
+        _restart(line, fake)
+        line.clock.advance(2_500_000)
+        assert _pixels(fake) == [BLUE]
+    ring.fill((255, 0, 0))
+    for _ in range(3):  # five replays in all, never more than three in a row
+        _restart(line, fake)
+        line.clock.advance(2_500_000)
+        assert fake.writes == [DEFAULT_BRIGHTNESS, CAP_60, (1, 0x02, RED)]
+
+
+def test_a_restart_held_does_not_count_as_a_replay_mock(jd, line, port):
+    # Three restarts before the 2 s are over make one replay: two more may follow.
+    fake = _ring()
+    line.plug(fake)
+    jd.RgbRing().fill((0, 0, 255))
+    _restart(line, fake)
+    line.clock.advance(6 * TICK)
+    for _ in range(3):
+        _restart(line, fake)
+        line.clock.advance(6 * TICK)
+        assert fake.writes == []
+    line.clock.advance(2_500_000)
+    assert fake.writes == [DEFAULT_BRIGHTNESS, CAP_60, (1, 0x02, BLUE)]
+    _restart(line, fake)
+    line.clock.advance(2_500_000)
+    assert fake.writes == [DEFAULT_BRIGHTNESS, CAP_60, (1, 0x02, BLUE)]  # the third one
+    _restart(line, fake)
+    line.clock.advance(10_000_000)
+    assert fake.writes == []
+
+
+def test_the_first_replayed_frame_leaves_50_ms_after_the_restart_was_read_mock(jd, line, port):
+    # A module that just announced itself may not take a write yet.
+    fake = _ring()
+    line.plug(fake)
+    jd.RgbRing().fill((0, 0, 255))
+    line.clock.advance(60_000)  # the announce of the board is not due for 400 ms
+    times = _timed(line, port)
+    _restart(line, fake)
+    jd.get_bus().poll()  # read here
+    read = line.clock.ticks_ms()
+    port._next = read + 10  # and the timer fires 10 ms later
+    line.clock.advance(300_000)
+    replayed = [ms for ms, frame, flag in times if flag and frame[4:12] != BOARD]
+    assert len(replayed) == 3
+    assert 50 <= replayed[0] - read <= 110
+
+
+def test_a_replayed_frame_leaves_1_ms_after_a_frame_of_the_board_mock(jd, line, port):
+    fake = _ring()
+    line.plug(fake)
+    jd.RgbRing().fill((0, 0, 255))
+    bus = jd.get_bus()
+    port._next = line.clock.ticks_ms() + 10_000  # no timer: the replay is called below
+    _restart(line, fake)
+    bus.poll()
+    line.clock.advance(100_000)
+    times = []
+    send = port.send
+
+    def timed(frame, background=False):
+        start = line.clock.us
+        send(frame, background)
+        times.append((start, line.clock.us, background))
+
+    port.send = timed
+    bus.send(fake.id, 1, 0x80)
+    bus._replay(line.clock.ticks_ms())
+    assert [background for start, end, background in times] == [False, True]
+    assert times[1][0] - times[0][1] >= 1000
+
+
+def test_no_pixels_are_replayed_without_the_cap_before_them_mock(jd, line, port):
+    fake = _ring()
+    line.plug(fake)
+    bus = jd.get_bus()
+    bus.poll()
+    jd.RgbRing  # noqa: B018 (loads the file of the service)
+    led = sys.modules["jacdac_rgbring"].LedService(bus, bus._devices[fake.id], 1)
+    assert led.set_pixels(BLUE)  # as a driver that would not write the cap first
+    _restart(line, fake)
+    line.clock.advance(5_000_000)
+    assert fake.writes == []
+
+
+def test_brightness_asked_without_the_ring_is_the_one_replayed_mock(jd, line, port):
+    fake = _ring()
+    line.plug(fake)
+    ring = jd.RgbRing()
+    ring.set_brightness(100)
+    ring.fill((0, 0, 255))
+    line.unplug(fake)
+    line.clock.advance(3_000_000)
+    del port.sent[:]
+    ring.set_brightness(5)  # kept, not sent: no module
+    assert [frame for frame, background in port.sent if frame[4:12].hex() == RING] == []
+    fake.writes.clear()
+    line.plug(fake)
+    line.clock.advance(8 * TICK)
+    assert fake.writes == [(1, 0x01, bytes([13])), CAP_60, (1, 0x02, BLUE)]
+
+
+def test_brightness_asked_for_a_ring_whose_part_was_shared_again_waits_mock(jd, line, port):
+    a, b = _ring("aa00000000000001"), _ring("bb00000000000002")
+    line.plug(a)
+    line.plug(b)
+    first, second = jd.RgbRing(0), jd.RgbRing(1)
+    first.fill((0, 0, 255))
+    second.fill((255, 0, 0))
+    line.unplug(b)
+    line.clock.advance(3_000_000)
+    first.fill((0, 0, 255))  # alone: 60 mA for it
+    second.set_brightness(5)
+    assert (b.id, 1) not in jd.get_bus()._plays
+    b.writes.clear()
+    line.plug(b)
+    line.clock.advance(5_000_000)
+    assert b.writes == []  # not even the brightness: nothing by itself
+    second.num_pixels()
+    assert b.writes == [(1, 0x01, bytes([13])), CAP_30, (1, 0x02, RED)]
+
+
+def test_an_image_shown_without_the_ring_forgets_the_old_one_mock(jd, line, port):
+    fake = _ring()
+    line.plug(fake)
+    ring = jd.RgbRing()
+    ring.fill((0, 0, 255))
+    ring.set_pixel(0, (255, 0, 0))
+    line.unplug(fake)
+    line.clock.advance(3_000_000)
+    ring.show()  # lost: no module
+    fake.writes.clear()
+    line.plug(fake)
+    line.clock.advance(5_000_000)
+    assert fake.writes == [DEFAULT_BRIGHTNESS, CAP_60]
+
+
+def test_a_call_in_the_middle_of_a_replay_writes_all_and_ends_it_mock(jd, line, port):
+    fake = _ring()
+    line.plug(fake)
+    ring = jd.RgbRing()
+    ring.fill((0, 0, 255))
+    line.clock.advance(30_000)
+    _restart(line, fake)
+    for _ in range(60):  # until the first frame of the replay
+        line.clock.advance(5000)
+        if fake.writes:
+            break
+    assert fake.writes == [DEFAULT_BRIGHTNESS]
+    ring.fill((255, 0, 0))
+    line.clock.advance(5_000_000)
+    assert fake.writes == [DEFAULT_BRIGHTNESS] * 2 + [CAP_60, (1, 0x02, RED)]
+
+
+def test_a_ring_plugged_in_its_place_waits_for_a_call_mock(jd, line, port):
+    a, b = _ring("aa00000000000001"), _ring("bb00000000000002")
+    line.plug(a)
+    ring = jd.RgbRing()
+    ring.fill((0, 0, 255))
+    line.unplug(a)
+    line.clock.advance(3_000_000)
+    line.plug(b)
+    line.clock.advance(5_000_000)
+    assert b.writes == []  # another module: nothing by itself
+    assert ring.num_pixels() == 8
+    assert b.writes == [DEFAULT_BRIGHTNESS, CAP_60, (1, 0x02, BLUE)]  # step 1, same size
+
+
+def test_a_ring_gone_before_its_replay_gets_nothing_mock(jd, line, port):
+    fake = _ring()
+    line.plug(fake)
+    ring = jd.RgbRing()
+    ring.fill((0, 0, 255))
+    bus = jd.get_bus()
+    port._next = line.clock.ticks_ms() + 10_000  # the timer far
+    _restart(line, fake)
+    bus.poll()
+    line.unplug(fake)
+    line.clock.advance(2_500_000)
+    bus.poll()
+    assert fake.id not in bus._devices
+    del port.sent[:]
+    port._next = 0
+    line.clock.advance(1_000_000)
+    assert _replayed(port) == []  # no frame for a module that is not there
+    assert bus._plays == {}  # and what was kept for it is dropped
+    ring.set_brightness(5)  # without it: nothing to add to
+    assert bus._plays == {}
+    line.plug(fake)
+    line.clock.advance(5_000_000)
+    assert fake.writes == []
+    assert ring.num_pixels() == 8  # the next call writes all
+    assert fake.writes == [(1, 0x01, bytes([13])), CAP_60, (1, 0x02, BLUE)]
+
+
+def test_nothing_is_replayed_to_another_service_at_the_same_index_mock(jd, line, port):
+    fake = _ring()
+    line.plug(fake)
+    jd.RgbRing().fill((0, 0, 255))
+    fake.services = (SERVO,)  # as a module flashed again: same identifier
+    _restart(line, fake)
+    line.clock.advance(5_000_000)
+    assert fake.writes == []  # a brightness would be a power-on of the servo
+    assert _replayed(port) == []
+    assert jd.get_bus()._plays == {}
+
+
+def test_a_replayed_frame_lost_is_repaired_by_the_next_call_mock(jd, line, port):
+    # Nothing tells the background that a frame was lost: the pixels follow a cap that
+    # did not arrive. The next call of the object writes all, acknowledged.
+    fake = _Deaf(RING, [LED], {0x182: b"\x08\x00"}, restarts=5)
+    line.plug(fake)
+    ring = jd.RgbRing()
+    ring.fill((0, 0, 255))
+    _restart(line, fake)
+    fake.lost = 0x07
+    line.clock.advance(8 * TICK)
+    assert fake.writes == [DEFAULT_BRIGHTNESS, (1, 0x02, BLUE)]
+    fake.lost = 0
+    fake.writes.clear()
+    assert ring.num_pixels() == 8
+    assert fake.writes == [DEFAULT_BRIGHTNESS, CAP_60, (1, 0x02, BLUE)]
 
 
 def test_no_replay_without_a_background_task_mock(line):
@@ -518,6 +813,69 @@ def test_a_whole_strip_fits_in_one_replayed_frame_mock(jd, line, port):
     line.clock.advance(10 * TICK)
     assert fake.commands == [(1, 0x81, _program([1, 2, 3] * 75))]
     assert max(len(frame) for frame in _replayed(port)) <= 252
+
+
+def _strip(length, **kwargs):
+    registers = {0x81: bytes((length, 0)), 0x01: b"\x0f", 0x07: b"\xc8\x00"}
+    return FakeJacdacDevice("b2b2c3d4e5f60718", [LED_STRIP], registers, restarts=5, **kwargs)
+
+
+def test_strip_length_is_replayed_only_when_a_call_had_to_write_it_mock(jd, line, port):
+    fake = _strip(3)
+    line.plug(fake)
+    jd.RgbStrip(length=3).fill((1, 2, 3))  # the module had this length already
+    _restart(line, fake)
+    line.clock.advance(10 * TICK)
+    assert fake.writes == [DEFAULT_BRIGHTNESS, CAP_60]
+    assert fake.commands == [(1, 0x81, _program([1, 2, 3] * 3))]
+
+
+def test_strip_without_a_length_gets_none_back_mock(jd, line, port):
+    fake = _strip(15)
+    line.plug(fake)
+    jd.RgbStrip().fill((1, 2, 3))
+    _restart(line, fake)
+    line.clock.advance(10 * TICK)
+    assert fake.writes == [DEFAULT_BRIGHTNESS, CAP_60]
+    assert fake.commands == [(1, 0x81, _program([1, 2, 3] * 15))]
+
+
+def test_strip_before_a_first_image_gets_its_settings_only_mock(jd, line, port):
+    fake = _strip(15)
+    line.plug(fake)
+    assert jd.RgbStrip(length=3).num_pixels() == 3
+    _restart(line, fake)
+    line.clock.advance(5_000_000)
+    assert fake.writes == [(1, 0x81, b"\x03\x00"), DEFAULT_BRIGHTNESS, CAP_60]
+    assert fake.commands == []
+
+
+def test_a_new_strip_image_after_the_restart_wins_mock(jd, line, port):
+    fake = _strip(3)
+    line.plug(fake)
+    strip = jd.RgbStrip()
+    strip.fill((1, 2, 3))
+    _restart(line, fake)
+    strip.fill((4, 5, 6))  # before the background wrote anything
+    line.clock.advance(5_000_000)
+    assert fake.commands == [(1, 0x81, _program([4, 5, 6] * 3))]
+    assert _replayed(port) == []
+
+
+def test_strip_brightness_asked_without_it_is_the_one_replayed_mock(jd, line, port):
+    fake = _strip(3)
+    line.plug(fake)
+    strip = jd.RgbStrip()
+    strip.fill((1, 2, 3))
+    line.unplug(fake)
+    line.clock.advance(3_000_000)
+    strip.set_brightness(100)
+    fake.writes.clear()
+    fake.commands.clear()
+    line.plug(fake)
+    line.clock.advance(10 * TICK)
+    assert fake.writes == [(1, 0x01, b"\xff"), CAP_60]
+    assert fake.commands == [(1, 0x81, _program([1, 2, 3] * 3))]
 
 
 # -- the servo
@@ -641,6 +999,49 @@ def test_releasing_one_output_leaves_the_angle_of_the_other_mock(jd, line, port)
     assert fake.writes == [ANGLE_30, ON]
 
 
+def test_servo_gets_its_power_back_after_a_second_angle_mock(jd, line, port):
+    fake = _servo()
+    line.plug(fake)
+    servo = jd.Servo()
+    servo.set_angle(10)
+    servo.set_angle(30)  # the power is not written again: it is on
+    _restart(line, fake)
+    line.clock.advance(8 * TICK)
+    assert fake.writes == [ANGLE_30, ON]  # an angle alone would leave the arm limp
+
+
+def test_no_power_is_replayed_without_the_angle_before_it_mock(jd, line, port):
+    # As when the timer fires inside set_angle(), the old angle forgotten already.
+    fake = _servo()
+    line.plug(fake)
+    servo = jd.Servo()
+    servo.set_angle(30)
+    _restart(line, fake)
+    servo._lose()
+    line.clock.advance(5_000_000)
+    assert fake.writes == []
+
+
+def test_two_objects_on_one_output_make_one_replay_of_the_last_angle_mock(jd, line, port):
+    fake = _servo()
+    line.plug(fake)
+    first, second = jd.Servo(), jd.Servo()
+    first.set_angle(10)
+    second.set_angle(90)
+    _restart(line, fake)
+    line.clock.advance(5_000_000)
+    assert fake.writes == [ANGLE_90, ON]  # kept by service, not by object
+
+
+def test_a_released_servo_keeps_nothing_mock(jd, line, port):
+    fake = _servo()
+    line.plug(fake)
+    servo = jd.Servo()
+    servo.set_angle(30)
+    servo.release()
+    assert jd.get_bus()._plays == {}
+
+
 # -- the sensors of the kit B
 
 
@@ -662,6 +1063,36 @@ def test_a_sleeping_sensor_is_woken_without_any_call_mock(jd, line, port):
     line.emit(fake, 1, 0x8B)  # shake
     line.clock.advance(2 * TICK)
     assert sensor.was_gesture("shake") is True
+
+
+def test_a_released_sensor_is_not_woken_again_mock(jd, line, port):
+    fake = SleepingSensor(
+        line.clock, "c1b2c3d4e5f60718", [ACCELEROMETER], {0x101: bytes(12)}, stale=bytes(12)
+    )
+    fake.restarts = 5
+    line.plug(fake)
+    sensor = jd.Accelerometer()
+    assert sensor.was_gesture("shake") is False
+    sensor.release()
+    assert jd.get_bus()._plays == {}
+    _restart(line, fake)
+    line.clock.advance(5_000_000)
+    assert fake.writes == []
+
+
+def test_each_service_of_a_sensor_is_woken_once_mock(jd, line, port):
+    fake = SleepingSensor(
+        line.clock,
+        "a1b2c3d4e5f60718",
+        [TEMPERATURE, HUMIDITY],
+        {(1, 0x101): b"\x00\x5a\x00\x00", (2, 0x101): b"\x00\xb6\x00\x00"},
+    )
+    fake.restarts = 5
+    line.plug(fake)
+    assert jd.EnvSensor().temperature() == pytest.approx(22.5)
+    _restart(line, fake)
+    line.clock.advance(5_000_000)
+    assert sorted(fake.writes) == [(1, 0x001, b"\x01"), (2, 0x001, b"\x01")]
 
 
 # -- what is never written again

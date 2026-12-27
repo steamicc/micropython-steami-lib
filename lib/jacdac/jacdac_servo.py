@@ -10,7 +10,7 @@ OUTPUTS = 2
 
 class ServoService(Service):
     CLASS = 0x12FC9103
-    _AGAIN = (None, 0x2002, 0x2001)  # the angle, then the power
+    _AGAIN = (None, 0x2002, 0x2001)  # the angle, then the power: never without it
 
     def set_angle(self, degrees: float) -> bool:
         degrees = min(360, max(-360, degrees))  # the module applies its own limits

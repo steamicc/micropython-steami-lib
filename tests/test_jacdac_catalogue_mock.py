@@ -262,7 +262,7 @@ class Recorder:
         self.calls.append(("get", reg, None))
         return self.reply
 
-    def set(self, device, index, reg, payload, timeout_ms=30, retries=2, kind=None, again=()):
+    def set(self, device, index, reg, payload, timeout_ms=30, retries=2, kind=None, again=None):
         # A set of another kind is a command that is acknowledged.
         what = "set" if kind in (None, SET_KIND) else "command"
         self.calls.append((what, reg, bytes(payload)))
