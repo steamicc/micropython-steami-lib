@@ -1080,6 +1080,69 @@ def test_the_brightness_of_a_ring_is_the_one_asked_last_by_either_object_mock(jd
     assert fake.writes == [DEFAULT_BRIGHTNESS, CAP_60]
 
 
+@pytest.mark.parametrize("percent, last", [(None, 204), (50, 128)])
+def test_the_first_call_of_a_late_second_object_does_not_take_the_ring_over_mock(
+    jd, line, port, percent, last
+):
+    # Only an object that shows an image displaces the image of the other one.
+    fake = _ring()
+    line.plug(fake)
+    first = jd.RgbRing()
+    first.set_brightness(80)
+    first.fill((255, 0, 0))
+    asked = (1, 0x01, bytes([204]))
+    fake.writes.clear()
+    second = jd.RgbRing()  # made late: it never wrote to the ring
+    if percent is None:
+        assert second.num_pixels() == 8
+        assert fake.writes == [asked, CAP_60]  # the brightness asked last, not its own 26
+    else:
+        second.set_brightness(percent)
+        assert fake.writes == [asked, CAP_60, (1, 0x01, bytes([last]))]
+    asked = (1, 0x01, bytes([last]))
+    _restart(line, fake)
+    line.clock.advance(8 * TICK)
+    assert fake.writes == [asked, CAP_60, (1, 0x02, RED)]  # the image of the first one
+    fake.writes.clear()
+    assert first.num_pixels() == 8  # still the one that writes its image
+    assert fake.writes == [asked, CAP_60, (1, 0x02, RED)]
+    fake.writes.clear()
+    assert second.num_pixels() == 8
+    assert fake.writes == [asked, CAP_60]
+    second.fill((0, 0, 255))  # an image shown: the ring is its from now on
+    line.clock.advance(5_000_000)
+    _restart(line, fake)
+    line.clock.advance(8 * TICK)
+    assert fake.writes == [asked, CAP_60, (1, 0x02, BLUE)]
+    fake.writes.clear()
+    assert first.num_pixels() == 8
+    assert fake.writes == [asked, CAP_60]
+
+
+def test_the_first_call_of_a_late_second_object_does_not_take_the_strip_over_mock(jd, line, port):
+    registers = {0x81: b"\x03\x00", 0x01: b"\x0f", 0x07: b"\xc8\x00"}
+    fake = FakeJacdacDevice("b2b2c3d4e5f60718", [LED_STRIP], registers, restarts=5)
+    line.plug(fake)
+    first = jd.RgbStrip()
+    first.set_brightness(80)
+    first.fill((1, 2, 3))
+    asked = (1, 0x01, bytes([204]))
+    fake.writes.clear()
+    fake.commands.clear()
+    assert jd.RgbStrip().num_pixels() == 3
+    assert fake.writes == [asked, CAP_60]
+    assert fake.commands == []
+    _restart(line, fake)
+    line.clock.advance(10 * TICK)
+    assert fake.writes == [asked, CAP_60]
+    assert fake.commands == [(1, 0x81, _program([1, 2, 3] * 3))]
+    fake.writes.clear()
+    fake.commands.clear()
+    assert first.num_pixels() == 3
+    assert fake.writes == [asked, CAP_60]
+    assert fake.commands == [(1, 0x81, _program([1, 2, 3] * 3))]
+
+
 def test_a_write_again_does_not_shorten_the_2_s_of_the_next_restart_mock(jd, line, port):
     # The image written again leaves 50 ms later, but the 2 s after the frames replayed
     # for a restart still hold the replay of the next one.
