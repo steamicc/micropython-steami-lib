@@ -354,20 +354,35 @@ services and its restart counter.
   - a set of the program that the module acknowledges takes its slot off those due, so the call
     that configures a module again leaves nothing to the background, and a new image or angle
     is never followed by the old one (the frame is built from the slot when it leaves);
+  - a set of the program that is not acknowledged after its tries makes every slot due again,
+    50 ms later, restart or not (second round of fixes, 2026-12-27): a ring deaf during
+    `fill()` is not left dark, and a replay that had sent the cap before the call leaves no
+    hole. This neither waits for the 2 s below nor starts them, so the replay that follows
+    the announce of the restart is not put off by it. Not for a list that begins with `None`
+    (the servo): there the slot is emptied, and since the power never leaves without the
+    angle, the bus never switches an output on with an angle that the module did not
+    acknowledge. The remaining risk is a replayed angle frame lost on the line while the
+    power frame arrives;
   - a replay begins 50 ms at the earliest after the announce of the restart was read (a module
-    may not listen right after it), and 2 s after the last replayed frame. A module that
-    restarts within the 2 s, even in the middle of a replay, gets the whole of it later, from
-    the first slot: a plug that bounces does not leave a ring dark, and no tail goes alone;
-  - three replays in a row at most for a (device, service) without a set of the program to
-    that service in between; then the slots due are dropped and the next call of the object
-    writes. A module that restarts because of these frames (a strip without the Power module)
-    stops after three tries, also once the program is over;
+    may not listen right after it), and 2 s after the last frame replayed for a restart. A
+    module that restarts within the 2 s, even in the middle of a replay, gets the whole of it
+    later, from the first slot: a plug that bounces does not leave a ring dark, and no tail
+    goes alone. The entry keeps the time the wait counts from and its length, never a time to
+    come: `ticks_diff()` only takes ticks, and a sum past the wrap is not one;
+  - three replays in a row at most for a (device, service), those of a set not acknowledged
+    included; the count starts again only when a set of the program is acknowledged and no
+    slot with a payload is still due. Then the slots due are dropped and the next call of the
+    object writes. A module that restarts because of these frames (a strip without the Power
+    module) stops after three tries, also once the program is over, and also when the program
+    goes on calling without an answer;
   - a command listed after the `None` of `_AGAIN` leaves only if the command before it in the
     list has a payload: no pixels without the cap, no power without the angle;
   - before each frame, the device must be on the bus with the class of the service at that
-    index; otherwise the entry is dropped. A set to a service whose device is gone, or
-    restarted since the service was made, is kept if an entry exists and is not sent: the
-    brightness asked while a ring is away is the one replayed;
+    index; otherwise the entry is dropped. A set to a service whose device is gone, or has
+    another class at that index, is kept if an entry exists and is not sent: the brightness
+    asked while a ring is away is the one replayed. A device that restarted since the service
+    was made is written to, as before: the sharing of the LED budget reaches a ring whose
+    object made no call since its restart;
   - a new image or angle asked while the module is away empties the slot right after the `None`
     of `_AGAIN` (image, angle), not the settings, and not the power of a servo, which goes back
     after each angle. `release()` drops the whole entry and the service of the object keeps
@@ -376,7 +391,11 @@ services and its restart counter.
     the sharing of the LED budget for a ring that is gone, whose cap would be stale;
   - the key is the device and the service index, not the object: two objects on one service
     leave one entry, and a module plugged in the place of another gets nothing unasked. An
-    object dropped without `release()` leaves its entry: nothing tells the bus.
+    object dropped without `release()` leaves its entry: nothing tells the bus. The bus also
+    keeps, by the same key, the object that asked its image or angle last (`Module._ask()`):
+    another object of that service forgets its own at its next configuration, so that it does
+    not write a stale image or angle back in the foreground;
+  - known limit: two restarts between two announces of a module are seen as one.
   The call that follows a restart still writes everything, acknowledged: it cannot know that
   the background frames arrived. To be checked on the bench: whether a module takes a write
   50 ms after its first announce, and the restarts counted with and without these frames. A
