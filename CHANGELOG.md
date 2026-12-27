@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.91.5](https://github.com/steamicc/micropython-steami-lib/compare/v0.91.4...v0.91.5) (2026-12-27)
+
+### Bug Fixes
+
+* **steami:** Keep listening while another board sends a message. ([#955](https://github.com/steamicc/micropython-steami-lib/issues/955)) ([82ebf35](https://github.com/steamicc/micropython-steami-lib/commit/82ebf35d46533ed0683c265b77510e03bbab4ac6))
+
 ## [0.91.4](https://github.com/steamicc/micropython-steami-lib/compare/v0.91.3...v0.91.4) (2026-12-27)
 
 ### Bug Fixes
