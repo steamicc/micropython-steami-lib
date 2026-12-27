@@ -117,7 +117,7 @@ class IMP34DT05:
     # --- Lifecycle -------------------------------------------------------
 
     def begin(self, sample_rate: int = SAMPLE_RATE) -> bool:
-        """Start the microphone and wait for its first samples (about 46 ms).
+        """Start the microphone and wait for its output to settle (about 150 ms).
 
         True when the stream runs. False on another sample rate or when no
         PDM stream comes back. On a running stream: True, nothing restarted.

@@ -49,8 +49,8 @@ if mic.begin():
 ```
 
 The constructor takes no argument and touches no hardware: `begin()` starts
-the clock, finds the microphone and waits for the first samples (about
-46 ms).
+the clock, finds the microphone and waits for its output to settle (about
+150 ms).
 
 ## Examples
 

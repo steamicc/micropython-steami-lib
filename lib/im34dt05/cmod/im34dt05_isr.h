@@ -37,8 +37,12 @@
 // im34dt05_stream_slot() when the detection found no live slot.
 #define IM34DT05_DETECT_NONE (-1)
 
-// Blocks dropped while the microphone wakes up.
-#define IM34DT05_WARMUP_BLOCKS 20
+// Blocks dropped after a start. The microphone answers after 10 ms, but its
+// output begins far from zero and takes about 130 ms to come back to it,
+// whatever the board: before that, the level reads up to 12 dB too high.
+// With a known slot, the first sample comes after these blocks and
+// IM34DT05_SETTLE_BLOCKS: 130 ms.
+#define IM34DT05_WARMUP_BLOCKS 120
 // Blocks of slot detection, the first ones only letting the filters settle.
 #define IM34DT05_DETECT_BLOCKS 16
 #define IM34DT05_DETECT_SETTLE_BLOCKS 8
@@ -99,8 +103,8 @@ typedef struct im34dt05_stream {
 
 // Reset the stream for a start: empty ring, counters at 0, level at
 // `seq` 0 with the default window, filters cleared, main filter at
-// `volume` (0..6). `slot_mode` IM34DT05_SLOT_AUTO detects the slot (46
-// blocks before the first sample); 0 or 1 uses that slot (31 blocks): a
+// `volume` (0..6). `slot_mode` IM34DT05_SLOT_AUTO detects the slot (146
+// blocks before the first sample); 0 or 1 uses that slot (130 blocks): a
 // restart that keeps a detected slot passes it. `now_ms` is the tick.
 void im34dt05_stream_init(im34dt05_stream_t* s, const im34dt05_tables_t* t, uint8_t volume,
                           uint8_t slot_mode, uint32_t now_ms);

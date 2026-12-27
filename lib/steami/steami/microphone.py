@@ -59,7 +59,7 @@ class Microphone(Handle):
         self._wait_first = False
 
     def begin(self) -> bool:
-        """Start the microphone (about 46 ms). True when its stream runs.
+        """Start the microphone (about 150 ms). True when its stream runs.
 
         Idempotent while it runs; starts it again after end(), Steami.end()
         or the driver power_off(), and tries again after "no memory" or

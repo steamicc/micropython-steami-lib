@@ -52,6 +52,7 @@ CASES = [
     "window_clamp",
     "ring",
     "slot_detect",
+    "first_level",
     "slot_forced",
     "volume_change",
     "slot_change_level",
