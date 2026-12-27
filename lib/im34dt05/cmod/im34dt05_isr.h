@@ -38,18 +38,21 @@
 #define IM34DT05_DETECT_NONE (-1)
 
 // Blocks dropped after a start. The microphone answers after 10 ms, but its
-// output begins far from zero and takes about 130 ms to come back to it,
-// whatever the board: before that, the level reads up to 12 dB too high.
+// output begins far from its rest value and takes about 130 ms to come back
+// to it, whatever the board: before that, the level reads up to 12 dB too high.
 // With a known slot, the first sample comes after these blocks and
 // IM34DT05_SETTLE_BLOCKS: 130 ms.
-#define IM34DT05_WARMUP_BLOCKS 120
+#define IM34DT05_WARMUP_BLOCKS 100
 // Blocks of slot detection, the first ones only letting the filters settle.
 #define IM34DT05_DETECT_BLOCKS 16
 #define IM34DT05_DETECT_SETTLE_BLOCKS 8
 // Volume of the two detection filters (gain 2).
 #define IM34DT05_DETECT_VOLUME 1
-// Blocks filtered but not delivered after a start, a slot change or a loss.
-#define IM34DT05_SETTLE_BLOCKS 10
+// Blocks filtered but not delivered after a start, a slot change or a loss,
+// while the high-pass filter (3 ms) forgets the DC offset of the microphone.
+// The offset is some hundred times the noise of a quiet room: after 10 ms,
+// what is left is still heard.
+#define IM34DT05_SETTLE_BLOCKS 30
 // The stream is alive while a block arrived within this delay.
 #define IM34DT05_ALIVE_MS 50
 

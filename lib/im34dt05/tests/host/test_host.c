@@ -116,10 +116,10 @@ static const int16_t ST_FIR_TAPS[7][37] = {
 #define SAMPLE_RATE 16000u
 // Warm-up, detection and settling: blocks before the first sample.
 #define STARTUP_BLOCKS (IM34DT05_WARMUP_BLOCKS + IM34DT05_DETECT_BLOCKS + IM34DT05_SETTLE_BLOCKS)
-// Warm-up of the driver that gave the level lines of golden.txt. The blocks
-// dropped since then come first: the driver throws them away unread.
-#define GOLDEN_WARMUP_BLOCKS 20
-#define LATER_WARMUP_BLOCKS (IM34DT05_WARMUP_BLOCKS - GOLDEN_WARMUP_BLOCKS)
+// Warm-up and settling of the driver that gave the level lines of golden.txt.
+// The blocks dropped since then come first: the samples are then the same.
+#define GOLDEN_START_BLOCKS 30
+#define LATER_WARMUP_BLOCKS (IM34DT05_WARMUP_BLOCKS + IM34DT05_SETTLE_BLOCKS - GOLDEN_START_BLOCKS)
 // Bytes per slot of the block pipeline cases (250 ms).
 #define STREAM_BYTES (IM34DT05_PDM_BYTES_PER_BLOCK * 250)
 // Bytes per slot of the level inputs of Annex A.2 (420 ms).
@@ -804,7 +804,7 @@ static int case_dropped(void) {
         im34dt05_isr_half(&stream, frames + h * half, (uint32_t)(4 * h), loss);
         if (loss) {
             CHECK(stream.dropped == 1, "dropped %u", (unsigned)stream.dropped);
-            // Restarted at 10, then the 4 blocks of this half-buffer.
+            // Restarted, then the 4 blocks of this half-buffer.
             CHECK(stream.settle == IM34DT05_SETTLE_BLOCKS - IM34DT05_BLOCKS_PER_HALF, "settle %u",
                   stream.settle);
             CHECK(!im34dt05_stream_ready(&stream), "ready right after the loss");
@@ -812,18 +812,21 @@ static int case_dropped(void) {
                   (unsigned)stream.level.acc_count);
             CHECK(stream.level.seq == seq_before, "window published by the loss");
         }
-        if (h == lost + 5) {
-            // 20 blocks since the loss: 10 settling, then 160 samples equal
-            // to those of a filter restarted at the loss.
-            int16_t reference[2 * 160 + 1];
-            size_t n = filter_all(1, frames + (lost + 1) * half, 20 * IM34DT05_PDM_BYTES_PER_BLOCK,
-                                  2, reference);
+        if (h == lost + (IM34DT05_SETTLE_BLOCKS + 10) / IM34DT05_BLOCKS_PER_HALF) {
+            // 10 blocks after the settling: 160 samples equal to those of a
+            // filter restarted at the loss.
+            enum { SETTLE_SAMPLES = IM34DT05_SETTLE_BLOCKS * IM34DT05_SAMPLES_PER_BLOCK };
+            int16_t reference[SETTLE_SAMPLES + 160 + 1];
+            size_t n = filter_all(1, frames + (lost + 1) * half,
+                                  (IM34DT05_SETTLE_BLOCKS + 10) * IM34DT05_PDM_BYTES_PER_BLOCK, 2,
+                                  reference);
             int16_t got[161];
-            CHECK(n == 320 && im34dt05_ring_read(&stream, got, 161) == 160,
+            CHECK(n == SETTLE_SAMPLES + 160 && im34dt05_ring_read(&stream, got, 161) == 160,
                   "samples after the loss: %zu", im34dt05_ring_available(&stream));
             for (int i = 0; i < 160; i++) {
-                CHECK(got[i] == reference[160 + i], "sample %d after the loss: %d, restarted %d", i,
-                      got[i], reference[160 + i]);
+                CHECK(got[i] == reference[SETTLE_SAMPLES + i],
+                      "sample %d after the loss: %d, restarted %d", i, got[i],
+                      reference[SETTLE_SAMPLES + i]);
             }
         }
         float mean_square;
@@ -1053,8 +1056,8 @@ static int case_slot_detect(void) {
 }
 
 // The start measured on the boards: the output of the microphone begins far
-// from zero, then comes back to it with a time constant of about 25 ms,
-// over the noise of a quiet room. The first window reads the level of the
+// from zero, then comes back with a time constant of about 25 ms to a constant
+// offset, over the noise of a quiet room. The first window reads the level of the
 // next ones, with the detection of the slot or a known slot.
 static int case_first_level(void) {
     uint8_t* mic = calloc(LEVEL_BYTES, 1);
@@ -1063,7 +1066,7 @@ static int case_first_level(void) {
     double feedback = 0.0;
     for (size_t n = 0; n < LEVEL_BYTES * 8; n++) {
         double t = (double)n / (double)PDM_RATE;
-        double x = -0.16 * exp(-t / 0.025) + 0.0005 * sin(2.0 * PI_D * 500.0 * t);
+        double x = -0.07 - 0.16 * exp(-t / 0.025) + 0.0005 * sin(2.0 * PI_D * 500.0 * t);
         integrator1 += x - feedback;
         integrator2 += integrator1 - feedback;
         int bit = integrator2 >= 0.0;
