@@ -38,10 +38,9 @@ class EmulatorBus(Bus):
         self._dirty = False
 
     def _write(self, frame):
-        # As a background frame, without disable_irq(): the REPL UART (LPUART1, no FIFO) would
-        # lose the command characters arriving during a frame. The cut only mitigates KittenBot
-        # module restarts (issue #784), which the emulator does not have. A PC test compares
-        # the two.
+        # As a background frame: every interrupt off during the frame but the one of the REPL
+        # UART (LPUART1, no FIFO), which would lose the command characters arriving meanwhile
+        # with all of them off. A PC test compares the two.
         Bus._write(self, frame, True)
 
     def _poll(self):

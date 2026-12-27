@@ -112,8 +112,9 @@ These would make the project a failure even if it works:
   background callback sends one every 500 ms, never inside another frame nor while an answer is
   awaited. An announce without any service (another brain, or the board's own echo) is not listed
   as a device.
-  Unlike the other frames, the announce is sent with interrupts on: the first version cut them, the
-  serial port (LPUART1, no FIFO) lost bytes, and file transfers over `mpremote` hung.
+  Unlike the other frames, the announce cannot be sent with every interrupt off: the first version
+  cut them, the serial port (LPUART1, no FIFO) lost bytes, and file transfers over `mpremote` hung.
+  It went out with interrupts on until 2026-12-27; see "Silence inside a frame" below.
 - **Idle time before the final break (2026-12-23, issue #849).** The line stayed idle 63 µs between
   the last byte and the final break, the time of the Python calls in between (10 µs on a micro:bit,
   almost none in the Arduino library). Slider 73f2 restarted about every second or third client
@@ -121,6 +122,34 @@ These would make the project a failure even if it works:
   board and wiring. `send_bytes()` in `jacdac_native.py` now sends the bytes and the final break in
   one call. The plain-Python fallback keeps a long idle time. Not explained: with 63 µs, the Slider
   did not restart when a micro:bit adapter powered it.
+- **Silence inside a frame (2026-12-27, issue #916).** Real modules restart when the line stays
+  idle 60 µs inside a frame, between two bytes or before the final break. Measured with 120
+  announce frames in 60 s and a silence added on purpose: nothing with 20 µs (nor with 40 µs before
+  the final break); with 60 µs before the last byte, Slider 73f2 restarted 56 times, light sensor
+  e031 53 times, Rotary Button f096 43 times, Haptic 3d6a 29 times; with 60 µs before byte 10 of
+  20, Rotary Button f096 20 times and Slider 73f2 7 times. A frame sent with interrupts on holds
+  such a silence whenever an interrupt runs meanwhile: under a load of interrupts (150 µs every
+  millisecond), the emulator, which samples the line at 4 MHz, saw 108 background frames out of
+  300 with more than 80 µs between two bytes, 28 with a late start and 17 with a late final break,
+  and none in 300 foreground frames. A background frame now goes out with every interrupt of the
+  NVIC off but the one of the serial port (`irqs()` in `jacdac_native.py`;
+  SysTick is not in the NVIC and goes on): the same 300 frames are clean, and a 40 KB file sent
+  over the serial port during 50 background frames per second arrives whole (it does not with
+  every interrupt off). On the real modules, under that load and 10 background frames per second
+  for 60 s, twice: Slider 73f2 restarted 6 and 9 times before, 1 and 4 times after (2 to 4 times
+  without the load or from the foreground); light sensor e031 3 and 3 times, then never.
+  Tried and dropped: the final break sent by the UART itself (`RQR.SBKRQ` stored next to the last
+  byte). The modules answer such a break of 10 µs as they do the one of 12 µs, but it only removes
+  the late final break, not the silences between bytes.
+  Nothing may skip what turns the interrupts back on. MicroPython raises a pending Ctrl-C, and
+  runs the scheduled callbacks, at a jump of the bytecode: `Port.send()` has no test between
+  `disable_irq()` and its `try`, nor in a `finally` (hence its two branches and `_frame()`). With
+  a test in the `finally`, 30 Ctrl-C sent while a program sent background frames left the
+  interrupts off 23 times and hung the board 3 times; without, 60 Ctrl-C during background
+  frames and 60 during foreground frames, none did.
+  A firmware that cannot load the native code (J03) keeps the interrupts on during a background
+  frame, as before: its frames hold long silences anyway, and the base files of the library
+  have a size budget.
 - TX must be **open drain while idle** (with pull-up), push-pull only while sending, and back to
   open drain once the transmission-complete flag is set. A push-pull TX at rest holds the line and
   nothing is received.

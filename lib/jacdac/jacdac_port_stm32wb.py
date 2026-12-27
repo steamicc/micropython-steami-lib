@@ -4,7 +4,7 @@ from jacdac_byteport import BytePort
 from machine import UART, Pin, Timer, disable_irq, enable_irq, mem32, unique_id
 
 try:
-    from jacdac_native import crc16, frame_end, pause, send_bytes
+    from jacdac_native import crc16, frame_end, irqs, pause, send_bytes
 
     NATIVE = True
 except (ImportError, ValueError) as error:
@@ -26,6 +26,12 @@ except (ImportError, ValueError) as error:
         uart.write(frame)  # returns once the last byte is out
         pause(12, 0x3000)
 
+    def irqs(saved: bytearray, low: int, high: int) -> None:
+        pass  # a background frame keeps its interrupts on, as before
+
+
+_saved = bytearray(8)  # the interrupts turned off for a background frame
+
 
 class Port(BytePort):
     _find_end = staticmethod(frame_end)
@@ -39,24 +45,46 @@ class Port(BytePort):
         return unique_id()[:8]
 
     def send(self, frame: bytes, background: bool = False) -> None:
-        tx = self._tx
-        # Interrupts off until the line is released. KittenBot modules restart
-        # under board traffic (issue #784, cause in the modules): fewer with
-        # interrupts off (bench: 20 restarts in 30 s at 100 frames/s, then 7).
-        # Not in the background: the REPL UART has no FIFO, a file sent to the
-        # board meanwhile would lose bytes and hang it.
-        state = None if background else disable_irq()
-        try:
-            tx.init(Pin.ALT, Pin.PULL_UP, value=0, alt=Pin.AF7_USART1)
-            self._uart.sendbreak()
-            pause(35, 0)  # not sleep_us(): wrong with interrupts off
-            # With the final break: STM32 modules end a frame on the framing error it
-            # causes. PB6 (TX) turns from the UART to a low output and back.
-            send_bytes(self._uart, frame, len(frame))
-            tx.init(Pin.ALT_OPEN_DRAIN, Pin.PULL_UP, alt=Pin.AF7_USART1)
-        finally:
-            if not background:
+        # Interrupts off until the line is released: real modules restart on a
+        # silence of 60 us inside a frame, between two bytes or before the final
+        # break (bench of 2026-12-27, issue #916; also #784).
+        # In the background, all off but the one of the serial port: the REPL
+        # UART has no FIFO, a file sent to the board meanwhile would lose bytes
+        # and hang it. SysTick goes on too. Both last a few microseconds.
+        # MicroPython raises a pending Ctrl-C at a jump of the bytecode: no test
+        # between disable_irq() and its try, nor in a finally, or the interrupts
+        # could stay off. Hence the two branches and _frame().
+        if background:
+            state = disable_irq()
+            try:
+                irqs(_saved, -1, -33)  # all but LPUART1, number 37: the serial port
                 enable_irq(state)
+                self._frame(frame)
+            finally:
+                irqs(_saved, 0, 0)
+                enable_irq(state)
+        else:
+            state = disable_irq()
+            try:
+                self._frame(frame)
+            finally:
+                enable_irq(state)
+
+    def _frame(self, frame):
+        tx = self._tx
+        uart = self._uart
+        n = len(frame)
+        tx.init(Pin.ALT, Pin.PULL_UP, value=0, alt=Pin.AF7_USART1)
+        uart.sendbreak()
+        # 73 us from the break to the first byte, measured (60 to 89 by the
+        # Jacdac specification): 45 here, and as little else as possible, so
+        # the UART and the length are read before the break. Not sleep_us():
+        # wrong with interrupts off.
+        pause(45, 0)
+        # With the final break: STM32 modules end a frame on the framing error it
+        # causes. PB6 (TX) turns from the UART to a low output and back.
+        send_bytes(uart, frame, n)
+        tx.init(Pin.ALT_OPEN_DRAIN, Pin.PULL_UP, alt=Pin.AF7_USART1)
 
     def background(self, callback: "JacdacBackground", period_ms: int) -> bool:
         from micropython import schedule

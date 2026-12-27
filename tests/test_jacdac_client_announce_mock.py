@@ -154,11 +154,57 @@ def test_the_board_and_other_brains_are_not_modules_mock(bus, line, background):
     assert [d.id.hex() for d in bus.devices()] == [SLIDER]
 
 
-def test_announce_leaves_interrupts_on_mock(bus, line, background):
-    """The REPL UART has no FIFO: a file sent to the board meanwhile would lose bytes."""
+def test_announce_keeps_only_the_serial_port_interrupt_mock(bus, line, background):
+    """A silence of 60 us inside a frame makes real modules restart (bench of 2026-12-27,
+    issue #916): no interrupt may run during the announce either. But for the one of the
+    serial port: the REPL UART has no FIFO, a file sent to the board meanwhile would lose
+    bytes with every interrupt off."""
+    line.log.clear()
     background()
     assert len(_announces(line)) == 1
-    assert not [e for e in line.log if e[0] in ("disable_irq", "enable_irq")]
+    assert [e[0] for e in line.log] == [
+        "disable_irq",  # only while the interrupts are turned off one by one
+        "irqs_off",
+        "enable_irq",
+        "init",
+        "sendbreak",
+        "pause",
+        "write",
+        "pause",
+        "init",
+        "irqs_on",  # once the line is released
+        "enable_irq",  # again, for a frame that failed before the first one
+    ]
+    assert ("irqs_off", -1, -33) in line.log  # LPUART1, the REPL of the STeaMi
     line.log.clear()
-    bus.send(bytes.fromhex(SLIDER), 1, 0x2001, b"\x20")  # the other frames keep the cut
-    assert [e[0] for e in line.log if e[0].endswith("_irq")] == ["disable_irq", "enable_irq"]
+    bus.send(bytes.fromhex(SLIDER), 1, 0x2001, b"\x20")  # the other frames cut them all
+    assert [e[0] for e in line.log if "irq" in e[0]] == ["disable_irq", "enable_irq"]
+
+
+def test_interrupts_come_back_when_a_background_frame_fails_mock(bus, line, monkeypatch):
+    port = sys.modules["jacdac_port_stm32wb"]
+
+    def broken(*args):
+        raise OSError("uart")
+
+    monkeypatch.setattr(port, "send_bytes", broken)
+    line.log.clear()
+    with pytest.raises(OSError):
+        bus._port.send(b"\x00" * 16, True)
+    assert [e[0] for e in line.log[-2:]] == ["irqs_on", "enable_irq"]
+
+
+def test_interrupts_come_back_when_turning_them_off_fails_mock(bus, line, monkeypatch):
+    port = sys.modules["jacdac_port_stm32wb"]
+    gives_back = port.irqs
+
+    def broken(saved, low, high):
+        if low or high:
+            raise MemoryError
+        gives_back(saved, low, high)
+
+    monkeypatch.setattr(port, "irqs", broken)
+    line.log.clear()
+    with pytest.raises(MemoryError):
+        bus._port.send(b"\x00" * 16, True)
+    assert [e[0] for e in line.log] == ["disable_irq", "irqs_on", "enable_irq"]
