@@ -350,12 +350,10 @@ class Bus:
                 break
         else:
             free = [d for d in candidates if d.id not in self._holders]
-            if current is None and not module._bound_once and module._number < len(candidates):
-                first = candidates[module._number]
-                if first in free:
-                    pick = first
-            if pick is None and free:
-                pick = free[0]
+            if free and (module._bound_once or module._number < len(candidates)):
+                pick = free[0]  # lost, or its own one is held: any free one
+                if not module._bound_once and candidates[module._number] in free:
+                    pick = candidates[module._number]
         if pick is not None:
             self._holders[pick.id] = key
             self._users[pick.id] = self._users.get(pick.id, 0) + 1

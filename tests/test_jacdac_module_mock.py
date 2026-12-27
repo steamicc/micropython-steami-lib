@@ -122,6 +122,28 @@ def test_lost_object_takes_a_free_one_mock(demo, line, clock):
     assert one.device_id() == "bb00000000000002"
 
 
+def test_a_number_past_the_modules_takes_nothing_mock(demo, line, capsys):
+    # Issue #929: demo(2) with two modules took the first free one.
+    line.plug(_device("aa00000000000001"))
+    line.plug(_device("bb00000000000002"))
+    two = demo(2)
+    assert two.is_connected() is False  # two modules: there is no third one
+    assert two.device_id() is None
+    assert capsys.readouterr().out == "[STeaMi] Demo: not on the Jacdac bus (J01)\n"
+    line.plug(_device("cc00000000000003"))
+    assert two.device_id() == "cc00000000000003"
+
+
+def test_the_number_of_a_held_module_takes_the_first_free_one_mock(jd, demo, line):
+    class Other(demo):  # another kind of object, as one bound by choose()
+        pass
+
+    line.plug(_device("aa00000000000001"))
+    line.plug(_device("bb00000000000002"))
+    assert Other(0).device_id() == "aa00000000000001"
+    assert demo(0).device_id() == "bb00000000000002"
+
+
 def test_same_number_same_device_mock(demo, line):
     line.plug(_device("aa00000000000001"))
     line.plug(_device("bb00000000000002"))
