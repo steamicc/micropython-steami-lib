@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.91.1](https://github.com/steamicc/micropython-steami-lib/compare/v0.91.0...v0.91.1) (2026-12-27)
+
+### Bug Fixes
+
+* **jacdac:** Check received frames as the reference does. ([#937](https://github.com/steamicc/micropython-steami-lib/issues/937)) ([6ac80ea](https://github.com/steamicc/micropython-steami-lib/commit/6ac80ea0520ca1114bb733c46b35d8b3daf9dda1)), closes [#936](https://github.com/steamicc/micropython-steami-lib/issues/936)
+
 # [0.91.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.90.0...v0.91.0) (2026-12-27)
 
 ### Features
