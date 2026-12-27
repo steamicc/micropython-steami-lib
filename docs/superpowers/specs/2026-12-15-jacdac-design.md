@@ -358,7 +358,10 @@ services and its restart counter.
     50 ms later, restart or not (second round of fixes, 2026-12-27): a ring deaf during
     `fill()` is not left dark, and a replay that had sent the cap before the call leaves no
     hole. This neither waits for the 2 s below nor starts them, so the replay that follows
-    the announce of the restart is not put off by it. Not for a list that begins with `None`
+    the announce of the restart is not put off by it. It does not shorten them either (third
+    round, 2026-12-27): the entry keeps the time of the set not acknowledged apart from the
+    wait of the restarts, so a restart read after it is replayed 2 s after the last frame
+    replayed for a restart, and one that already waits keeps its time. Not for a list that begins with `None`
     (the servo): there the slot is emptied, and since the power never leaves without the
     angle, the bus never switches an output on with an angle that the module did not
     acknowledge. The remaining risk is a replayed angle frame lost on the line while the
@@ -370,8 +373,12 @@ services and its restart counter.
     goes alone. The entry keeps the time the wait counts from and its length, never a time to
     come: `ticks_diff()` only takes ticks, and a sum past the wrap is not one;
   - three replays in a row at most for a (device, service), those of a set not acknowledged
-    included; the count starts again only when a set of the program is acknowledged and no
-    slot with a payload is still due. Then the slots due are dropped and the next call of the
+    included; the count starts again only when a set of the program is acknowledged and the
+    whole list is: no slot with a payload still due, none that the program wrote last
+    without an acknowledgement (a bit per slot, which a frame of the background does not
+    clear), and a payload in every slot after the `None` (the image; the angle and the
+    power). A ring that acknowledges its settings and never its image thus stops after
+    three. After three, the slots due are dropped and the next call of the
     object writes. A module that restarts because of these frames (a strip without the Power
     module) stops after three tries, also once the program is over, and also when the program
     goes on calling without an answer;
@@ -394,7 +401,9 @@ services and its restart counter.
     object dropped without `release()` leaves its entry: nothing tells the bus. The bus also
     keeps, by the same key, the object that asked its image or angle last (`Module._ask()`):
     another object of that service forgets its own at its next configuration, so that it does
-    not write a stale image or angle back in the foreground;
+    not write a stale image or angle back in the foreground. The brightness a ring or a
+    strip object writes when it configures is the one of the entry (`Service._was()`), asked
+    last by either object, and its own only when nothing is kept;
   - known limit: two restarts between two announces of a module are seen as one.
   The call that follows a restart still writes everything, acknowledged: it cannot know that
   the background frames arrived. To be checked on the bench: whether a module takes a write

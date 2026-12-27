@@ -200,10 +200,13 @@ it has one), `device_id()` and `release()` (the object gives its module back, se
     is written again the same way, about 50 ms later, restart or not: the brightness, the cap
     and the image, all of them and in that order, once. A ring that was deaf when `fill()` was
     called, restarting for instance, thus shows the image though the program never calls again.
-    This does not wait for the end of the 2 s below, and does not start them: when the module
-    then announces that it restarted, its frames leave 50 ms later.
+    This does not wait for the end of the 2 s below, and neither starts nor shortens them:
+    when the module then announces that it restarted, its frames leave 50 ms later, or 2 s
+    after the last frame written for an earlier restart. A restart already read that waits
+    for these 2 s keeps its time.
   - Never for a `Servo`: an angle or a power that the module did not acknowledge is forgotten,
-    and the output stays off until the next call, which tries again. The library never
+    with the older angle of that output, whichever object asked it, and the output stays off
+    until the next call, which tries again. The library never
     switches a servo on by itself on an angle that its module did not acknowledge.
   - Between two exchanges of the program: never inside a frame, nor while an answer is awaited.
     A method that makes several exchanges (the first call after a restart, the wake-up of a
@@ -215,9 +218,12 @@ it has one), `device_id()` and `release()` (the object gives its module back, se
     time, even in the middle of these frames, gets them all, from the first one, once the 2 s
     are over: a ring whose plug bounces does not stay dark.
   - Three times in a row at most, the writes not acknowledged that are written again counted
-    with the restarts. After three, the library waits for a call of the program whose writes
-    the module acknowledges, all of them (any method of its object, after a restart), and
-    counts again from there: calls that get no acknowledgement do not start the count again.
+    with the restarts. After three, the library waits for a call of the program after which
+    the module has acknowledged the whole of what is kept for it: the settings and the image
+    of a ring or a strip, the angle and the power of a servo, the wake-up of a sensor. It
+    counts again from there. Calls that get no acknowledgement do not start the count again,
+    nor do settings acknowledged without the image: a ring that never acknowledges its image
+    is written again three times in a row, however often the program calls.
     A strip that restarts because its image takes too much current is thus tried three times,
     2 s apart, also once the program is over, then left dark: plug the Power module. A ring
     deaf for long that the program called three times meanwhile is not written when it
@@ -237,7 +243,9 @@ it has one), `device_id()` and `release()` (the object gives its module back, se
     The module gets the image or the angle asked last, once. The object that did not ask last
     forgets its own image or angle: its next call after a restart writes the settings, never
     its old image over the one of the other object. If it only changes the brightness, the
-    ring keeps the image of the other object, also after a restart.
+    ring keeps the image of the other object, also after a restart. The brightness is the one
+    asked last for that ring, by either object: after a restart the next call of the other
+    object writes that one, not its own older one.
   - It goes on once the program is over, as long as the board is not reset (Ctrl-D, or the RESET
     button): a ring unplugged then lights up again when plugged back, a servo goes back to its
     angle. `clear()` or `release()` at the end of the program avoid it.
