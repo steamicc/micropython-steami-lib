@@ -57,7 +57,8 @@ class RgbRing(Module):
         self._count = count
         if len(self._buffer) != 3 * count:
             self._buffer = bytearray(3 * count)
-        ok = led.set_brightness(self._brightness)
+        # The brightness asked last for this ring, by another object too.
+        ok = led.set(1, led._was(0x2001, bytes((self._brightness,))))
         _rings[self._device.id] = led  # a new or restarted ring: write the cap again
         _share()
         ok = ok and hasattr(led, "cap")  # the cap before the pixels: never lit without it

@@ -39,8 +39,10 @@ _SINCE = const(2)  # ticks_ms the wait counts from: no time to come is kept (wra
 _WAIT = const(3)  # ms after _SINCE before which no replay begins
 _COMMANDS = const(4)  # Service._AGAIN
 _CLASS = const(5)  # of the service: nothing goes to another one at the same index
-_ROW = const(6)  # replays begun since the last write of the program that was acknowledged
-_SLOTS = const(7)  # then the payload of each command, None when not written
+_ROW = const(6)  # replays begun since the last call whose whole list was acknowledged
+_OPEN = const(7)  # the slots the program wrote last without an acknowledgement, one bit each
+_SOON = const(8)  # ticks_ms of the last write not acknowledged: written again 50 ms later
+_SLOTS = const(9)  # then the payload of each command, None when not written
 # A module sends an event at 0, 20 and 120 ms (kit, bench of 2026-12-23). The time of
 # a copy is the time it is read: 50 ms later at most with the background poll, 100 ms
 # in choose(), which reads the last copy 220 ms after the first. 400 ms leaves 280 ms
@@ -241,13 +243,14 @@ class Bus:
             if play and play[_COMMANDS] != again._AGAIN:
                 play = None  # of another service that was there before
             if device and play is None:
-                play = [0, False, 0, 0, again._AGAIN, again.CLASS, 0]
+                play = [0, False, 0, 0, again._AGAIN, again.CLASS, 0, 0, 0]
                 play += [None] * len(again._AGAIN)
                 self._plays[key] = play
             if play:
                 slot = _SLOTS + again._AGAIN.index(kind | reg)
                 # Even without an answer, or without the module: the last value asked.
                 play[slot] = payload
+                play[_OPEN] |= 1 << slot - _SLOTS
             if not device:  # gone, or another service there: kept for its return, not sent
                 return False
         self._ack = (device.id, frame[0] | frame[1] << 8)
@@ -258,20 +261,26 @@ class Bus:
                 if self._wait(timeout_ms, lambda: self._acked):
                     if play:
                         play[_DUE] &= ~(1 << slot - _SLOTS)  # the module has it: not sent again
+                        play[_OPEN] &= ~(1 << slot - _SLOTS)
+                        last = _SLOTS + again._AGAIN.index(None)
                         for i in range(_SLOTS, len(play)):
-                            if play[i] is not None and play[_DUE] >> i - _SLOTS & 1:
+                            if play[i] is None:
+                                if i > last:  # no image, no angle or no power yet
+                                    break
+                            elif play[_DUE] >> i - _SLOTS & 1:
                                 break
-                        else:  # and it has all that was written: it listens
-                            play[_ROW] = 0
+                        else:  # and it has the whole list, acknowledged: it listens
+                            if not play[_OPEN]:
+                                play[_ROW] = 0
                     return True
             device.mute = True
             if play:
                 if again._AGAIN[0]:
                     # Maybe lost: all goes again in the background, in order (the cap
-                    # before the image), 50 ms from now whatever was waited for.
+                    # before the image), 50 ms from now. The replay of a restart that
+                    # waits keeps its time, and the 2 s after one hold the next restart.
                     play[_DUE] |= (1 << len(again._AGAIN)) - 1
-                    play[_SINCE] = ticks_ms()
-                    play[_WAIT] = _SETTLED_MS
+                    play[_SOON] = ticks_ms()
                 else:
                     # A servo: never by itself what its module did not acknowledge.
                     # Without its angle the power does not leave: the output stays off.
@@ -297,9 +306,12 @@ class Bus:
         for key in self._plays:
             play = self._plays[key]
             # A time kept for days, past the range of the ticks, holds for 2 s at most.
-            if play[_DUE] and (
-                play[_BEGUN] or not 0 <= ticks_diff(now, play[_SINCE]) < play[_WAIT]
-            ):
+            due = play[_DUE]
+            if due > 0:  # a write not acknowledged, and no restart
+                due = not 0 <= ticks_diff(now, play[_SOON]) < _SETTLED_MS
+            elif due:
+                due = not 0 <= ticks_diff(now, play[_SINCE]) < play[_WAIT]
+            if play[_DUE] and (play[_BEGUN] or due):
                 if not self._there(key, play[_CLASS]):
                     del self._plays[key]  # unplugged, or another module: its next call writes
                     return
@@ -570,6 +582,13 @@ class Service:
 
     def set(self, reg: int, payload: bytes | bytearray, kind: int = _SET) -> bool:
         return self._bus.set(self._device, self._index, reg, payload, kind=kind, again=self)
+
+    def _was(self, command, payload):
+        """What was asked last for a command kept of the module, by any object; else `payload`."""
+        play = self._bus._plays.get((self._device.id, self._index))
+        if play and play[_COMMANDS] == self._AGAIN:
+            return play[_SLOTS + self._AGAIN.index(command)] or payload
+        return payload
 
     def _lose(self, whole=False):
         """Not written again by itself: what the program asked last, or all of it."""
