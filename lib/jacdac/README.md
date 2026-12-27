@@ -194,7 +194,8 @@ it has one), `device_id()` and `release()` (the object gives its module back, se
   ```
 - Every object has `release()`. It stops listening to its module and forgets what the module
   told it (presses, magnet, gestures, overload). Afterwards an object made with a number takes
-  its module again at its next call, as a new object would; an object made by `choose()` stays
+  its module again at its next call, as a new object would, with the message J02 again each
+  time when other modules of the kind are on the bus; an object made by `choose()` stays
   without module (J01). `release()` on an object that never took a module does nothing. When two
   objects share a module (same number) and one releases it, the other one takes it again at its
   next call, unless another object or `choose()` took it meanwhile. A ring that is released
