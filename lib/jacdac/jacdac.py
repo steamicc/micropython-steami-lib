@@ -287,6 +287,12 @@ class Bus:
             key = (device_id, service_index)
             counter = (command >> 8) & 0x7F
             last = self._counters.get(key)
+            if type(last) is tuple:
+                # From before a restart: a new count, but for the late copies of the
+                # last event, which leave up to 120 ms after it (issue #918).
+                if counter == last[0] and ticks_diff(ticks_ms(), last[1]) < 200:
+                    return
+                last = None
             # A repeat, or a late repeat of an older event (counter behind): dropped.
             if key in self._handlers and (last is None or 0 < (counter - last) & 0x7F < 64):
                 self._counters[key] = counter
@@ -300,9 +306,11 @@ class Bus:
         restarts = payload[0] & 0x0F  # climbs to 15 after a reset, then stays
         if device is None or restarts < device.restarts:  # new, or reset: configure again
             device = self._devices[device_id] = Device(device_id)
-            for old in (self._counters, self._kept):  # events counted from 1, registers reset
-                for key in [k for k in old if k[0] == device_id]:
-                    del old[key]
+            for key in [k for k in self._kept if k[0] == device_id]:  # registers reset
+                del self._kept[key]
+            for key in self._counters:  # events counted from 1 again
+                if key[0] == device_id:
+                    self._counters[key] = (self._counters[key], ticks_ms())
         device.restarts = restarts
         if payload != device.raw:
             device.raw = payload

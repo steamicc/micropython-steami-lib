@@ -34,7 +34,7 @@ class _Presses:
         service = self._services[self._BUTTON]
         key = (service._device.id, service._index)
         # On the same device, keep the event counter, for the late copies of an
-        # event. After a restart, the bus forgot it at the announce.
+        # event. After a restart, the bus started a new count at the announce.
         if key != self._heard:
             self._unbound()
             self._heard = key

@@ -136,6 +136,7 @@ def test_restart_keeps_listening_mock(jd, line):
     fake.counter = 0
     line.announce_all()
     button.is_connected()
+    line.clock.advance(200_000)  # sooner, it would be a late copy of the press before (#918)
     line.emit(fake, 1, DOWN)  # same counter value as the press before the restart
     assert button.get_presses() == 1
 

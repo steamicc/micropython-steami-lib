@@ -509,3 +509,76 @@ def test_a_fifth_listener_makes_the_others_subscribe_again_mock(bus, line):
     bus.poll()
     assert [listener.codes for listener in listeners] == [[2], [2], [2], [1]]
     assert plain.codes == [1, 2]  # taken away too, and told nothing: it has no owner
+
+
+def _restarted(fake):
+    """The module restarts: it counts its events from 1 again, and will announce it."""
+    fake.restarts = 1
+    fake.counter = 0
+
+
+@pytest.mark.parametrize("copies_before", [0, 1, 2, 3])
+def test_event_around_the_announce_of_a_restart_is_counted_once_mock(
+    bus, line, clock, copies_before
+):
+    # Issue #918: the announce forgot the counter between two copies of the same event,
+    # and the next copy was a new event. The copies leave at 0, 20 and 120 ms.
+    fake = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263], restarts=5)
+    _plugged(bus, line, fake)
+    seen = []
+    bus.subscribe(fake.id, 1, lambda code, payload: seen.append(code))
+    _restarted(fake)
+    down = fake.event(1, 0x01)
+    for copy, wait_ms in enumerate((0, 20, 100)):
+        clock.advance(wait_ms * 1000)
+        if copy == copies_before:
+            line.inject(fake.announce())
+        line.inject(down)
+        bus.poll()
+    if copies_before == 3:
+        line.inject(fake.announce())
+        bus.poll()
+    assert seen == [0x01]
+    line.inject(fake.event(1, 0x02))  # another counter: heard at once
+    bus.poll()
+    assert seen == [0x01, 0x02]
+
+
+def test_event_before_the_announce_of_a_module_plugged_again_mock(bus, line, clock):
+    fake = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263])
+    _plugged(bus, line, fake)
+    seen = []
+    bus.subscribe(fake.id, 1, lambda code, payload: seen.append(code))
+    line.unplug(fake)
+    clock.advance(2_500_000)
+    bus.poll()
+    assert bus.devices() == []
+    _restarted(fake)
+    down = fake.event(1, 0x01)
+    line.inject(down)
+    bus.poll()
+    line.inject(fake.announce())
+    line.inject(down)
+    bus.poll()
+    assert seen == [0x01]
+
+
+def test_same_counter_after_a_restart_is_a_new_event_once_the_copies_are_over_mock(
+    bus, line, clock
+):
+    # One press, a restart, one press: both have the counter 1 and the same code.
+    fake = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263], restarts=5)
+    _plugged(bus, line, fake)
+    seen = []
+    bus.subscribe(fake.id, 1, lambda code, payload: seen.append(code))
+    line.inject(fake.event(1, 0x01))
+    bus.poll()
+    _restarted(fake)
+    line.inject(fake.announce())
+    bus.poll()
+    clock.advance(200_000)
+    down = fake.event(1, 0x01)
+    line.inject(down)
+    line.inject(down)
+    bus.poll()
+    assert seen == [0x01, 0x01]
