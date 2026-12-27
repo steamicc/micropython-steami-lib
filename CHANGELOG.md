@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.90.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.89.12...v0.90.0) (2026-12-27)
+
+### Features
+
+* **jacdac:** Add the driver of the pH Sensor. ([#933](https://github.com/steamicc/micropython-steami-lib/issues/933)) ([c3d8add](https://github.com/steamicc/micropython-steami-lib/commit/c3d8addb2f8a8a575496549a984fec27cd3c5179))
+
 ## [0.89.12](https://github.com/steamicc/micropython-steami-lib/compare/v0.89.11...v0.89.12) (2026-12-27)
 
 ## [0.89.11](https://github.com/steamicc/micropython-steami-lib/compare/v0.89.10...v0.89.11) (2026-12-27)
