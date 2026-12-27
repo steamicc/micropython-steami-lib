@@ -13,6 +13,7 @@ from tests.fake_machine.jacdac_line import (
     FakeClock,
     FakeJacdacDevice,
     FakeLine,
+    SleepingSensor,
     cleanup_jacdac,
     load_jacdac,
 )
@@ -22,6 +23,7 @@ LED = 0x1609D4F0
 LED_STRIP = 0x126F00E0
 SERVO = 0x12FC9103
 POWER = 0x1FA4C95A
+ACCELEROMETER = 0x1F140409
 BOARD = b"\x31\x32\x33\x34\x35\x36\x37\x38"
 BLUE = bytes([0, 0, 255] * 8)
 RED = bytes([255, 0, 0] * 8)
@@ -637,6 +639,29 @@ def test_releasing_one_output_leaves_the_angle_of_the_other_mock(jd, line, port)
     _restart(line, fake)
     line.clock.advance(5_000_000)
     assert fake.writes == [ANGLE_30, ON]
+
+
+# -- the sensors of the kit B
+
+
+def test_a_sleeping_sensor_is_woken_without_any_call_mock(jd, line, port):
+    # Asleep, it tells no gesture: those made before the next call were lost.
+    fake = SleepingSensor(
+        line.clock, "c1b2c3d4e5f60718", [ACCELEROMETER], {0x101: bytes(12)}, stale=bytes(12)
+    )
+    fake.restarts = 5
+    line.plug(fake)
+    sensor = jd.Accelerometer()
+    assert sensor.was_gesture("shake") is False
+    fake._woken.clear()  # a restart puts it back to sleep
+    _restart(line, fake)
+    line.clock.advance(8 * TICK)
+    assert fake.writes == [(1, 0x001, b"\x01")]
+    line.clock.advance(1_000_000)
+    assert fake.awake()
+    line.emit(fake, 1, 0x8B)  # shake
+    line.clock.advance(2 * TICK)
+    assert sensor.was_gesture("shake") is True
 
 
 # -- what is never written again
