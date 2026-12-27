@@ -74,6 +74,11 @@ def range_cm(cm):
     return {1: struct.pack("<I", round(cm * 65536 / 100))}
 
 
+def acidity(ph):
+    """The reading of a pH Sensor, u4.12."""
+    return {1: struct.pack("<H", round(ph * 4096))}
+
+
 # Event codes, named as the library does: the module turns the names with its axes.
 GESTURES = {
     "tilt_left": 0x81,
@@ -122,6 +127,8 @@ SLEEPERS = {
     "solar": (ratio(50), {1: 100}),
     "sonar": (range_cm(50), {1: 100}),
     "line": (ratio(50, 50, 50), {1: 100, 2: 100, 3: 100}),
+    # Forward Education too, and the same assumption.
+    "ph": (acidity(7), {1: 100}),
     # The same assumption: on the bench the real one goes silent (micropython-steami-lib#866).
     "ultrasonic": (range_cm(50), {1: 100}),
 }
@@ -170,6 +177,8 @@ KINDS = {
     "touch": (19, (BUTTON,), 1064434129, _sensor(1, b"\x00\x00", _BUTTON_EXTRA)),
     "lights": (20, (0x1609D4F0,), 1054009247, _RING),
     "line": (21, (0x126C4CB2,) * 3, 1000568338, _LINE),
+    # pH Sensor (Forward Education): service and product id of the catalog.
+    "ph": (22, (0x1E9778C5,), 931094303, _sleeper(1, b"\x00\x00")),
 }
 
 
