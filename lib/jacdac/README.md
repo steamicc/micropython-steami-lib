@@ -160,14 +160,27 @@ it has one), `device_id()` and `release()` (the object gives its module back, se
   lets its arm go. At the next call of one of the object's methods (any of them, `is_connected()`
   too), the library writes it again:
   - `RgbRing` and `RgbStrip`: the brightness and the LED current cap, then the image last shown
-    by `fill()`, `clear()` or `show()`, not the pixels changed by `set_pixel()` since. The image
-    follows the object to another module with the same number of LEDs.
-  - `Servo`: the last angle, then the power of the output. Only on the module that got that angle:
-    the arm of a module plugged in its place does not move before the next `set_angle()`.
+    by `fill()`, `clear()` or `show()`, not the pixels changed by `set_pixel()` since. The pixels
+    wait for the cap to be acknowledged. The image follows the object to another module only if
+    it has the same number of LEDs.
+  - `Servo`: the last angle, then the power of the output. Only on the module that got that angle,
+    also when it was unplugged and plugged back: the arm of a module plugged in its place does
+    not move before the next `set_angle()`.
+  - `fill()`, `clear()`, `show()` and `set_angle()` send the new image or angle alone, without
+    the old one first. Any other method called first after the restart, `set_pixel()` too, writes
+    the old one: a program that calls `set_pixel()` then `show()` sends the old image, then the
+    new one.
+  - A new image or angle asked while the module is unplugged is lost, and the old one is
+    forgotten: nothing is written when the module comes back, until the next `fill()`, `show()`
+    or `set_angle()`.
+  - An image or an angle that the module does not acknowledge is written again at the next call.
   - `release()` forgets the image and the angle.
+  - Two objects on the same module each write their own image or angle again, at their own next
+    call: the module gets the one of the object called last, not the last one asked.
 
   Nothing is written while the program does not call the object: a ring filled once stays dark
-  after a restart until its next call.
+  after a restart until its next call. The image goes back at each restart, as often as the
+  module restarts and the program calls the object.
 - `Relay.is_on()` reads the module. A relay that restarts opens its contact, and the library never
   closes it again by itself: that would switch on a pump or a lamp that nobody asked for at that
   time. The program closes it again if it needs to. KittenBot gives 5 V and 1 A at most for the
