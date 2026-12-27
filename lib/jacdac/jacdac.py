@@ -242,14 +242,21 @@ class Bus:
                     who._idle = owner  # by whom: an object may listen to several services
         heard[owner] = handler
 
-    def unsubscribe(self, device_id: bytes, service_index: int, who: object) -> None:
-        """Take away what `who` subscribed: an owner, or a handler without owner."""
+    def unsubscribe(
+        self, device_id: bytes, service_index: int, who: object, late: bool = False
+    ) -> None:
+        """Take away what `who` subscribed: an owner, or a handler without owner.
+
+        `late`: the next listener must not hear the late copies of the last event.
+        """
         key = (device_id, service_index)
         heard = self._handlers.get(key, {})
         heard.pop(who, None)
         if not heard:  # the last one: the event counter goes too
             self._handlers.pop(key, None)
-            self._counters.pop(key, None)
+            last = self._counters.pop(key, None)
+            if late and last:  # kept as after a restart: only its copies are dropped
+                self._counters[key] = (last[0] & 0x7FFF, last[1])
 
     def start(self) -> None:
         self.broadcast(CONTROL, 0x0000)
@@ -357,10 +364,12 @@ class Bus:
                     if d.id not in self._holders.values():
                         free.append(d)
             lost = module._bound_once
-            if free and (lost or key[1] < len(candidates)):
+            if free and (lost or 0 <= key[1] < len(candidates)):  # chosen and released: none
                 pick = free[0]  # lost, or its own one is held: any free one
                 if not lost and candidates[key[1]] in free:
                     pick = candidates[key[1]]
+                if module._device in free:  # given back by another object of the number
+                    pick = module._device
                 self._holders[key] = pick.id  # the only one of the key: the old module is free
         return pick
 
@@ -490,8 +499,15 @@ class Module:
     def _configure(self):
         pass
 
-    def _unbound(self):
+    def _unbound(self, forget=False):
         pass
+
+    def release(self) -> None:
+        """Give the module back: free at once, and nothing it told is kept."""
+        get_bus()._holders.pop((type(self), self._number), None)
+        self._device = None
+        self._bound_once = False  # a number binds as a new object, a chosen one never
+        self._unbound(True)
 
     def is_connected(self) -> bool:
         return self._bind()

@@ -56,7 +56,8 @@ folder also run as they are (`mpremote mount lib/jacdac run main.py`), compiled 
 | `RotaryButton`, `KeycapButton`, `RgbRing` | Dial Button, Touch Sensor, LED Lights (Climate Action Kit) | as for the kit A |
 
 Every module class also has `is_connected()`, `identify()` (the module blinks its status LED, if
-it has one) and `device_id()`. `jacdac.devices()` prints the modules on the bus.
+it has one), `device_id()` and `release()` (the object gives its module back, see below).
+`jacdac.devices()` prints the modules on the bus.
 
 - Button presses are heard in the background from the first call of one of the object's methods
   on, as with the board's own `Buttons`: `was_pressed()` and `was_released()` are true once per
@@ -170,9 +171,23 @@ it has one) and `device_id()`. `jacdac.devices()` prints the modules on the bus.
   bus (J04); `choose(text, timeout_ms=10000)` gives up after the delay, and the object then
   behaves as a missing module.
   A module chosen by `choose()` stays held by its object, even when the program drops that
-  object: calling `choose()` again for the same kind (in a loop that starts a game again,
-  say) needs another free module, and waits (J04) when there is none. Call it once per
-  object, at the start of the program.
+  object. `release()` gives it back: the module is free at once for another object or another
+  `choose()`. A game that one button starts again for each player:
+
+  ```python
+  button = KeycapButton.choose("Press your button")
+  while True:
+      play(button)
+      button.release()
+      button = KeycapButton.choose("Next player")
+  ```
+- Every object has `release()`. It stops listening to its module and forgets what the module
+  told it (presses, magnet, gestures, overload). Afterwards an object made with a number takes
+  its module again at its next call, as a new object would; an object made by `choose()` stays
+  without module (J01). `release()` on an object that has no module does nothing. When two
+  objects share a module (same number) and one releases it, the other one takes it again at its
+  next call, unless another object or `choose()` took it meanwhile. A ring that is released
+  keeps its part of the LED current as long as it is plugged in.
 
 ## Missing module
 

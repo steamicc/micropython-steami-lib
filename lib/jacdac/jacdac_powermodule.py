@@ -19,6 +19,7 @@ class PowerService(Service):
 class PowerModule(Module):
     _SERVICES = (PowerService,)
     _NAME = "Power module"
+    _heard = ()
     _overloaded = False
 
     def __init__(self) -> None:
@@ -28,6 +29,12 @@ class PowerModule(Module):
         # (device id, service index) of the channels listened to. Emptied when the
         # bus took the listeners of a channel away: the object subscribes again.
         self._heard = []
+
+    def _unbound(self, forget=False):
+        for key in self._heard:
+            get_bus().unsubscribe(*key, self, forget)
+        if forget:  # release()
+            self._overloaded = False
 
     def _tell_ignored(self, bus):
         pass  # the other devices are the other channels

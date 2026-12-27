@@ -32,17 +32,17 @@ class MagnetSensor(Module):
         service = self._services[0]
         key = (service._device.id, service._index)
         if key != self._heard:  # else keep the counter: late copies of an event
-            if self._heard:  # from another module: what it told is not for this one
-                self._came = False
-            self._unbound()
+            self._unbound(self._heard)  # from another module: what it told is not for this one
             self._heard = key
         self._state = None
         get_bus().subscribe(key[0], key[1], self._event, self)
 
-    def _unbound(self):
+    def _unbound(self, forget=False):
         if self._heard is not None:
-            get_bus().unsubscribe(*self._heard, self)
+            get_bus().unsubscribe(*self._heard, self, forget)
             self._heard = None
+        if forget:  # release(), or another module
+            self._came = False
 
     def _event(self, code, payload):
         if code == 0x01:  # active
