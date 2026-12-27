@@ -354,17 +354,34 @@ services and its restart counter.
   - a set of the program that the module acknowledges takes its slot off those due, so the call
     that configures a module again leaves nothing to the background, and a new image or angle
     is never followed by the old one (the frame is built from the slot when it leaves);
-  - a module gets nothing for 2 s after the last of these frames, even if it restarts in the
-    middle of them: one that restarts because of them (a strip without the Power module) does
-    so every 2 s, not at the rate of the ticks;
-  - `release()`, and a new image or angle asked while the module is away, empty the slots after
-    the `None` of `_AGAIN` (image, angle), not the settings; an object that goes to another
-    module drops all that is kept for the first one, and so does the sharing of the LED budget
-    for a ring that is gone, whose cap would be stale;
-  - the key is the device: a module plugged in the place of another gets nothing unasked.
+  - a replay begins 50 ms at the earliest after the announce of the restart was read (a module
+    may not listen right after it), and 2 s after the last replayed frame. A module that
+    restarts within the 2 s, even in the middle of a replay, gets the whole of it later, from
+    the first slot: a plug that bounces does not leave a ring dark, and no tail goes alone;
+  - three replays in a row at most for a (device, service) without a set of the program to
+    that service in between; then the slots due are dropped and the next call of the object
+    writes. A module that restarts because of these frames (a strip without the Power module)
+    stops after three tries, also once the program is over;
+  - a command listed after the `None` of `_AGAIN` leaves only if the command before it in the
+    list has a payload: no pixels without the cap, no power without the angle;
+  - before each frame, the device must be on the bus with the class of the service at that
+    index; otherwise the entry is dropped. A set to a service whose device is gone, or
+    restarted since the service was made, is kept if an entry exists and is not sent: the
+    brightness asked while a ring is away is the one replayed;
+  - a new image or angle asked while the module is away empties the slot right after the `None`
+    of `_AGAIN` (image, angle), not the settings, and not the power of a servo, which goes back
+    after each angle. `release()` drops the whole entry and the service of the object keeps
+    nothing more (the cap that the sharing still writes to a released ring is not kept). An
+    object that goes to another module drops all that is kept for the first one, and so does
+    the sharing of the LED budget for a ring that is gone, whose cap would be stale;
+  - the key is the device and the service index, not the object: two objects on one service
+    leave one entry, and a module plugged in the place of another gets nothing unasked. An
+    object dropped without `release()` leaves its entry: nothing tells the bus.
   The call that follows a restart still writes everything, acknowledged: it cannot know that
   the background frames arrived. To be checked on the bench: whether a module takes a write
-  right after its first announce, and the restarts counted with and without these frames.
+  50 ms after its first announce, and the restarts counted with and without these frames. A
+  replayed frame that is lost is not seen: the frames after it still leave (pixels after a cap
+  that did not arrive), until the next call of the object.
 - **Names.** `jacdac.devices()` reads the product identifier (control register 0x181) of each
   device once, caches it, and prints the module names ("RGB Ring", "Slider"…) from a small table
   built from `devices/kittenbot/*.json`; unknown identifiers are printed as numbers with their

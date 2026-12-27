@@ -172,8 +172,10 @@ it has one), `device_id()` and `release()` (the object gives its module back, se
   once lights up again though the program sleeps or never calls it again.
   - `RgbRing` and `RgbStrip`: the brightness and the LED current cap, then the image last shown
     by `fill()`, `clear()` or `show()`, not the pixels changed by `set_pixel()` since. A strip
-    gets its length first, if the library had to write it. The cap is the current part of the
-    module: with a second ring on the bus since the image was shown, half of the budget.
+    gets its length first, only if a call of the program had to write it (the module held
+    another one). The brightness is the last one asked, also by a `set_brightness()` called
+    while the module was unplugged. The cap is the current part of the module: with a second
+    ring on the bus since the image was shown, half of the budget.
   - `Servo`: the last angle, then the power of the output, for each output.
   - The sensors of the kit B (and those of the Climate Action Kit): woken, so that a gesture made
     before the next call of the program is heard.
@@ -183,17 +185,33 @@ it has one), `device_id()` and `release()` (the object gives its module back, se
     next `set_angle()`. Once the object went to another module, the first one gets nothing more.
   - A ring plugged back after the program called another ring meanwhile waits for the next call
     of its object: its part of the LED current changed while it was away.
-  - One frame every 50 ms, between two exchanges of the program, in the order they were first
-    written: the cap before the pixels, the angle before the power. These frames ask for no
-    acknowledgement: one that is lost is not sent again before the next call of the object.
+  - One frame every 50 ms, the first one 50 ms at the earliest after the library read that the
+    module restarted, in the order they were first written: the cap before the pixels, the angle
+    before the power. The pixels never leave without the cap before them, nor the power without
+    the angle. These frames ask for no acknowledgement: one that is lost is not sent again
+    before the next call of the object.
+  - Between two exchanges of the program: never inside a frame, nor while an answer is awaited.
+    A method that makes several exchanges (the first call after a restart, the wake-up of a
+    sensor) may see one of these frames, for another module, leave between two of them.
+  - Before each frame the library checks that the module is on the bus, with the same service
+    at the same place. If not, it forgets what it kept for it: the next call of the object
+    writes.
   - At most once every 2 s for a module. One that restarts again within that time, even in the
-    middle of these frames, gets them once the 2 s are over: a strip that restarts because its
-    image takes too much current then does so every 2 s, not without end; plug the Power module.
-  - `release()` forgets the image and the angle, and so does a new image or angle asked while the
-    module is unplugged: that one is lost, and nothing is shown or moved when the module comes
-    back, until the next `fill()`, `show()` or `set_angle()`. A ring still gets its brightness and
-    its cap.
-  - Two objects on the same module: the module gets the image or the angle asked last.
+    middle of these frames, gets them all, from the first one, once the 2 s are over: a ring
+    whose plug bounces does not stay dark.
+  - Three times in a row at most. After three, the library waits for a call of the program that
+    writes to the module (any method of its object, after a restart), and counts again from
+    there. A strip that restarts because its image takes too much current is thus tried three
+    times, 2 s apart, also once the program is over, then left dark: plug the Power module.
+  - `release()` forgets all that was kept for the module of the object, settings too: nothing
+    more is written to it by itself, and a sensor is not woken. An object dropped without
+    `release()` (the local variable of a function that returned) still has its module written
+    again: the library keeps what was written, by module, and not the objects.
+  - A new image or angle asked while the module is unplugged is lost, and the old one is
+    forgotten: nothing is shown or moved when the module comes back, until the next `fill()`,
+    `show()` or `set_angle()`. A ring still gets its brightness and its cap.
+  - Two objects on the same module: one state is kept for it. The module gets the image or the
+    angle asked last, once.
   - It goes on once the program is over, as long as the board is not reset (Ctrl-D, or the RESET
     button): a ring unplugged then lights up again when plugged back, a servo goes back to its
     angle. `clear()` or `release()` at the end of the program avoid it.
@@ -216,8 +234,9 @@ it has one), `device_id()` and `release()` (the object gives its module back, se
   On a board whose port has no background task, only the next call writes.
 - `Relay.is_on()` reads the module. A relay that restarts opens its contact, and the library never
   closes it again by itself, in the background or at the next call: that would switch on a pump
-  or a lamp that nobody asked for at that time, maybe once the program is over. The program closes it again if it needs to. KittenBot gives 5 V and 1 A at most for the
-  contact: never the mains.
+  or a lamp that nobody asked for at that time, maybe once the program is over. The program
+  closes it again if it needs to. KittenBot gives 5 V and 1 A at most for the contact: never the
+  mains.
 - `Haptic.vibrate()` does not wait for the end of the vibration. A vibration cut by a restart of
   the module is never played again.
 - The Servo module drives two servos: `Servo(output=1)` and `Servo(output=2)`, one object each.
