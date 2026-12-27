@@ -62,6 +62,7 @@ class Servo(Module):
             return
         servo = self._services[0]
         self._angle = (self._device.id, degrees)
-        servo.set_angle(degrees)
+        if not servo.set_angle(degrees):
+            self._configured = False  # not acknowledged: set again at the next call
         if not self._enabled:  # after the angle: the arm goes straight to it
             self._enabled = servo.set_enabled(True)

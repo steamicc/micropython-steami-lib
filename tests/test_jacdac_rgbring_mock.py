@@ -259,6 +259,8 @@ def test_wrong_colour_shape_is_ignored_mock(jd, line):
 
 
 def _restart(line, fake):
+    fake.restarts = 5  # a real restart each time: the counter climbs, then falls
+    line.announce_all()
     fake.writes.clear()
     fake.restarts = 1
     line.announce_all()
@@ -313,10 +315,42 @@ def test_a_new_image_after_a_restart_is_sent_alone_mock(jd, line):
     _restart(line, fake)
     ring.fill((255, 0, 0))  # no flash of the old image first
     assert _pixels(fake) == [bytes([255, 0, 0] * 8)]
+    ring.set_pixel(0, (0, 255, 0))
+    _restart(line, fake)
+    ring.show()  # the same for show() as the first call
+    assert _pixels(fake) == [bytes([0, 255, 0] + [255, 0, 0] * 7)]
+
+
+def test_set_pixel_after_a_restart_shows_the_old_image_first_mock(jd, line):
+    # Accepted: set_pixel() as the first call replays, then show() sends the new image.
+    fake = _ring(restarts=5)
+    line.plug(fake)
+    ring = jd.RgbRing()
+    ring.fill((255, 0, 0))
     _restart(line, fake)
     ring.set_pixel(0, (0, 255, 0))
+    assert _pixels(fake) == [bytes([255, 0, 0] * 8)]
     ring.show()
-    assert _pixels(fake) == [bytes([0, 255, 0] + [255, 0, 0] * 7)]
+    assert _pixels(fake) == [bytes([255, 0, 0] * 8), bytes([0, 255, 0] + [255, 0, 0] * 7)]
+
+
+def test_a_new_image_asked_without_the_module_forgets_the_old_one_mock(jd, line):
+    fake = _ring()
+    line.plug(fake)
+    for ask in ("fill", "show"):
+        ring = jd.RgbRing()
+        ring.fill((0, 0, 255))
+        line.unplug(fake)
+        line.clock.advance(2_001_000)
+        if ask == "fill":
+            ring.fill((255, 0, 0))  # lost: no module
+        else:
+            ring.show()
+        fake.writes.clear()
+        line.plug(fake)
+        assert ring.num_pixels() == 8
+        assert _pixels(fake) == []  # nothing stale comes back
+        ring.release()
 
 
 def test_image_waits_for_the_power_cap_mock(jd, line):
@@ -335,28 +369,63 @@ def test_image_waits_for_the_power_cap_mock(jd, line):
     assert fake.writes.index((1, 0x07, (60).to_bytes(2, "little"))) < len(fake.writes) - 1
 
 
-class _DeafToPixels(FakeJacdacDevice):
-    """A ring that takes its pixels without the acknowledgement asked."""
+class _Deaf(FakeJacdacDevice):
+    """A ring that takes the writes of one register without the acknowledgement asked."""
 
-    deaf = False
+    deaf = 0  # the register, 0 for none
 
     def handle(self, data):
         out = super().handle(data)
-        return [] if self.deaf and data[14] | data[15] << 8 == 0x2002 else out
+        return [] if self.deaf and data[14] | data[15] << 8 == 0x2000 | self.deaf else out
 
 
-def test_unacked_image_is_sent_again_mock(jd, line):
-    fake = _DeafToPixels("943aa9036cc36b98", [LED], {0x182: b"\x08\x00"}, restarts=5)
+def _deaf_ring():
+    return _Deaf("943aa9036cc36b98", [LED], {0x182: b"\x08\x00"}, restarts=5)
+
+
+def test_image_waits_for_an_acknowledged_power_cap_mock(jd, line):
+    fake = _deaf_ring()
     line.plug(fake)
     ring = jd.RgbRing()
     ring.fill((0, 0, 255))
     _restart(line, fake)
-    fake.deaf = True
+    fake.deaf = 0x07  # the brightness is acknowledged, the cap alone is not
     ring.num_pixels()
-    fake.deaf = False
+    assert (1, 0x01, bytes([26])) in fake.writes
+    assert _pixels(fake) == []
+    fake.deaf = 0
+    ring.num_pixels()
+    assert _pixels(fake) == [bytes([0, 0, 255] * 8)]
+
+
+def test_unacked_image_is_sent_again_mock(jd, line):
+    fake = _deaf_ring()
+    line.plug(fake)
+    ring = jd.RgbRing()
+    ring.fill((0, 0, 255))
+    _restart(line, fake)
+    fake.deaf = 0x02
+    ring.num_pixels()
+    fake.deaf = 0
     fake.writes.clear()
     ring.num_pixels()
     assert _pixels(fake) == [bytes([0, 0, 255] * 8)]
+    ring.num_pixels()
+    assert len(_pixels(fake)) == 1
+
+
+def test_unacked_new_image_after_a_restart_is_sent_again_mock(jd, line):
+    fake = _deaf_ring()
+    line.plug(fake)
+    ring = jd.RgbRing()
+    ring.fill((0, 0, 255))
+    _restart(line, fake)
+    fake.deaf = 0x02
+    ring.fill((255, 0, 0))  # the ring just restarted does not acknowledge it
+    fake.deaf = 0
+    fake.writes.clear()
+    ring.num_pixels()
+    assert _pixels(fake) == [bytes([255, 0, 0] * 8)]  # not left dark and configured
     ring.num_pixels()
     assert len(_pixels(fake)) == 1
 

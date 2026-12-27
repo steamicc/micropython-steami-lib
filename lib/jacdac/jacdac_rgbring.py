@@ -72,7 +72,8 @@ class RgbRing(Module):
 
     def _send(self):
         self._shown = bytes(self._buffer)
-        self._services[0].set_pixels(self._shown)
+        if not self._services[0].set_pixels(self._shown):
+            self._configured = False  # not acknowledged: sent again at the next call
 
     def _ready(self):
         if not self._bind():

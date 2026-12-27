@@ -33,6 +33,8 @@ def _servo(outputs=2, id_hex="a2b2c3d4e5f60718", **kwargs):
 
 
 def _restart(line, fake):
+    fake.restarts = 5  # a real restart each time: the counter climbs, then falls
+    line.announce_all()
     fake.writes.clear()
     fake.restarts = 1
     line.announce_all()
@@ -146,6 +148,7 @@ def test_hint_without_the_power_module_mock(jd, line, capsys):
 
 
 ANGLE_30 = (1, 0x02, b"\x00\x00\x1e\x00")
+ANGLE_90 = (1, 0x02, b"\x00\x00\x5a\x00")
 ON = (1, 0x01, b"\x01")
 
 
@@ -208,6 +211,36 @@ def test_unacked_angle_is_set_again_mock(jd, line):
     fake.writes.clear()
     servo.is_connected()
     assert fake.writes == [ANGLE_30, ON]
+
+
+def test_unacked_new_angle_after_a_restart_is_set_again_mock(jd, line):
+    fake = _servo(restarts=5)
+    line.plug(fake)
+    servo = jd.Servo()
+    servo.set_angle(30)
+    _restart(line, fake)
+    fake.acks = False
+    servo.set_angle(90)  # the module just restarted does not acknowledge it
+    fake.acks = True
+    fake.writes.clear()
+    servo.is_connected()
+    assert fake.writes == [ANGLE_90, ON]  # not left configured with its output off
+    servo.is_connected()
+    assert fake.writes == [ANGLE_90, ON]
+
+
+def test_a_new_angle_asked_without_the_module_forgets_the_old_one_mock(jd, line):
+    fake = _servo()
+    line.plug(fake)
+    servo = jd.Servo()
+    servo.set_angle(30)
+    line.unplug(fake)
+    line.clock.advance(2_001_000)
+    servo.set_angle(90)  # lost: no module
+    fake.writes.clear()
+    line.plug(fake)
+    assert servo.is_connected()
+    assert fake.writes == []  # the arm does not go to an angle already replaced
 
 
 def test_release_forgets_the_angle_mock(jd, line):
