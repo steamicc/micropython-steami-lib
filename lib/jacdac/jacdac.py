@@ -226,18 +226,20 @@ class Bus:
         tells that it is dropped, and the board must not keep those made in a loop. So
         when a new owner comes to four listeners or more, those that made no call since
         the last time are taken away, and the others are marked: a call takes the mark
-        off. Eight listeners at most. An owner taken away though still in use subscribes
-        again at its next call. A handler without owner stays until it is unsubscribed.
+        off. The mark `_idle` is the new owner, which may come to several services of
+        one object. Eight listeners at most. An owner taken away though still in use
+        (`_configured` set to False) subscribes again at its next call. A handler
+        without owner stays until it is unsubscribed.
         """
         heard = self._handlers.setdefault((device_id, service_index), {})
         owner = owner or handler
         if len(heard) > 3 and owner not in heard:
             for who in list(heard):
                 if who is not heard[who]:  # an object: a function takes no mark
-                    if who._idle or len(heard) > 7:
+                    if getattr(who, "_idle", False) not in (False, owner) or len(heard) > 7:
                         del heard[who]
                         who._configured = False
-                    who._idle = True
+                    who._idle = owner  # by whom: an object may listen to several services
         heard[owner] = handler
 
     def unsubscribe(self, device_id: bytes, service_index: int, who: object) -> None:

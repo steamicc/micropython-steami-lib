@@ -506,7 +506,7 @@ def test_a_new_listener_takes_away_those_that_made_no_call_mock(bus, line):
     assert [listener._idle for listener in listeners] == [False] * 4
     fifth, sixth = Listener(), Listener()
     bus.subscribe(fake.id, 1, fifth._event, fifth)
-    assert [listener._idle for listener in listeners] == [True] * 4  # marked, and kept
+    assert [listener._idle for listener in listeners] == [fifth] * 4  # marked by it, and kept
     assert _heard_by(bus, fake) == {kept, silent, dropped, last, fifth}
     line.inject(fake.event(1, 0x01))
     bus.poll()
@@ -539,6 +539,28 @@ def test_a_handler_without_owner_is_never_taken_away_mock(bus, line):
     line.inject(fake.event(1, 0x01))
     bus.poll()
     assert plain.codes == [0x01]
+    assert len(bus._handlers[(fake.id, 1)]) <= 5
+
+
+def test_an_owner_that_is_no_module_object_is_taken_away_as_well_mock(bus, line):
+    # Any object may own a handler: it carries no mark before the bus gives it one.
+    class Bare:
+        def __init__(self):
+            self.codes = []
+
+        def event(self, code, payload):
+            self.codes.append(code)
+
+    fake = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263])
+    _plugged(bus, line, fake)
+    owners = [Bare() for _ in range(9)]
+    for owner in owners:
+        bus.subscribe(fake.id, 1, owner.event, owner)
+    line.inject(fake.event(1, 0x01))
+    bus.poll()
+    assert owners[-1].codes == [0x01]
+    assert owners[0].codes == []  # made no call: taken away, and told so
+    assert owners[0]._configured is False
     assert len(bus._handlers[(fake.id, 1)]) <= 5
 
 

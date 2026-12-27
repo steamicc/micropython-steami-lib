@@ -133,3 +133,21 @@ def test_objects_made_in_a_loop_are_not_kept_mock(jd, line):
     assert power.was_overloaded() is False  # still in use: it listens again
     line.emit(fake, 1, CHANGED, bytes((OVERLOAD,)))
     assert power.was_overloaded() is True
+
+
+def test_a_kept_object_hears_both_channels_beside_those_of_a_helper_mock(jd, line):
+    # The object listens to two tables, one per channel: a mark for the two of them
+    # took it away from the second one, though it made a call at every turn.
+    fakes = _power(), _power(id_hex="622078af1513fdd4")
+    for fake in fakes:
+        line.plug(fake)
+    power = jd.PowerModule()
+    assert power.was_overloaded() is False
+    heard = []
+    for _ in range(12):
+        assert jd.PowerModule().status() == "POWERING"  # in a helper: dropped at once
+        line.emit(fakes[1], 1, CHANGED, bytes((OVERLOAD,)))
+        heard.append(power.was_overloaded())
+        for fake in fakes:
+            assert len(jd._bus._handlers[(fake.id, 1)]) <= 8
+    assert heard == [True] * 12
