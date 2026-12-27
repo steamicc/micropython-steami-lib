@@ -88,14 +88,15 @@ refuse an invalid one.
 
 The config zone is flash: `save()` has to erase it before writing the new
 JSON, so a write that fails after the erase leaves the zone empty or
-partial. Every check that can fail without touching the zone (config zone,
-size) runs before the erase. On failure `save()` raises
+partial. Every check that can fail without touching the zone (values, size,
+config zone) runs before the erase. On failure `save()` raises
 `SteamiConfigSaveError`, an `OSError`:
 
 | `reason` | Message | `zone_may_be_empty` |
 | -------- | ------- | ------------------- |
 | `NO_CONFIG_ZONE` | no DAPLink config zone, nothing written | `False` |
 | `TOO_LARGE` | the settings do not fit in the config zone, nothing written | `False` |
+| `INVALID_VALUE` | a calibration is not a valid number, nothing written (NaN, infinite, or 2^31 and more) | `False` |
 | `ERASE_FAILED` | the erase of the config zone failed, the zone may be partly erased | `True` |
 | `WRITE_FAILED` | the write failed after the erase, the config zone is empty or partial | `True` |
 

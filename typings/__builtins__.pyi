@@ -344,9 +344,10 @@ SteamiConfigSensor: TypeAlias = Literal[
     "lis2mdl", "ism330dl", "bme280", "wsen_hids", "wsen_pads", "hts221"
 ]
 SteamiConfigSaveReason: TypeAlias = Annotated[
-    Literal["no_config_zone", "too_large", "erase_failed", "write_failed"],
+    Literal["no_config_zone", "too_large", "invalid_value", "erase_failed", "write_failed"],
     "steami_config.SteamiConfigSaveError.NO_CONFIG_ZONE",
     "steami_config.SteamiConfigSaveError.TOO_LARGE",
+    "steami_config.SteamiConfigSaveError.INVALID_VALUE",
     "steami_config.SteamiConfigSaveError.ERASE_FAILED",
     "steami_config.SteamiConfigSaveError.WRITE_FAILED",
 ]
