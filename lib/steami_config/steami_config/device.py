@@ -20,6 +20,21 @@ _KEY_SENSORS = {v: k for k, v in _SENSOR_KEYS.items()}
 # be shorter, as in the Arduino library.
 _CONFIG_SIZE = 1024
 
+# A float of the config zone is below 2^31, as in the Arduino library.
+_FLOAT_LIMIT = 2147483648.0
+
+
+def _is_storable(value: object) -> bool:
+    """False for NaN, an infinite float, or 2^31 and more, alone or in a dict.
+
+    No calibration has such a value, and the config zone cannot hold it: its
+    text is not valid JSON, or the Arduino library cannot write it.
+    """
+    if isinstance(value, dict):
+        return all(_is_storable(v) for v in value.values())
+    # Every comparison with NaN is False.
+    return not isinstance(value, float) or abs(value) < _FLOAT_LIMIT
+
 
 class SteamiConfigSaveError(OSError):
     """Raised by ``SteamiConfig.save()``: ``reason`` says why.
@@ -32,12 +47,14 @@ class SteamiConfigSaveError(OSError):
 
     NO_CONFIG_ZONE = "no_config_zone"
     TOO_LARGE = "too_large"
+    INVALID_VALUE = "invalid_value"
     ERASE_FAILED = "erase_failed"
     WRITE_FAILED = "write_failed"
 
     _TEXTS = {
         NO_CONFIG_ZONE: "no DAPLink config zone, nothing written",
         TOO_LARGE: "the settings do not fit in the config zone, nothing written",
+        INVALID_VALUE: "a calibration is not a valid number, nothing written",
         ERASE_FAILED: "the erase of the config zone failed, the zone may be partly erased",
         WRITE_FAILED: "the write failed after the erase, the config zone is empty or partial",
     }
@@ -111,10 +128,12 @@ class SteamiConfig(object):
     def save(self) -> None:
         """Erase the config zone, then write the current compact JSON.
 
-        Every check that can fail without touching the zone (config zone,
-        size) runs before the erase. Raises ``SteamiConfigSaveError`` (an
+        Every check that can fail without touching the zone (values, size,
+        config zone) runs before the erase. Raises ``SteamiConfigSaveError`` (an
         ``OSError``) with the reason on failure.
         """
+        if not _is_storable(self._data):
+            raise SteamiConfigSaveError(SteamiConfigSaveError.INVALID_VALUE)
         data = json.dumps(self._data, separators=(",", ":")).encode()
         if len(data) >= _CONFIG_SIZE:
             raise SteamiConfigSaveError(SteamiConfigSaveError.TOO_LARGE)

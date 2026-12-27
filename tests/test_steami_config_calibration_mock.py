@@ -21,6 +21,7 @@ ERASE_TEXT = "the erase of the config zone failed, the zone may be partly erased
 WRITE_TEXT = "the write failed after the erase, the config zone is empty or partial"
 NO_ZONE_TEXT = "no DAPLink config zone, nothing written"
 TOO_LARGE_TEXT = "the settings do not fit in the config zone, nothing written"
+INVALID_TEXT = "a calibration is not a valid number, nothing written"
 
 
 class FakeBridge:
@@ -115,6 +116,41 @@ def test_mock_save_too_large_is_refused_before_the_erase(cfg):
     assert str(err.value) == TOO_LARGE_TEXT
     assert bridge.clears == 0
     assert bridge.config == b'{"bc":1}'  # the stored settings are kept
+
+
+SETTERS = {
+    "temperature_gain": lambda config, bad: config.set_temperature_calibration("bme280", gain=bad),
+    "temperature_offset": lambda config, bad: config.set_temperature_calibration("bme280", offset=bad),
+    "hard_iron": lambda config, bad: config.set_magnetometer_calibration(hard_iron_z=bad),
+    "soft_iron": lambda config, bad: config.set_magnetometer_calibration(soft_iron_x=bad),
+    "accelerometer": lambda config, bad: config.set_accelerometer_calibration(oy=bad),
+    "microphone": lambda config, bad: config.set_microphone_calibration(bad),
+}
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf"), 2.0**31, -(2.0**31)])
+@pytest.mark.parametrize("setter", SETTERS)
+def test_mock_save_refuses_a_calibration_that_is_not_storable(cfg, setter, bad):
+    bridge = FakeBridge(b'{"bc":1}')
+    config = cfg.SteamiConfig(bridge)
+    config.load()
+    SETTERS[setter](config, bad)
+    with pytest.raises(cfg.SteamiConfigSaveError) as err:
+        config.save()
+    assert err.value.reason == cfg.SteamiConfigSaveError.INVALID_VALUE
+    assert err.value.zone_may_be_empty is False
+    assert str(err.value) == INVALID_TEXT
+    assert bridge.clears == 0
+    assert bridge.config == b'{"bc":1}'  # the stored settings are kept
+
+
+@pytest.mark.parametrize("value", [2147483520.0, -2147483520.0, 0.0, 1])
+def test_mock_save_accepts_every_other_calibration(cfg, value):
+    bridge = FakeBridge()
+    config = cfg.SteamiConfig(bridge)
+    config.set_microphone_calibration(value)
+    config.save()
+    assert stored(bridge) == {"mi": {"o": value}}
 
 
 def test_mock_save_reports_a_failed_erase(cfg):
