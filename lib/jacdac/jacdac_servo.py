@@ -42,7 +42,7 @@ class Servo(Module):
         else:
             servo = self._services[0]
             servo._index = found[self._output - 1]
-            angle = self._asked
+            angle = self._ask()  # not the angle of an object that another one replaced
             if angle:
                 if angle[0] != self._device.id:
                     self._asked = None  # another module: its arm is not moved unasked
@@ -57,7 +57,7 @@ class Servo(Module):
         if not self._bind() or not self._services:
             return
         servo = self._services[0]
-        self._asked = (self._device.id, degrees)  # set again after a restart, there only
+        self._ask((self._device.id, degrees))  # set again after a restart, there only
         if not servo.set_angle(degrees):
             self._configured = False  # not acknowledged: set again at the next call
         elif not self._enabled:  # after the angle: the arm goes straight to it

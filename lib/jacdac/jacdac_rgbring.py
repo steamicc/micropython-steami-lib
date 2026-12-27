@@ -61,14 +61,14 @@ class RgbRing(Module):
         _rings[self._device.id] = led  # a new or restarted ring: write the cap again
         _share()
         ok = ok and hasattr(led, "cap")  # the cap before the pixels: never lit without it
-        shown = self._asked
+        shown = self._ask()  # not the image of an object that another one replaced
         if ok and shown and len(shown) == 3 * count:
             ok = led.set_pixels(shown)
         return ok
 
     def _send(self):
-        self._asked = bytes(self._buffer)  # the image shown: goes back after a restart
-        if not self._services[0].set_pixels(self._asked):
+        # The image shown: goes back after a restart.
+        if not self._services[0].set_pixels(self._ask(bytes(self._buffer))):
             self._configured = False  # not acknowledged: sent again at the next call
 
     def _ready(self):
@@ -111,7 +111,8 @@ class RgbRing(Module):
         self._brightness = _byte(min(100, max(0, percent)) * 255 / 100)
         self._ready()
         for led in self._services:  # without the ring too: kept for its return
-            led.set_brightness(self._brightness)
+            if led._AGAIN:  # but nothing to a ring released, or left by the sharing
+                led.set_brightness(self._brightness)
 
 
 def _share():
