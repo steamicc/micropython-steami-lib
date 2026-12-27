@@ -339,6 +339,32 @@ services and its restart counter.
 - **Restarted.** The restart counter (`flags & 0x0F`) starts at 1 and only goes up to 15; if it
   goes down, the device restarted, and the library writes again the settings it had written
   (brightness, LED current cap, streaming).
+- **Written again in the background (2026-12-27, issue #940).** Real modules restart several
+  times a minute, and a program that fills a ring once then never calls it again left it dark.
+  The bus keeps, per device and service, the last payload of the commands a service class lists
+  in `_AGAIN`, in the order of that list: data, no driver object (nothing tells that an object
+  is dropped). `LedService`: brightness, cap, then pixels; `LedStripService`: length,
+  brightness, cap, then the light program; `ServoService`: angle, then power; the sensors that
+  sleep: intensity. A relay and a vibration motor list nothing, and never will: closing a
+  contact or vibrating long after the program asked, maybe once it is over, is the dangerous
+  case. When the announce of a restart, or of a device that had gone, is read, every slot of the
+  device is due. The background callback then sends one frame per tick, the lowest slot due,
+  when it sends no announce and nothing is awaited; never with the acknowledgement flag, since
+  nothing may wait in the background. Rules:
+  - a set of the program that the module acknowledges takes its slot off those due, so the call
+    that configures a module again leaves nothing to the background, and a new image or angle
+    is never followed by the old one (the frame is built from the slot when it leaves);
+  - a module gets nothing for 2 s after the last of these frames, even if it restarts in the
+    middle of them: one that restarts because of them (a strip without the Power module) does
+    so every 2 s, not at the rate of the ticks;
+  - `release()`, and a new image or angle asked while the module is away, empty the slots after
+    the `None` of `_AGAIN` (image, angle), not the settings; an object that goes to another
+    module drops all that is kept for the first one, and so does the sharing of the LED budget
+    for a ring that is gone, whose cap would be stale;
+  - the key is the device: a module plugged in the place of another gets nothing unasked.
+  The call that follows a restart still writes everything, acknowledged: it cannot know that
+  the background frames arrived. To be checked on the bench: whether a module takes a write
+  right after its first announce, and the restarts counted with and without these frames.
 - **Names.** `jacdac.devices()` reads the product identifier (control register 0x181) of each
   device once, caches it, and prints the module names ("RGB Ring", "Slider"…) from a small table
   built from `devices/kittenbot/*.json`; unknown identifiers are printed as numbers with their

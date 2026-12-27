@@ -75,8 +75,9 @@ The contract is at the level of **frames**. A byte, a break or a pin never cross
 - `background=True` marks a frame that must not hold up the rest of the board. On the STeaMi,
   the interrupt of the serial port then stays on, and no other (micropython-steami-lib#916: an
   interrupt that runs during a frame leaves a silence in it, and modules restart on 60 µs). The
-  library gives it for its client announce, and for nothing else: a frame sent by the event
-  handler of a module, which also runs in the background, has `False`.
+  library gives it for its client announce and for what it writes again by itself to a module
+  that restarted (an image of a strip is a frame of 248 bytes), and for nothing else: a frame
+  sent by the event handler of a module, which also runs in the background, has `False`.
 - A port that turns interrupts off for a frame turns them back on whatever happens, a Ctrl-C
   included: in MicroPython, the `try` right after the call that turns them off, and no test in
   its `finally` (a pending exception is raised at a jump of the bytecode).
