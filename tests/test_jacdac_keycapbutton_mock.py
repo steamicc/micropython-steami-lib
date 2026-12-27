@@ -136,8 +136,10 @@ def test_restart_keeps_listening_mock(jd, line):
     fake.counter = 0
     line.announce_all()
     button.is_connected()
-    line.clock.advance(200_000)  # sooner, it would be a late copy of the press before (#918)
-    line.emit(fake, 1, DOWN)  # same counter value as the press before the restart
+    # Same counter and same code as the press before the restart: less than 200 ms after
+    # it, the bus takes it for a late copy, as the Arduino library does (#918).
+    line.clock.advance(200_000)
+    line.emit(fake, 1, DOWN)
     assert button.get_presses() == 1
 
 

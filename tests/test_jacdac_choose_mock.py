@@ -282,7 +282,7 @@ def test_the_listener_of_the_chosen_button_is_removed_too_mock(jd, line):
     button = jd.KeycapButton.choose("Appuie")
     key = (bytes.fromhex(A), 1)
     assert list(jd._bus._handlers[key]) == [button]
-    assert jd._bus._counters[key] == 1
+    assert jd._bus._counters[key][0] == 0x8101  # counter 1, code down
 
 
 def test_a_chosen_button_gone_before_it_binds_leaves_no_listener_mock(jd, line, clock):

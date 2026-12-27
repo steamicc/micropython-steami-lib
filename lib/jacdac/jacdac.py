@@ -96,7 +96,7 @@ class Bus:
         self._buf = bytearray(_FRAME_MAX)  # the frame being handled
         self._devices = {}
         self._handlers = {}  # (device id, service index) -> {owner: handler(code, payload)}
-        self._counters = {}  # (device id, service index) -> last event counter
+        self._counters = {}  # (device id, service index) -> (last event command, ticks_ms)
         self._wanted = None  # (device id, service index, command) of the pending get
         self._reply = None
         self._ack = None  # (device id, crc) of the pending acked set
@@ -288,17 +288,19 @@ class Bus:
                 self._acked = True
         elif command & 0x8000:
             key = (device_id, service_index)
-            counter = (command >> 8) & 0x7F
             last = self._counters.get(key)
-            if type(last) is tuple:
-                # From before a restart: a new count, but for the late copies of the
-                # last event, which leave up to 120 ms after it (issue #918).
-                if counter == last[0] and ticks_diff(ticks_ms(), last[1]) < 200:
+            if last and last[0] < 0x8000:
+                # Counted from 1 again since a restart: any event is new, but the late
+                # copies of the last one heard (same counter, same code), which leave
+                # up to 120 ms after it (issue #918).
+                if command ^ 0x8000 == last[0] and ticks_diff(ticks_ms(), last[1]) < 200:
                     return
                 last = None
             # A repeat, or a late repeat of an older event (counter behind): dropped.
-            if key in self._handlers and (last is None or 0 < (counter - last) & 0x7F < 64):
-                self._counters[key] = counter
+            if key in self._handlers and (
+                last is None or 0 < ((command >> 8) - (last[0] >> 8)) & 0x7F < 64
+            ):
+                self._counters[key] = (command, ticks_ms())
                 for handler in self._handlers[key].values():
                     handler(command & 0xFF, payload)
         elif self._wanted == (device_id, service_index, command):
@@ -311,9 +313,10 @@ class Bus:
             device = self._devices[device_id] = Device(device_id)
             for key in [k for k in self._kept if k[0] == device_id]:  # registers reset
                 del self._kept[key]
-            for key in self._counters:  # events counted from 1 again
+            for key in self._counters:  # events counted from 1 again: marked by the bit 15 off
                 if key[0] == device_id:
-                    self._counters[key] = (self._counters[key], ticks_ms())
+                    last = self._counters[key]
+                    self._counters[key] = (last[0] & 0x7FFF, last[1])
         device.restarts = restarts
         if payload != device.raw:
             device.raw = payload
