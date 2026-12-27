@@ -52,6 +52,7 @@ folder also run as they are (`mpremote mount lib/jacdac run main.py`), compiled 
 | `SolarSensor(number=0)` | Solar Sensor (Climate Action Kit) | `light_level()`: percent, 0 to 100 |
 | `SonarSensor(number=0)` | Sonar Sensor (Climate Action Kit) | `distance()`: centimetres |
 | `LineSensor(number=0)` | Line Sensor (Climate Action Kit) | `read()`: the light sent back to its three spots, in percent; `is_bright(spot)` |
+| `PhSensor(number=0)` | pH Sensor (Forward Education) | `ph()`: 7 is neutral, less is acidic, more is basic |
 | `RotaryButton`, `KeycapButton`, `RgbRing` | Dial Button, Touch Sensor, LED Lights (Climate Action Kit) | as for the kit A |
 
 Every module class also has `is_connected()`, `identify()` (the module blinks its status LED, if
@@ -87,6 +88,9 @@ it has one) and `device_id()`. `jacdac.devices()` prints the modules on the bus.
   catalog: they were not tried on the real modules yet. The percentage of `moisture()` is not a
   water content: compare it with values read in the same soil. `distance()` gives centimetres, as
   `UltrasonicSensor` does, where the MakeCode extension of the kit gives metres.
+- `PhSensor` is written from the Jacdac specification and catalog too, and was not tried on the
+  real module yet. The library does not calibrate the probe: check `ph()` in a buffer solution of
+  known pH before trusting it.
 - The library knows a module by its services. The Solar Sensor and the KittenBot Light Sensor have
   the same one, so `SolarSensor` and `LightSensor` accept both modules; likewise for `SonarSensor`
   and `UltrasonicSensor`, and for the Dial Button, the Touch Sensor and the LED Lights with the
@@ -165,7 +169,7 @@ several rings need kit B's Power module.
 The module classes are built from one class per Jacdac service (`LightLevelService`,
 `LedService`, `ButtonService`, `RotaryEncoderService`, `PotentiometerService`,
 `MagneticFieldLevelService`, `TemperatureService`, `HumidityService`, `DistanceService`,
-`SoilMoistureService`, `ReflectedLightService`, `AccelerometerService`, `RelayService`, `VibrationMotorService`,
+`SoilMoistureService`, `ReflectedLightService`, `AcidityService`, `AccelerometerService`, `RelayService`, `VibrationMotorService`,
 `ServoService`, `LedStripService`, `PowerService`), bound to a device and a service index, with `get(reg)`,
 `set(reg, payload)` and `command(cmd, payload)`. They are internal, but reach a module the library
 does not know yet.

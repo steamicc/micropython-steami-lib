@@ -168,6 +168,11 @@ def test_sonar_sensor_hardware(board):
     assert 0 < value < 1000  # with an obstacle in front
 
 
+def test_ph_sensor_hardware(board):
+    value = _read_by_name(board, "pH Sensor", "PhSensor", "ph")
+    assert 0 <= value <= 14  # nan, or a reading out of the scale of pH, fails
+
+
 def test_line_sensor_hardware(board):
     values = _read_by_name(board, "Line Sensor", "LineSensor", "read")
     assert len(values) == 3
