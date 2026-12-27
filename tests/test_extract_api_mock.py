@@ -175,6 +175,17 @@ def test_modules_are_named_as_imported_mock(api):
     assert modules["jacdac"]["classes"]["RgbRing"]["methodes"]
 
 
+def test_jacdac_gives_the_class_of_each_module_file_mock(api):
+    jacdac = api["modules"]["jacdac"]
+    package = json.loads((LIB / "jacdac" / "package.json").read_text(encoding="utf-8"))
+    files = {place.removesuffix(".mpy") for place, _ in package["urls"]}
+    internal = {"byteport", "choose", "native", "port_stm32wb", "sensor"}
+    expected = files - {"jacdac"} - {f"jacdac_{name}" for name in internal}
+    own = ast.parse((LIB / "jacdac" / "jacdac.py").read_text(encoding="utf-8")).body
+    names = {*jacdac["classes"], *jacdac["fonctions"]} - {getattr(n, "name", "") for n in own}
+    assert {f"jacdac_{name.lower()}" for name in names} == expected
+
+
 def test_packages_expose_what_they_export_mock(api):
     screen = api["modules"]["steami_screen"]
     assert {"Screen", "GC9A01Display", "SSD1327Display"} <= set(screen["classes"])

@@ -5,10 +5,11 @@ each release, to complete and explain what a program types. Two sources:
 
 - "lib": the sources of lib/. A module is named as a program imports it
   (wsen_hids, not wsen-hids). Its public names are those a program can import
-  from it: for a package, the names of its lazy table (_SUBMODULES of steami,
-  _MODULES of jacdac), of its __all__, or, without __all__, what its
-  __init__.py imports from the library (re-exports); for a flat module, what
-  it defines. A module left without any public name fails the run.
+  from it: for a package, the names of its lazy table (_SUBMODULES of steami),
+  of its __all__, or, without __all__, what its __init__.py imports from the
+  library (re-exports); for a flat module, what it defines, and for jacdac what
+  its __getattr__ loads from the jacdac_<name>.py files too (LOADED_BY_NAME).
+  A module left without any public name fails the run.
 - "micropython": time, random, math, gc, struct, sys and machine, from the
   table written by hand in scripts/micropython_api.py (checked against the C
   sources of the firmware, which that file explains). No stubs are read.
@@ -119,7 +120,10 @@ COMPLETE = ("machine", "math", "random", "time")
 # MicroPython computes them: they are in no table of the firmware.
 COMPUTED = {"sys": {"path", "ps1", "ps2"}}
 
-LAZY_TABLES = ("_SUBMODULES", "_MODULES")
+LAZY_TABLE = "_SUBMODULES"
+# Modules whose __getattr__ loads a name from the file <module>_<name in lower case> -> the
+# files that hold such a name for the library itself, not for a program.
+LOADED_BY_NAME = {"jacdac": ("jacdac_byteport", "jacdac_choose")}
 PROPERTY_PARTS = ("setter", "getter", "deleter")
 
 
@@ -410,18 +414,25 @@ class Resolver:
         return kind, node, path
 
     def lazy_table(self, path):
-        """name -> module of a lazy table (__getattr__ over it), or {}.
-
-        A tuple of names, as in jacdac: each from the file <module>_<name in lower case>.
-        """
+        """name -> module of the names that __getattr__ loads, or {}."""
+        if path.stem in LOADED_BY_NAME:
+            return self.loaded_by_name(path, LOADED_BY_NAME[path.stem])
         for node in self.tree(path).body:
-            for name in _targets(node):
-                if name in LAZY_TABLES and isinstance(node.value, ast.Dict):
-                    return ast.literal_eval(node.value)
-                if name in LAZY_TABLES and isinstance(node.value, ast.Tuple):
-                    names = ast.literal_eval(node.value)
-                    return {n: f"{path.stem}_{n.lower()}" for n in names}
+            if LAZY_TABLE in _targets(node) and isinstance(node.value, ast.Dict):
+                return ast.literal_eval(node.value)
         return {}
+
+    def loaded_by_name(self, path, internal):
+        """name -> module of the class or function that names its file <module>_<name>.py."""
+        table = {}
+        for file in sorted(path.parent.glob(f"{path.stem}_*.py")):
+            if file.stem in internal:
+                continue
+            for node in self.tree(file).body:
+                name = getattr(node, "name", "")  # of a class or a function
+                if f"{path.stem}_{name.lower()}" == file.stem:
+                    table[name] = file.stem
+        return table
 
     def exported(self, path):
         """Public names a program can import from the module at path."""
@@ -434,7 +445,7 @@ class Resolver:
                 if target == "__all__":
                     has_all = True
                     names.update(ast.literal_eval(node.value))
-                elif target not in LAZY_TABLES:
+                elif target != LAZY_TABLE:
                     names.add(target)
         names.update(self.lazy_table(path))
         if path.name == "__init__.py" and not has_all and not self.lazy_table(path):

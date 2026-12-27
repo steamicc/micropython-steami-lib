@@ -25,6 +25,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.fake_machine.jacdac_line import LIB as JACDAC_LIB
 from tests.fake_machine.jacdac_line import cleanup_jacdac, load_jacdac
 
 _spec = importlib.util.spec_from_file_location(
@@ -131,7 +132,13 @@ WAKE_REGISTER = 0x001
 
 def _load():
     jd = load_jacdac()
-    modules = [getattr(jd, name) for name in jd._MODULES if name != "devices"]
+    modules = [
+        getattr(jd, name)
+        for path in sorted(JACDAC_LIB.glob("jacdac_*.py"))
+        for name, value in list(vars(__import__(path.stem)).items())
+        if isinstance(value, type) and "jacdac_" + name.lower() == path.stem
+        if issubclass(value, jd.Module)
+    ]
     names = dict(jd.devices.__globals__["_NAMES"])
     services = []
     for name, module in sorted(sys.modules.items()):

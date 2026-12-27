@@ -226,6 +226,19 @@ def test_devices_is_loaded_on_first_use_mock(jd, line):
 
 
 def test_unknown_attribute_raises_mock(jd):
-    with pytest.raises(AttributeError):
+    # The name alone: the online editor reads it to suggest the right spelling.
+    with pytest.raises(AttributeError, match=r"^NoSuchModule$"):
         jd.NoSuchModule  # noqa: B018
     assert "jacdac_lightsensor" not in sys.modules
+
+
+def test_a_file_missing_behind_a_module_is_named_mock(jd, monkeypatch):
+    monkeypatch.setitem(sys.modules, "jacdac_sensor", None)  # not on the board
+    with pytest.raises(ImportError, match="jacdac_sensor"):
+        jd.EnvSensor  # noqa: B018
+
+
+@pytest.mark.parametrize("name", ["sensor", "byteport", "slider", "SLIDER"])
+def test_a_file_without_that_class_is_an_attribute_error_mock(jd, name):
+    with pytest.raises(AttributeError, match=name):
+        getattr(jd, name)

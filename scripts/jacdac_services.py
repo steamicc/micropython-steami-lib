@@ -257,10 +257,10 @@ def add_sensor(name, product):
     print(
         "{}: written. Now, by hand:\n"
         "- check the unit and the scale in {}, give it a note;\n"
-        "- add {} to _MODULES of jacdac.py, {} to package.json and to MODULES of\n"
-        "  tests/fake_machine/jacdac_line.py, then the README, an example and a test;\n"
+        "- add {} to package.json and to MODULES of tests/fake_machine/jacdac_line.py,\n"
+        "  then the README, an example and a test;\n"
         "- try the module: sleep, events, direction of the axes.".format(
-            path, TABLE.name, name, reading["file"].replace(".py", ".mpy")
+            path, TABLE.name, reading["file"].replace(".py", ".mpy")
         )
     )
 
