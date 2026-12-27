@@ -927,9 +927,9 @@ static int case_ring(void) {
     // warm-up, the first 10 blocks settle. Reference: that filter alone.
     int16_t* expected = malloc(block_count * IM34DT05_SAMPLES_PER_BLOCK * sizeof(int16_t));
     size_t start = IM34DT05_WARMUP_BLOCKS * IM34DT05_SAI_BYTES_PER_BLOCK;
-    size_t n =
-        filter_all(IM34DT05_VOLUME_DEFAULT, frames + start,
-                   STREAM_BYTES - IM34DT05_WARMUP_BLOCKS * IM34DT05_PDM_BYTES_PER_BLOCK, 2, expected);
+    size_t n = filter_all(IM34DT05_VOLUME_DEFAULT, frames + start,
+                          STREAM_BYTES - IM34DT05_WARMUP_BLOCKS * IM34DT05_PDM_BYTES_PER_BLOCK, 2,
+                          expected);
     const int16_t* delivered = expected + IM34DT05_SETTLE_BLOCKS * IM34DT05_SAMPLES_PER_BLOCK;
 
     im34dt05_stream_init(&stream, &tables, IM34DT05_VOLUME_DEFAULT, 0, 0);
