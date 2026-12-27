@@ -220,6 +220,24 @@ def test_set_forgets_the_kept_reply_mock(bus, line):
     assert bus.get(ring, 1, 0x01) == b"\x1a"
 
 
+def test_restart_of_a_module_leaves_the_kept_replies_of_the_others_mock(bus, line):
+    first = FakeJacdacDevice("e031165675cb77ef", [LIGHT_LEVEL], {0x101: b"\x00\x80"})
+    second = FakeJacdacDevice("943aa9036cc36b98", [LED], {0x01: b"\x10"}, restarts=5)
+    light = _plugged(bus, line, first)
+    ring = _plugged(bus, line, second)
+    assert (bus.get(light, 1, 0x101), bus.get(ring, 1, 0x01)) == (b"\x00\x80", b"\x10")
+    first.registers[(1, 0x101)] = b"\x00\x40"
+    second.registers[(1, 0x01)] = b"\x20"
+    second.restarts = 1
+    line.inject(second.announce())
+    bus.poll()
+    ring = next(d for d in bus.devices() if d.id == second.id)
+    sent = len(_writes(line))
+    assert bus.get(light, 1, 0x101) == b"\x00\x80"  # still the reply kept: it did not restart
+    assert len(_writes(line)) == sent
+    assert bus.get(ring, 1, 0x01) == b"\x20"  # asked again
+
+
 def test_get_ignores_own_echo_mock(bus, line):
     silent = FakeJacdacDevice("e031165675cb77ef", [LIGHT_LEVEL])
     light = _plugged(bus, line, silent)

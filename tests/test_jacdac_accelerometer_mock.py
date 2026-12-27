@@ -309,3 +309,18 @@ def test_a_gesture_of_the_module_left_is_not_one_of_the_new_module_mock(jd, line
     assert second.was_gesture("shake") is False
     line.emit(bb, 1, SHAKE)
     assert second.was_gesture("shake") is True
+
+
+def test_a_gesture_waits_for_the_module_that_is_plugged_back_mock(jd, line):
+    # Only a move to another module forgets the gestures not read yet.
+    fake = _accelerometer()
+    line.plug(fake)
+    sensor = jd.Accelerometer()
+    assert sensor.is_connected()
+    line.emit(fake, 1, SHAKE)
+    jd._bus.poll()
+    line.unplug(fake)
+    line.clock.advance(2_001_000)
+    assert sensor.is_connected() is False
+    line.plug(fake)
+    assert sensor.was_gesture("shake") is True
