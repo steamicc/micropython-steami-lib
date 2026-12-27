@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.89.10](https://github.com/steamicc/micropython-steami-lib/compare/v0.89.9...v0.89.10) (2026-12-27)
+
+### Bug Fixes
+
+* **jacdac:** Keep 1 ms between the end of a frame and the next one. ([#920](https://github.com/steamicc/micropython-steami-lib/issues/920)) ([cac08de](https://github.com/steamicc/micropython-steami-lib/commit/cac08de24b7f710a47475146c68dc3360e05a5a7))
+
 ## [0.89.9](https://github.com/steamicc/micropython-steami-lib/compare/v0.89.8...v0.89.9) (2026-12-27)
 
 ### Bug Fixes
