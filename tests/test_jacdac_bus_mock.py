@@ -277,8 +277,12 @@ def test_events_of_unsubscribed_devices_are_dropped_mock(bus, line):
     fake = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263])
     _plugged(bus, line, fake)
     seen = []
-    bus.subscribe(fake.id, 1, lambda code, payload: seen.append(code))
-    bus.unsubscribe(fake.id, 1)
+
+    def handler(code, payload):
+        seen.append(code)
+
+    bus.subscribe(fake.id, 1, handler)
+    bus.unsubscribe(fake.id, 1, handler)
     line.emit(fake, 1, 0x01)
     bus.poll()
     assert seen == []
@@ -368,3 +372,140 @@ def test_restart_forgets_the_event_counters_mock(bus, line):
     line.inject(fake.event(1, 0x01))  # counter 1, older than 3 before the restart
     bus.poll()
     assert seen == [0x01] * 4
+
+
+class Listener:
+    """An object that listens, as a module object does: its handler is a method.
+
+    A new handler at each look, equal to no other: a bound method on MicroPython.
+    """
+
+    def __init__(self):
+        self.codes = []
+        self._configured = True
+
+    @property
+    def _event(self):
+        return lambda code, payload: self.codes.append(code)
+
+
+class Plain:
+    """A handler without owner. As a function on MicroPython, it takes no attribute."""
+
+    __slots__ = ("codes",)
+
+    def __init__(self):
+        self.codes = []
+
+    def __call__(self, code, payload):
+        self.codes.append(code)
+
+
+def _listening(bus, fake, count):
+    listeners = [Listener() for _ in range(count)]
+    for listener in listeners:
+        bus.subscribe(fake.id, 1, listener._event, listener)
+    return listeners
+
+
+def test_two_listeners_both_hear_an_event_mock(bus, line, clock):
+    # Issue #929: two objects of the same module, each one hears the event, once.
+    fake = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263])
+    _plugged(bus, line, fake)
+    first, second = _listening(bus, fake, 2)
+    assert list(bus._handlers) == [(fake.id, 1)]  # one service heard, by two
+    event = fake.event(1, 0x01)
+    line.inject(event)
+    line.inject(event)  # the copy the module sends
+    bus.poll()
+    assert (first.codes, second.codes) == ([0x01], [0x01])
+    clock.advance(250_000)  # past the copies: only the event counter tells it is a repeat
+    line.inject(event)
+    bus.poll()
+    assert (first.codes, second.codes) == ([0x01], [0x01])
+    line.inject(fake.event(1, 0x02))
+    bus.poll()
+    assert (first.codes, second.codes) == ([0x01, 0x02], [0x01, 0x02])
+
+
+def test_unsubscribing_one_listener_leaves_the_other_mock(bus, line, clock):
+    fake = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263])
+    _plugged(bus, line, fake)
+    first, second = _listening(bus, fake, 2)
+    event = fake.event(1, 0x01)
+    line.inject(event)
+    bus.poll()
+    bus.unsubscribe(fake.id, 1, second)
+    clock.advance(250_000)
+    line.inject(event)  # a late repeat: the event counter stayed with the listener left
+    bus.poll()
+    assert first.codes == [0x01]
+    line.inject(fake.event(1, 0x02))
+    bus.poll()
+    assert (first.codes, second.codes) == ([0x01, 0x02], [0x01])
+    bus.unsubscribe(fake.id, 1, second)  # gone already: nothing changes
+    assert bus._counters == {(fake.id, 1): 2}
+    bus.unsubscribe(fake.id, 1, first)
+    assert (bus._handlers, bus._counters) == ({}, {})  # the last one: the counter goes too
+
+
+def test_the_same_listener_twice_hears_once_mock(bus, line):
+    # An object configured again after a restart of its module subscribes again, with
+    # another handler object: the owner tells that it is the same listener.
+    fake = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263])
+    _plugged(bus, line, fake)
+    (listener,) = _listening(bus, fake, 1)
+    bus.subscribe(fake.id, 1, listener._event, listener)
+    line.inject(fake.event(1, 0x01))
+    bus.poll()
+    assert listener.codes == [0x01]
+    bus.unsubscribe(fake.id, 1, listener)
+    assert bus._handlers == {}
+
+
+def test_a_handler_without_owner_is_its_own_mock(bus, line):
+    fake = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263])
+    _plugged(bus, line, fake)
+    seen = []
+
+    def first(code, payload):
+        seen.append(("first", code))
+
+    def second(code, payload):
+        seen.append(("second", code))
+
+    bus.subscribe(fake.id, 1, first)
+    bus.subscribe(fake.id, 1, second)
+    bus.subscribe(fake.id, 1, first)
+    bus.unsubscribe(fake.id, 1, second)
+    line.inject(fake.event(1, 0x01))
+    bus.poll()
+    assert seen == [("first", 0x01)]
+
+
+def test_a_fifth_listener_makes_the_others_subscribe_again_mock(bus, line):
+    # No object tells that it is dropped, and a board must not keep the handler of each
+    # button made in a loop. So four at most: a fifth one takes them all away, and those
+    # still in use are told to subscribe again at their next call.
+    fake = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263])
+    _plugged(bus, line, fake)
+    listeners = _listening(bus, fake, 4)
+    bus.subscribe(fake.id, 1, listeners[2]._event, listeners[2])  # the same again: no fifth
+    assert [listener._configured for listener in listeners] == [True] * 4
+    plain = Plain()
+    bus.subscribe(fake.id, 1, plain)
+    assert [listener._configured for listener in listeners] == [False] * 4
+    line.inject(fake.event(1, 0x01))
+    bus.poll()
+    assert ([listener.codes for listener in listeners], plain.codes) == ([[]] * 4, [0x01])
+    for listener in listeners[:3]:  # those in use come back, as their next call does
+        bus.subscribe(fake.id, 1, listener._event, listener)
+    line.inject(fake.event(1, 0x02))
+    bus.poll()
+    assert [listener.codes for listener in listeners] == [[2], [2], [2], []]
+    assert plain.codes == [1, 2]
+    bus.subscribe(fake.id, 1, listeners[3]._event, listeners[3])  # a fifth again
+    line.inject(fake.event(1, 0x01))
+    bus.poll()
+    assert [listener.codes for listener in listeners] == [[2], [2], [2], [1]]
+    assert plain.codes == [1, 2]  # taken away too, and told nothing: it has no owner

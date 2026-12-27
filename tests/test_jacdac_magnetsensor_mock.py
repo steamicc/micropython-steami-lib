@@ -100,3 +100,17 @@ def test_late_copy_of_an_arrival_after_a_restart_mock(jd, line):
     assert sensor.was_detected() is True
     line.inject(data)
     assert sensor.was_detected() is False
+
+
+def test_two_objects_both_hear_an_arrival_mock(jd, line):
+    # Issue #929: the second object took the events of the first one.
+    fake = _magnet()
+    line.plug(fake)
+    first, second = jd.MagnetSensor(), jd.MagnetSensor()
+    assert (first.was_detected(), second.was_detected()) == (False, False)
+    line.emit(fake, 1, ACTIVE)
+    assert (first.was_detected(), second.was_detected()) == (True, True)
+    second._unbound()  # what an object does when it leaves its module
+    line.emit(fake, 1, INACTIVE)
+    assert (first.is_detected(), second._state) == (False, True)
+    assert list(jd._bus._handlers[(fake.id, 1)]) == [first]

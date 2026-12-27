@@ -26,8 +26,8 @@ def _watch(bus, cls, device, picked):
                 if code == 0x01:
                     picked.append(device)
 
-            key = (device.id, index)
-            bus.subscribe(device.id, index, pressed)
+            key = (device.id, index, pressed)
+            bus.subscribe(*key)
         else:
             first.append([index, _MOVES[service.CLASS], _reading(bus, device, index)])
     return key, first
@@ -76,8 +76,8 @@ def choose(cls: "JacdacModuleClass", text: str, timeout_ms: int | None = None) -
         if picked:
             chosen = picked[0].id
     finally:  # also on Ctrl-C
-        # Not the key of the chosen device: the object listens to it next, and
-        # its counter drops the late repeats of the choosing press.
+        # Not the key of the chosen device yet: its event counter goes with its last
+        # listener, and it drops the late repeats of the choosing press.
         for key, _ in watched.values():
             if key is not None and key[0] != chosen:
                 bus.unsubscribe(*key)
@@ -86,5 +86,10 @@ def choose(cls: "JacdacModuleClass", text: str, timeout_ms: int | None = None) -
         return module
     bus._holders[chosen] = (cls, number)
     module._chosen = True
-    module._bind()
+    try:
+        module._bind()
+    finally:  # the object listens now, and keeps the counter
+        key = watched[chosen][0]
+        if key is not None:
+            bus.unsubscribe(*key)
     return module

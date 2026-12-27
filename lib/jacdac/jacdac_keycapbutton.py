@@ -38,11 +38,11 @@ class _Presses:
         if key != self._heard:
             self._unbound()
             self._heard = key
-        get_bus().subscribe(key[0], key[1], self._event)
+        get_bus().subscribe(key[0], key[1], self._event, self)
 
     def _unbound(self):
         if self._heard is not None:
-            get_bus().unsubscribe(*self._heard)
+            get_bus().unsubscribe(*self._heard, self)
             self._heard = None
 
     def _event(self, code, payload):

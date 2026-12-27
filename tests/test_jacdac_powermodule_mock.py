@@ -105,3 +105,30 @@ def test_silent_power_module_mock(jd, line):
     power.is_connected()
     fake.silent = True
     assert power.status() == ""
+
+
+def test_two_objects_both_hear_an_overload_mock(jd, line):
+    # Issue #929: the second object took the events of the first one.
+    fakes = _power(), _power(id_hex="622078af1513fdd4")
+    for fake in fakes:
+        line.plug(fake)
+    power, local = jd.PowerModule(), jd.PowerModule()
+    assert (power.was_overloaded(), local.was_overloaded()) == (False, False)
+    line.emit(fakes[0], 1, CHANGED, bytes((OVERLOAD,)))
+    assert (local.was_overloaded(), power.was_overloaded()) == (True, True)
+    line.emit(fakes[1], 1, CHANGED, bytes((OVERLOAD,)))
+    assert (power.was_overloaded(), local.was_overloaded()) == (True, True)
+    assert [list(heard) for heard in jd._bus._handlers.values()] == [[power, local]] * 2
+
+
+def test_objects_made_in_a_loop_are_not_kept_mock(jd, line):
+    fake = _power()
+    line.plug(fake)
+    power = jd.PowerModule()
+    assert power.was_overloaded() is False
+    for _ in range(9):
+        assert jd.PowerModule().status() == "POWERING"
+    assert len(jd._bus._handlers[(fake.id, 1)]) <= 4
+    assert power.was_overloaded() is False  # still in use: it listens again
+    line.emit(fake, 1, CHANGED, bytes((OVERLOAD,)))
+    assert power.was_overloaded() is True

@@ -60,7 +60,7 @@ class Accelerometer(SensorModule):
             self._unbound()
             self._heard = key
             self._woken = False  # another module
-        get_bus().subscribe(key[0], key[1], self._event)
+        get_bus().subscribe(key[0], key[1], self._event, self)
         woken, self._woken = self._woken, False
         if woken and service.asleep() is False:
             return True
@@ -68,7 +68,7 @@ class Accelerometer(SensorModule):
 
     def _unbound(self):
         if self._heard is not None:
-            get_bus().unsubscribe(*self._heard)
+            get_bus().unsubscribe(*self._heard, self)
             self._heard = None
 
     def _event(self, code, payload):

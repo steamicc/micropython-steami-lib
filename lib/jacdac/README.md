@@ -75,6 +75,10 @@ it has one) and `device_id()`. `jacdac.devices()` prints the modules on the bus.
   the rings): the connector gives 100 mA in all.
 - Several modules of the same kind: `RgbRing(0)` and `RgbRing(1)` are two rings, taken in the
   order of their device identifiers. An object keeps its module as long as it answers.
+- Two objects with the same number use the same module, and each one hears its events:
+  `KeycapButton()` made in a function and the one of the main program both count a press. Keep
+  at most four objects for one module: a fifth one makes the others listen again at their next
+  call only, and an event that comes in between is lost for them.
 - The Magnet Sensor tells when a magnet comes and goes: `was_detected()` is true once per
   arrival since the last call, even if the program slept. A magnet already there when the program
   starts is not an arrival: `is_detected()` tells it, `was_detected()` waits for the module to

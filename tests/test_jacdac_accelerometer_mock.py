@@ -262,3 +262,17 @@ def test_free_fall_of_an_awake_module_mock(jd, line):
     fake.registers[(1, 0x103)] = b"\x00\x00\x00\x00"
     line.plug(fake)
     assert jd.Accelerometer().read() == (0.0, 0.0, 0.0)
+
+
+def test_two_objects_both_hear_a_gesture_mock(jd, line):
+    # Issue #929: the second object took the events of the first one.
+    fake = _accelerometer()
+    line.plug(fake)
+    first, second = jd.Accelerometer(), jd.Accelerometer()
+    assert (first.was_gesture("shake"), second.was_gesture("shake")) == (False, False)
+    line.emit(fake, 1, SHAKE)
+    assert (first.was_gesture("shake"), second.was_gesture("shake")) == (True, True)
+    second._unbound()  # what an object does when it leaves its module
+    line.emit(fake, 1, SHAKE)
+    assert (first.was_gesture("shake"), second._seen) == (True, 0)
+    assert list(jd._bus._handlers[(fake.id, 1)]) == [first]

@@ -95,7 +95,7 @@ class Bus:
         self._port = port
         self._buf = bytearray(_FRAME_MAX)  # the frame being handled
         self._devices = {}
-        self._handlers = {}  # (device id, service index) -> handler(code, payload)
+        self._handlers = {}  # (device id, service index) -> {owner: handler(code, payload)}
         self._counters = {}  # (device id, service index) -> last event counter
         self._wanted = None  # (device id, service index, command) of the pending get
         self._reply = None
@@ -214,13 +214,36 @@ class Bus:
             self._ack = None
 
     def subscribe(
-        self, device_id: bytes, service_index: int, handler: "JacdacEventCallback"
+        self,
+        device_id: bytes,
+        service_index: int,
+        handler: "JacdacEventCallback",
+        owner: object = None,
     ) -> None:
-        self._handlers[(device_id, service_index)] = handler
+        """Hand the events of a service to `handler`, with those who hear it already.
 
-    def unsubscribe(self, device_id: bytes, service_index: int) -> None:
-        self._handlers.pop((device_id, service_index), None)
-        self._counters.pop((device_id, service_index), None)
+        `owner` is the object the handler is a method of: it subscribes once. Four
+        listeners at most: no object tells that it is dropped, and the board must not
+        keep those made in a loop. A fifth one takes them all away: an owner still in
+        use subscribes again at its next call.
+        """
+        heard = self._handlers.setdefault((device_id, service_index), {})
+        owner = owner or handler
+        if len(heard) > 3 and owner not in heard:
+            for who in heard:
+                if who is not heard[who]:
+                    who._configured = False
+            heard.clear()
+        heard[owner] = handler
+
+    def unsubscribe(self, device_id: bytes, service_index: int, who: object) -> None:
+        """Take away what `who` subscribed: an owner, or a handler without owner."""
+        key = (device_id, service_index)
+        heard = self._handlers.get(key, {})
+        heard.pop(who, None)
+        if not heard:  # the last one: the event counter goes too
+            self._handlers.pop(key, None)
+            self._counters.pop(key, None)
 
     def start(self) -> None:
         self.broadcast(CONTROL, 0x0000)
@@ -261,13 +284,13 @@ class Bus:
                 self._acked = True
         elif command & 0x8000:
             key = (device_id, service_index)
-            handler = self._handlers.get(key)
             counter = (command >> 8) & 0x7F
             last = self._counters.get(key)
             # A repeat, or a late repeat of an older event (counter behind): dropped.
-            if handler is not None and (last is None or 0 < (counter - last) & 0x7F < 64):
+            if key in self._handlers and (last is None or 0 < (counter - last) & 0x7F < 64):
                 self._counters[key] = counter
-                handler(command & 0xFF, payload)
+                for handler in self._handlers[key].values():
+                    handler(command & 0xFF, payload)
         elif self._wanted == (device_id, service_index, command):
             self._reply = payload
 

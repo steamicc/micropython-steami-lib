@@ -161,3 +161,47 @@ def test_late_copy_of_a_press_after_a_restart_mock(jd, line):
     assert button.get_presses() == 1
     line.inject(data)
     assert button.get_presses() == 0
+
+
+def test_two_objects_of_the_same_number_both_hear_mock(jd, line):
+    # Issue #929: the second object took the events of the first one.
+    fake = _keycap()
+    line.plug(fake)
+    first, second = jd.KeycapButton(), jd.KeycapButton()
+    assert first.is_connected() and second.is_connected()
+    _press(line, fake)
+    assert (first.was_pressed(), second.was_pressed()) == (True, True)
+    assert (first.was_released(), second.was_released()) == (True, True)
+    assert (first.get_presses(), second.get_presses()) == (1, 1)
+    assert list(jd._bus._handlers[(fake.id, 1)]) == [first, second]  # known by the object
+
+
+def test_an_object_that_stops_listening_leaves_the_other_hearing_mock(jd, line):
+    fake = _keycap()
+    line.plug(fake)
+    button, local = jd.KeycapButton(), jd.KeycapButton()
+    assert button.is_connected() and local.is_connected()
+    down = fake.event(1, DOWN)
+    line.inject(down)
+    assert button.get_presses() == 1
+    local._unbound()  # what an object does when it leaves its module
+    line.inject(down)  # a late copy: the event counter stayed with the one left
+    assert button.get_presses() == 0
+    line.emit(fake, 1, UP)
+    line.emit(fake, 1, DOWN)
+    assert (button.get_presses(), button.was_released()) == (1, True)
+    assert list(jd._bus._handlers[(fake.id, 1)]) == [button]
+
+
+def test_buttons_made_in_a_loop_are_not_kept_mock(jd, line):
+    # MicroPython tells nobody that an object is dropped: the bus keeps four listeners at most.
+    fake = _keycap()
+    line.plug(fake)
+    button = jd.KeycapButton()
+    assert button.is_connected()
+    for _ in range(9):
+        assert jd.KeycapButton().is_pressed() is False  # "read the button in a helper"
+    assert len(jd._bus._handlers[(fake.id, 1)]) <= 4
+    button.is_connected()  # the one still in use listens again at its next call
+    _press(line, fake)
+    assert button.get_presses() == 1

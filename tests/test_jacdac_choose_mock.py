@@ -193,6 +193,34 @@ def test_temporary_listeners_are_removed_mock(jd, line):
     assert list(jd._bus._handlers) == [(bytes.fromhex(A), 1)]  # the chosen object's own
 
 
+def test_the_listener_of_the_chosen_button_is_removed_too_mock(jd, line):
+    # Issue #929: several listeners hear a service, so the one of choose() no longer goes
+    # when the object subscribes. The event counter stays: see the late repeat above.
+    aa = _keycap(A)
+    line.plug(aa)
+    at(line, 500, lambda: line.emit(aa, 1, DOWN))
+    button = jd.KeycapButton.choose("Appuie")
+    key = (bytes.fromhex(A), 1)
+    assert list(jd._bus._handlers[key]) == [button]
+    assert jd._bus._counters[key] == 1
+
+
+def test_a_chosen_button_gone_before_it_binds_leaves_no_listener_mock(jd, line, clock):
+    aa = _keycap(A)
+    line.plug(aa)
+
+    def press_then_unplug():
+        line.emit(aa, 1, DOWN)
+        jd._bus.poll()
+        line.unplug(aa)
+        clock.advance(2_500_000)
+
+    at(line, 500, press_then_unplug)
+    button = jd.KeycapButton.choose("Appuie")
+    assert button.is_connected() is False
+    assert (jd._bus._handlers, jd._bus._counters) == ({}, {})
+
+
 def test_replugged_chosen_button_is_not_chosen_again_mock(jd, line, clock):
     # Review finding 4: a chosen button unplugged for more than 2 s stays its object's.
     aa, bb = _keycap(A), _keycap(B)
