@@ -150,6 +150,20 @@ These would make the project a failure even if it works:
   A firmware that cannot load the native code (J03) keeps the interrupts on during a background
   frame, as before: its frames hold long silences anyway, and the base files of the library
   have a size budget.
+- **Time between two frames (2026-12-27, issue #917).** Nothing kept two frames apart: two
+  commands in a row, a question right after a reply, or the client announce right after a
+  foreground frame started a few hundred microseconds after the frame before. Pairs of frames
+  on real modules, the second one started a set time after the end of the first: with 60 to
+  300 µs, Slider 73f2 restarted 6 to 47 times in 120 pairs and Rotary Button f096 up to 30
+  times; with 1 ms, Slider 73f2 never did. MakeCode waits 87 to 214 µs before a frame
+  (`jd_random_around(150)` in `jdlow.c`), inside that range: not copied. `Bus._write()` now
+  waits until 1 ms has passed since the last frame ended, sent or read. For a frame read, the
+  time counts from the poll that read it, which is later than its end. Modules answer a
+  question about 1.8 ms after it, so their replies already come later than that. After the
+  wait it looks at the line again, a module may have started a frame meanwhile, ten times at
+  most: a line that never rests does not hold a frame for more than about 10 ms. The bus is
+  marked busy from the first look, so the background callback cannot put its announce
+  between the last look and the frame.
 - TX must be **open drain while idle** (with pull-up), push-pull only while sending, and back to
   open drain once the transmission-complete flag is set. A push-pull TX at rest holds the line and
   nothing is received.
