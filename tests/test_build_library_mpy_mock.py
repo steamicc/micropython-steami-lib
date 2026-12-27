@@ -47,9 +47,9 @@ def test_check_accepts_a_valid_set_mock():
 def test_check_reports_the_base_budget_mock():
     files = _valid()
     others = sum(len(files[name]) for name in files if build.in_base(name) and name != "jacdac.mpy")
-    files["jacdac.mpy"] = BYTECODE + bytes(8705 - others - 4)
+    files["jacdac.mpy"] = BYTECODE + bytes(10241 - others - 4)
     [problem] = build.check_jacdac_size(files)
-    assert "8704" in problem
+    assert "10240" in problem
 
 
 def test_check_reports_a_module_over_budget_mock():
@@ -203,7 +203,7 @@ def test_a_second_port_is_built_and_left_out_of_the_steami_zip_mock(tmp_path):
 
 
 def test_the_base_budget_is_for_each_package_mock(tmp_path, capsys):
-    argv, _, _ = _library_with_two_ports(tmp_path, 9000)
+    argv, _, _ = _library_with_two_ports(tmp_path, 10500)
     assert build.main(argv) == 1
     errors = [e for e in capsys.readouterr().out.splitlines() if e.startswith("::error::")]
     assert len(errors) == 1
