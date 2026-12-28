@@ -182,7 +182,7 @@ def load_jacdac(native=True, clock=None):
                 line.log.append(("sendbreak",))  # with PB6 turned push-pull
             else:  # another fake UART (the emulator's): it has its own break
                 uart.sendbreak()
-            port.pause(45, 0)
+            port.pause(53, 0)
             port.send_bytes(uart, data, n)
             if line is not None:  # OTYPER, shown as the init() of the other path
                 line.tx.init(FakeTxPin.ALT_OPEN_DRAIN, FakeTxPin.PULL_UP, alt=FakeTxPin.AF7_USART1)

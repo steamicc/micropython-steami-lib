@@ -72,7 +72,7 @@ def start(us: int, uart, frame, n: int) -> bool:
     g[10] = 0x40
     g[1] &= -65
     ptr32(0x40013800)[6] = 2  # noqa: F821 (SBKRQ)
-    pause(45, 0)  # the gap after the break, as in Port._frame()
+    pause(53, 0)  # the gap after the break: 75 us in all, as from Port._frame()
     send_bytes(uart, frame, n)
     g[1] |= 0x40  # open drain again: the line is released
     return True

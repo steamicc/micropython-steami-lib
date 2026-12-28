@@ -260,7 +260,7 @@ def test_emulator_write_is_the_library_write_with_the_repl_interrupt_on(rig):
 
     library = _write_log(rig.clock, rig.jd.Bus)
     emulator = _write_log(rig.clock, board.EmulatorBus, Emulator())
-    assert ("pause", 45, 0) in library and ("pause", 12, 0x3000) in library
+    assert ("pause", 53, 0) in library and ("pause", 12, 0x3000) in library
     assert ("disable_irq",) in library  # the library keeps its cut (issue #784)
     assert ("irqs_off", -1, -33) in emulator  # every interrupt off but the one of its REPL
     irq = ("disable_irq", "enable_irq", "irqs_off", "irqs_on")

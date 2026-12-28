@@ -58,7 +58,7 @@ def test_send_drives_the_line_in_order_mock(jd, bus, line):
         ("disable_irq",),
         ("start", 100),  # the line is watched, then at once the break, in one native call
         ("sendbreak",),
-        ("pause", 45, 0),
+        ("pause", 53, 0),
         ("write", frame),
         ("pause", 12, 0x3000),  # PB6 leaves the UART: low output
         ("init", FakeTxPin.ALT_OPEN_DRAIN, FakeTxPin.PULL_UP, None, FakeTxPin.AF7_USART1),

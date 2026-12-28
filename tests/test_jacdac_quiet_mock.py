@@ -124,7 +124,7 @@ def test_a_quiet_line_is_watched_then_the_frame_sent_mock(start, value):
     for _, _, cycles in gpio.log[:2] + usart.log:
         assert 100 * 64 <= cycles <= 100 * 64 + 60
     assert start.calls == [
-        (("pause", 45, 0), begun, [(RQR, 2)]),
+        (("pause", 53, 0), begun, [(RQR, 2)]),
         (("send_bytes", "uart", b"abcd", 4), begun, [(RQR, 2)]),
     ]
 
