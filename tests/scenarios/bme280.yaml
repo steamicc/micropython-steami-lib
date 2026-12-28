@@ -501,6 +501,30 @@ tests:
     expect_true: true
     mode: [hardware]
 
+  - name: "Filter is changed in continuous mode"
+    action: hardware_script
+    script: |
+      dev.set_continuous()
+      dev.set_iir_filter(4)
+      result = dev._read_reg(0xF5) == 0x10 and dev._read_reg(0xF4) & 3 == 3
+      dev.reset()
+      result = result and dev._read_reg(0xF5) == 0
+    expect_true: true
+    mode: [hardware]
+
+  # Without a wait, these are the reset values of the data registers:
+  # a temperature that does not depend on the room.
+  - name: "First continuous reading after a reset is a measurement"
+    action: hardware_script
+    script: |
+      dev.reset()
+      dev.set_continuous()
+      dev.temperature()
+      result = dev._read_raw()[0] != 0x80000
+      dev.power_off()
+    expect_true: true
+    mode: [hardware]
+
   - name: "Readings feel correct"
     action: manual
     display:

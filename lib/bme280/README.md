@@ -103,7 +103,7 @@ Optional custom address:
 sensor = BME280(i2c, address=0x77)
 ```
 
-The constructor verifies the chip ID, waits for NVM calibration data to be ready, reads factory trimming parameters, and applies a default configuration (1x oversampling, sleep mode).
+The constructor verifies the chip ID, waits for NVM calibration data to be ready, reads factory trimming parameters, and applies a default configuration (1x oversampling, filter off, standby 0.5 ms, sleep mode). The sensor keeps its settings when the board restarts: nothing is left of the previous program.
 
 ### Measurements
 
@@ -157,6 +157,17 @@ sensor.trigger_one_shot()
 ```
 
 Triggers a single forced measurement. Poll `data_ready()` for completion, then read values with `temperature()`, `pressure_hpa()`, `humidity()`, or `read()`.
+
+#### Continuous measurements
+
+```python
+from bme280.const import FILTER_4, STANDBY_125_MS
+
+sensor.set_iir_filter(FILTER_4)
+sensor.set_continuous(standby=STANDBY_125_MS)
+```
+
+The sensor then measures on its own, with this pause between two measurements, and the methods above return the last one. The first reading waits for the first measurement (up to 10 ms with the default oversampling). The filter and the standby time can be changed at any time: the driver puts the sensor to sleep for the write, then starts the measurements again. `power_off()` stops them.
 
 #### Altitude
 
