@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.93.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.92.0...v0.93.0) (2026-12-28)
+
+### Features
+
+* **jacdac:** Install only the drivers of the modules. ([#958](https://github.com/steamicc/micropython-steami-lib/issues/958)) ([55e9c9f](https://github.com/steamicc/micropython-steami-lib/commit/55e9c9fd7584e95e4d7824c39f9203266a634aa3))
+
 # [0.92.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.91.6...v0.92.0) (2026-12-28)
 
 ### Features
