@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.91.6](https://github.com/steamicc/micropython-steami-lib/compare/v0.91.5...v0.91.6) (2026-12-28)
+
+### Bug Fixes
+
+* **jacdac:** Ask for silence on the line before a frame. ([#950](https://github.com/steamicc/micropython-steami-lib/issues/950)) ([9f1274a](https://github.com/steamicc/micropython-steami-lib/commit/9f1274a911d75cf18d32855fc8b70fc0d22be7f3))
+
 ## [0.91.5](https://github.com/steamicc/micropython-steami-lib/compare/v0.91.4...v0.91.5) (2026-12-27)
 
 ### Bug Fixes
