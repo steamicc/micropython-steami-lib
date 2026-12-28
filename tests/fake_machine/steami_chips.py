@@ -64,12 +64,19 @@ def image(chip):
 
 
 class _BoardBus(FakeI2CBus):
-    """FakeI2CBus whose fuel gauge follows the CFGUPMODE flag."""
+    """FakeI2CBus whose fuel gauge follows its control subcommands."""
+
+    def __init__(self, devices):
+        super().__init__(devices)
+        address = ADDRESS["BQ27441"]
+        self.gauge = (
+            bq27441_gauge.Gauge(self._devices[address]) if address in self._devices else None
+        )
 
     def writeto_mem(self, addr, reg, buf, *, addrsize=8):
         super().writeto_mem(addr, reg, buf, addrsize=addrsize)
         if addr == ADDRESS["BQ27441"]:
-            bq27441_gauge.follow(self._device(addr), reg, bytes(buf))
+            self.gauge.write(reg, bytes(buf))
 
 
 def board(release, missing=()):

@@ -143,6 +143,8 @@ bq.exit_config(resim=True)
 
 With `user_control=True` and a `True` return, the setters write without entering or leaving the configuration mode themselves until `exit_config()`, so several writes share one session. A failed `enter_config(True)` opens no session; `exit_config()` always ends it. Outside a session, a setter returns `False` (a read returns `0`) when the gauge does not enter the configuration mode, and a gauge found sealed is sealed again on the way out. The percentage setters clamp their arguments to 0–100.
 
+`set_capacity()` writes nothing when the gauge has this capacity already. After a write, the gauge starts again and stays locked for about 4 s: another setting just after it waits, about 6 s in all. To change several settings, write them in one session of `enter_config(True)`.
+
 ### GPOUT / Alerts
 
 ```python
