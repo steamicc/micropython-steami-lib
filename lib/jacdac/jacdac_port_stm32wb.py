@@ -30,6 +30,13 @@ except (ImportError, ValueError) as error:
         pass  # a background frame keeps its interrupts on, as before
 
 
+try:
+    # Shows the frames to a computer connected by USB. In the firmware of the
+    # STeaMi: not in an older one, nor in the simulator.
+    import _jacdac_bridge
+except ImportError:
+    _jacdac_bridge = None
+
 _saved = bytearray(8)  # the interrupts turned off for a background frame
 # Silence asked on the line before a frame, in us (below 1000). 0: no look at the
 # line, only the bytes waiting.
@@ -43,6 +50,15 @@ class Port(BytePort):
         self._uart = UART(1, 1000000, rxbuf=4096, timeout=0)
         self._tx = Pin("JACDAC_DATA_TX", Pin.ALT_OPEN_DRAIN, Pin.PULL_UP, alt=Pin.AF7_USART1)
         Pin("JACDAC_DATA_RX", Pin.ALT, Pin.PULL_UP, alt=Pin.AF7_USART1)
+        if _jacdac_bridge:
+            _jacdac_bridge.start()
+
+    def poll(self, buf: bytearray) -> int:
+        n = BytePort.poll(self, buf)
+        # The board hears its own frames too: those sent and received all pass here.
+        if n and _jacdac_bridge:
+            _jacdac_bridge.log(buf, n)
+        return n
 
     def device_id(self) -> bytes:
         return unique_id()[:8]
