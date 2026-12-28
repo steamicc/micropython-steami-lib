@@ -177,10 +177,10 @@ def test_modules_are_named_as_imported_mock(api):
 
 def test_jacdac_gives_the_class_of_each_module_file_mock(api):
     jacdac = api["modules"]["jacdac"]
-    package = json.loads((LIB / "jacdac" / "package.json").read_text(encoding="utf-8"))
-    files = {place.removesuffix(".mpy") for place, _ in package["urls"]}
-    internal = {"byteport", "choose", "native", "port_stm32wb", "sensor"}
-    expected = files - {"jacdac"} - {f"jacdac_{name}" for name in internal}
+    files = {path.stem for path in (LIB / "jacdac").glob("jacdac_*.py")}
+    internal = {"byteport", "choose", "native", "sensor"}
+    expected = {name for name in files if not name.startswith("jacdac_port_")}
+    expected -= {f"jacdac_{name}" for name in internal}
     own = ast.parse((LIB / "jacdac" / "jacdac.py").read_text(encoding="utf-8")).body
     names = {*jacdac["classes"], *jacdac["fonctions"]} - {getattr(n, "name", "") for n in own}
     assert {f"jacdac_{name.lower()}" for name in names} == expected

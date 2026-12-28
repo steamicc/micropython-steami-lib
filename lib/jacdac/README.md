@@ -16,19 +16,29 @@ Design: [docs/superpowers/specs/2026-12-15-jacdac-design.md](https://github.com/
 
 ## Install
 
-The library is **not frozen** in the firmware: copy it to `/flash` next to the program. Each
-release of micropython-steami-lib attaches the precompiled files (`jacdac*.mpy` and
-`jacdac-mpy-vX.Y.Z.zip`), built for the firmware of the same release.
+The base of the library (the bus, `devices()`, `choose()`) is **in the firmware**. The driver of
+each module is not: copy the drivers to `/flash` next to the program, or to `/flash/lib`. Each
+release of micropython-steami-lib attaches them precompiled (`jacdac_*.mpy` and
+`jacdac-mpy-vX.Y.Z.zip`). They need the firmware of the same release: an older one has no base.
 
 - mpremote: `mpremote mip install github:steamicc/micropython-steami-lib/lib/jacdac`
 - Thonny: download the `.mpy` files of the release and copy them to the root of the board.
-- Vittascience: the editor copies the library when a program uses it.
+- Vittascience: the editor copies the drivers when a program uses them.
 
-Copy every file: `from jacdac import Slider` looks for `jacdac_slider`, and without this file it
-raises `AttributeError: Slider`, as for a name that does not exist.
+`from jacdac import Slider` looks for `jacdac_slider`, and without this file it raises
+`AttributeError: Slider`, as for a name that does not exist.
 
-A firmware flash erases `/flash`: copy the library again afterwards. The `.py` sources of this
-folder also run as they are (`mpremote mount lib/jacdac run main.py`), compiled on the board.
+A firmware flash erases `/flash`: copy the drivers again afterwards. A copy of the base left in
+`/flash/lib` is ignored, but one at the root of `/flash` takes the place of the one of the
+firmware: remove it. The `.py` sources of this folder also run as they are
+(`mpremote mount lib/jacdac run main.py`), compiled on the board.
+
+## The modules seen by a computer
+
+A web page connected by USB can read the frames of the Jacdac line while the program runs, with
+nothing to add to the program: the port gives them to `_jacdac_bridge`, a C module of the
+firmware. Contract of the memory that the page reads:
+[2026-12-28-jacdac-usb-bridge-design.md](https://github.com/steamicc/micropython-steami-lib/blob/main/docs/superpowers/specs/2026-12-28-jacdac-usb-bridge-design.md).
 
 ## Modules
 

@@ -1,24 +1,8 @@
 {
   "urls": [
     [
-      "jacdac.mpy",
-      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac.mpy"
-    ],
-    [
       "jacdac_accelerometer.mpy",
       "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_accelerometer.mpy"
-    ],
-    [
-      "jacdac_byteport.mpy",
-      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_byteport.mpy"
-    ],
-    [
-      "jacdac_choose.mpy",
-      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_choose.mpy"
-    ],
-    [
-      "jacdac_devices.mpy",
-      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_devices.mpy"
     ],
     [
       "jacdac_envsensor.mpy",
@@ -49,16 +33,8 @@
       "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_moisturesensor.mpy"
     ],
     [
-      "jacdac_native.mpy",
-      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_native.mpy"
-    ],
-    [
       "jacdac_phsensor.mpy",
       "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_phsensor.mpy"
-    ],
-    [
-      "jacdac_port_stm32wb.mpy",
-      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_port_stm32wb.mpy"
     ],
     [
       "jacdac_powermodule.mpy",
@@ -79,10 +55,6 @@
     [
       "jacdac_rotarybutton.mpy",
       "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_rotarybutton.mpy"
-    ],
-    [
-      "jacdac_sensor.mpy",
-      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_sensor.mpy"
     ],
     [
       "jacdac_servo.mpy",
