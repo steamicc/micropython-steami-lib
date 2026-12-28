@@ -55,13 +55,12 @@ def test_send_drives_the_line_in_order_mock(jd, bus, line):
     # Interrupts off from the break to the release: fewer KittenBot module
     # restarts under board traffic (bench, issue #784).
     assert line.log == [
-        ("quiet", 100),  # the line is watched first: a module may be starting a frame
         ("disable_irq",),
-        ("init", FakeTxPin.ALT, FakeTxPin.PULL_UP, 0, FakeTxPin.AF7_USART1),
+        ("start", 100),  # the line is watched, then at once the break, in one native call
         ("sendbreak",),
         ("pause", 45, 0),
         ("write", frame),
-        ("pause", 12, 0x3000),  # PB6 leaves the UART: low output (value=0 above)
+        ("pause", 12, 0x3000),  # PB6 leaves the UART: low output
         ("init", FakeTxPin.ALT_OPEN_DRAIN, FakeTxPin.PULL_UP, None, FakeTxPin.AF7_USART1),
         ("enable_irq", 0x5A),
     ]

@@ -48,22 +48,28 @@ def pause(us: int, flip: int):
     moder[0] = mode
 
 
-# Watches PB7 (RX: g[0] is GPIOB_IDR) for `us`, below 1000: False as soon as it is
-# low, True if it stayed high. Before a frame: a module that sent its start pulse
-# leaves the line idle 46 to 89 us before its first byte, and the UART holds no
-# byte meanwhile. Timed and bounded as pause(); interrupts stay on.
+# The start of a frame: watches PB7 (RX) for `us`, below 1000, then turns PB6 (TX)
+# push-pull and asks USART1 for the break. False, and nothing done, as soon as PB7
+# is low: a module that sent its start pulse leaves the line idle 46 to 89 us before
+# its first byte, and the UART holds no byte meanwhile. In one call: from Python, the
+# time after the look let a module start. Timed and bounded as pause().
+# GPIOB: g[1] OTYPER, g[4] IDR, g[10] BRR (PB6 low once it leaves the UART, for the
+# final break). USART1: u[6] RQR.
 @micropython.viper
-def quiet(us: int) -> bool:
+def start(us: int) -> bool:
     st = ptr32(0xE000E010)  # noqa: F821 (a viper type)
-    g = ptr32(0x48000410)  # noqa: F821 (a viper type)
+    g = ptr32(0x48000400)  # noqa: F821 (a viper type)
     r = st[1] + 1
     n = r * us // 1000
     t = st[2]
     for _ in range(n):
-        if not g[0] & 0x80:
+        if not g[4] & 0x80:
             return False
         if (t - st[2]) % r >= n:
             break
+    g[10] = 0x40
+    g[1] &= -65
+    ptr32(0x40013800)[6] = 2  # noqa: F821 (SBKRQ)
     return True
 
 

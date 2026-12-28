@@ -120,8 +120,9 @@ class Bus:
         # Real modules restart when a frame starts less than 1 ms after the end
         # of another one (bench of 2026-12-27, issue #917). So: wait for the
         # line to be free, then for 1 ms since the last frame sent, then look again,
-        # a module may have started a frame meanwhile. A limited number of
-        # times: a line that never rests must not hold the frame.
+        # a module may have started a frame meanwhile. The port looks once more
+        # as it sends, and may refuse. A limited number of times, then the frame
+        # is forced: a line that never rests must not hold it.
         busy = self._busy
         self._busy = True  # the background callback may run from here on
         try:
@@ -132,10 +133,13 @@ class Bus:
                     sleep_us(100)
                     continue
                 wait = _APART_US - ticks_diff(ticks_us(), self._ended)
-                if not 0 < wait <= _APART_US:  # two ticks far apart: anything
-                    break
-                sleep_us(wait)
-            self._port.send(frame, background)
+                if 0 < wait <= _APART_US:  # two ticks far apart: anything
+                    sleep_us(wait)
+                elif self._port.send(frame, background) is not False:
+                    return
+                else:  # the port saw the line move: nothing was sent
+                    sleep_us(100)
+            self._port.send(frame, background, True)
         finally:
             self._ended = ticks_us()
             self._busy = busy

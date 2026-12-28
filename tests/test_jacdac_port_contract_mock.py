@@ -250,18 +250,24 @@ def test_a_cut_frame_does_not_keep_the_line_busy(rig):
     assert port.busy() is False
 
 
-def test_busy_takes_nothing_from_poll(rig):
+@pytest.mark.parametrize("background", [False, True])
+def test_send_on_a_silent_line_does_not_tell_false(rig, background):
+    _, _, port = rig
+    assert port.send(get_frame(), background) is not False
+
+
+def test_a_forced_frame_is_sent(rig):
+    line, _, port = rig
+    line.plug(FakeJacdacDevice(KEY, [LIGHT], {0x101: b"\x2a\x00"}), announce=False)
+    assert port.send(get_frame(), False, True) is not False
+    assert answers(line, port).count(report(1)) == 1
+
+
+def test_send_takes_nothing_from_poll(rig):
     line, _, port = rig
     line.inject(report(1))
-    assert port.busy() in (True, False)
-    assert received(port) == [report(1)]
-
-
-def test_busy_lasts_less_than_1_ms(rig):
-    line, _, port = rig
-    before = line.clock.ticks_us()
-    port.busy()
-    assert line.clock.ticks_us() - before < 1000
+    port.send(get_frame())
+    assert received(port).count(report(1)) == 1
 
 
 def test_the_background_callback_runs_about_every_period(rig):

@@ -4,7 +4,7 @@ from jacdac_byteport import BytePort
 from machine import UART, Pin, Timer, disable_irq, enable_irq, mem32, unique_id
 
 try:
-    from jacdac_native import crc16, frame_end, irqs, pause, quiet, send_bytes
+    from jacdac_native import crc16, frame_end, irqs, pause, send_bytes, start
 
     NATIVE = True
 except (ImportError, ValueError) as error:
@@ -32,7 +32,7 @@ except (ImportError, ValueError) as error:
 
 _saved = bytearray(8)  # the interrupts turned off for a background frame
 # Silence asked on the line before a frame, in us (below 1000). 0: no look at the
-# line, only the bytes waiting, as before.
+# line, only the bytes waiting.
 QUIET_US = 100
 
 
@@ -47,19 +47,8 @@ class Port(BytePort):
     def device_id(self) -> bytes:
         return unique_id()[:8]
 
-    def busy(self) -> bool:
-        # A module is silent 46 to 89 us between its start pulse and its first
-        # byte, and poll() took the byte of the pulse: no byte waits then. So
-        # the line itself is watched, and the bytes counted around the look (an
-        # interrupt may hide a pulse of 10 us). Bytes that waited before say
-        # nothing of the line now: the event handler of a module cannot read
-        # them. Without native code (the simulator), the old test.
-        n = self._uart.any()
-        if not (NATIVE and QUIET_US):
-            return n > 0
-        return not quiet(QUIET_US) or self._uart.any() != n
-
-    def send(self, frame: bytes, background: bool = False) -> None:
+    def send(self, frame: bytes, background: bool = False, force: bool = False) -> "bool | None":
+        # False: the line was not silent, nothing was sent. `force` sends anyway.
         # Interrupts off until the line is released: real modules restart on a
         # silence of 60 us inside a frame, between two bytes or before the final
         # break (bench of 2026-12-27, issue #916; also #784).
@@ -74,23 +63,29 @@ class Port(BytePort):
             try:
                 irqs(_saved, -1, -33)  # all but LPUART1, number 37: the serial port
                 enable_irq(state)
-                self._frame(frame)
+                return self._frame(frame, force)
             finally:
                 irqs(_saved, 0, 0)
                 enable_irq(state)
         else:
             state = disable_irq()
             try:
-                self._frame(frame)
+                return self._frame(frame, force)
             finally:
                 enable_irq(state)
 
-    def _frame(self, frame):
+    def _frame(self, frame, force):
         tx = self._tx
         uart = self._uart
         n = len(frame)
-        tx.init(Pin.ALT, Pin.PULL_UP, value=0, alt=Pin.AF7_USART1)
-        uart.sendbreak()
+        # The look at the line and the break. Without native code (the simulator),
+        # no look.
+        if NATIVE and QUIET_US and not force:
+            if not start(QUIET_US):
+                return False
+        else:
+            tx.init(Pin.ALT, Pin.PULL_UP, value=0, alt=Pin.AF7_USART1)
+            uart.sendbreak()
         # 73 us from the break to the first byte, measured (60 to 89 by the
         # Jacdac specification): 45 here, and as little else as possible, so
         # the UART and the length are read before the break. Not sleep_us():

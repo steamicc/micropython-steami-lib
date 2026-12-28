@@ -4,13 +4,15 @@ A module pulls the line low for its start pulse, then leaves it idle for 46 us
 (KittenBot, measured) to 89 us (Jacdac specification) before its first byte.
 The UART has taken the byte of the pulse by then and holds nothing new: a board
 that only counts the bytes waiting starts its own frame in that gap. So the
-port of the STeaMi watches PB7 (RX) for QUIET_US before a frame, and counts the
-bytes around the look. Not checked here: the real timing, measured on the bench
-with the emulator.
+port of the STeaMi watches PB7 (RX) for QUIET_US, then starts its own pulse in
+the same native call: from Python, the time between the two was long enough for
+a module to start (bench of 2026-12-28). Not checked here: the real timing,
+measured on the bench with the emulator.
 """
 
 import builtins
 import importlib
+import itertools
 import sys
 
 import pytest
@@ -28,85 +30,115 @@ from tests.test_jacdac_pauses_mock import FakeSysTick
 KEY = "0102030405060708"
 SLIDER = bytes.fromhex("73f271bb3926c9db")
 REPORT = frame(bytes.fromhex(KEY), 0x00, 1, 0x1101, b"\x2a\x00")
-IDR = 0x48000410  # GPIOB_IDR: PB7 (RX) is bit 7
-HIGH = 0xFFFF
+GPIOB = 0x48000400  # MODER, OTYPER, then IDR at 0x10 (PB7, RX) and BRR at 0x28
+USART1 = 0x40013800  # RQR at 0x18
+OTYPER, IDR, BRR, RQR = 1, 4, 10, 6  # word indexes
 
 
-class FakeIdr:
-    """GPIOB_IDR as bytes: PB7 is low from `low_from` to `low_to`, in cycles of the SysTick."""
+class FakeRegisters:
+    """A block of registers as bytes; logs (word, value, cycles) for each word stored."""
+
+    def __init__(self, systick, words=None):
+        self.systick = systick
+        self.data = bytearray(64)
+        self.log = []
+        for i, value in (words or {}).items():
+            self.data[4 * i : 4 * i + 4] = value.to_bytes(4, "little")
+
+    def __len__(self):
+        return len(self.data)
+
+    def __getitem__(self, i):
+        return self.data[i]
+
+    def __setitem__(self, i, value):
+        self.data[i] = value
+        if i % 4 == 3:
+            word = int.from_bytes(self.data[i - 3 : i + 1], "little")
+            self.log.append((i // 4, word, self.systick.cycles))
+
+
+class FakeGpioB(FakeRegisters):
+    """PB7 is low in IDR from `low_from` to `low_to`, in cycles of the SysTick."""
 
     def __init__(self, systick, low_from=None, low_to=None):
-        self.systick = systick
+        super().__init__(systick, {OTYPER: 0x00C0, IDR: 0xFFFF})
         self.low_from = low_from
         self.low_to = low_to
         self.looks = 0
 
-    def __len__(self):
-        return 4
-
     def __getitem__(self, i):
-        if i == 0:
+        if i == 4 * IDR:
             self.looks += 1
-        word = HIGH
-        if self.low_from is not None and self.low_from <= self.systick.cycles < self.low_to:
-            word &= ~0x80
-        return word >> 8 * i & 0xFF
+            low = self.low_from is not None and self.low_from <= self.systick.cycles < self.low_to
+            return 0x7F if low else 0xFF
+        return self.data[i]
 
 
 @pytest.fixture
-def quiet(monkeypatch):
-    """The native quiet(), run on fake registers."""
+def start(monkeypatch):
+    """The native start(), run on fake registers: (answer, GPIOB, USART1)."""
     load_jacdac()
     native = importlib.import_module("jacdac_native")
     word_view = builtins.ptr32
 
-    def run(systick, us, idr=None):
-        registers = {0xE000E010: systick, IDR: idr or FakeIdr(systick)}
+    def run(systick, us, low_from=None, low_to=None):
+        gpio = FakeGpioB(systick, low_from, low_to)
+        usart = FakeRegisters(systick)
+        registers = {0xE000E010: systick, GPIOB: gpio, USART1: usart}
         monkeypatch.setattr(builtins, "ptr32", lambda address: word_view(registers[address]))
-        return native.quiet(us)
+        return native.start(us), gpio, usart
 
     yield run
     cleanup_jacdac()
 
 
-# -- the native look at the line
+def stored(registers):
+    return [(word, value) for word, value, _ in registers.log]
+
+
+# -- the native start of a frame
 
 
 @pytest.mark.parametrize("value", [60000, 100])  # 100: the counter wraps during the look
-def test_a_quiet_line_is_watched_for_the_time_asked_mock(quiet, value):
+def test_a_quiet_line_is_watched_then_the_break_asked_mock(start, value):
     systick = FakeSysTick(value)
-    idr = FakeIdr(systick)
-    assert quiet(systick, 100, idr) is True
-    assert 100 * 64 <= systick.cycles <= 100 * 64 + 60
-    assert idr.looks > 100  # often enough for a pulse of 10 us
+    silent, gpio, usart = start(systick, 100)
+    assert silent is True
+    assert gpio.looks > 100  # often enough for a pulse of 10 us
+    # PB6 low once an output (BRR), then push-pull (OTYPER bit 6, PB7 left as it was).
+    assert stored(gpio) == [(BRR, 0x40), (OTYPER, 0x80)]
+    assert stored(usart) == [(RQR, 2)]  # SBKRQ
+    for _, _, cycles in gpio.log + usart.log:
+        assert 100 * 64 <= cycles <= 100 * 64 + 60
 
 
-def test_the_look_follows_the_cpu_frequency_mock(quiet):
+def test_the_look_follows_the_cpu_frequency_mock(start):
     systick = FakeSysTick(20000, reload=31999)  # 1 ms at 32 MHz
-    assert quiet(systick, 100) is True
+    assert start(systick, 100)[0] is True
     assert 100 * 32 <= systick.cycles <= 100 * 32 + 60
 
 
 @pytest.mark.parametrize("gap_us", [0, 46, 89])  # already low, KittenBot, specification
-def test_a_start_bit_inside_the_window_is_seen_mock(quiet, gap_us):
+def test_a_start_bit_inside_the_window_sends_nothing_mock(start, gap_us):
     systick = FakeSysTick(60000)
     low_from = gap_us * 64
-    idr = FakeIdr(systick, low_from, low_from + 640)  # the start bit and zeros: 10 us
-    assert quiet(systick, 100, idr) is False
+    silent, gpio, usart = start(systick, 100, low_from, low_from + 640)  # 10 us low
+    assert silent is False
     assert systick.cycles <= low_from + 60  # told at once, not at the end of the window
+    assert gpio.log == [] and usart.log == []
 
 
-def test_a_line_low_after_the_window_is_not_waited_for_mock(quiet):
-    systick = FakeSysTick(60000)
-    assert quiet(systick, 100, FakeIdr(systick, 110 * 64, 120 * 64)) is True
+def test_a_line_low_after_the_window_is_not_waited_for_mock(start):
+    assert start(FakeSysTick(60000), 100, 110 * 64, 120 * 64)[0] is True
 
 
-def test_the_look_ends_when_the_counter_is_stopped_mock(quiet):
+def test_the_look_ends_when_the_counter_is_stopped_mock(start):
     """A stopped SysTick must not hang the board (seen on the bench with ticks_cpu)."""
-    assert quiet(FakeSysTick(1000, step=0), 100) is True
+    assert start(FakeSysTick(1000, step=0), 100)[0] is True
 
 
-# -- busy() of the port
+# -- send() of the port
 
 
 @pytest.fixture
@@ -139,8 +171,8 @@ def polled(port):
     return out
 
 
-def looks(line):
-    return [entry for entry in line.log if entry[0] == "quiet"]
+def kinds(line):
+    return [entry[0] for entry in line.log]
 
 
 def test_the_window_is_100_us_mock(jd):
@@ -148,69 +180,71 @@ def test_the_window_is_100_us_mock(jd):
 
 
 @pytest.mark.parametrize("gap_us", [46, 89])
-def test_busy_in_the_gap_after_the_start_pulse_of_a_module_mock(port, line, gap_us):
+def test_a_frame_is_refused_in_the_gap_after_the_start_pulse_of_a_module_mock(port, line, gap_us):
     line.inject(b"", break_byte=True)  # the byte of the start pulse
     assert polled(port) == []  # taken: no byte waits any more
     line.later(gap_us, REPORT)
-    assert port.busy() is True
+    line.log.clear()
+    assert port.send(b"\x00" * 16) is False
+    assert line.log == [("disable_irq",), ("start", 100), ("enable_irq", 0x5A)]
     assert polled(port) == [REPORT]  # and nothing of the frame was lost
 
 
-def test_busy_when_the_line_is_low_without_a_byte_mock(port, line):
-    line.later(30)  # a start pulse under way
-    assert port.busy() is True
+def test_a_refused_background_frame_gives_the_interrupts_back_mock(port, line):
+    line.later(30)  # a start pulse under way, no byte yet
+    assert port.send(b"\x00" * 16, True) is False
+    assert kinds(line) == [
+        "disable_irq",
+        "irqs_off",
+        "enable_irq",
+        "start",
+        "irqs_on",
+        "enable_irq",
+    ]
 
 
-def test_busy_when_bytes_came_during_an_unseen_low_level_mock(port, line):
-    """An interrupt may run during the look, for longer than a pulse of 10 us."""
-    line.later(50, b"\x00", low=False)
-    assert port.busy() is True
-
-
-def test_not_busy_on_a_quiet_line_mock(port, line, clock):
+def test_a_frame_leaves_a_silent_line_mock(port, line, clock):
     before = clock.us
-    assert port.busy() is False
-    assert clock.us - before == 100
-    assert looks(line) == [("quiet", 100)]
+    assert port.send(b"\x00" * 16) is not False
+    assert kinds(line)[:3] == ["disable_irq", "start", "sendbreak"]
+    assert ("write", b"\x00" * 16) in line.log
+    assert clock.us - before >= 100 + 45
 
 
-def test_not_busy_with_old_bytes_nobody_read_on_a_quiet_line_mock(port, line):
-    """In the event handler of a module, the bus cannot read: what waits there is
-    old, and says nothing of the line now."""
-    line.inject(REPORT)
-    assert port.busy() is False
-    assert polled(port) == [REPORT]
+@pytest.mark.parametrize("background", [False, True])
+def test_a_forced_frame_does_not_look_mock(port, line, background):
+    line.later(0)
+    assert port.send(b"\x00" * 16, background, True) is not False
+    assert "start" not in kinds(line)
+    assert ("write", b"\x00" * 16) in line.log
 
 
-def test_a_module_that_starts_after_the_window_is_not_seen_mock(port, line):
-    """What this look cannot close: the time between it and the start pulse of the board."""
-    line.later(101, REPORT)
-    assert port.busy() is False
-
-
-def test_a_window_of_0_gives_the_old_test_mock(port, line):
+def test_a_window_of_0_never_refuses_mock(port, line):
     sys.modules["jacdac_port_stm32wb"].QUIET_US = 0
-    line.later(46, REPORT)
-    assert port.busy() is False  # the gap is not seen
-    line.inject(REPORT)
-    assert port.busy() is True  # bytes waiting
-    assert looks(line) == []
+    line.later(0)
+    assert port.send(b"\x00" * 16) is not False
+    assert "start" not in kinds(line)
 
 
-def test_without_native_code_the_old_test_stays_mock(clock):
+def test_without_native_code_nothing_is_refused_mock(clock):
     """The simulator of the editor has no GPIO register to read, nor a clock for 100 us."""
     load_jacdac(native=False, clock=clock)
     try:
         line = FakeLine(clock)
-        port = line.stm32_port()
-        before = clock.us
-        assert port.busy() is False
-        line.inject(REPORT)
-        assert port.busy() is True
-        assert clock.us == before
-        assert not [entry for entry in line.log if entry[0] == "mem32"]
+        line.later(0)
+        assert line.stm32_port().send(b"\x00" * 16) is not False
+        assert ("write", b"\x00" * 16) in line.log
     finally:
         cleanup_jacdac()
+
+
+def test_busy_only_counts_the_bytes_waiting_mock(port, line, clock):
+    line.later(46, REPORT)
+    before = clock.us
+    assert port.busy() is False
+    line.inject(REPORT)
+    assert port.busy() is True
+    assert clock.us == before and line.log == []
 
 
 # -- the bus over it
@@ -221,14 +255,16 @@ def bus(jd, line):
     return jd.Bus(line.stm32_port())
 
 
-def first(line, kind):
-    return next(i for i, entry in enumerate(line.log) if entry[0] == kind)
+def never_silent(line, clock, monkeypatch):
+    """The line is seen low at each look; gives the clock time of the looks."""
+    looks = []
 
+    def start(us):
+        looks.append(clock.us)
+        return False
 
-def test_the_last_look_comes_right_before_the_frame_mock(bus, line):
-    bus.send(SLIDER, 1, 0x2001, b"\x20")
-    start = first(line, "disable_irq")
-    assert line.log[start - 1] == ("quiet", 100)
+    monkeypatch.setattr(sys.modules["jacdac_port_stm32wb"], "start", start)
+    return looks
 
 
 def test_a_frame_waits_for_the_frame_a_module_starts_mock(bus, line, clock):
@@ -238,33 +274,36 @@ def test_a_frame_waits_for_the_frame_a_module_starts_mock(bus, line, clock):
     line.later(60 + 10 * len(REPORT), b"\x00")  # its final break
     start = clock.us
     bus.send(SLIDER, 1, 0x2001, b"\x20")
-    sent = first(line, "sendbreak")
-    assert line.log[sent - 2 - 1] == ("quiet", 100)
+    assert kinds(line).count("start") > 1  # refused, then asked again
+    assert kinds(line).count("write") == 1
     # Not over the frame, and after 100 us of silence behind it. No 1 ms more:
     # only the frames of the board are kept 1 ms apart (issue #924).
-    assert 60 + 10 * len(REPORT) + 100 <= clock.us - start < 60 + 10 * len(REPORT) + 1000
+    sent_at = clock.us - start
+    assert 60 + 10 * len(REPORT) + 100 <= sent_at < 60 + 10 * len(REPORT) + 1000
 
 
-def test_a_handler_does_not_send_inside_the_frame_of_a_module_mock(bus, line, clock):
-    """A frame sent by the event handler of a module: the bus cannot read meanwhile,
-    and the copies of the event wait unread."""
-    line.inject(REPORT)  # an old frame, unread
-    line.later(60, REPORT)  # a module starts a frame
-    bus._busy = True  # as inside a handler
+def test_a_refused_frame_is_tried_again_100_us_later_mock(bus, line, clock, monkeypatch):
+    looks = never_silent(line, clock, monkeypatch)
+    bus.send(SLIDER, 1, 0x2001, b"\x20")
+    assert [b - a for a, b in itertools.pairwise(looks)] == [100] * 9
+
+
+def test_a_line_that_is_never_silent_does_not_hold_a_frame_mock(bus, line, clock, monkeypatch):
+    looks = never_silent(line, clock, monkeypatch)
     start = clock.us
-    bus._write(b"\x00" * 16)
-    assert clock.us - start >= 60 + 100  # it waited, then saw 100 us of silence
-    assert len(looks(line)) >= 2
+    bus.send(SLIDER, 1, 0x2001, b"\x20")
+    assert len(looks) == 10  # then sent without a look
+    assert kinds(line).count("write") == 1
+    assert clock.us - start < 3000
+    assert bus._ended == clock.us  # the end of the frame really sent
+    assert bus._busy is False
 
 
-def test_a_handler_sends_at_once_on_a_quiet_line_mock(bus, line, clock):
-    """It waited 10 times 100 us for old bytes it cannot read, then sent without a look."""
+def test_a_handler_sends_through_the_look_on_a_quiet_line_mock(bus, line, clock):
     clock.advance(2000)
-    line.inject(REPORT)  # old, unread
-    bus._busy = True
+    bus._busy = True  # as inside a handler
+    line.later(30)
     line.log.clear()
-    start = clock.us
     bus._write(b"\x00" * 16)
-    assert looks(line) == [("quiet", 100)]
-    assert first(line, "sendbreak") > first(line, "quiet")
-    assert clock.us - start < 400
+    assert kinds(line).count("start") == 2  # refused once: the line was low
+    assert kinds(line).count("write") == 1
