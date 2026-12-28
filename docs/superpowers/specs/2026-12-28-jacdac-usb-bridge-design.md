@@ -1,6 +1,6 @@
 # Jacdac over USB: exchange buffer and frozen base library
 
-Status: proposed, waiting for the approval of the maintainer. Freezing the base is their request (2026-12-28).
+Status: approved by the maintainer on 2026-12-28, with one place for the address in all firmwares.
 
 ## Intent
 
@@ -44,16 +44,17 @@ Layout of `mbbridge.cpp` (pxt-jacdac), little endian, aligned on 4 bytes:
   of the queue takes the place.
 - The queue holds 10 frames. When it is full, the new frame is lost.
 
-The address of the buffer is a word at a fixed place. A page looks at both, and checks
-the signature:
+The address of the buffer is the word at `0x200327FC`, in every firmware: MicroPython,
+Arduino, CODAL and MakeCode. It is the end of the 10 KB of SRAM2A open to the
+application, which the linker scripts of the three fill from the bottom.
 
-| Place | Firmware |
-| ----- | -------- |
-| `0x2002FFFC`, end of SRAM1 | MakeCode |
-| `0x200327FC`, end of the 10 KB of SRAM2A open to the application | MicroPython, then Arduino |
+`0x2002FFFC`, the end of SRAM1, is the place of the MakeCode programs already
+downloaded: a page looks there too, and checks the signature in both. The other
+firmwares cannot use it. It is the write cache of the filesystem in MicroPython, and
+the top of the stack in Arduino.
 
-MicroPython cannot use the first one: the last 4 KB of SRAM1 are the write cache of the
-filesystem. In Arduino, it is the top of the stack.
+The RAM survives a reset and a new program: a page may find the buffer of the program
+before. It must look at the other place when a buffer stays silent.
 
 ## Approaches
 
@@ -76,7 +77,7 @@ In `lib/jacdac/cmod/`, brought by `lib/jacdac/manifest.py`, as `lib/im34dt05/cmo
   nobody listens.
 - The buffer and the queue are in SRAM2A, where about 9 KB are unused: nothing taken
   from the heap. That section is not zeroed at boot, so `start()` sets every field.
-- A soft reset clears the address word, so a page does not read a dead buffer.
+- After a soft reset the buffer stays valid and silent, until the program uses `jacdac`.
 
 To check on a board, with the radio on: SRAM2A up to `0x20032800` is not used by the
 radio stack. If it is, the place changes before any release.
@@ -111,7 +112,8 @@ If less than 6 KB stay free, `jacdac_choose` (about 1.3 KB) goes back to the dri
    V1c before the merge, which releases the firmware.
 4. Editor: link, decoder and panel in the shared packages; the index of the libraries
    and the simulator take the base from the firmware.
-5. Wiki dashboard, then Arduino and CODAL.
+5. Wiki dashboard, then Arduino and CODAL. In CODAL the buffer goes to `codal-jacdac`, and
+   MakeCode uses that one.
 
 ## Tests
 
