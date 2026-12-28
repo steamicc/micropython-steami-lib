@@ -6,6 +6,9 @@ load_jacdac() puts lib/jacdac on sys.path, installs a fake `machine` and the
 ValueError MicroPython raises for a .mpy file built for another firmware.
 With a FakeClock, the ticks, sleeps and frame pauses run on that
 clock; without one, the frame pauses do nothing (the PC has no SysTick).
+The native start(), a whole frame after a look, looks at what the FakeLine has
+coming (FakeLine.later): it refuses as soon as the line is low, else sends the
+frame once the time asked has passed on the clock.
 
 FakeLine stands for the Jacdac cable: the board's UART and TX pin, and the
 modules plugged on it (FakeJacdacDevice). Like the real line, it sends back
@@ -163,6 +166,29 @@ def load_jacdac(native=True, clock=None):
                 _lines[-1].log.append(("irqs_off", low, high) if low or high else ("irqs_on",))
 
         port.irqs = irqs
+
+        def start(us, uart, data, n):  # the native one reads PB7 and SysTick
+            line = _lines[-1] if _lines else None
+            if line is not None:
+                line.log.append(("start", us))
+                if clock is not None:
+                    low = line.next_low(clock.us + us)
+                    if low is not None:
+                        clock.advance(low - clock.us)
+                        line.arrive(clock.us)
+                        return False
+                    line.arrive(clock.us + us)  # bytes the line was not seen low for
+                    clock.advance(us)
+                line.log.append(("sendbreak",))  # with PB6 turned push-pull
+            else:  # another fake UART (the emulator's): it has its own break
+                uart.sendbreak()
+            port.pause(53, 0)
+            port.send_bytes(uart, data, n)
+            if line is not None:  # OTYPER, shown as the init() of the other path
+                line.tx.init(FakeTxPin.ALT_OPEN_DRAIN, FakeTxPin.PULL_UP, alt=FakeTxPin.AF7_USART1)
+            return True
+
+        port.start = start
     if clock is not None:
         port.pause = clock.pause
         for name in ("ticks_ms", "ticks_us", "ticks_diff", "sleep_ms", "sleep_us"):
@@ -396,6 +422,7 @@ class FakeLine:
         self.log = []
         self.devices = []
         self.port = None
+        self.coming = []  # (clock time in us, bytes, whether the line is seen low)
         self.uart = FakeUart(self)
         self.tx = FakeTxPin(self)
         _lines[:] = [self]
@@ -421,6 +448,23 @@ class FakeLine:
             self.uart.rx.extend(b"\x00")
         self.uart.rx.extend(data)
 
+    def later(self, us, data=b"", low=True):
+        """What a module puts on the line `us` from now: bytes as they are (no break
+        byte added), or a low level alone. With low=False the bytes come without the
+        line being seen low, as when an interrupt hides them from the look."""
+        self.coming.append((self.clock.us + us, bytes(data), low))
+
+    def next_low(self, until):
+        """The first time up to `until` the line is low, None if it stays high."""
+        return min((at for at, _, low in self.coming if low and at <= until), default=None)
+
+    def arrive(self, until):
+        """Receives what was due up to `until`."""
+        due = [entry for entry in self.coming if entry[0] <= until]
+        self.coming = [entry for entry in self.coming if entry[0] > until]
+        for _, data, _ in sorted(due):
+            self.uart.rx.extend(data)
+
     def announce_all(self):
         for device in self.devices:
             self.inject(device.announce())
@@ -439,6 +483,7 @@ class FakeLine:
                 self.inject(answer)
 
     def tick(self):
+        self.arrive(self.clock.us)
         now = self.clock.ticks_ms()
         for device in self.devices:
             if device.last_announce is None or now - device.last_announce >= 500:

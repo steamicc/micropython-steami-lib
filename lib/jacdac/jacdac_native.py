@@ -48,6 +48,36 @@ def pause(us: int, flip: int):
     moder[0] = mode
 
 
+# A whole frame, after a look at the line: watches PB7 (RX) for `us`, below 1000, then
+# turns PB6 (TX) push-pull, asks USART1 for the break, sends the bytes of `frame` and
+# releases the line. False, and nothing done, as soon as PB7 is low: a module that
+# sent its start pulse leaves the line idle 46 to 89 us before its first byte, and the
+# UART holds no byte meanwhile. In one call: from Python, the time after the look let
+# a module start, and at a jump of the bytecode MicroPython runs a pending Ctrl-C or
+# the scheduled callbacks, the pulse already sent. Timed and bounded as pause().
+# GPIOB: g[1] OTYPER, g[4] IDR, g[10] BRR (PB6 low once it leaves the UART, for the
+# final break). USART1: u[6] RQR.
+@micropython.viper
+def start(us: int, uart, frame, n: int) -> bool:
+    st = ptr32(0xE000E010)  # noqa: F821 (a viper type)
+    g = ptr32(0x48000400)  # noqa: F821 (a viper type)
+    r = st[1] + 1
+    count = r * us // 1000
+    t = st[2]
+    for _ in range(count):
+        if not g[4] & 0x80:
+            return False
+        if (t - st[2]) % r >= count:
+            break
+    g[10] = 0x40
+    g[1] &= -65
+    ptr32(0x40013800)[6] = 2  # noqa: F821 (SBKRQ)
+    pause(53, 0)  # the gap after the break: 75 us in all, as from Port._frame()
+    send_bytes(uart, frame, n)
+    g[1] |= 0x40  # open drain again: the line is released
+    return True
+
+
 # The bytes of a frame, then its final break (PB6 low for 12 us): modules end a
 # frame on it. In one call: from Python the line stayed idle 63 us in between,
 # and some modules restarted (issue #849). USART1: u[7] ISR, u[10] TDR; the

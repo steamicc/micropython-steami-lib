@@ -56,11 +56,11 @@ def test_send_drives_the_line_in_order_mock(jd, bus, line):
     # restarts under board traffic (bench, issue #784).
     assert line.log == [
         ("disable_irq",),
-        ("init", FakeTxPin.ALT, FakeTxPin.PULL_UP, 0, FakeTxPin.AF7_USART1),
+        ("start", 100),  # the line is watched, then at once the break, in one native call
         ("sendbreak",),
-        ("pause", 45, 0),
+        ("pause", 53, 0),
         ("write", frame),
-        ("pause", 12, 0x3000),  # PB6 leaves the UART: low output (value=0 above)
+        ("pause", 12, 0x3000),  # PB6 leaves the UART: low output
         ("init", FakeTxPin.ALT_OPEN_DRAIN, FakeTxPin.PULL_UP, None, FakeTxPin.AF7_USART1),
         ("enable_irq", 0x5A),
     ]

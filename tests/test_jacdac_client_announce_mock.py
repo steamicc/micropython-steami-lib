@@ -166,7 +166,7 @@ def test_announce_keeps_only_the_serial_port_interrupt_mock(bus, line, backgroun
         "disable_irq",  # only while the interrupts are turned off one by one
         "irqs_off",
         "enable_irq",
-        "init",
+        "start",  # the look at the line, the serial port still listened to
         "sendbreak",
         "pause",
         "write",

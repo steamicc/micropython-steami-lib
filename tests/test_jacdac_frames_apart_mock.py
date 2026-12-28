@@ -40,10 +40,12 @@ def sent(bus, clock):
     times = []
     send = bus._port.send
 
-    def timed(frame, background=False):
+    def timed(frame, background=False, force=False):
         start = clock.us
-        send(frame, background)
-        times.append((start, clock.us))
+        answer = send(frame, background, force)
+        if answer is not False:  # refused: nothing was sent
+            times.append((start, clock.us))
+        return answer
 
     bus._port.send = timed
     return times
@@ -135,9 +137,9 @@ def test_a_frame_heard_during_the_wait_is_read_before_sending_mock(
     unread = []
     send = bus._port.send
 
-    def looked(frame, background=False):
+    def looked(frame, background=False, force=False):
         unread.append(line.uart.any())
-        send(frame, background)
+        return send(frame, background, force)
 
     bus._port.send = looked
     bus.send(SLIDER, 1, 0x2001, b"\x20")

@@ -4,7 +4,7 @@ from jacdac_byteport import BytePort
 from machine import UART, Pin, Timer, disable_irq, enable_irq, mem32, unique_id
 
 try:
-    from jacdac_native import crc16, frame_end, irqs, pause, send_bytes
+    from jacdac_native import crc16, frame_end, irqs, pause, send_bytes, start
 
     NATIVE = True
 except (ImportError, ValueError) as error:
@@ -31,6 +31,9 @@ except (ImportError, ValueError) as error:
 
 
 _saved = bytearray(8)  # the interrupts turned off for a background frame
+# Silence asked on the line before a frame, in us (below 1000). 0: no look at the
+# line, only the bytes waiting.
+QUIET_US = 100
 
 
 class Port(BytePort):
@@ -44,7 +47,8 @@ class Port(BytePort):
     def device_id(self) -> bytes:
         return unique_id()[:8]
 
-    def send(self, frame: bytes, background: bool = False) -> None:
+    def send(self, frame: bytes, background: bool = False, force: bool = False) -> "bool | None":
+        # False: the line was not silent, nothing was sent. `force` sends anyway.
         # Interrupts off until the line is released: real modules restart on a
         # silence of 60 us inside a frame, between two bytes or before the final
         # break (bench of 2026-12-27, issue #916; also #784).
@@ -59,21 +63,26 @@ class Port(BytePort):
             try:
                 irqs(_saved, -1, -33)  # all but LPUART1, number 37: the serial port
                 enable_irq(state)
-                self._frame(frame)
+                return self._frame(frame, force)
             finally:
                 irqs(_saved, 0, 0)
                 enable_irq(state)
         else:
             state = disable_irq()
             try:
-                self._frame(frame)
+                return self._frame(frame, force)
             finally:
                 enable_irq(state)
 
-    def _frame(self, frame):
+    def _frame(self, frame, force):
         tx = self._tx
         uart = self._uart
         n = len(frame)
+        # With a look at the line, the whole frame is one native call: no jump of
+        # the bytecode once the line is driven. Without native code (the
+        # simulator), no look.
+        if NATIVE and QUIET_US and not force:
+            return start(QUIET_US, uart, frame, n)
         tx.init(Pin.ALT, Pin.PULL_UP, value=0, alt=Pin.AF7_USART1)
         uart.sendbreak()
         # 73 us from the break to the first byte, measured (60 to 89 by the

@@ -52,7 +52,8 @@ class Port:
         assert not self._started, "start() called twice"
         self._started = True
 
-    def send(self, frame, background=False):
+    def send(self, frame, background=False, force=False):
+        # Never refuses, so `force` changes nothing.
         data = bytes(frame)
         self.sent.append((data, background))
         self._line.transmit(data, echo=False)
