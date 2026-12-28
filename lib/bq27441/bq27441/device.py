@@ -1,12 +1,14 @@
 import struct
-from time import sleep_ms, ticks_ms
+from time import sleep_ms, sleep_us, ticks_ms
 
 from machine import Pin
 
 from bq27441.const import (
+    BQ27441_BUS_FREE_TIME,
     BQ27441_COMMAND_AVAIL_CAPACITY,
     BQ27441_COMMAND_AVG_CURRENT,
     BQ27441_COMMAND_AVG_POWER,
+    BQ27441_COMMAND_CONTROL,
     BQ27441_COMMAND_FLAGS,
     BQ27441_COMMAND_FULL_CAP_FIL,
     BQ27441_COMMAND_FULL_CAP_UNFL,
@@ -542,11 +544,8 @@ class BQ27441(object):
 
     # Read a 16 - bit subcommand() from the BQ27441-G1A's control()
     def read_control_word(self, function: int) -> int:
-        sub_command_msb = function >> 8
-        sub_command_lsb = function & 0x00FF
-        command = [sub_command_lsb, sub_command_msb]
-        self._write_reg(0, command, 2)
-        data = self._read_reg(0, 2)
+        self.execute_control_word(function)
+        data = self._read_reg(BQ27441_COMMAND_CONTROL, 2)
         if data:
             return (data[1] << 8) | data[0]
 
@@ -554,10 +553,10 @@ class BQ27441(object):
 
     # Execute a subcommand() from the BQ27441-G1A's control()
     def execute_control_word(self, function: int) -> bool:
-        sub_command_msb = function >> 8
-        sub_command_lsb = function & 0x00FF
-        command = [sub_command_lsb, sub_command_msb]
-        return bool(self._write_reg(0, command, 2))
+        # One byte per write: over 100 kHz, the gauge takes no more (datasheet,
+        # 9.5.4.3). It runs the subcommand at the second one.
+        self._write_reg(BQ27441_COMMAND_CONTROL, [function & 0xFF], 1)
+        return self._write_reg(BQ27441_COMMAND_CONTROL + 1, [function >> 8], 1)
 
     # Extended Data Cmds
     # Issue a block_data_control() command to enable block data access
@@ -671,11 +670,13 @@ class BQ27441(object):
     # I2C Read / Write Functions
     def _read_reg(self, sub_address, count):
         result = self.i2c.readfrom_mem(self.address, sub_address, count)
+        sleep_us(BQ27441_BUS_FREE_TIME)
         return list(result)
 
     # Write a specified number of bytes over I2C to a given address
     def _write_reg(self, mem_address, buf, count):
         self.i2c.writeto_mem(self.address, mem_address, bytes(buf))
+        sleep_us(BQ27441_BUS_FREE_TIME)
         return True
 
 

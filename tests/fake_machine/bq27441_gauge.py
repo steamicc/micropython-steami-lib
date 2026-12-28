@@ -14,19 +14,28 @@ _SET_CFGUPDATE = 0x13
 _LEAVE_CFGUPDATE = (0x42, 0x43, 0x44)  # SOFT_RESET, EXIT_CFGUPDATE, EXIT_RESIM
 
 
-def flags_after_write(flags, reg, buf, enters=True):
-    """Return the FLAGS low byte after writing `buf` to `reg`, or None.
+def follow(registers, reg, buf, enters=True):
+    """Update the registers of the gauge after writing `buf` to `reg`.
 
-    None means the write leaves FLAGS unchanged. With `enters=False`, the
-    gauge never enters CONFIG UPDATE (sealed, busy).
+    Over 100 kHz, the gauge takes a subcommand in two writes of one byte, and
+    runs it at the second one. With `enters=False`, the gauge never enters
+    CONFIG UPDATE (sealed, busy).
     """
-    if reg != CONTROL or len(buf) != 2 or buf[1] != 0x00:
-        return None
-    if buf[0] == _SET_CFGUPDATE:
-        return flags | CFGUPMODE if enters else None
-    if buf[0] in _LEAVE_CFGUPDATE:
-        return flags & ~CFGUPMODE
-    return None
+    if reg == CONTROL:
+        assert len(buf) == 1, "over 100 kHz, the gauge only takes writes of one byte"
+        registers[CONTROL] = bytes([buf[0], 0x00])
+        return
+    if reg != CONTROL + 1:
+        return
+    low = registers[CONTROL][0]
+    registers[CONTROL] = bytes([low, buf[0]])
+    if buf[0] != 0x00:
+        return
+    flags = registers.get(FLAGS, b"\x00\x00")
+    if low == _SET_CFGUPDATE and enters:
+        registers[FLAGS] = bytes([flags[0] | CFGUPMODE]) + flags[1:2]
+    elif low in _LEAVE_CFGUPDATE:
+        registers[FLAGS] = bytes([flags[0] & ~CFGUPMODE]) + flags[1:2]
 
 
 def attach(i2c, address):
@@ -40,11 +49,7 @@ def attach(i2c, address):
 
     def write(addr, reg, buf, *, addrsize=8):
         raw_write(addr, reg, buf, addrsize=addrsize)
-        if addr != address:
-            return
-        flags = i2c._registers.get(FLAGS, b"\x00\x00")
-        new = flags_after_write(flags[0], reg, bytes(buf), i2c.cfgupmode_rises)
-        if new is not None:
-            i2c._registers[FLAGS] = bytes([new]) + flags[1:2]
+        if addr == address:
+            follow(i2c._registers, reg, bytes(buf), i2c.cfgupmode_rises)
 
     i2c.writeto_mem = write

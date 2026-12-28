@@ -146,6 +146,41 @@ tests:
     expect_true: true
     mode: [mock]
 
+  - name: "Every write has one byte of data"
+    action: script
+    script: |
+      # Over 100 kHz, the gauge only takes writes of one byte.
+      i2c.clear_write_log()
+      dev.set_capacity(1000)
+      log = i2c.get_write_log()
+      result = len(log) > 0 and all(len(data) == 1 for _, data in log)
+    expect_true: true
+    mode: [mock]
+
+  - name: "A control subcommand goes low byte first"
+    action: script
+    script: |
+      i2c.clear_write_log()
+      dev.unseal()
+      result = i2c.get_write_log()[:2] == [(0x00, bytes([0x00])), (0x01, bytes([0x80]))]
+    expect_true: true
+    mode: [mock]
+
+  - name: "The bus stays free for 66 us after each packet"
+    action: script
+    script: |
+      import bq27441.device as device
+
+      pauses = []
+      sleep_us = device.sleep_us
+      device.sleep_us = pauses.append
+      dev.voltage_mv()
+      dev.soft_reset()  # two writes
+      device.sleep_us = sleep_us
+      result = pauses
+    expect: [66, 66, 66]
+    mode: [mock]
+
   - name: "Failed enter_config(True) opens no user session"
     action: script
     script: |
@@ -200,7 +235,7 @@ tests:
       dev.sealed = lambda: False
       i2c.clear_write_log()
       exited = dev.exit_config()
-      resealed = (0x00, bytes([0x20, 0x00])) in i2c.get_write_log()
+      resealed = (0x00, bytes([0x20])) in i2c.get_write_log()
       result = [entered, exited, resealed]
     expect: [true, true, true]
     mode: [mock]
@@ -225,7 +260,7 @@ tests:
       dev.sealed = lambda: False  # the user has unsealed the gauge since
       i2c.clear_write_log()
       dev.set_soci_delta(5)
-      result = (0x00, bytes([0x20, 0x00])) in i2c.get_write_log()
+      result = (0x00, bytes([0x20])) in i2c.get_write_log()
     expect: false
     mode: [mock]
 
