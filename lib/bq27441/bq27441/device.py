@@ -51,10 +51,14 @@ from bq27441.const import (
     BQ27441_ID_DISCHARGE,
     BQ27441_ID_REGISTERS,
     BQ27441_ID_STATE,
+    BQ27441_INIT_TIMEOUT,
     BQ27441_OPCONFIG_BATLOWEN,
     BQ27441_OPCONFIG_GPIOPOL,
+    BQ27441_STATUS_INITCOMP,
     BQ27441_STATUS_SS,
+    BQ27441_UNSEAL_DELAY,
     BQ27441_UNSEAL_KEY,
+    BQ27441_UNSEAL_RETRY_DELAY,
     LIPO_BATTERY_CAPACITY,
 )
 
@@ -201,6 +205,15 @@ class BQ27441(object):
 
     # Configures the design capacity of the connected battery.
     def set_capacity(self, capacity: int) -> bool:
+        # Nothing to write when the gauge has this capacity already: it keeps it as
+        # long as it has its battery, and a write costs a soft reset. In a session
+        # of the caller, always write.
+        if (
+            not self._user_config_control
+            and self.capacity(CapacityMeasureType.DESIGN) & 0xFFFF == capacity
+        ):
+            return True
+
         # Write to STATE subclass(82) of BQ27441 extended memory.
         # Offset 0x0A(10) Design capacity is a 2 - byte piece of data - MSB first
         cap_msb = capacity >> 8
@@ -432,9 +445,13 @@ class BQ27441(object):
     def enter_config(self, user_control: bool) -> bool:
         # Refresh the seal flag on every call: a gauge unsealed since a
         # previous enter_config() must not be sealed again by exit_config().
-        self._seal_flag = bool(self.sealed())
-        if self._seal_flag:
-            self.unseal()  # be unsealed before making changes
+        self._seal_flag = False
+        if not self._wait_initialised():
+            return False
+        if self.sealed():
+            self._seal_flag = True
+            if not self._open_seal():  # be unsealed before making changes
+                return False
 
         if self.execute_control_word(BQ27441_CONTROL_SET_CFGUPDATE):
             start_ms = self.get_time_ms()
@@ -452,6 +469,27 @@ class BQ27441(object):
                     self._user_config_control = True
                 return True
         return False
+
+    # After a reset, the one of exit_config() included, the gauge starts again:
+    # it takes one to three seconds.
+    def _wait_initialised(self):
+        start_ms = self.get_time_ms()
+        while not (self._control_status() & BQ27441_STATUS_INITCOMP):
+            if self.get_time_ms() - start_ms > BQ27441_INIT_TIMEOUT:
+                return False
+            sleep_ms(10)
+        return True
+
+    # A soft reset seals the gauge, and it then refuses the keys for about 4 s. A
+    # refused key starts this time again: send nothing meanwhile.
+    def _open_seal(self):
+        self.unseal()
+        sleep_ms(BQ27441_UNSEAL_DELAY)
+        if self.sealed():
+            sleep_ms(BQ27441_UNSEAL_RETRY_DELAY)
+            self.unseal()
+            sleep_ms(BQ27441_UNSEAL_DELAY)
+        return not self.sealed()
 
     # Exit configuration mode with the option to perform a resimulation.
     # Leaving CFGUPDATE always ends the user session.
@@ -508,13 +546,12 @@ class BQ27441(object):
         return self.read_control_word(BQ27441_CONTROL_SEALED)
 
     # UNseal the BQ27441 - G1A
-    def unseal(self) -> int | bool:
-        # To unseal the BQ27441, write the key to
-        # the control command.Then immediately write the same key to control again.
-        if self.read_control_word(BQ27441_UNSEAL_KEY):
-            return self.read_control_word(BQ27441_UNSEAL_KEY)
-
-        return False
+    def unseal(self) -> bool:
+        # To unseal the BQ27441, write the key to the control command, then
+        # immediately write the same key to control again. The gauge answers
+        # nothing: sealed() tells if it took them.
+        self.execute_control_word(BQ27441_UNSEAL_KEY)
+        return self.execute_control_word(BQ27441_UNSEAL_KEY)
 
     # Read the 16-bit op_config register from extended data
     def op_config(self) -> int:
