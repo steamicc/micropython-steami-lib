@@ -16,6 +16,7 @@ CASES = [
     "first_frame",
     "queue_order",
     "queue_full",
+    "late_interrupt",
     "sizes",
     "bad_sizes",
     "restart",

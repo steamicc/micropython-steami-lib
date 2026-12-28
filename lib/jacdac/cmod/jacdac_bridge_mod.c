@@ -25,9 +25,7 @@ static bool started;
 
 void LCD_IRQHandler(void) {
     IRQ_ENTER(BRIDGE_IRQn);
-    uint32_t state = disable_irq();
-    jacdac_bridge_next(&bridge);
-    enable_irq(state);
+    jacdac_bridge_next(&bridge);  // log() holds this interrupt while it runs
     IRQ_EXIT(BRIDGE_IRQn);
 }
 
@@ -37,8 +35,8 @@ static mp_obj_t bridge_start(void) {
     ADDRESS_WORD = (uint32_t)&bridge;
     // The probe reads the RAM while the core sleeps too.
     DBGMCU->CR |= DBGMCU_CR_DBG_SLEEP;
-    // After everything else: the line and the serial port must not wait.
-    NVIC_SetPriority(BRIDGE_IRQn, (1 << __NVIC_PRIO_BITS) - 1);
+    // The lowest one: the line and the serial port must not wait.
+    NVIC_SetPriority(BRIDGE_IRQn, IRQ_PRI_PENDSV);
     HAL_NVIC_ClearPendingIRQ(BRIDGE_IRQn);
     HAL_NVIC_EnableIRQ(BRIDGE_IRQn);
     started = true;
@@ -51,9 +49,11 @@ static mp_obj_t bridge_log(mp_obj_t buf_in, mp_obj_t n_in) {
     mp_get_buffer_raise(buf_in, &info, MP_BUFFER_READ);
     mp_int_t n = mp_obj_get_int(n_in);
     if (started && n >= 0 && (size_t)n <= info.len) {
-        uint32_t state = disable_irq();
+        // Only the interrupts of the lowest priority wait: the serial port of the
+        // line has no FIFO, and would lose a byte in 10 us.
+        uint32_t state = raise_irq_pri(IRQ_PRI_PENDSV);
         jacdac_bridge_log(&bridge, info.buf, n);
-        enable_irq(state);
+        restore_irq_pri(state);
     }
     return mp_const_none;
 }

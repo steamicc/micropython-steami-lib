@@ -102,6 +102,25 @@ static int queue_order(void) {
     return 0;
 }
 
+// The computer frees the place, and a frame comes before the interrupt.
+static int late_interrupt(void) {
+    start();
+    take();
+    for (int i = 0; i < 3; ++i) {
+        jacdac_bridge_log(bridge, frame, make(4, (uint8_t)i));
+    }
+    bridge->exchange.to_host[0] = 0;
+    jacdac_bridge_log(bridge, frame, make(4, 3));
+    CHECK(place()[0] == 1);
+    jacdac_bridge_next(bridge);
+    CHECK(place()[0] == 1);
+    take();
+    CHECK(place()[0] == 2);
+    take();
+    CHECK(place()[0] == 3);
+    return 0;
+}
+
 static int queue_full(void) {
     start();
     take();
@@ -168,10 +187,15 @@ int main(int argc, char** argv) {
         const char* name;
         int (*run)(void);
     } cases[] = {
-        {"layout", layout},           {"silent_until_read", silent_until_read},
-        {"first_frame", first_frame}, {"queue_order", queue_order},
-        {"queue_full", queue_full},   {"sizes", sizes},
-        {"bad_sizes", bad_sizes},     {"restart", restart},
+        {"layout", layout},
+        {"silent_until_read", silent_until_read},
+        {"first_frame", first_frame},
+        {"queue_order", queue_order},
+        {"queue_full", queue_full},
+        {"late_interrupt", late_interrupt},
+        {"sizes", sizes},
+        {"bad_sizes", bad_sizes},
+        {"restart", restart},
     };
     for (size_t i = 0; argc == 2 && i < sizeof(cases) / sizeof(cases[0]); ++i) {
         if (strcmp(argv[1], cases[i].name) == 0) {

@@ -42,7 +42,9 @@ Layout of `mbbridge.cpp` (pxt-jacdac), little endian, aligned on 4 bytes:
 - The first word of a frame is written last. The computer reads the frame, writes 0
   in the first word, then raises the interrupt through `NVIC_ISPR`: the next frame
   of the queue takes the place.
-- The queue holds 10 frames. When it is full, the new frame is lost.
+- The queue holds 10 frames. When it is full, the new frame is lost. After a page closes,
+  11 old frames may wait: a page ignores the first 11 that it reads at its start.
+- In `lightsleep()` the probe may not read the RAM: a page goes on after an error.
 
 The address of the buffer is the word at `0x200327FC`, in every firmware: MicroPython,
 Arduino, CODAL and MakeCode. It is the end of the 10 KB of SRAM2A open to the
@@ -87,9 +89,9 @@ radio stack. If it is, the place changes before any release.
 - Frozen: `jacdac`, `jacdac_byteport`, `jacdac_port_stm32wb`, `jacdac_native`,
   `jacdac_sensor`, `jacdac_devices`, `jacdac_choose`.
 - Installed, as today: one file per module (`jacdac_slider`, `jacdac_rgbring`...).
-- The port overrides `poll()` and gives each frame to `_jacdac_bridge`. The board hears
-  its own frames on the line, so this is the only place needed, and `jacdac.py` does
-  not change. Without the C module (simulator), nothing changes.
+- The port gives `_jacdac_bridge` each frame that `poll()` returns, and each frame that
+  `send()` has sent: the board does not hear its own frames, as its interrupts are off
+  meanwhile. `jacdac.py` does not change. Without the C module, nothing changes.
 - `package.json` lists the installed drivers only. A driver needs the firmware of its
   release or a newer one: the README says so.
 - `.frozen` comes before `/flash/lib` in `sys.path`: an old copy of the base left on a

@@ -55,7 +55,6 @@ class Port(BytePort):
 
     def poll(self, buf: bytearray) -> int:
         n = BytePort.poll(self, buf)
-        # The board hears its own frames too: those sent and received all pass here.
         if n and _jacdac_bridge:
             _jacdac_bridge.log(buf, n)
         return n
@@ -65,6 +64,14 @@ class Port(BytePort):
 
     def send(self, frame: bytes, background: bool = False, force: bool = False) -> "bool | None":
         # False: the line was not silent, nothing was sent. `force` sends anyway.
+        sent = self._send(frame, background, force)
+        # The board does not hear its own frame: its interrupts are off. But in the
+        # background without native code, where poll() gives it.
+        if _jacdac_bridge and sent is not False and (NATIVE or not background):
+            _jacdac_bridge.log(frame, len(frame))
+        return sent
+
+    def _send(self, frame, background, force):
         # Interrupts off until the line is released: real modules restart on a
         # silence of 60 us inside a frame, between two bytes or before the final
         # break (bench of 2026-12-27, issue #916; also #784).

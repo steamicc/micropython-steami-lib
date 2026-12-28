@@ -32,12 +32,12 @@ class FakeBridge(types.ModuleType):
 
 @pytest.fixture
 def start_port(monkeypatch):
-    def start(bridge):
+    def start(bridge, native=True, **options):
         # None: the import fails, as on a firmware without the module.
         monkeypatch.setitem(sys.modules, "_jacdac_bridge", bridge)
         clock = FakeClock()
-        load_jacdac(clock=clock)
-        line = FakeLine(clock)
+        load_jacdac(native=native, clock=clock)
+        line = FakeLine(clock, **options)
         module = sys.modules["jacdac_port_stm32wb"]
         monkeypatch.setattr(module, "UART", lambda *_, **__: line.uart)
         monkeypatch.setattr(module, "Pin", type("Pin", (module.Pin,), {"__new__": _new_pin(line)}))
@@ -75,3 +75,31 @@ def test_a_firmware_without_the_module_mock(start_port):
     line.inject(FIRST)
     buf = bytearray(252)
     assert port.poll(buf) == len(FIRST)
+
+
+@pytest.mark.parametrize("background", [False, True])
+def test_a_frame_sent_is_given_once_mock(start_port, background):
+    """The board does not hear it: its interrupts are off meanwhile."""
+    bridge = FakeBridge()
+    _, port = start_port(bridge, echo=False)
+    assert port.send(FIRST, background) is not False
+    port.poll(bytearray(252))
+    assert bridge.calls == ["start", FIRST]
+
+
+def test_a_background_frame_without_native_code_is_given_once_mock(start_port):
+    """The interrupts stay on: the board hears its frame."""
+    bridge = FakeBridge()
+    line, port = start_port(bridge, native=False)
+    port.send(FIRST, True)
+    line.clock.sleep_ms(10)
+    port.poll(bytearray(252))
+    assert bridge.calls == ["start", FIRST]
+
+
+def test_a_frame_held_by_a_busy_line_is_not_given_mock(start_port, monkeypatch):
+    bridge = FakeBridge()
+    _, port = start_port(bridge, echo=False)
+    monkeypatch.setattr(sys.modules["jacdac_port_stm32wb"], "start", lambda *_: False)
+    assert port.send(FIRST) is False
+    assert bridge.calls == ["start"]
