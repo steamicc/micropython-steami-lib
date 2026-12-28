@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.92.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.91.6...v0.92.0) (2026-12-28)
+
+### Features
+
+* **jacdac:** Show the frames to a computer connected by USB. ([#957](https://github.com/steamicc/micropython-steami-lib/issues/957)) ([603c1bc](https://github.com/steamicc/micropython-steami-lib/commit/603c1bc4c7a1be473e33aed5a1daeeeb0f15ca4f))
+
 ## [0.91.6](https://github.com/steamicc/micropython-steami-lib/compare/v0.91.5...v0.91.6) (2026-12-28)
 
 ### Bug Fixes
