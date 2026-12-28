@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.93.2](https://github.com/steamicc/micropython-steami-lib/compare/v0.93.1...v0.93.2) (2026-12-28)
+
+### Bug Fixes
+
+* **bq27441:** Wait for the gauge after a reset before its configuration. ([#962](https://github.com/steamicc/micropython-steami-lib/issues/962)) ([fcde4ee](https://github.com/steamicc/micropython-steami-lib/commit/fcde4eebde8a04b6b3dc61cf65e19d6a11284cec))
+
 ## [0.93.1](https://github.com/steamicc/micropython-steami-lib/compare/v0.93.0...v0.93.1) (2026-12-28)
 
 ### Bug Fixes
