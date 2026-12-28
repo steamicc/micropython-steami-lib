@@ -30,6 +30,13 @@ except (ImportError, ValueError) as error:
         pass  # a background frame keeps its interrupts on, as before
 
 
+try:
+    # Shows the frames to a computer connected by USB. In the firmware of the
+    # STeaMi: not in an older one, nor in the simulator.
+    import _jacdac_bridge
+except ImportError:
+    _jacdac_bridge = None
+
 _saved = bytearray(8)  # the interrupts turned off for a background frame
 # Silence asked on the line before a frame, in us (below 1000). 0: no look at the
 # line, only the bytes waiting.
@@ -43,12 +50,28 @@ class Port(BytePort):
         self._uart = UART(1, 1000000, rxbuf=4096, timeout=0)
         self._tx = Pin("JACDAC_DATA_TX", Pin.ALT_OPEN_DRAIN, Pin.PULL_UP, alt=Pin.AF7_USART1)
         Pin("JACDAC_DATA_RX", Pin.ALT, Pin.PULL_UP, alt=Pin.AF7_USART1)
+        if _jacdac_bridge:
+            _jacdac_bridge.start()
+
+    def poll(self, buf: bytearray) -> int:
+        n = BytePort.poll(self, buf)
+        if n and _jacdac_bridge:
+            _jacdac_bridge.log(buf, n)
+        return n
 
     def device_id(self) -> bytes:
         return unique_id()[:8]
 
     def send(self, frame: bytes, background: bool = False, force: bool = False) -> "bool | None":
         # False: the line was not silent, nothing was sent. `force` sends anyway.
+        sent = self._send(frame, background, force)
+        # The board does not hear its own frame: its interrupts are off. But in the
+        # background without native code, where poll() gives it.
+        if _jacdac_bridge and sent is not False and (NATIVE or not background):
+            _jacdac_bridge.log(frame, len(frame))
+        return sent
+
+    def _send(self, frame, background, force):
         # Interrupts off until the line is released: real modules restart on a
         # silence of 60 us inside a frame, between two bytes or before the final
         # break (bench of 2026-12-27, issue #916; also #784).

@@ -416,8 +416,9 @@ class FakeLine:
     `port`, and gets whole frames.
     """
 
-    def __init__(self, clock):
+    def __init__(self, clock, echo=True):
         self.clock = clock
+        self.echo = echo  # False: as on the STeaMi, whose interrupts are off as it sends
         clock.line = self
         self.log = []
         self.devices = []
@@ -476,7 +477,7 @@ class FakeLine:
             self.inject(data)
 
     def transmit(self, data, echo=True):
-        if echo:  # the UART hears what it sends
+        if echo and self.echo:  # the UART hears what it sends
             self.inject(data)
         for device in list(self.devices):
             for answer in device.handle(data):

@@ -89,6 +89,8 @@ def _jacdac_files(port, folder=LIB / "jacdac"):
     source = (folder / f"jacdac_port_{port}.py").read_text(encoding="utf-8")
     names = []
     for stem in sorted(path.stem for path in folder.glob("*.py")):
+        if stem == "manifest":  # of the firmware
+            continue
         if stem.startswith("jacdac_port_"):
             kept = stem == f"jacdac_port_{port}"
         elif stem.startswith(("jacdac_native", "jacdac_byteport")):
