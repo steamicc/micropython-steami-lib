@@ -82,9 +82,11 @@ The contract is at the level of **frames**. A byte, a break or a pin never cross
   its `finally` (a pending exception is raised at a jump of the bytecode).
 - TX is released between two frames (open drain with a pull-up on the STeaMi).
 - On the STeaMi (since 2026-12-28): `send()` watches the RX pin for `QUIET_US`, 100 µs, and refuses
-  as soon as it is low. On a silent line it turns TX push-pull and asks for the start break **in the
-  same native call** (`start()`), interrupts off as for the rest of the frame (background: all but
-  the serial port). A module leaves the line idle 46 µs (KittenBot, measured) to 89 µs (Jacdac
+  as soon as it is low. On a silent line it turns TX push-pull, asks for the start break, sends the
+  bytes and releases the line **in the same native call** (`start()`), interrupts off as for the
+  whole frame (background: all but the serial port). Python does nothing in between: at a jump of
+  the bytecode, MicroPython runs a pending Ctrl-C and the scheduled callbacks, even with the
+  interrupts off. A module leaves the line idle 46 µs (KittenBot, measured) to 89 µs (Jacdac
   specification) between its start pulse and its first byte; `poll()` has taken the byte of the
   pulse by then, and a count of the bytes waiting sees a free line. A first version did the look in
   `busy()`: Python then ran for so long before the start pulse that collisions did not drop (bench

@@ -6,9 +6,9 @@ load_jacdac() puts lib/jacdac on sys.path, installs a fake `machine` and the
 ValueError MicroPython raises for a .mpy file built for another firmware.
 With a FakeClock, the ticks, sleeps and frame pauses run on that
 clock; without one, the frame pauses do nothing (the PC has no SysTick).
-The native start of a frame, start(), looks at what the FakeLine has coming
-(FakeLine.later): it refuses as soon as the line is low, else asks for the break
-once the time asked has passed on the clock.
+The native start(), a whole frame after a look, looks at what the FakeLine has
+coming (FakeLine.later): it refuses as soon as the line is low, else sends the
+frame once the time asked has passed on the clock.
 
 FakeLine stands for the Jacdac cable: the board's UART and TX pin, and the
 modules plugged on it (FakeJacdacDevice). Like the real line, it sends back
@@ -167,20 +167,25 @@ def load_jacdac(native=True, clock=None):
 
         port.irqs = irqs
 
-        def start(us):  # the native one reads PB7 and SysTick
+        def start(us, uart, data, n):  # the native one reads PB7 and SysTick
             line = _lines[-1] if _lines else None
-            if line is None:
-                return True
-            line.log.append(("start", us))
-            if clock is not None:
-                low = line.next_low(clock.us + us)
-                if low is not None:
-                    clock.advance(low - clock.us)
-                    line.arrive(clock.us)
-                    return False
-                line.arrive(clock.us + us)  # bytes the line was not seen low for
-                clock.advance(us)
-            line.log.append(("sendbreak",))  # with PB6 turned push-pull
+            if line is not None:
+                line.log.append(("start", us))
+                if clock is not None:
+                    low = line.next_low(clock.us + us)
+                    if low is not None:
+                        clock.advance(low - clock.us)
+                        line.arrive(clock.us)
+                        return False
+                    line.arrive(clock.us + us)  # bytes the line was not seen low for
+                    clock.advance(us)
+                line.log.append(("sendbreak",))  # with PB6 turned push-pull
+            else:  # another fake UART (the emulator's): it has its own break
+                uart.sendbreak()
+            port.pause(45, 0)
+            port.send_bytes(uart, data, n)
+            if line is not None:  # OTYPER, shown as the init() of the other path
+                line.tx.init(FakeTxPin.ALT_OPEN_DRAIN, FakeTxPin.PULL_UP, alt=FakeTxPin.AF7_USART1)
             return True
 
         port.start = start

@@ -78,14 +78,13 @@ class Port(BytePort):
         tx = self._tx
         uart = self._uart
         n = len(frame)
-        # The look at the line and the break. Without native code (the simulator),
-        # no look.
+        # With a look at the line, the whole frame is one native call: no jump of
+        # the bytecode once the line is driven. Without native code (the
+        # simulator), no look.
         if NATIVE and QUIET_US and not force:
-            if not start(QUIET_US):
-                return False
-        else:
-            tx.init(Pin.ALT, Pin.PULL_UP, value=0, alt=Pin.AF7_USART1)
-            uart.sendbreak()
+            return start(QUIET_US, uart, frame, n)
+        tx.init(Pin.ALT, Pin.PULL_UP, value=0, alt=Pin.AF7_USART1)
+        uart.sendbreak()
         # 73 us from the break to the first byte, measured (60 to 89 by the
         # Jacdac specification): 45 here, and as little else as possible, so
         # the UART and the length are read before the break. Not sleep_us():

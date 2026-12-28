@@ -4,9 +4,10 @@ A module pulls the line low for its start pulse, then leaves it idle for 46 us
 (KittenBot, measured) to 89 us (Jacdac specification) before its first byte.
 The UART has taken the byte of the pulse by then and holds nothing new: a board
 that only counts the bytes waiting starts its own frame in that gap. So the
-port of the STeaMi watches PB7 (RX) for QUIET_US, then starts its own pulse in
-the same native call: from Python, the time between the two was long enough for
-a module to start (bench of 2026-12-28). Not checked here: the real timing,
+port of the STeaMi watches PB7 (RX) for QUIET_US, then starts its own pulse and
+sends the frame in the same native call: from Python, the time between the look
+and the pulse was long enough for a module to start (bench of 2026-12-28), and a
+jump of the bytecode after the pulse lets a Ctrl-C or a scheduled callback run. Not checked here: the real timing,
 measured on the bench with the emulator.
 """
 
@@ -77,18 +78,27 @@ class FakeGpioB(FakeRegisters):
 
 @pytest.fixture
 def start(monkeypatch):
-    """The native start(), run on fake registers: (answer, GPIOB, USART1)."""
+    """The native start(), run on fake registers: (answer, GPIOB, USART1). `calls`
+    gets what it calls, pause() and send_bytes(), with the stores made before."""
     load_jacdac()
     native = importlib.import_module("jacdac_native")
     word_view = builtins.ptr32
 
+    calls = []
+
     def run(systick, us, low_from=None, low_to=None):
+        def called(*entry):
+            calls.append((entry, stored(gpio), stored(usart)))
+
+        monkeypatch.setattr(native, "pause", lambda us, flip: called("pause", us, flip))
+        monkeypatch.setattr(native, "send_bytes", lambda *args: called("send_bytes", *args))
         gpio = FakeGpioB(systick, low_from, low_to)
         usart = FakeRegisters(systick)
         registers = {0xE000E010: systick, GPIOB: gpio, USART1: usart}
         monkeypatch.setattr(builtins, "ptr32", lambda address: word_view(registers[address]))
-        return native.start(us), gpio, usart
+        return native.start(us, "uart", b"abcd", 4), gpio, usart
 
+    run.calls = calls
     yield run
     cleanup_jacdac()
 
@@ -101,16 +111,22 @@ def stored(registers):
 
 
 @pytest.mark.parametrize("value", [60000, 100])  # 100: the counter wraps during the look
-def test_a_quiet_line_is_watched_then_the_break_asked_mock(start, value):
+def test_a_quiet_line_is_watched_then_the_frame_sent_mock(start, value):
     systick = FakeSysTick(value)
     silent, gpio, usart = start(systick, 100)
     assert silent is True
     assert gpio.looks > 100  # often enough for a pulse of 10 us
-    # PB6 low once an output (BRR), then push-pull (OTYPER bit 6, PB7 left as it was).
-    assert stored(gpio) == [(BRR, 0x40), (OTYPER, 0x80)]
+    # PB6 low once an output (BRR), then push-pull (OTYPER bit 6, PB7 left as it was),
+    # and open drain again once the frame has left.
+    begun = [(BRR, 0x40), (OTYPER, 0x80)]
+    assert stored(gpio) == [*begun, (OTYPER, 0xC0)]
     assert stored(usart) == [(RQR, 2)]  # SBKRQ
-    for _, _, cycles in gpio.log + usart.log:
+    for _, _, cycles in gpio.log[:2] + usart.log:
         assert 100 * 64 <= cycles <= 100 * 64 + 60
+    assert start.calls == [
+        (("pause", 45, 0), begun, [(RQR, 2)]),
+        (("send_bytes", "uart", b"abcd", 4), begun, [(RQR, 2)]),
+    ]
 
 
 def test_the_look_follows_the_cpu_frequency_mock(start):
@@ -127,6 +143,7 @@ def test_a_start_bit_inside_the_window_sends_nothing_mock(start, gap_us):
     assert silent is False
     assert systick.cycles <= low_from + 60  # told at once, not at the end of the window
     assert gpio.log == [] and usart.log == []
+    assert start.calls == []
 
 
 def test_a_line_low_after_the_window_is_not_waited_for_mock(start):
@@ -203,6 +220,26 @@ def test_a_refused_background_frame_gives_the_interrupts_back_mock(port, line):
     ]
 
 
+@pytest.mark.parametrize("background", [False, True])
+def test_python_does_nothing_between_the_start_pulse_and_the_release_mock(
+    port, line, monkeypatch, background
+):
+    """MicroPython runs a pending Ctrl-C and the scheduled callbacks at a jump of the
+    bytecode: after the start pulse, one would hold the line or keep PB6 push-pull."""
+    frame_ = b"\x00" * 16
+    asked = []
+
+    def start(*args):
+        asked.append(args)
+        return True
+
+    monkeypatch.setattr(sys.modules["jacdac_port_stm32wb"], "start", start)
+    line.log.clear()
+    assert port.send(frame_, background) is not False
+    assert asked == [(100, line.uart, frame_, 16)]
+    assert [k for k in kinds(line) if "irq" not in k] == []
+
+
 def test_a_frame_leaves_a_silent_line_mock(port, line, clock):
     before = clock.us
     assert port.send(b"\x00" * 16) is not False
@@ -259,7 +296,7 @@ def never_silent(line, clock, monkeypatch):
     """The line is seen low at each look; gives the clock time of the looks."""
     looks = []
 
-    def start(us):
+    def start(us, *_):
         looks.append(clock.us)
         return False
 
