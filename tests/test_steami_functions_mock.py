@@ -3621,6 +3621,17 @@ class FakeFlashBridge:
     def _wait_busy(self, timeout_ms=30000):
         return 0
 
+    def _start_command(self):
+        pass
+
+    def _command_error(self, reads):
+        return self.error
+
+    def _read_reg(self, reg, n):
+        # GET_FILENAME: the name of the last SET_FILENAME.
+        assert (reg, n) == (0x04, 11)
+        return next(op[2] for op in reversed(self.ops) if op[:2] == ("reg", 0x03))
+
     def _write_reg(self, reg, data):
         self.ops.append(("reg", reg, bytes(data)))
 
@@ -3765,6 +3776,11 @@ def test_mock_usb_file_never_reads_a_sector_from_an_old_firmware(steami, usb, us
     assert bridge.ops == []
     assert usb_file.clear() is False
     assert bridge.ops == [("cmd", 0x10)]
+
+
+def test_mock_usb_file_refused_name_gives_false(steami, usb):
+    usb(error=0x02)
+    assert steami["UsbFile"]().set_name("A/B") is False
 
 
 def test_mock_usb_file_write_error_gives_false(steami, usb):

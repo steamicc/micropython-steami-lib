@@ -80,6 +80,8 @@ Parameters:
 
 The driver automatically uppercases and pads the values as needed.
 
+Raises `OSError` when the DAPLink chip refuses the name (it starts with a space or holds one of `"*+,./:;<=>?[\]|`), or when the name read back is not the one sent. The file keeps its content.
+
 #### `get_filename()`
 
 ```python
@@ -125,7 +127,7 @@ Notes:
 
 * strings are automatically encoded to bytes
 * large writes are automatically split into protocol-sized chunks
-* raises `OSError` if the bridge reports a write error
+* raises `OSError` at the first chunk (30 bytes) that the bridge reports as not written (file full, flash error); the chunks before it stay in the file
 
 #### `write_line(text)`
 

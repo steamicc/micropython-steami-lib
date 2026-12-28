@@ -11,6 +11,7 @@ from daplink_flash.const import (
     MAX_SECTORS,
     MAX_WRITE_CHUNK,
     SECTOR_SIZE,
+    WRITE_ERROR_READS,
 )
 
 
@@ -25,20 +26,35 @@ class DaplinkFlash(object):
     # --------------------------------------------------
 
     def set_filename(self, name: str, ext: str) -> None:
-        """Set 8.3 filename. name: max 8 chars, ext: max 3 chars."""
-        self._bridge._wait_busy()
+        """Set 8.3 filename. name: max 8 chars, ext: max 3 chars.
+
+        Raises OSError when the DAPLink chip refuses the name (a space first,
+        or one of "*+,./:;<=>?[\\]|) or does not store it.
+        """
+        self._bridge._start_command()
         n = name.upper().encode("ascii")[:FILENAME_LEN]
         e = ext.upper().encode("ascii")[:EXT_LEN]
         padded = n + b" " * (FILENAME_LEN - len(n)) + e + b" " * (EXT_LEN - len(e))
         self._bridge._write_reg(CMD_SET_FILENAME, padded)
+        self._bridge._wait_busy()
+        err = self._bridge._error()
+        if err:
+            raise OSError("DAPLink filename error: 0x{:02X}".format(err))
+        # The STATUS reads above clear the error of a failed write: read back.
+        if bytes(self._read_filename()) != padded:
+            raise OSError("DAPLink filename not stored")
 
     def get_filename(self) -> tuple[str, str]:
         """Read current filename. Returns (name, ext) tuple, stripped."""
-        self._bridge._wait_busy()
-        raw = self._bridge._read_reg(CMD_GET_FILENAME, FILENAME_LEN + EXT_LEN)
+        raw = self._read_filename()
         name = bytes(raw[:FILENAME_LEN]).decode().rstrip()
         ext = bytes(raw[FILENAME_LEN:]).decode().rstrip()
         return (name, ext)
+
+    def _read_filename(self):
+        """Read the 11 bytes of the filename, padded with spaces."""
+        self._bridge._wait_busy()
+        return self._bridge._read_reg(CMD_GET_FILENAME, FILENAME_LEN + EXT_LEN)
 
     # --------------------------------------------------
     # Flash operations
@@ -52,7 +68,8 @@ class DaplinkFlash(object):
     def write(self, data: bytes | bytearray | memoryview | str) -> int:
         """Append data to current file. data: bytes or str.
 
-        Returns the number of bytes written.
+        Returns the number of bytes written. Raises OSError at the first
+        block that is not written: the blocks before it stay in the file.
         """
         if isinstance(data, str):
             data = data.encode()
@@ -60,19 +77,18 @@ class DaplinkFlash(object):
         length = len(data)
         buf = bytearray(MAX_WRITE_CHUNK + 2)
         buf[0] = CMD_WRITE_DATA
+        self._bridge._start_command()
         while offset < length:
-            self._bridge._wait_busy()
             chunk_len = min(MAX_WRITE_CHUNK, length - offset)
             buf[1] = chunk_len
             buf[2 : 2 + chunk_len] = data[offset : offset + chunk_len]
             for i in range(2 + chunk_len, len(buf)):
                 buf[i] = 0
             self._bridge._writeto(buf)
+            err = self._bridge._command_error(WRITE_ERROR_READS)
+            if err:
+                raise OSError("DAPLink Flash write error: 0x{:02X}".format(err))
             offset += chunk_len
-        self._bridge._wait_busy()
-        err = self._bridge._error()
-        if err:
-            raise OSError("DAPLink Flash write error: 0x{:02X}".format(err))
         return length
 
     def write_line(self, text: str) -> int:

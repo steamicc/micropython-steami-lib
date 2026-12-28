@@ -101,7 +101,7 @@ if error & ERROR_CMD_FAILED:
     print("The last command failed")
 ```
 
-Read the `ERROR` register (`0x81`) and return its raw byte. Reading it clears it. Bit 0 (`ERROR_BAD_PARAM`) flags a bad parameter and bit 7 (`ERROR_CMD_FAILED`) a failed command. The firmware also clears the "command failed" bit on any later command, register reads included. Raises `OSError` if the bridge does not answer.
+Read the `ERROR` register (`0x81`) and return its raw byte. Reading it clears it. Bit 0 (`ERROR_BAD_PARAM`) flags a bad parameter and bit 7 (`ERROR_CMD_FAILED`) a failed command. The firmware also clears the "command failed" bit on any later command, register reads included: call `read_error()` before `busy()`, never after. Raises `OSError` if the bridge does not answer.
 
 ### Config zone
 
@@ -126,7 +126,7 @@ A firmware that sets bit 0 of `STATUS` (it has `GET_VERSION`, see [Firmware vers
 bridge.clear_config()
 ```
 
-Erase the entire config zone. Raises `OSError` if the operation fails.
+Erase the entire config zone. Raises `OSError` if the DAPLink chip reports a failure.
 
 #### `write_config(data, offset=0)`
 
@@ -146,7 +146,7 @@ Notes:
 
 * existing data outside the written range is preserved
 * raises `ValueError` if the write would go out of bounds
-* raises `OSError` if the bridge reports a write error
+* raises `OSError` at the first block (28 bytes) that the bridge reports as not written
 
 #### `read_config()`
 

@@ -42,9 +42,10 @@ tests:
     script: |
       _i2c = dev._bridge.i2c
       _i2c.clear_write_log()
-      dev.set_filename("DATA", "CSV")
+      # The name of the fake chip: set_filename() reads it back.
+      dev.set_filename("TEST", "CSV")
       log = _i2c.get_write_log()
-      wrote_filename = any(reg == 0x03 for reg, data in log)
+      wrote_filename = (0x03, b"TEST    CSV") in log
       result = wrote_filename
     expect_true: true
     mode: [mock]
