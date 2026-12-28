@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.93.1](https://github.com/steamicc/micropython-steami-lib/compare/v0.93.0...v0.93.1) (2026-12-28)
+
+### Bug Fixes
+
+* **bq27441:** Send one byte per write and wait between packets. ([#960](https://github.com/steamicc/micropython-steami-lib/issues/960)) ([53ec628](https://github.com/steamicc/micropython-steami-lib/commit/53ec628bc03fa0c76c77a50605ccbb9c962e5bcb))
+
 # [0.93.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.92.0...v0.93.0) (2026-12-28)
 
 ### Features
