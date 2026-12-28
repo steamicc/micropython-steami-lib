@@ -51,6 +51,7 @@ from bq27441.const import (
     BQ27441_ID_DISCHARGE,
     BQ27441_ID_REGISTERS,
     BQ27441_ID_STATE,
+    BQ27441_INIT_TIMEOUT,
     BQ27441_OPCONFIG_BATLOWEN,
     BQ27441_OPCONFIG_GPIOPOL,
     BQ27441_STATUS_INITCOMP,
@@ -470,11 +471,11 @@ class BQ27441(object):
         return False
 
     # After a reset, the one of exit_config() included, the gauge starts again:
-    # about one second.
+    # it takes one to three seconds.
     def _wait_initialised(self):
         start_ms = self.get_time_ms()
         while not (self._control_status() & BQ27441_STATUS_INITCOMP):
-            if self.get_time_ms() - start_ms > BQ27441_I2C_TIMEOUT:
+            if self.get_time_ms() - start_ms > BQ27441_INIT_TIMEOUT:
                 return False
             sleep_ms(10)
         return True

@@ -28,9 +28,9 @@ _STATUS_INITCOMP = 1 << 7
 _CLASS_STATE = 82
 _CAPACITY_OFFSET = 10
 
-# Measured on a V1c: the gauge starts again in about 1 s after a soft reset, and
+# Measured on a V1c: the gauge starts again in 1 s to 3 s after a soft reset, and
 # refuses the unseal keys for 4 s after it was sealed or after a refused key.
-START_MS = 1100
+START_MS = 3100
 KEYS_MS = 4000
 
 

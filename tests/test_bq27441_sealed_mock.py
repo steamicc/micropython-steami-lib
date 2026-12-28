@@ -1,7 +1,7 @@
 """The BQ27441 driver with a gauge that takes its time, as the real one.
 
 After a soft reset, which ends every write of a setting, the gauge starts again
-in about 1 s, sealed, and refuses the unseal keys for 4 s. A refused key starts
+in 1 s to 3 s, sealed, and refuses the unseal keys for 4 s. A refused key starts
 these 4 s again.
 """
 
@@ -67,7 +67,7 @@ def test_a_refused_key_is_sent_again_only_once(board):
     assert gauge.set_capacity(1000) is False
     assert i2c.gauge.commands.count(UNSEAL_KEY) == 4
     assert SOFT_RESET not in i2c.gauge.commands
-    assert clock[0] - start < 8000
+    assert clock[0] - start < 10000
 
 
 def test_a_gauge_that_never_starts_fails_after_the_timeout(board):
