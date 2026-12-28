@@ -1,1 +1,1 @@
-Shipped as .mpy files with each release, not frozen (5 KB of firmware left).
+Base frozen (manifest.py); the drivers of the modules ship as .mpy files with each release.

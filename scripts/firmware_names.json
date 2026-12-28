@@ -23,6 +23,10 @@
       "stop",
       "volume"
     ],
+    "_jacdac_bridge": [
+      "log",
+      "start"
+    ],
     "_onewire": [
       "crc8",
       "readbit",

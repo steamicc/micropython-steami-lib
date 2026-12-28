@@ -87,9 +87,11 @@ def test_installable_libraries_mock():
 def _jacdac_files(port, folder=LIB / "jacdac"):
     """What a board installs: every module, its port, and the files this port imports."""
     source = (folder / f"jacdac_port_{port}.py").read_text(encoding="utf-8")
+    manifest = (folder / "manifest.py").read_text(encoding="utf-8")
+    frozen = set(re.findall(r'module\("(\w+)\.py"\)', manifest))
     names = []
     for stem in sorted(path.stem for path in folder.glob("*.py")):
-        if stem == "manifest":  # of the firmware
+        if stem == "manifest" or (port == "stm32wb" and stem in frozen):  # in the firmware
             continue
         if stem.startswith("jacdac_port_"):
             kept = stem == f"jacdac_port_{port}"
@@ -166,8 +168,7 @@ def test_main_writes_the_assets_and_the_jacdac_zip_mock(tmp_path):
     assert {path.name for path in out.glob("*.mpy")} == expected
     for name, place in (
         ("wsen_pads.device.mpy", b"wsen_pads/device.py"),
-        ("jacdac.mpy", b"jacdac.py"),
-        ("jacdac_native.mpy", b"jacdac_native.py"),
+        ("jacdac_rgbring.mpy", b"jacdac_rgbring.py"),
     ):
         assert b"-s " + place + b" " in (out / name).read_bytes()
     with zipfile.ZipFile(out / "jacdac-mpy-v1.2.3.zip") as zipped:
