@@ -17,7 +17,7 @@ from machine import I2C
 from daplink_bridge import DaplinkBridge
 from steami_config import SteamiConfig
 
-i2c = I2C("I2CINT")
+i2c = I2C("I2CINT", timeout=600_000)  # see "Bus timeout" in daplink_flash
 config = SteamiConfig(DaplinkBridge(i2c))
 config.load()
 

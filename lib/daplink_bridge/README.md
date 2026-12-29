@@ -16,7 +16,7 @@ STeaMi releases: V1a, V1b and V1c.
 from machine import I2C
 from daplink_bridge import DaplinkBridge
 
-i2c = I2C("I2CINT")
+i2c = I2C("I2CINT", timeout=600_000)  # see "Bus timeout" in daplink_flash
 bridge = DaplinkBridge(i2c)
 
 print("WHO_AM_I:", hex(bridge.device_id()))

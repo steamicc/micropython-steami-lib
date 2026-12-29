@@ -3,7 +3,9 @@
 from daplink_bridge import DaplinkBridge
 from machine import I2C
 
-i2c = I2C("I2CINT")
+# The board's internal I2C bus. The timeout (in us) is longer than the 500 ms
+# the DAPLink chip may take to answer: a read given up earlier can block the bus.
+i2c = I2C("I2CINT", timeout=600_000)
 bridge = DaplinkBridge(i2c)
 
 print("=== DAPLink firmware ===")

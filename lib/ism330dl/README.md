@@ -152,9 +152,12 @@ On the STeaMi board, accelerometer calibration can be stored using
 `steami_config` and automatically applied at startup:
 
 ```python
-from steami_config import SteamiConfig
+from machine import I2C
 from daplink_bridge import DaplinkBridge
+from ism330dl import ISM330DL
+from steami_config import SteamiConfig
 
+i2c = I2C("I2CINT", timeout=600_000)  # see "Bus timeout" in daplink_flash
 config = SteamiConfig(DaplinkBridge(i2c))
 config.load()
 

@@ -294,7 +294,7 @@ def hardware(cfg, monkeypatch):
     """Fake machine, bridge, sensors and screen for the examples; returns the bridge."""
     bridge = FakeBridge(b'{"rev":131}')
     machine = types.ModuleType("machine")
-    machine.I2C = lambda *args: object()
+    machine.I2C = lambda *args, **kwargs: object()
     machine.Pin = Pin
     daplink = types.ModuleType("daplink_bridge")
     daplink.DaplinkBridge = lambda i2c: bridge
