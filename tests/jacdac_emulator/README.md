@@ -45,6 +45,12 @@ Design: `docs/superpowers/specs/2026-12-18-jacdac-emulator-design.md`.
   is emulated as a module that works: the real one goes silent on a STeaMi, for a reason still
   unknown ([micropython-steami-lib#866](https://github.com/steamicc/micropython-steami-lib/issues/866)),
   and the emulator does not show that. Its sleep is an assumption, as for the kit below.
+- Restarts: a module announces at once after `restart <id>`, and `<ms>` later after
+  `restart <id> <ms>`. That delay is what the test asks, not a time read on a kit. Two
+  `restart` less than 523 ms apart make the module announce the counter 1 twice. Asleep after a
+  restart, the Env Sensor is silent, as the real one read on the kit B; only the sensors whose
+  sleep is an assumption (Sonar Sensor and the like) answer zeros, so the scenario of the zero
+  given for a measure plays on the Sonar Sensor only.
 - Climate Action Kit: no real module was tried. The services, the product ids and the readings
   follow the Jacdac catalog and specification. The sleep after a power-up and its 100 ms are
   assumptions.
@@ -89,6 +95,12 @@ This runs `pytest tests/test_jacdac_emulated_hardware.py --port $PORT --emulator
 $EMULATOR_PORT -v -s`. The file is skipped unless both ports are given. The emulator program
 is uploaded by mounting a temporary folder at the start of the session and stopped at its end.
 
+The scenarios of restarts announced late, or twice with the same counter, print the numbers
+they judge on lines that start with `RAW`: keep the log of a run. They fail with "scenario
+not played" when the timing did not give the announces they are about, which is not a verdict
+on the library: run them again. `tests/test_jacdac_emulator_restart_mock.py` plays the same
+scenarios on the PC, with no board.
+
 ### Testing another board
 
 The emulator stays on a STeaMi. The tested board may be another one, or have the library installed:
@@ -118,13 +130,21 @@ test sends the emulator its actions on that line, then the script waits and chec
 
 Text over USB serial, one command per line, one answer per command (`OK <json>` or
 `ERR <message>`). Commands: `hello`, `reset`, `plug <kind> [<id>]`, `unplug`, `replug`,
-`restart`, `press`, `release`, `click`, `turn`, `level`, `magnet`, `mute`, `state`, `stats`,
+`restart <id> [<ms>]`, `press`, `release`, `click`, `turn`, `level`, `magnet`, `mute`, `state`, `stats`,
 `after <ms> <command>`, for the kit B `climate`, `force`, `gesture`, `power`, and for the Sonar and
 Ultrasonic Sensors `distance`, for the Line Sensor `line`, for the pH Sensor `ph`. Kinds: `keycap`, `rotary`, `slider`, `light`, `magnet`, `ring`, `env`,
 `accelerometer`, `relay`, `haptic`, `servo`, `strip`, `power`, `moisture`, `solar`, `sonar`,
 `ultrasonic`, `dial`, `touch`, `lights`, `line`, `ph`. The
 table, the answers and the value conversions are in the "Control protocol" section of the
 design document above; that section is the contract (a change bumps `protocol`).
+
+`restart <id>` starts a module again (counters and registers as new) and announces it at once.
+`restart <id> <ms>` (protocol 6) sends that first announce `<ms>` later; meanwhile the module
+answers and tells its events. A restart is refused (`ERR restart not visible yet`) until the
+module has announced once since its last start: a second `restart` 400 ms after one is taken,
+and the module then announces the counter 1 twice. The scenarios that need one or the other
+ask the emulator first (`need_late_announce()`, `need_second_restart()` in the suite) and
+skip, saying why, on an emulator that lacks it.
 
 Writing to the board's serial port blocks (115200 baud), so the emulator sends its lines in
 pieces of 32 characters, one per loop turn: it keeps answering gets while a large `state`
