@@ -24,4 +24,4 @@ class PhSensor(SensorModule):
 
     def ph(self) -> float:
         """pH of the liquid: 7 is neutral, less is acidic, more is basic."""
-        return self._services[0].acidity() if self._measures() else NAN
+        return self._reading("acidity")
