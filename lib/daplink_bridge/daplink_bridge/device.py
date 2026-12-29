@@ -1,27 +1,42 @@
 import struct
 from time import sleep_ms, ticks_diff, ticks_ms
 
+from micropython import const
+
 from daplink_bridge.const import (
-    CMD_CLEAR_CONFIG,
     CMD_GET_VERSION,
-    CMD_READ_CONFIG,
     CMD_READ_SECTOR,
-    CMD_WHO_AM_I,
-    CMD_WRITE_CONFIG,
-    CONFIG_ERROR_READS,
     CONFIG_SIZE,
     DAPLINK_BRIDGE_DEFAULT_ADDR,
     MAX_WRITE_CHUNK,
-    PROBE_SETTLE_MS,
-    PROBE_TIMEOUT_MS,
-    REG_ERROR,
     REG_STATUS,
     SECTOR_SIZE,
-    STATUS_BUSY,
     STATUS_VERSION,
     VERSION_MARK,
-    VERSION_SIZE,
 )
+
+# Commands — bridge level
+_CMD_WHO_AM_I = const(0x01)
+_CMD_WRITE_CONFIG = const(0x30)
+_CMD_READ_CONFIG = const(0x31)
+_CMD_CLEAR_CONFIG = const(0x32)
+
+# Registers
+_REG_ERROR = const(0x81)
+
+# Status register bits
+_STATUS_BUSY = const(0x80)
+
+# CMD_GET_VERSION answer: VERSION_MARK, then release and date (uint32 little-endian)
+_VERSION_SIZE = const(12)
+
+# Config zone probe timings (ms)
+_PROBE_TIMEOUT_MS = const(500)
+_PROBE_SETTLE_MS = const(150)
+
+# Reads of ERROR that follow a config command, which runs in one step
+# (see DaplinkBridge._command_error)
+_CONFIG_ERROR_READS = const(3)
 
 
 class DaplinkBridge(object):
@@ -71,7 +86,7 @@ class DaplinkBridge(object):
 
     def device_id(self) -> int:
         """Read WHO_AM_I register. Expected: 0x4C."""
-        return self._read_reg(CMD_WHO_AM_I)
+        return self._read_reg(_CMD_WHO_AM_I)
 
     def firmware_version(self) -> tuple[int, int] | None:
         """Return the DAPLink firmware version as (release, date), or None.
@@ -113,13 +128,13 @@ class DaplinkBridge(object):
         (STATUS_VERSION). A mute bridge reads 0xFF: BUSY rules it out.
         """
         try:
-            status = self._wait_busy(PROBE_TIMEOUT_MS)
+            status = self._wait_busy(_PROBE_TIMEOUT_MS)
             if not status & STATUS_VERSION:
                 return False
-            data = self._read_reg(CMD_GET_VERSION, VERSION_SIZE)
+            data = self._read_reg(CMD_GET_VERSION, _VERSION_SIZE)
         except OSError:
             return None
-        if len(data) != VERSION_SIZE or data[:4] != VERSION_MARK:
+        if len(data) != _VERSION_SIZE or data[:4] != VERSION_MARK:
             return None
         return struct.unpack_from("<II", data, 4)
 
@@ -133,7 +148,7 @@ class DaplinkBridge(object):
 
     def _error(self):
         """Read raw error register."""
-        return self._read_reg(REG_ERROR)
+        return self._read_reg(_REG_ERROR)
 
     def read_error(self) -> int:
         """Read the error register, which clears it.
@@ -146,7 +161,7 @@ class DaplinkBridge(object):
 
     def busy(self) -> bool:
         """Return True if bridge is busy."""
-        return bool(self._status() & STATUS_BUSY)
+        return bool(self._status() & _STATUS_BUSY)
 
     def _wait_busy(self, timeout_ms=30000):
         """Poll busy bit until clear and return the idle status.
@@ -157,7 +172,7 @@ class DaplinkBridge(object):
         start = ticks_ms()
         while True:
             status = self._status()
-            if not status & STATUS_BUSY:
+            if not status & _STATUS_BUSY:
                 return status
             if ticks_diff(ticks_ms(), start) >= timeout_ms:
                 raise OSError("DAPLink bridge busy timeout")
@@ -215,18 +230,18 @@ class DaplinkBridge(object):
         they need no probe.
         """
         try:
-            if self._wait_busy(PROBE_TIMEOUT_MS) & STATUS_VERSION:
+            if self._wait_busy(_PROBE_TIMEOUT_MS) & STATUS_VERSION:
                 return True
             self._error()  # reading the error register clears it
             self._write_reg(CMD_READ_SECTOR, b"\x00\x00")
             # The failure is only visible in the error register until the
             # next command, so read it before anything else, then check
             # that the bridge is idle (the command has run).
-            sleep_ms(PROBE_SETTLE_MS)
+            sleep_ms(_PROBE_SETTLE_MS)
             err = self._error()
             status = self._status()
-            if status & STATUS_BUSY:
-                self._wait_busy(PROBE_TIMEOUT_MS)
+            if status & _STATUS_BUSY:
+                self._wait_busy(_PROBE_TIMEOUT_MS)
                 return None
         except OSError:
             return None
@@ -235,11 +250,11 @@ class DaplinkBridge(object):
     def clear_config(self) -> None:
         """Erase the 1 KB config zone."""
         self._start_command()
-        self._write_cmd(CMD_CLEAR_CONFIG)
+        self._write_cmd(_CMD_CLEAR_CONFIG)
         # The chip holds the bus during the erase: longer than the default
         # timeout of the bus (50 ms) if it is asked something then.
         sleep_ms(100)
-        err = self._command_error(CONFIG_ERROR_READS)
+        err = self._command_error(_CONFIG_ERROR_READS)
         if err:
             raise OSError("DAPLink config clear error: 0x{:02X}".format(err))
 
@@ -261,7 +276,7 @@ class DaplinkBridge(object):
             raise ValueError("data exceeds config zone boundary")
         buf = bytearray(MAX_WRITE_CHUNK + 2)
         max_payload = len(buf) - 4
-        buf[0] = CMD_WRITE_CONFIG
+        buf[0] = _CMD_WRITE_CONFIG
         pos = 0
         self._start_command()
         while pos < length:
@@ -275,7 +290,7 @@ class DaplinkBridge(object):
                 buf[i] = 0
             self.i2c.writeto(self.address, buf)
             sleep_ms(50)
-            err = self._command_error(CONFIG_ERROR_READS)
+            err = self._command_error(_CONFIG_ERROR_READS)
             if err:
                 raise OSError("DAPLink config write error: 0x{:02X}".format(err))
             pos += chunk_len
@@ -291,7 +306,7 @@ class DaplinkBridge(object):
             self._wait_busy()
             hi = (page_offset >> 8) & 0xFF
             lo = page_offset & 0xFF
-            self._write_reg(CMD_READ_CONFIG, bytes([hi, lo]))
+            self._write_reg(_CMD_READ_CONFIG, bytes([hi, lo]))
             sleep_ms(100)
             data = self.i2c.readfrom(self.address, SECTOR_SIZE)
             for i in range(SECTOR_SIZE):

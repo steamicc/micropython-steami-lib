@@ -2,20 +2,27 @@ import gc
 import math
 
 import _im34dt05 as _m
+from micropython import const
 
 from im34dt05.const import (
-    FULL_SCALE,
-    LEVEL_FLOOR_DBFS,
-    LEVEL_WINDOW_DEFAULT_MS,
-    LEVEL_WINDOW_MAX_MS,
-    LEVEL_WINDOW_MIN_MS,
     SAMPLE_RATE,
     SAMPLES_PER_MS,
-    SENSITIVITY_DBFS,
-    SENSITIVITY_REF_DB_SPL,
     SLOT_AUTO,
-    VOLUME_MAX,
 )
+
+# Volume (digital gain 2 * v of the FIR stage).
+_VOLUME_MAX = const(6)
+
+# Level window, in ms.
+_LEVEL_WINDOW_MIN_MS = const(1)
+_LEVEL_WINDOW_MAX_MS = const(4000)
+_LEVEL_WINDOW_DEFAULT_MS = const(100)
+
+# dB conversions (spec section 10).
+_FULL_SCALE = const(32768)
+_LEVEL_FLOOR_DBFS = const(-120)
+_SENSITIVITY_DBFS = const(-26)  # datasheet: -26 dBFS at 94 dB SPL, 1 kHz
+_SENSITIVITY_REF_DB_SPL = const(94)
 
 NAN = float("nan")
 
@@ -39,9 +46,9 @@ def rms_to_dbfs(rms: float) -> float:
     if math.isnan(rms):
         return NAN
     if rms <= 0:
-        return float(LEVEL_FLOOR_DBFS)
-    dbfs = 20 * math.log10(rms * 1.4142135 / FULL_SCALE)
-    return dbfs if dbfs > LEVEL_FLOOR_DBFS else float(LEVEL_FLOOR_DBFS)
+        return float(_LEVEL_FLOOR_DBFS)
+    dbfs = 20 * math.log10(rms * 1.4142135 / _FULL_SCALE)
+    return dbfs if dbfs > _LEVEL_FLOOR_DBFS else float(_LEVEL_FLOOR_DBFS)
 
 
 def db_spl_from_dbfs(dbfs: float, volume: int, offset: float = 0) -> float:
@@ -52,7 +59,7 @@ def db_spl_from_dbfs(dbfs: float, volume: int, offset: float = 0) -> float:
     """
     if volume == 0:
         return NAN
-    return dbfs - 20 * math.log10(2 * volume) - SENSITIVITY_DBFS + SENSITIVITY_REF_DB_SPL + offset
+    return dbfs - 20 * math.log10(2 * volume) - _SENSITIVITY_DBFS + _SENSITIVITY_REF_DB_SPL + offset
 
 
 def _collect_on_memory_error(fn, *args):
@@ -91,7 +98,7 @@ class _Settings:
     # builds after Steami.end(), reads and keeps the same values, as the one
     # static driver of Arduino does.
     slot = SLOT_AUTO
-    window = LEVEL_WINDOW_DEFAULT_MS
+    window = _LEVEL_WINDOW_DEFAULT_MS
     offset = 0.0
 
 
@@ -210,7 +217,7 @@ class IMP34DT05:
         window mixes two gains); the last completed window keeps the volume
         it was measured at, which level() uses for its dB SPL.
         """
-        if not 0 <= v <= VOLUME_MAX:
+        if not 0 <= v <= _VOLUME_MAX:
             return False
         _m.set_volume(v)
         return True
@@ -222,7 +229,7 @@ class IMP34DT05:
 
     def set_level_window_ms(self, ms: float) -> None:
         """Length of the level window, clamped to 1 .. 4000 ms (default 100)."""
-        ms = min(max(int(ms), LEVEL_WINDOW_MIN_MS), LEVEL_WINDOW_MAX_MS)
+        ms = min(max(int(ms), _LEVEL_WINDOW_MIN_MS), _LEVEL_WINDOW_MAX_MS)
         _Settings.window = ms
         _m.set_window(ms * SAMPLES_PER_MS)
 

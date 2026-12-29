@@ -1,18 +1,25 @@
 from time import sleep_ms
 
+from micropython import const
+
 from daplink_flash.const import (
-    CMD_CLEAR_FLASH,
-    CMD_GET_FILENAME,
     CMD_READ_SECTOR,
-    CMD_SET_FILENAME,
-    CMD_WRITE_DATA,
     EXT_LEN,
     FILENAME_LEN,
     MAX_SECTORS,
     MAX_WRITE_CHUNK,
     SECTOR_SIZE,
-    WRITE_ERROR_READS,
 )
+
+# Commands — flash level
+_CMD_SET_FILENAME = const(0x03)
+_CMD_GET_FILENAME = const(0x04)
+_CMD_CLEAR_FLASH = const(0x10)
+_CMD_WRITE_DATA = const(0x11)
+
+# Reads of ERROR that follow a WRITE_DATA: its third step can still fail, when
+# the data crosses a page of the flash (see DaplinkBridge._command_error)
+_WRITE_ERROR_READS = const(5)
 
 
 class DaplinkFlash(object):
@@ -35,7 +42,7 @@ class DaplinkFlash(object):
         n = name.upper().encode("ascii")[:FILENAME_LEN]
         e = ext.upper().encode("ascii")[:EXT_LEN]
         padded = n + b" " * (FILENAME_LEN - len(n)) + e + b" " * (EXT_LEN - len(e))
-        self._bridge._write_reg(CMD_SET_FILENAME, padded)
+        self._bridge._write_reg(_CMD_SET_FILENAME, padded)
         self._bridge._wait_busy()
         err = self._bridge._error()
         if err:
@@ -54,7 +61,7 @@ class DaplinkFlash(object):
     def _read_filename(self):
         """Read the 11 bytes of the filename, padded with spaces."""
         self._bridge._wait_busy()
-        return self._bridge._read_reg(CMD_GET_FILENAME, FILENAME_LEN + EXT_LEN)
+        return self._bridge._read_reg(_CMD_GET_FILENAME, FILENAME_LEN + EXT_LEN)
 
     # --------------------------------------------------
     # Flash operations
@@ -63,7 +70,7 @@ class DaplinkFlash(object):
     def clear_flash(self) -> None:
         """Erase entire flash memory."""
         self._bridge._wait_busy()
-        self._bridge._write_cmd(CMD_CLEAR_FLASH)
+        self._bridge._write_cmd(_CMD_CLEAR_FLASH)
 
     def write(self, data: bytes | bytearray | memoryview | str) -> int:
         """Append data to current file. data: bytes or str.
@@ -76,7 +83,7 @@ class DaplinkFlash(object):
         offset = 0
         length = len(data)
         buf = bytearray(MAX_WRITE_CHUNK + 2)
-        buf[0] = CMD_WRITE_DATA
+        buf[0] = _CMD_WRITE_DATA
         self._bridge._start_command()
         while offset < length:
             chunk_len = min(MAX_WRITE_CHUNK, length - offset)
@@ -85,7 +92,7 @@ class DaplinkFlash(object):
             for i in range(2 + chunk_len, len(buf)):
                 buf[i] = 0
             self._bridge._writeto(buf)
-            err = self._bridge._command_error(WRITE_ERROR_READS)
+            err = self._bridge._command_error(_WRITE_ERROR_READS)
             if err:
                 raise OSError("DAPLink Flash write error: 0x{:02X}".format(err))
             offset += chunk_len

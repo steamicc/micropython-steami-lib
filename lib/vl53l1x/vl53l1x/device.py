@@ -3,29 +3,44 @@ from time import sleep_ms
 from micropython import const
 
 from vl53l1x.const import (
-    GPIO_HV_MUX_CTRL_POLARITY,
-    GPIO_TIO_HV_STATUS_DATA_READY,
-    INTERRUPT_CLEAR,
-    RANGING_START,
-    RANGING_STOP,
-    REG_DEFAULT_CONFIG_START,
-    REG_GPIO_HV_MUX_CTRL,
-    REG_GPIO_TIO_HV_STATUS,
-    REG_MODEL_ID,
-    REG_RANGE_CONFIG_VCSEL_PERIOD_A,
-    REG_RESULT_OSC_CALIBRATE_VAL,
-    REG_RESULT_RANGE_STATUS,
-    REG_SOFT_RESET,
-    REG_SYSTEM_INTERRUPT_CLEAR,
-    REG_SYSTEM_START,
-    RESULT_BLOCK_SIZE,
-    RESULT_DISTANCE_LSB_OFFSET,
-    RESULT_DISTANCE_MSB_OFFSET,
-    SOFT_RESET_ASSERT,
-    SOFT_RESET_RELEASE,
     VL53L1X_DEVICE_ID,
     VL53L1X_I2C_DEFAULT_ADDR,
 )
+
+# Device identification
+_REG_MODEL_ID = const(0x010F)
+
+# System control
+_REG_SOFT_RESET = const(0x0000)
+_SOFT_RESET_ASSERT = const(0x00)
+_SOFT_RESET_RELEASE = const(0x01)
+
+# Default configuration start register
+_REG_DEFAULT_CONFIG_START = const(0x2D)
+
+# Timing. The two names below are misleading: in ST's register map, 0x0022 is
+# MM_CONFIG__OUTER_OFFSET_MM and 0x001E ALGO__PART_TO_PART_RANGE_OFFSET_MM.
+_REG_RESULT_OSC_CALIBRATE_VAL = const(0x0022)
+_REG_RANGE_CONFIG_VCSEL_PERIOD_A = const(0x001E)
+
+# Ranging control
+_REG_SYSTEM_START = const(0x0087)
+_RANGING_START = const(0x40)
+_RANGING_STOP = const(0x00)
+
+# Interrupt
+_REG_GPIO_HV_MUX_CTRL = const(0x0030)
+_GPIO_HV_MUX_CTRL_POLARITY = const(0x10)
+_REG_GPIO_TIO_HV_STATUS = const(0x0031)
+_GPIO_TIO_HV_STATUS_DATA_READY = const(0x01)
+_REG_SYSTEM_INTERRUPT_CLEAR = const(0x0086)
+_INTERRUPT_CLEAR = const(0x01)
+
+# Result registers
+_REG_RESULT_RANGE_STATUS = const(0x0089)
+_RESULT_BLOCK_SIZE = const(17)
+_RESULT_DISTANCE_MSB_OFFSET = const(13)
+_RESULT_DISTANCE_LSB_OFFSET = const(14)
 
 VL53L1X_DEFAULT_CONFIGURATION = bytes(
     [
@@ -189,13 +204,13 @@ class VL53L1X(object):
             raise OSError("VL53L1X not found: wrong model ID, check wiring")
         # Write default configuration
         self.i2c.writeto_mem(
-            self.address, REG_DEFAULT_CONFIG_START,
+            self.address, _REG_DEFAULT_CONFIG_START,
             VL53L1X_DEFAULT_CONFIGURATION, addrsize=16,
         )
         # Adjust timing; assumes MM1 and MM2 are disabled
         self._write_reg16(
-            REG_RANGE_CONFIG_VCSEL_PERIOD_A,
-            self._read_reg16(REG_RESULT_OSC_CALIBRATE_VAL) * 4,
+            _REG_RANGE_CONFIG_VCSEL_PERIOD_A,
+            self._read_reg16(_REG_RESULT_OSC_CALIBRATE_VAL) * 4,
         )
         sleep_ms(200)
 
@@ -215,28 +230,28 @@ class VL53L1X(object):
         return (data[0] << 8) + data[1]
 
     def device_id(self) -> int:
-        return self._read_reg16(REG_MODEL_ID)
+        return self._read_reg16(_REG_MODEL_ID)
 
     def reset(self) -> None:
         self._continuous = self._running = False
-        self._write_reg(REG_SOFT_RESET, SOFT_RESET_ASSERT)
+        self._write_reg(_REG_SOFT_RESET, _SOFT_RESET_ASSERT)
         sleep_ms(100)
-        self._write_reg(REG_SOFT_RESET, SOFT_RESET_RELEASE)
+        self._write_reg(_REG_SOFT_RESET, _SOFT_RESET_RELEASE)
 
     def power_off(self) -> None:
         self._continuous = self._running = False
-        self._write_reg(REG_SOFT_RESET, SOFT_RESET_ASSERT)
+        self._write_reg(_REG_SOFT_RESET, _SOFT_RESET_ASSERT)
 
     def power_on(self) -> None:
-        self._write_reg(REG_SOFT_RESET, SOFT_RESET_RELEASE)
+        self._write_reg(_REG_SOFT_RESET, _SOFT_RESET_RELEASE)
         sleep_ms(1)
 
     def start_ranging(self) -> None:
-        self._write_reg(REG_SYSTEM_START, RANGING_START)
+        self._write_reg(_REG_SYSTEM_START, _RANGING_START)
         self._running = self._continuous
 
     def stop_ranging(self) -> None:
-        self._write_reg(REG_SYSTEM_START, RANGING_STOP)
+        self._write_reg(_REG_SYSTEM_START, _RANGING_STOP)
         self._running = False
 
     def set_continuous(
@@ -290,12 +305,12 @@ class VL53L1X(object):
         self.start_ranging()
 
     def data_ready(self) -> bool:
-        polarity = self._read_reg(REG_GPIO_HV_MUX_CTRL) & GPIO_HV_MUX_CTRL_POLARITY
+        polarity = self._read_reg(_REG_GPIO_HV_MUX_CTRL) & _GPIO_HV_MUX_CTRL_POLARITY
         ready_val = 1 if polarity == 0 else 0
-        return (self._read_reg(REG_GPIO_TIO_HV_STATUS) & GPIO_TIO_HV_STATUS_DATA_READY) == ready_val
+        return (self._read_reg(_REG_GPIO_TIO_HV_STATUS) & _GPIO_TIO_HV_STATUS_DATA_READY) == ready_val
 
     def _clear_interrupt(self):
-        self._write_reg(REG_SYSTEM_INTERRUPT_CLEAR, INTERRUPT_CLEAR)
+        self._write_reg(_REG_SYSTEM_INTERRUPT_CLEAR, _INTERRUPT_CLEAR)
 
     def _ensure_data(self):
         if not self.data_ready():
@@ -315,7 +330,7 @@ class VL53L1X(object):
         self._range_status = 255
         self._ensure_data()
         data = self.i2c.readfrom_mem(
-            self.address, REG_RESULT_RANGE_STATUS, RESULT_BLOCK_SIZE, addrsize=16,
+            self.address, _REG_RESULT_RANGE_STATUS, _RESULT_BLOCK_SIZE, addrsize=16,
         )
         raw = data[0] & 0x1F  # range status: bits 4:0 of the first byte
         if raw < 24:
@@ -324,7 +339,7 @@ class VL53L1X(object):
                 b"\xff\xff\xff\x05\x02\x04\x01\x07\x03\x00\xff\xff"
                 b"\x09\x0d\xff\xff\xff\xff\x0a\x06\xff\xff\x0b\x0c"
             )[raw]
-        distance_mm = (data[RESULT_DISTANCE_MSB_OFFSET] << 8) + data[RESULT_DISTANCE_LSB_OFFSET]
+        distance_mm = (data[_RESULT_DISTANCE_MSB_OFFSET] << 8) + data[_RESULT_DISTANCE_LSB_OFFSET]
         self._clear_interrupt()
         return distance_mm if self._range_status == 0 else 0
 
