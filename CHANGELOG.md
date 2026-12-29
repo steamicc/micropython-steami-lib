@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.93.20](https://github.com/steamicc/micropython-steami-lib/compare/v0.93.19...v0.93.20) (2026-12-29)
+
+### Bug Fixes
+
+* **bme280:** Align reset, disabled channels and times with Arduino. ([#1012](https://github.com/steamicc/micropython-steami-lib/issues/1012)) ([fdccffc](https://github.com/steamicc/micropython-steami-lib/commit/fdccffc06d17ebb84203e1836b042b6f0af73866))
+* **lis2mdl:** Refuse another chip and accept a scale of 0. ([#1018](https://github.com/steamicc/micropython-steami-lib/issues/1018)) ([00c66c2](https://github.com/steamicc/micropython-steami-lib/commit/00c66c2fe8f1f106f045bbd5ddd69f5ca588286e))
+
 ## [0.93.19](https://github.com/steamicc/micropython-steami-lib/compare/v0.93.18...v0.93.19) (2026-12-29)
 
 ### Bug Fixes
