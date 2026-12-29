@@ -375,6 +375,19 @@ def test_event_counter_wraps_mock(bus, line):
     assert seen == [0x01] * 4
 
 
+def test_a_restart_is_a_counter_that_does_not_climb_mock(bus, line):
+    fake = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263], restarts=13)
+    line.plug(fake)
+    bus.poll()
+    device = bus.devices()[0]
+    for restarts, same in ((14, True), (15, True), (15, True), (1, False), (1, False), (2, True)):
+        fake.restarts = restarts  # 15 stays: a module that runs for long
+        line.inject(fake.announce())
+        bus.poll()
+        assert (bus.devices()[0] is device) is same, restarts
+        device = bus.devices()[0]
+
+
 def test_restart_forgets_the_event_counters_mock(bus, line):
     # Review finding 3: after a restart the module counts its events from 1 again.
     fake = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263], restarts=5)

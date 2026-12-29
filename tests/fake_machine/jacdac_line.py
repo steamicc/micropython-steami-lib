@@ -333,7 +333,10 @@ class FakeJacdacDevice(ModuleModel):
         )
 
     def announce(self):
-        return frame(self.id, 0x00, 0, 0x0000, self.announce_payload())
+        """One more announce: its counter climbs each time, as in the modules (jacdac-c)."""
+        data = frame(self.id, 0x00, 0, 0x0000, self.announce_payload())
+        self.climb()
+        return data
 
     def handle(self, data):
         """Frames this module sends back for a frame it receives."""
