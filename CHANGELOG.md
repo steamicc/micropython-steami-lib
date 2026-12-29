@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.94.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.93.23...v0.94.0) (2026-12-29)
+
+### Features
+
+* **jacdac:** Support the Breakout Board of the Climate Action Kit. ([#1045](https://github.com/steamicc/micropython-steami-lib/issues/1045)) ([c945802](https://github.com/steamicc/micropython-steami-lib/commit/c945802e4de4af83d9b8e50b23a038672e4a3a08))
+
 ## [0.93.23](https://github.com/steamicc/micropython-steami-lib/compare/v0.93.22...v0.93.23) (2026-12-29)
 
 ### Bug Fixes
