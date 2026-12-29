@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.93.15](https://github.com/steamicc/micropython-steami-lib/compare/v0.93.14...v0.93.15) (2026-12-29)
+
+### Bug Fixes
+
+* **jacdac:** Give no zero from a sensor that has just restarted. ([#986](https://github.com/steamicc/micropython-steami-lib/issues/986)) ([d8d058f](https://github.com/steamicc/micropython-steami-lib/commit/d8d058f866b9ce352bb63c5e9bb21eb1d97270df))
+
 ## [0.93.14](https://github.com/steamicc/micropython-steami-lib/compare/v0.93.13...v0.93.14) (2026-12-29)
 
 ### Bug Fixes
