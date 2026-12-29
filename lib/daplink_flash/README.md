@@ -94,6 +94,9 @@ Returns the current file name as:
 (name, ext)
 ```
 
+While no name was ever set, the bytes read are not text: the call raises `ValueError`
+(`UnicodeError`). The examples catch it, then call `set_filename()`.
+
 ### Flash operations
 
 #### `clear_flash()`
