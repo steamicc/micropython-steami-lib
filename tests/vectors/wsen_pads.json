@@ -19,7 +19,6 @@
     },
     {
       "name": "begin clears the low-pass filter of a previous program",
-      "differs": {"python": "https://github.com/steamicc/micropython-steami-lib/issues/1027"},
       "registers": {"0x10": "7C"},
       "steps": [{"call": "begin"}],
       "after": {"0x10": "02"}
@@ -299,7 +298,6 @@
     },
     {
       "name": "reboot clears the low-pass filter",
-      "differs": {"python": "https://github.com/steamicc/micropython-steami-lib/issues/1027"},
       "steps": [
         {"call": "begin"},
         {"call": "enable_low_pass", "args": {"strong": true}},

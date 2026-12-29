@@ -176,12 +176,13 @@ class WSEN_PADS(object):
         # Enable automatic register address increment.
         self._update_reg(REG_CTRL_2, CTRL2_IF_ADD_INC, CTRL2_IF_ADD_INC)
 
-        # Enable block data update to avoid partial register updates
-        # during multi-byte reads.
-        self._update_reg(REG_CTRL_1, CTRL1_BDU, CTRL1_BDU)
-
         # Make sure low-noise is disabled by default.
         self._update_reg(REG_CTRL_2, CTRL2_LOW_NOISE_EN, 0)
+
+        # Enable block data update to avoid partial register updates during
+        # multi-byte reads. The whole register: a previous program may have
+        # left the low-pass filter on.
+        self._write_reg(REG_CTRL_1, CTRL1_BDU)
 
     # ---------------------------------------------------------------------
     # Identification and status
