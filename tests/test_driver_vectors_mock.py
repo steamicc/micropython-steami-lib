@@ -26,6 +26,7 @@ DRIVERS = {
             "read_one_shot": ("temperature", "pressure", "humidity"),
         },
     },
+    "bq27441": {"folder": "bq27441", "class": "BQ27441", "fields": {}},
     "ism330dl": {
         "folder": "ism330dl",
         "class": "ISM330DL",
@@ -70,15 +71,28 @@ class RegisterChip:
 
     As the real chip, it reads the same register again when a read of several
     bytes does not set its auto-increment bit. A one-shot measure is over at
-    once: the bits which start it take the value of the end of the measure.
+    once: the bits which start it take the value of the end of the measure. A
+    subcommand of the control register changes registers, or chooses what this
+    register answers.
     """
 
-    def __init__(self, data):
+    def __init__(self, data, effects):
         self.address = int(data["address"], 16)
         self.bit = int(data.get("auto_increment_bit", "0"), 16)
         self.one_shot = {k: int(v, 16) for k, v in data.get("one_shot", {}).items()}
         self.mask = int(data.get("address_mask", "FF"), 16) & ~self.bit
+        control = data.get("control", {})
+        self.control = int(control["register"], 16) if control else None
+        self.answers = {int(k, 16): int(v, 16) for k, v in control.get("answers", {}).items()}
+        effects = {**control.get("effects", {}), **effects}
+        self.effects = {int(k, 16): blocks for k, blocks in effects.items()}
         self.values = {}
+
+    def scan(self):
+        return [self.address]
+
+    def subcommand(self):
+        return self.values.get(self.control, 0) | self.values.get(self.control + 1, 0) << 8
 
     def set(self, blocks):
         for start, text in blocks.items():
@@ -90,6 +104,8 @@ class RegisterChip:
             raise OSError("no chip at this address")
         step = 1 if not self.bit or reg & self.bit else 0
         first = reg & self.mask
+        if first == self.control:
+            first = self.answers.get(self.subcommand(), first)
         return bytes(self.values.get(first + i * step, 0) for i in range(nbytes))
 
     def readfrom_mem_into(self, address, reg, buf):
@@ -107,6 +123,22 @@ class RegisterChip:
             ):
                 value = value & ~one_shot["mask"] | one_shot.get("then", 0)
             self.values[target] = value
+            # The subcommand runs at its second byte.
+            if self.control is not None and target == self.control + 1:
+                self.set(self.effects.get(self.subcommand(), {}))
+
+
+class Clock:
+    """The time of the driver: a wait is over at once, and counts all the same."""
+
+    def __init__(self):
+        self.now = 0
+
+    def sleep_ms(self, ms):
+        self.now += ms
+
+    def ticks_ms(self):
+        return self.now
 
 
 def cases():
@@ -146,12 +178,13 @@ def check(step, call, fields, tolerance):
 @pytest.mark.parametrize(("name", "data", "case"), list(cases()))
 def test_shared_case(name, data, case):
     driver = DRIVERS[name]
-    chip = RegisterChip(data)
+    chip = RegisterChip(data, case.get("effects", {}))
     chip.set(data["registers"])
     chip.set(case.get("registers", {}))
     module, _ = load_driver_mock(driver["folder"], chip, name)
-    # The chip answers at once: the waits of the driver only make the tests slow.
-    module.sleep_ms = lambda ms: None
+    clock = Clock()
+    module.sleep_ms = clock.sleep_ms
+    module.ticks_ms = clock.ticks_ms
     device = None
     try:
         for step in case["steps"]:

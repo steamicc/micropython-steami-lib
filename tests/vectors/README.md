@@ -19,10 +19,15 @@ return, then the registers.
 | `call`, `args` | A method and its arguments, under their MicroPython names. |
 | `expect` | A number, a boolean, a text, an object for a reading of several values, or `"error"`: an `OSError`, a `ValueError` or `nan` here, `NAN` or `false` in C++. An empty text is `None` here. Without it, the call must only succeed. |
 | `after` | Registers at the end. |
+| `effects` | For this case, other effects of some subcommands of `control`. |
 | `differs` | A library (`python` or `cpp`) whose behaviour is not the one of the case, with the issue that follows it. The case must then fail there: once it passes, remove the key. |
 | `auto_increment_bit` | Bit of the register address that a read of several bytes needs. |
 | `address_mask` | The bits of the register address that the chip uses, all by default. |
 | `one_shot` | The bits (`mask`) of a register which start a single measure when they are `value`. It is over at once: they become `then`, 0 by default. |
+| `control` | A control register of two bytes which runs a subcommand at its second byte. `answers`: for a subcommand, the address of what the register then answers. `effects`: the registers that a subcommand changes. |
+
+An address that the chip does not have, such as `0xF0`, can hold an answer of `control`. After a
+case, the control register holds the last subcommand.
 
 The values expected of a conversion are computed from the datasheet, not read from a driver.
 
