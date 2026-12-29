@@ -3,6 +3,15 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.93.22](https://github.com/steamicc/micropython-steami-lib/compare/v0.93.21...v0.93.22) (2026-12-29)
+
+### Bug Fixes
+
+* **apds9960:** Keep the settings and wait for the first measure. ([#1034](https://github.com/steamicc/micropython-steami-lib/issues/1034)) ([1e22355](https://github.com/steamicc/micropython-steami-lib/commit/1e223557ebf8d1c36210ca402c5eece08c8fe39c))
+* **bq27441:** Refuse another chip or a failed configuration. ([#1032](https://github.com/steamicc/micropython-steami-lib/issues/1032)) ([0bfb0c4](https://github.com/steamicc/micropython-steami-lib/commit/0bfb0c4c6cfe222767ccab63248808d1335b0204))
+* **mcp23009e:** Read the level asked and refuse a pin above 7. ([#1031](https://github.com/steamicc/micropython-steami-lib/issues/1031)) ([d7891e4](https://github.com/steamicc/micropython-steami-lib/commit/d7891e491670a04f51884428657da7c782738c26))
+* **wsen-pads:** Switch the low-pass filter off at start. ([#1033](https://github.com/steamicc/micropython-steami-lib/issues/1033)) ([83c898e](https://github.com/steamicc/micropython-steami-lib/commit/83c898e7a4b8fe850e29093cbe6ee3872ee9b2eb))
+
 ## [0.93.21](https://github.com/steamicc/micropython-steami-lib/compare/v0.93.20...v0.93.21) (2026-12-29)
 
 ## [0.93.20](https://github.com/steamicc/micropython-steami-lib/compare/v0.93.19...v0.93.20) (2026-12-29)
