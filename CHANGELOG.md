@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.93.13](https://github.com/steamicc/micropython-steami-lib/compare/v0.93.12...v0.93.13) (2026-12-29)
+
+### Bug Fixes
+
+* **jacdac:** Count a press made before the announce of a restart. ([#984](https://github.com/steamicc/micropython-steami-lib/issues/984)) ([6ae55a6](https://github.com/steamicc/micropython-steami-lib/commit/6ae55a61cd622517f3a0bcfaa4f0e3c0dca9385b))
+
 ## [0.93.12](https://github.com/steamicc/micropython-steami-lib/compare/v0.93.11...v0.93.12) (2026-12-29)
 
 ### Bug Fixes
