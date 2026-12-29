@@ -236,6 +236,7 @@ class VL53L1X(object):
 
     def reset(self) -> None:
         self._continuous = self._running = False
+        self._budget_ms = 100  # time of a measure of the default configuration
         self._write_reg(_REG_SOFT_RESET, _SOFT_RESET_ASSERT)
         sleep_ms(100)
         self._write_reg(_REG_SOFT_RESET, _SOFT_RESET_RELEASE)
@@ -286,6 +287,9 @@ class VL53L1X(object):
             raise ValueError("period_ms must be budget_ms to 1000")
         i = 4 * _BUDGETS_MS.index(budget_ms) + (28 if mode == "short" else 0)
         self.stop_ranging()
+        # The measure in progress may end all the same: it would be the first distance given.
+        sleep_ms(self._budget_ms + 10)
+        self._budget_ms = budget_ms
         # End of VL53L1X_SensorInit(): shorter voltage calibration, from the
         # previous one (the constructor has let the sensor make a first measure)
         self._write_reg(_REG_VHV_TIMEOUT_LOOP_BOUND, 0x09)
