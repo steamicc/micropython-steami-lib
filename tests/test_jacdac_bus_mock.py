@@ -301,6 +301,34 @@ def test_set_gives_up_after_three_frames_mock(bus, line):
     assert len(_writes(line)) == 3
 
 
+def test_a_device_object_kept_across_a_restart_is_tried_again_mock(bus, line):
+    # Issue #879: the bus makes a new Device at a restart, and only that one was
+    # told at each announce that its module answers again.
+    fake = FakeJacdacDevice("e031165675cb77ef", [LIGHT_LEVEL], {0x101: b"\x34\x12"}, restarts=5)
+    light = _plugged(bus, line, fake)
+    fake.restarts = 1
+    line.announce_all()
+    bus.poll()
+    fake.silent = True
+    assert bus.get(light, 1, 0x101) is None
+    assert len(_gets(line, 0x101)) == 3
+    assert bus.set(light, 1, 0x01, b"\x01") is False  # one try: probably unplugged
+    fake.silent = False
+    line.announce_all()
+    bus.poll()
+    fake.silent = True
+    line.log.clear()
+    assert bus.get(light, 1, 0x101) is None
+    assert len(_gets(line, 0x101)) == 3
+    fake.silent = False
+    line.announce_all()
+    bus.poll()
+    fake.silent = True
+    line.log.clear()
+    assert bus.set(light, 1, 0x01, b"\x01") is False
+    assert len(_writes(line)) == 3
+
+
 def test_command_is_sent_without_ack_mock(jd, bus, line):
     fake = FakeJacdacDevice("943aa9036cc36b98", [LED])
     ring = _plugged(bus, line, fake)

@@ -201,6 +201,46 @@ def test_a_module_that_changed_kind_is_left_mock(demo, line, capsys):
     assert obj.device_id() == "bb00000000000002"
 
 
+def test_a_module_that_changed_kind_is_free_for_that_kind_mock(jd, demo, line):
+    # Issue #879: held by its id alone, it was never given to an object of the new kind.
+    aa = _device("aa00000000000001", restarts=5)
+    line.plug(aa)
+    old = demo()
+    assert old.is_connected() is True
+    aa.services, aa.restarts = (BUTTON,), 1  # flashed with another firmware
+    line.announce_all()
+    jd._bus.poll()
+    key = jd.KeycapButton()
+    assert jd._bus.ignored(key) == 1
+    assert key.device_id() == "aa00000000000001"
+    assert old.is_connected() is False
+    assert jd._bus.ignored(key) == 0
+    aa.services = (LIGHT_LEVEL,)  # its first firmware again: its first object finds it
+    line.announce_all()
+    assert (old.is_connected(), key.is_connected()) == (True, False)
+
+
+def test_a_module_that_changed_kind_can_be_chosen_mock(jd, demo, line, clock):
+    aa = _device("aa00000000000001", restarts=5)
+    line.plug(aa)
+    old = demo()
+    assert old.is_connected() is True
+    aa.services, aa.restarts = (BUTTON,), 1
+    line.announce_all()
+    tick = line.tick
+    start = clock.ticks_ms()
+
+    def ticked():
+        if clock.ticks_ms() - start >= 500:
+            line.tick = tick
+            line.emit(aa, 1, 0x01)
+        tick()
+
+    line.tick = ticked
+    chosen = jd.KeycapButton.choose("Press your button", timeout_ms=2000)
+    assert chosen.device_id() == "aa00000000000001"
+
+
 def test_a_number_past_the_modules_takes_nothing_mock(demo, line, capsys):
     # Issue #929: demo(2) with two modules took the first free one.
     line.plug(_device("aa00000000000001"))

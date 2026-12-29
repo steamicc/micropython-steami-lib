@@ -210,6 +210,7 @@ class Bus:
             return kept[1]
         if self._busy:  # in an event handler: the bus cannot read the answer
             return None
+        device = self._devices.get(device.id, device)  # one made before a restart stays mute
         self._wanted = (device.id, service_index, _GET | reg)
         try:
             for _ in range(1 if device.mute else retries + 1):  # mute: probably unplugged
@@ -238,6 +239,7 @@ class Bus:
         self._kept.pop((device.id, service_index, reg), None)  # the value changes
         frame = pack_frame(device.id, CMD_FLAG | _ACK_FLAG, service_index, kind | reg, payload)
         play = None
+        device = self._devices.get(device.id, device)
         if again and kind | reg in again._AGAIN:
             key = (device.id, service_index)
             # The module as it is now: one that restarted since the service was made
@@ -509,6 +511,14 @@ class Bus:
         return sorted(self._devices.values(), key=lambda d: d.id)
 
     # -- binding modules
+    def _free(self, device):
+        # A module that came back as another kind is free for this kind. Its holder
+        # stays, as for one unplugged: with its first firmware again, it is its again.
+        for key in self._holders:
+            if self._holders[key] == device.id and key[0]._match(key[0], device):
+                return False
+        return True
+
     def claim(self, module: "Module") -> "Device | None":
         """The device the number of `module` holds, a free one of its kind, or None."""
         key = (type(module), module._number)
@@ -520,7 +530,7 @@ class Bus:
             for d in self.devices():  # loops, here and below: a comprehension costs more bytes
                 if module._match(d):
                     candidates.append(d)
-                    if d.id not in self._holders.values():
+                    if self._free(d):
                         free.append(d)
             lost = module._bound_once
             if free and (lost or 0 <= key[1] < len(candidates)):  # chosen and released: none
@@ -536,7 +546,7 @@ class Bus:
         """How many modules of the kind of `module` no object holds."""
         n = 0
         for d in self._devices.values():
-            if module._match(d) and d.id not in self._holders.values():
+            if module._match(d) and self._free(d):
                 n += 1
         return n
 
@@ -615,11 +625,12 @@ class Service:
         key = (self._device.id, self._index)
         if whole:
             self._AGAIN = ()  # and nothing this service writes from now on is kept
-            plays.pop(key, None)
-        elif key in plays:
-            play = plays[key]
+        play = plays.get(key)
+        if play and play[_CLASS] == self.CLASS:  # not of the kind the module became
             slot = _SLOTS + 1 + play[_COMMANDS].index(None)
-            if slot < len(play):  # a sensor keeps nothing after None
+            if whole:
+                plays.pop(key, None)  # the background may have taken it off
+            elif slot < len(play):  # a sensor keeps nothing after None
                 play[slot] = None
 
     def command(self, command: int, payload: bytes | bytearray = b"") -> None:
