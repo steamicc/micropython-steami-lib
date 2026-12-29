@@ -670,7 +670,12 @@ class Module:
             self._said = False
             if not self._bound_once or moved:
                 self._tell_ignored(bus)
-                if self._HUNGRY and not any(_POWER in d.services for d in bus.devices()):
+                # Four services: the Breakout Board (three servos, a relay), with its own supply.
+                if (
+                    self._HUNGRY
+                    and len(device.services) < 4
+                    and not any(_POWER in d.services for d in bus.devices())
+                ):
                     _say(self._NAME, "plug in the Jacdac Power module", "J05")
             self._bound_once = True
             self._configured = False

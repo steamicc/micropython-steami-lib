@@ -1,11 +1,12 @@
 # Servo of the KittenBot Jacdac kit B: `from jacdac import Servo`.
-# The module drives two servos, one Jacdac service each: one object per output.
+# The module drives two servos, the Breakout Board of the Climate Action Kit three: one Jacdac
+# service and one object per output.
 # A module that restarts lets its arms go: the angle goes back, on that module only.
 from struct import pack
 
 from jacdac import Module, Service, _say, get_bus, has_nan
 
-OUTPUTS = 2
+OUTPUTS = 3
 
 
 class ServoService(Service):
@@ -28,7 +29,7 @@ class Servo(Module):
 
     def __init__(self, number: int = 0, output: int = 1) -> None:
         if not 1 <= output <= OUTPUTS:
-            raise ValueError("output must be 1 or 2")
+            raise ValueError("output must be 1, 2 or 3")
         super().__init__(number)
         self._output = output
 

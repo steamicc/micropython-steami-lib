@@ -121,6 +121,13 @@ for _i in (1, 2):
     _SERVO[(_i, ANGLE)] = bytes(4)
     _SERVO[(_i, MIN_ANGLE)] = bytes(4)
     _SERVO[(_i, MAX_ANGLE)] = b"\x00\x00\xb4\x00"  # 180 degrees, i16.16
+# The Breakout Board: three servo outputs that turn to 270 degrees, then the relay of its pump.
+_BREAKOUT = {(4, 0x001): b"\x00"}
+for _i in (1, 2, 3):
+    _BREAKOUT[(_i, 0x001)] = b"\x00"
+    _BREAKOUT[(_i, ANGLE)] = bytes(4)
+    _BREAKOUT[(_i, MIN_ANGLE)] = bytes(4)
+    _BREAKOUT[(_i, MAX_ANGLE)] = b"\x00\x00\x0e\x01"
 
 # The sensors that sleep: the reading they give once awake, and the ms each service takes to
 # wake, read on the kit B.
@@ -185,6 +192,8 @@ KINDS = {
     "line": (21, (0x126C4CB2,) * 3, 1000568338, _LINE),
     # pH Sensor (Forward Education): service and product id of the catalog.
     "ph": (22, (0x1E9778C5,), 931094303, _sleeper(1, b"\x00\x00")),
+    # Breakout Board of the Climate Action Kit, read on the board.
+    "breakout": (23, (0x12FC9103,) * 3 + (0x183FE656,), 943529908, _BREAKOUT),
 }
 
 
@@ -261,7 +270,7 @@ class ModuleModel:
             if self.attempts > self.ack_after:
                 self.writes.append((index, reg, payload))
                 if (index, reg) in self.registers:  # else acked and dropped, as the kit does
-                    if self.kind == "servo" and reg == ANGLE and len(payload) == 4:
+                    if self.kind in ("servo", "breakout") and reg == ANGLE and len(payload) == 4:
                         payload = self._within_limits(index, payload)
                     self.registers[(index, reg)] = payload
                     if self.kind in ("ring", "lights", "strip") and reg == 0x001:

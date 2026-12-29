@@ -55,7 +55,7 @@ firmware. Contract of the memory that the page reads:
 | `Accelerometer(number=0)` | Accelerometer (kit B) | `read()`: `(x, y, z)` in g; `x()`, `y()`, `z()`, `strength()`; `was_gesture(name)` |
 | `Relay(number=0)` | Relay (kit B) | `on()`, `off()`, `is_on()` |
 | `Haptic(number=0)` | Haptic Output (kit B) | `vibrate(ms, percent=100)`: at most 10 s; `vibrate(0)` stops |
-| `Servo(number=0, output=1)` | Servo (kit B) | `set_angle(degrees)` |
+| `Servo(number=0, output=1)` | Servo (kit B), Breakout Board (Climate Action Kit) | `set_angle(degrees)`; `output` is 1 or 2, or 3 on the Breakout Board |
 | `RgbStrip(number=0, length=None)` | RGB Strip (kit B) | the `RgbRing` methods |
 | `PowerModule()` | Power (kit B) | `status()`, `was_overloaded()` |
 | `MoistureSensor(number=0)` | Moisture Sensor (Climate Action Kit) | `moisture()`: percent, 0 (dry) to 100 (wet) |
@@ -170,8 +170,9 @@ it has one), `device_id()` and `release()` (the object gives its module back, se
   Jacdac cable **without the 5 V wire** only, each board on its own supply, and never insert the
   STeaMi into its edge connector: the 3.3 V supplies of the two boards would be joined, and the
   Jacdac pin of that connector is not the one of the STeaMi. Joined with that cable, it shows three
-  servo outputs and a relay for the pump. `Servo` drives the first two outputs, not the third yet,
-  and `Relay` drives the pump output (tried with no pump). The library does not name the board.
+  servo outputs and a relay for the pump: `Servo(output=1)` to `Servo(output=3)` and `Relay()`
+  drive them (port M, which is output 2, and a real pump were not tried yet). Its servos turn
+  from 0 to 270 degrees. It needs no Power module.
 - Do not plug the servos of the Climate Action Kit into the Jacdac chain either. Their plug fits,
   but they are plain servos made for the motor ports of the Breakout Board. On the chain, one of
   them moved wildly although no program drove it, and the library cannot see it.
@@ -354,7 +355,7 @@ screen shows `--`), actions do nothing, and one line is printed per object:
 | J02 | Several modules of that kind are on the bus; the message says which one is used. |
 | J03 | The `.mpy` files were built for another firmware: the library runs slower. Update the firmware. |
 | J04 | `choose()` waits for a module of its kind that no other object holds. |
-| J05 | The module needs kit B's Power module, and none is on the bus. |
+| J05 | The module needs kit B's Power module, and none is on the bus. Never printed for the Breakout Board, which has its own supply. |
 | J06 | The Servo module does not have the output asked for. |
 
 Methods that take numbers ignore a call with a `nan` value, so

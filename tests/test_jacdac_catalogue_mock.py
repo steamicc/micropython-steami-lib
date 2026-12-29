@@ -106,7 +106,12 @@ GESTURES = {
 NAMES = {
     837852806: "Haptic Output",  # "Haptic": the name of the class
     946180442: "JM RGB-Ring",  # the Microsoft Research ring, shown as the one of the kit
+    943529908: "Breakout Board + Relay + Pump",  # devices() keeps the name printed on the board
+    873600795: "Breakout Board + Relay + Pump",
 }
+
+# Products that several classes drive, one per kind of output: Servo and Relay.
+BOARDS = {943529908, 873600795}
 
 # Product identifier -> the service classes of the module, when they are not
 # those of the catalogue. The Microsoft Research ring is described there with
@@ -580,7 +585,10 @@ def test_product_is_in_the_catalogue_mock(product):
 
 @pytest.mark.parametrize("product", sorted(PRODUCTS))
 def test_a_class_drives_the_product_mock(product):
-    """One class of the library asks for exactly the services of the module."""
+    """One class of the library asks for exactly the services of the module.
+
+    A board of BOARDS has one class for each of its services instead.
+    """
     device = _device(product)
     assert device is not None
     services = _services(product)
@@ -588,7 +596,8 @@ def test_a_class_drives_the_product_mock(product):
         assert services != set(device["services"]), "{}: MODULE_SERVICES is no difference".format(
             product
         )
-    assert any(_classes(module) == services for module in MODULES), (
+    wanted = [{service} for service in services] if product in BOARDS else [services]
+    assert all(any(_classes(module) == w for module in MODULES) for w in wanted), (
         "{}: no class for the services {}".format(
             device["name"], sorted(SERVICES[c]["shortId"] for c in services)
         )
@@ -612,4 +621,5 @@ def test_differences_name_methods_mock():
     assert set(SHORT_REPLIES) <= known
     assert set(PACKETS) <= {_key(method) for method in METHODS}
     assert set(NAMES) <= set(PRODUCTS)
+    assert set(PRODUCTS) >= BOARDS
     assert set(MODULE_SERVICES) <= set(PRODUCTS)
