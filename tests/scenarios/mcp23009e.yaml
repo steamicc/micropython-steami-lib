@@ -220,6 +220,20 @@ tests:
     expect_true: true
     mode: [mock]
 
+  # GP1 is an output released (OLAT at 1), but held low from outside: it reads
+  # 0 in GPIO. The new value starts from OLAT, or GP1 would stay low for good.
+  - name: "Set level keeps the level of another output held low from outside"
+    action: script
+    script: |
+      dev.set_iodir(0xFC)
+      dev.set_olat(0x02)
+      dev.set_gpio(0x00)
+      i2c.clear_write_log()
+      dev.set_level(0, 1)
+      result = [data for reg, data in i2c.get_write_log()] == [b"\x03"]
+    expect_true: true
+    mode: [mock]
+
   - name: "Set level ignored on input pin; GP4 remains high from GPIO (0xF0)"
     action: script
     script: |
