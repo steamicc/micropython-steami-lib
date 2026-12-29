@@ -21,6 +21,9 @@ return, then the registers.
 | `after` | Registers at the end. |
 | `differs` | A library (`python` or `cpp`) whose behaviour is not the one of the case, with the issue that follows it. The case must then fail there: once it passes, remove the key. |
 | `auto_increment_bit` | Bit of the register address that a read of several bytes needs. |
+| `one_shot` | The bits (`mask`) of a register which start a single measure when they are `value`. It is over at once: they go back to 0. |
+
+The values expected of a conversion are computed from the datasheet, not read from a driver.
 
 The order and the number of the transactions on the bus are not compared: one library may read in
 one go what the other reads byte by byte. The tests of one language only (types, names of the

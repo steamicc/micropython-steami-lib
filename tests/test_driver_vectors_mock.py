@@ -17,6 +17,14 @@ VECTORS = Path(__file__).parent / "vectors"
 # For each file: the folder under lib/, the class, and the names of the values
 # of the methods which return a tuple.
 DRIVERS = {
+    "bme280": {
+        "folder": "bme280",
+        "class": "BME280",
+        "fields": {
+            "read": ("temperature", "pressure", "humidity"),
+            "read_one_shot": ("temperature", "pressure", "humidity"),
+        },
+    },
     "wsen_hids": {
         "folder": "wsen-hids",
         "class": "WSEN_HIDS",
@@ -32,12 +40,14 @@ class RegisterChip:
     """An I2C bus with one chip made of registers.
 
     As the real chip, it reads the same register again when a read of several
-    bytes does not set its auto-increment bit.
+    bytes does not set its auto-increment bit. A one-shot measure is over at
+    once: the bits which start it go back to 0.
     """
 
-    def __init__(self, address, auto_increment_bit):
-        self.address = address
-        self.bit = auto_increment_bit
+    def __init__(self, data):
+        self.address = int(data["address"], 16)
+        self.bit = int(data.get("auto_increment_bit", "0"), 16)
+        self.one_shot = {k: int(v, 16) for k, v in data.get("one_shot", {}).items()}
         self.values = {}
 
     def set(self, blocks):
@@ -59,7 +69,14 @@ class RegisterChip:
         if address != self.address:
             raise OSError("no chip at this address")
         for offset, value in enumerate(bytes(buf)):
-            self.values[(reg & ~self.bit) + offset] = value
+            target = (reg & ~self.bit) + offset
+            one_shot = self.one_shot
+            if (
+                target == one_shot.get("register")
+                and value & one_shot["mask"] == one_shot["value"]
+            ):
+                value &= ~one_shot["mask"]
+            self.values[target] = value
 
 
 def cases():
@@ -93,7 +110,7 @@ def check(step, call, fields, tolerance):
 @pytest.mark.parametrize(("name", "data", "case"), list(cases()))
 def test_shared_case(name, data, case):
     driver = DRIVERS[name]
-    chip = RegisterChip(int(data["address"], 16), int(data.get("auto_increment_bit", "0"), 16))
+    chip = RegisterChip(data)
     chip.set(data["registers"])
     chip.set(case.get("registers", {}))
     module, _ = load_driver_mock(driver["folder"], chip, name)
