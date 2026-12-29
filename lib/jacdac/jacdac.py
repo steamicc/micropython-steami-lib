@@ -531,9 +531,10 @@ def get_bus() -> "Bus":
     if _bus is None:
         port = _port.Port()
         port.start()
-        _bus = Bus(port)
-        _bus.start()
-        _start_background(_bus)
+        bus = Bus(port)
+        bus.start()
+        _start_background(bus)
+        _bus = bus  # once it runs: after a Ctrl-C meanwhile, the next call starts again
     return _bus
 
 

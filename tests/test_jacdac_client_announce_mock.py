@@ -208,3 +208,26 @@ def test_interrupts_come_back_when_turning_them_off_fails_mock(bus, line, monkey
     with pytest.raises(MemoryError):
         bus._port.send(b"\x00" * 16, True)
     assert [e[0] for e in line.log] == ["disable_irq", "irqs_on", "enable_irq"]
+
+
+def test_ctrl_c_during_the_discovery_loses_no_background_mock(jd, line, monkeypatch):
+    # Issue #975: the next call found a bus, and never started the background listening.
+    started = []
+    port = line.stm32_port()
+    port.start = lambda: None  # on the line already
+    monkeypatch.setattr(sys.modules["jacdac_port_stm32wb"], "Port", lambda: port)
+    monkeypatch.setattr(jd, "_start_background", started.append)
+    wait = jd.sleep_ms
+
+    def ctrl_c(ms):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(jd, "sleep_ms", ctrl_c)
+    with pytest.raises(KeyboardInterrupt):
+        jd.get_bus()
+    assert started == []
+    monkeypatch.setattr(jd, "sleep_ms", wait)
+    bus = jd.get_bus()
+    assert started == [bus]
+    assert jd.get_bus() is bus
+    assert started == [bus]
