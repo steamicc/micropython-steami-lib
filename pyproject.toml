@@ -11,7 +11,7 @@ requires-python = ">=3.10"
 
 [project.optional-dependencies]
 dev = ["ruff==0.17.6", "micropython-stm32-stubs>=1.24"]
-test = ["pytest==9.2.0", "pyyaml==6.0.4", "mpremote>=1.0"]
+test = ["pytest==9.2.0", "pytest-cov==7.1.0", "pyyaml==6.0.4", "mpremote>=1.0"]
 flash = ["pyocd>=0.44"]
 
 [tool.setuptools]
@@ -32,6 +32,25 @@ markers = [
     "manual: tests requiring human validation",
     "board: board qualification tests (no driver, hardware only)",
 ]
+
+# `make test-coverage`. The mock tests run the drivers under CPython: what needs
+# a board (the examples, the scripts of tests/runner sent to it) is not counted.
+[tool.coverage.run]
+branch = true
+source = ["lib", "scripts", "tests/fake_machine", "tests/runner"]
+omit = ["*/examples/*", "*/manifest.py"]
+data_file = ".build/coverage/.coverage"
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+skip_empty = true
+
+[tool.coverage.html]
+directory = ".build/coverage/html"
+
+[tool.coverage.xml]
+output = ".build/coverage/coverage.xml"
 
 [tool.ruff]
 line-length = 99

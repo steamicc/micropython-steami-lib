@@ -24,6 +24,23 @@ make test-mock
 
 Executes tests using simulated registers. No hardware is required.
 
+### Measure the coverage
+
+```bash
+make test-coverage
+```
+
+Runs the mock tests and measures the lines and branches they cover in `lib/`,
+`scripts/`, `tests/fake_machine/` and `tests/runner/` (settings in
+`pyproject.toml`). The summary is printed, and `.build/coverage/html/index.html`
+shows the missing lines. The pull request check runs this target and attaches
+the report to its run (artifact `coverage`).
+
+No minimum is asked. On 2026-12-29 the total was 94 % (lines and branches). The
+files with the lowest figures are those that need a board or a network
+(`scripts/deploy_usb.py`, `tests/runner/mpremote_bridge.py`), and the scripts that the
+tests start as a separate process, which is not measured.
+
 ### Jacdac catalogue
 
 `tests/test_jacdac_catalogue_mock.py` compares the drivers of `lib/jacdac` with

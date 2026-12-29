@@ -28,7 +28,21 @@ jobs:
         run: python3 -m pip install -e ".[dev,test]"
 
       - name: "🧪 Run mock tests"
-        run: make test-mock
+        run: make test-coverage
+
+      # For information: no minimum coverage is asked, and a failed upload does
+      # not fail the check.
+      - name: "📊 Upload the coverage report"
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: coverage
+          path: |
+            .build/coverage/html
+            .build/coverage/coverage.xml
+          include-hidden-files: true # .build is a hidden folder
+          retention-days: 14
 
       - name: "📋 Validate examples"
         run: make test-examples
