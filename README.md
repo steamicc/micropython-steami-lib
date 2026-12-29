@@ -115,6 +115,7 @@ Run `make help` to see all available targets:
 | `make lint-fix` | Auto-fix lint issues and format the code |
 | `make test` | Run mock tests (no hardware) |
 | `make test-mock` | Run mock tests |
+| `make test-coverage` | Run mock tests and report the code they cover |
 | `make test-hardware` | Run all hardware tests (needs board) |
 | `make test-board` | Board tests only (buttons, LEDs, buzzer) |
 | `make test-sensors` | Sensor driver hardware tests |

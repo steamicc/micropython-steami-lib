@@ -60,6 +60,10 @@ test: test-mock ## Run mock tests (use 'make test-all' for mock + hardware)
 	@echo ""
 	@echo "ℹ️  Only mock tests were run. Use 'make test-all' to include hardware tests."
 
+.PHONY: test-coverage
+test-coverage: ## Run mock tests and measure the lines and branches they cover (report in .build/coverage/html)
+	$(PYTHON) -m pytest tests/ -v -k mock --cov --cov-report=term --cov-report=html --cov-report=xml
+
 .PHONY: test-hardware
 test-hardware: ## Run all hardware tests (needs board on PORT)
 	$(PYTHON) -m pytest tests/ -v --port $(PORT) -s -k hardware
