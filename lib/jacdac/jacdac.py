@@ -201,10 +201,10 @@ class Bus:
         retries: int = 2,
     ) -> bytes | None:
         # Board frames make KittenBot modules restart, more with the rate: a
-        # reading loop reuses a reply younger than _FRESH_MS.
+        # reading loop reuses a reply younger than _FRESH_MS (negative: days old).
         key = (device.id, service_index, reg)
         kept = self._kept.get(key)
-        if kept is not None and ticks_diff(ticks_ms(), kept[0]) < _FRESH_MS:
+        if kept is not None and 0 <= ticks_diff(ticks_ms(), kept[0]) < _FRESH_MS:
             return kept[1]
         self._wanted = (device.id, service_index, _GET | reg)
         try:
@@ -433,7 +433,10 @@ class Bus:
                 # Counted from 1 again since a restart, or kept by a release(): any
                 # event is new, but the late copies of the last one heard (same counter,
                 # same code), which leave up to 120 ms after it (issue #918).
-                if command ^ 0x8000 == last[0] and ticks_diff(ticks_ms(), last[1]) < _COPIES_MS:
+                if (
+                    command ^ 0x8000 == last[0]
+                    and 0 <= ticks_diff(ticks_ms(), last[1]) < _COPIES_MS
+                ):
                     return
                 last = None
             # A repeat, or a late repeat of an older event (counter behind): dropped.
