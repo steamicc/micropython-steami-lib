@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.96.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.95.1...v0.96.0) (2026-12-29)
+
+### Features
+
+* Publish the typing stubs on PyPI. ([#1052](https://github.com/steamicc/micropython-steami-lib/issues/1052)) ([c38dc54](https://github.com/steamicc/micropython-steami-lib/commit/c38dc546325e8560168fafab244412259478e6ac)), closes [#427](https://github.com/steamicc/micropython-steami-lib/issues/427)
+
 ## [0.95.1](https://github.com/steamicc/micropython-steami-lib/compare/v0.95.0...v0.95.1) (2026-12-29)
 
 ### Bug Fixes

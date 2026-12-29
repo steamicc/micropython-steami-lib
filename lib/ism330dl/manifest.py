@@ -1,6 +1,6 @@
 metadata(
     description="Driver of ISM330DL gyroscope and accelerometer sensor.",
-    version="0.95.1",
+    version="0.96.0",
 )
 
 package("ism330dl")
