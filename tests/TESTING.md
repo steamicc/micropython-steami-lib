@@ -41,6 +41,19 @@ files with the lowest figures are those that need a board or a network
 (`scripts/deploy_usb.py`, `tests/runner/mpremote_bridge.py`), and the scripts that the
 tests start as a separate process, which is not measured.
 
+### Public API that no test calls
+
+```bash
+make api-coverage          # the list, for information
+make api-coverage MAX=72   # fail when more than 72 names are not called
+```
+
+Compares the public API of `lib/` with what the scenarios, the shared vectors
+and the mock tests call, and lists the names that nothing calls, by driver. The
+rules are at the top of `scripts/api_coverage.py`. `make ci` and the pull request
+check run it without a limit: a new name in the list is a method to add to the
+scenario of its driver.
+
 ### Jacdac catalogue
 
 `tests/test_jacdac_catalogue_mock.py` compares the drivers of `lib/jacdac` with

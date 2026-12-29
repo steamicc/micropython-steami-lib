@@ -46,3 +46,7 @@ jobs:
 
       - name: "📋 Validate examples"
         run: make test-examples
+
+      # For information: add MAX=n to fail above n uncovered names.
+      - name: "🔎 List the public API that no test calls"
+        run: make api-coverage

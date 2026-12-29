@@ -99,10 +99,14 @@ test-all: ## Run all tests (mock + hardware)
 test-examples: ## Validate all example files (syntax + imports)
 	$(PYTHON) -m pytest tests/test_examples.py -v
 
+.PHONY: api-coverage
+api-coverage: ## List the public functions and methods that no test calls (MAX=n: fail above n)
+	$(PYTHON) scripts/api_coverage.py $(if $(MAX),--max-uncovered $(MAX))
+
 # --- CI ---
 
 .PHONY: ci
-ci: lint test test-examples ## Run all CI checks (lint + tests + examples)
+ci: lint test test-examples api-coverage ## Run all CI checks (lint + tests + examples + API coverage)
 
 # --- Build / Package ---
 
