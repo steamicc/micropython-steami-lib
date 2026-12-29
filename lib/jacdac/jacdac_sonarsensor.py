@@ -1,5 +1,5 @@
 # Sonar Sensor of the Forward Education Climate Action Kit: `from jacdac import SonarSensor`.
-# Written from the specification of the service: not tried on the module yet.
+# The distance jumps from one reading to the next: keep the middle of several.
 from jacdac_sensor import SensorModule
 from jacdac_ultrasonicsensor import DistanceService
 

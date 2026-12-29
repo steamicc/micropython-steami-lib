@@ -141,10 +141,15 @@ it has one), `device_id()` and `release()` (the object gives its module back, se
 - Asleep, some sensors answer 0. A sensor that tells its status is therefore asked it before a 0 is
   given: a sensor that has just restarted is woken, and the call gives its first true measure, or
   `nan` if it still sleeps.
-- The four classes of the Climate Action Kit are written from the Jacdac specification and
-  catalog: they were not tried on the real modules yet. The percentage of `moisture()` is not a
-  water content: compare it with values read in the same soil. `distance()` gives centimetres, as
-  `UltrasonicSensor` does, where the MakeCode extension of the kit gives metres.
+- The seven modules of the Climate Action Kit were tried on a V1c board. See
+  [issue 883](https://github.com/steamicc/micropython-steami-lib/issues/883) for the measures.
+- `moisture()` follows the height of the probe that is wet, and not in a linear way. In water it
+  gave 0 % at a quarter of the probe, about 59 % at half and 70 % up to the mark. It is not a water
+  content: push the probe in up to the mark, and compare with values read in the same soil.
+- `SonarSensor.distance()` gives centimetres, as `UltrasonicSensor` does, where the MakeCode
+  extension of the kit gives metres. It jumps from one reading to the next: from 42 to 54 cm for a
+  box at 50 cm. Read it several times and keep the middle value. Without an echo, and just after
+  the module is plugged in, it can give several metres.
 - `PhSensor` is written from the Jacdac specification and catalog too, and was not tried on the
   real module yet. The library does not calibrate the probe: check `ph()` in a buffer solution of
   known pH before trusting it.
@@ -153,15 +158,23 @@ it has one), `device_id()` and `release()` (the object gives its module back, se
   and `UltrasonicSensor`, and for the Dial Button, the Touch Sensor and the LED Lights with the
   Rotary Button, the Keycap Button and the RGB Ring. With both modules on the bus, each object
   takes the first free one: check which with `device_id()` and `jacdac.devices()`.
-- `LineSensor` numbers its spots 1, 2 and 3 in the order of the module. `is_bright(spot)` is true
-  from 50 % of light sent back: a bright surface, not a black line. Without the module, `read()`
-  gives three `nan` and `is_bright()` is false.
+- `LineSensor` numbers its spots 1, 2 and 3 from left to right, seen from above with the spots at
+  the front. The board of the module names them differently: `IR2`, `IR1` and `IR3`. The module
+  only answers 0 or 100 %: 100 over a bright surface, 0 over a black line **or with nothing in
+  front**. A lifted sensor therefore sees black everywhere. Without the module, `read()` gives
+  three `nan` and `is_bright()` is false.
 - By their services, three modules of the Climate Action Kit use a class of the kit A:
   `RotaryButton` for the Dial Button, `KeycapButton` for the Touch Sensor, `RgbRing` for the LED
-  Lights. They work with the emulated modules; the real ones were not tried. On the real Dial,
-  check the direction: the MakeCode extension of the kit takes a falling position as clockwise.
-- Do not plug the Breakout Board of the Climate Action Kit: it has its own battery, and nothing
-  says yet that its supply can be joined to that of the STeaMi.
+  Lights. One full turn of the Dial clockwise adds 20 to `position()`.
+- The Breakout Board of the Climate Action Kit has its own battery. Join it to the STeaMi with a
+  Jacdac cable **without the 5 V wire** only, each board on its own supply, and never insert the
+  STeaMi into its edge connector: the 3.3 V supplies of the two boards would be joined, and the
+  Jacdac pin of that connector is not the one of the STeaMi. Joined with that cable, it shows three
+  servo outputs and a relay for the pump. `Servo` drives the first two outputs, not the third yet,
+  and `Relay` drives the pump output (tried with no pump). The library does not name the board.
+- Do not plug the servos of the Climate Action Kit into the Jacdac chain either. Their plug fits,
+  but they are plain servos made for the motor ports of the Breakout Board. On the chain, one of
+  them moved wildly although no program drove it, and the library cannot see it.
 - `Accelerometer` is the Jacdac module; the accelerometer of the board is `steami.Accelerometer`.
   `was_gesture(name)` is true once if the gesture was made since the last call, even if the program
   slept. The names are in `Accelerometer.GESTURES`: `"shake"`, `"freefall"`, `"tilt_up"`,
