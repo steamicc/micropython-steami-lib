@@ -798,3 +798,53 @@ def test_restart_of_a_module_leaves_the_counters_of_the_others_mock(bus, line, c
     line.inject(bb.event(1, 0x01))  # while B counts from 1 again
     bus.poll()
     assert (seen, heard_b) == ([0x01], [0x01, 0x01])
+
+
+class _EventFirst(FakeJacdacDevice):
+    """It tells an event just before it answers a frame of the board."""
+
+    def handle(self, data):
+        return [self.event(1, 0x01), *super().handle(data)]
+
+
+def test_a_get_in_a_handler_leaves_the_one_in_progress_mock(bus, line, clock):
+    # Issue #974: the bus cannot read inside a handler. The get in progress gave None.
+    fake = _EventFirst(
+        "e031165675cb77ef", [LIGHT_LEVEL], {(1, 0x101): b"\x34\x12", (1, 0x102): b"\x77"}
+    )
+    light = _plugged(bus, line, fake)
+    seen = []
+    bus.subscribe(fake.id, 1, lambda code, payload: seen.append(bus.get(light, 1, 0x102)))
+    start = clock.ticks_ms()
+    assert bus.get(light, 1, 0x101) == b"\x34\x12"
+    assert clock.ticks_ms() - start < 30  # at the first try
+    assert seen == [None]
+    assert not light.mute
+    assert _gets(line, 0x102) == []  # nothing sent for an answer nobody could read
+    assert bus.get(light, 1, 0x102) == b"\x77"
+
+
+def test_a_handler_gets_a_reply_kept_mock(bus, line):
+    fake = FakeJacdacDevice("e031165675cb77ef", [LIGHT_LEVEL], {0x101: b"\x34\x12"})
+    light = _plugged(bus, line, fake)
+    bus.get(light, 1, 0x101)
+    seen = []
+    bus.subscribe(fake.id, 1, lambda code, payload: seen.append(bus.get(light, 1, 0x101)))
+    line.inject(fake.event(1, 0x01))
+    bus.poll()
+    assert seen == [b"\x34\x12"]
+
+
+def test_a_set_in_a_handler_leaves_the_one_in_progress_mock(bus, line):
+    fake = _EventFirst("e031165675cb77ef", [LIGHT_LEVEL])
+    light = _plugged(bus, line, fake)
+    seen = []
+
+    def handler(code, payload):
+        if not seen:
+            seen.append(code)
+            bus.set(light, 1, 0x02, b"\x02")
+
+    bus.subscribe(fake.id, 1, handler)
+    assert bus.set(light, 1, 0x01, b"\x01") is True
+    assert (1, 0x02, b"\x02") in fake.writes
