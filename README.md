@@ -121,6 +121,7 @@ Run `make help` to see all available targets:
 | `make test-sensors` | Sensor driver hardware tests |
 | `make test-all` | All tests (mock + hardware) |
 | `make test-examples` | Validate example files |
+| `make api-coverage` | List the public functions and methods that no test calls |
 | `make test-<scenario>` | Test a specific scenario (e.g. `make test-wsen-hids`) |
 | `make ci` | Full CI pipeline (lint + tests + examples) |
 | `make repl` | Open MicroPython REPL |
