@@ -5,7 +5,9 @@ forgotten in, the STEAM32_WB55RG board manifest in `steamicc/micropython-steami`
 """
 
 import ast
+import io
 import os
+import time
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import urlopen
@@ -48,22 +50,90 @@ def _extract_required_drivers(source):
     return required
 
 
+def _fetch(url, tries=4, pause_s=2):
+    """Return the text at url, with new tries when the server or the network fails.
+
+    A 4xx answer is final, except 408 and 429. The pause doubles at each try.
+    """
+    while True:
+        tries -= 1
+        try:
+            with urlopen(url, timeout=10) as resp:
+                return resp.read().decode("utf-8")
+        except HTTPError as exc:
+            if tries == 0 or (exc.code < 500 and exc.code not in {408, 429}):
+                raise
+        except OSError:  # URLError and timeouts included
+            if tries == 0:
+                raise
+        time.sleep(pause_s)
+        pause_s *= 2
+
+
 @pytest.fixture(scope="session")
 def frozen_drivers():
     """Fetch the upstream manifest once per session and return the set of
-    driver names required from micropython-steami-lib."""
+    driver names required from micropython-steami-lib.
+
+    Without a network the tests are skipped on a computer, but fail in the CI."""
     try:
-        with urlopen(MANIFEST_URL, timeout=10) as resp:
-            content = resp.read().decode("utf-8")
+        content = _fetch(MANIFEST_URL)
     except HTTPError as exc:
-        pytest.fail(
-            f"unexpected HTTP {exc.code} while fetching {MANIFEST_URL}: "
-            f"{exc.reason}. The branch or path may have moved — update "
-            f"MANIFEST_URL in tests/test_frozen_manifest.py."
+        hint = (
+            "GitHub is unavailable: run the job again later."
+            if exc.code >= 500 or exc.code in {408, 429}
+            else "The branch or path may have moved — update "
+            "MANIFEST_URL in tests/test_frozen_manifest.py."
         )
-    except (URLError, TimeoutError, OSError) as exc:
+        pytest.fail(f"HTTP {exc.code} while fetching {MANIFEST_URL}: {exc.reason}. {hint}")
+    except OSError as exc:
+        if os.environ.get("CI"):
+            pytest.fail(f"cannot fetch {MANIFEST_URL}: {exc}")
         pytest.skip(f"cannot fetch upstream manifest: {exc}")
     return _extract_required_drivers(content)
+
+
+@pytest.fixture
+def server(monkeypatch):
+    """A fake urlopen() that gives the answers of the list, and the pauses of the test."""
+    answers, pauses = [], []
+
+    def fake_urlopen(url, timeout):
+        answer = answers.pop(0)
+        if isinstance(answer, int):
+            raise HTTPError(url, answer, "error", None, None)
+        if isinstance(answer, Exception):
+            raise answer
+        return io.BytesIO(answer)
+
+    monkeypatch.setitem(globals(), "urlopen", fake_urlopen)
+    monkeypatch.setattr(time, "sleep", pauses.append)
+    return answers, pauses
+
+
+@pytest.mark.parametrize("failure", [503, 429, URLError("no route"), TimeoutError()])
+def test_mock_fetch_tries_again(server, failure):
+    answers, pauses = server
+    answers += [failure, failure, b"text"]
+    assert _fetch("url") == "text"
+    assert pauses == [2, 4]
+
+
+def test_mock_fetch_gives_up_after_four_tries(server):
+    answers, pauses = server
+    answers += [503] * 5
+    with pytest.raises(HTTPError):
+        _fetch("url")
+    assert len(answers) == 1
+    assert pauses == [2, 4, 8]
+
+
+def test_mock_fetch_does_not_insist_on_a_missing_file(server):
+    answers, pauses = server
+    answers += [404, b"text"]
+    with pytest.raises(HTTPError):
+        _fetch("url")
+    assert pauses == []
 
 
 def _discover_driver_dirs():
