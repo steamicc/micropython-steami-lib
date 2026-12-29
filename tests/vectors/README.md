@@ -17,11 +17,12 @@ return, then the registers.
 | `registers` | Values at the start, one or more bytes in hexadecimal from an address. Those of a case replace the common ones; the others are 0. |
 | `steps` | The calls, in order. `begin` creates the driver (`begin()` in C++). A step with `registers` changes the chip instead. |
 | `call`, `args` | A method and its arguments, under their MicroPython names. |
-| `expect` | A number, a boolean, an object for a reading of several values, or `"error"`: an `OSError` or a `ValueError` here, `NAN` or `false` in C++. Without it, the call must only succeed. |
+| `expect` | A number, a boolean, a text, an object for a reading of several values, or `"error"`: an `OSError`, a `ValueError` or `nan` here, `NAN` or `false` in C++. An empty text is `None` here. Without it, the call must only succeed. |
 | `after` | Registers at the end. |
 | `differs` | A library (`python` or `cpp`) whose behaviour is not the one of the case, with the issue that follows it. The case must then fail there: once it passes, remove the key. |
 | `auto_increment_bit` | Bit of the register address that a read of several bytes needs. |
-| `one_shot` | The bits (`mask`) of a register which start a single measure when they are `value`. It is over at once: they go back to 0. |
+| `address_mask` | The bits of the register address that the chip uses, all by default. |
+| `one_shot` | The bits (`mask`) of a register which start a single measure when they are `value`. It is over at once: they become `then`, 0 by default. |
 
 The values expected of a conversion are computed from the datasheet, not read from a driver.
 

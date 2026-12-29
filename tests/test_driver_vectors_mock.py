@@ -6,6 +6,7 @@ drivers, for Arduino and CODAL.
 """
 
 import json
+import math
 from pathlib import Path
 
 import pytest
@@ -25,6 +26,20 @@ DRIVERS = {
             "read_one_shot": ("temperature", "pressure", "humidity"),
         },
     },
+    "lis2mdl": {
+        "folder": "lis2mdl",
+        "class": "LIS2MDL",
+        "fields": {
+            "magnetic_field": ("x", "y", "z"),
+            "magnetic_field_raw": ("x", "y", "z"),
+            "magnetic_field_ut": ("x", "y", "z"),
+            "calibrated_field": ("x", "y", "z"),
+            "calibrate_apply": ("x", "y", "z"),
+            "read_hw_offsets": ("x", "y", "z"),
+            "read_one_shot": ("x", "y", "z"),
+            "read_calibration": ("x_off", "y_off", "z_off", "x_scale", "y_scale", "z_scale"),
+        },
+    },
     "wsen_hids": {
         "folder": "wsen-hids",
         "class": "WSEN_HIDS",
@@ -41,13 +56,14 @@ class RegisterChip:
 
     As the real chip, it reads the same register again when a read of several
     bytes does not set its auto-increment bit. A one-shot measure is over at
-    once: the bits which start it go back to 0.
+    once: the bits which start it take the value of the end of the measure.
     """
 
     def __init__(self, data):
         self.address = int(data["address"], 16)
         self.bit = int(data.get("auto_increment_bit", "0"), 16)
         self.one_shot = {k: int(v, 16) for k, v in data.get("one_shot", {}).items()}
+        self.mask = int(data.get("address_mask", "FF"), 16) & ~self.bit
         self.values = {}
 
     def set(self, blocks):
@@ -59,7 +75,7 @@ class RegisterChip:
         if address != self.address:
             raise OSError("no chip at this address")
         step = 1 if not self.bit or reg & self.bit else 0
-        first = reg & ~self.bit
+        first = reg & self.mask
         return bytes(self.values.get(first + i * step, 0) for i in range(nbytes))
 
     def readfrom_mem_into(self, address, reg, buf):
@@ -69,13 +85,13 @@ class RegisterChip:
         if address != self.address:
             raise OSError("no chip at this address")
         for offset, value in enumerate(bytes(buf)):
-            target = (reg & ~self.bit) + offset
+            target = (reg & self.mask) + offset
             one_shot = self.one_shot
             if (
                 target == one_shot.get("register")
                 and value & one_shot["mask"] == one_shot["value"]
             ):
-                value &= ~one_shot["mask"]
+                value = value & ~one_shot["mask"] | one_shot.get("then", 0)
             self.values[target] = value
 
 
@@ -93,14 +109,20 @@ def check(step, call, fields, tolerance):
     expected = step.get("expect")
     where = step["call"]
     if expected == "error":
-        with pytest.raises((OSError, ValueError)):
-            call()
+        try:
+            result = call()
+        except (OSError, ValueError):
+            return
+        values = result if isinstance(result, tuple) else (result,)
+        assert all(isinstance(v, float) and math.isnan(v) for v in values), where
         return
     result = call()
     if expected is None:
         return
     if isinstance(expected, dict):
         assert dict(zip(fields[where], result)) == pytest.approx(expected, abs=tolerance), where
+    elif isinstance(expected, str):
+        assert (result or "") == expected, where
     elif isinstance(expected, bool):
         assert result is expected, where
     else:

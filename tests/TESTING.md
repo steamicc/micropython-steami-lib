@@ -67,7 +67,7 @@ done by hand.
 
 ### Cases shared with arduino-steami-lib
 
-The `tests/vectors/<driver>.json` files (`bme280`, `wsen_hids`) describe calls to
+The `tests/vectors/<driver>.json` files (`bme280`, `lis2mdl`, `wsen_hids`) describe calls to
 a driver and what they must give. `make test-mock` runs them here, and
 arduino-steami-lib runs a copy on its drivers, for Arduino and CODAL: a difference between the libraries makes a
 test fail. The format is in [`tests/vectors/README.md`](vectors/README.md). To
