@@ -194,6 +194,37 @@ def test_get_asks_again_after_50_ms_mock(bus, line, clock):
     assert len(_gets(line, 0x101)) == 2
 
 
+def _wrapped_diff(a, b):
+    """ticks_diff() of MicroPython: the ticks wrap every 2^30 ms, 12.4 days."""
+    return ((a - b + (1 << 29)) & ((1 << 30) - 1)) - (1 << 29)
+
+
+@pytest.mark.parametrize("days", [5, 7, 12])
+def test_a_value_read_days_ago_is_asked_again_mock(jd, bus, line, clock, monkeypatch, days):
+    # Issue #976: after 6.2 days its age is negative.
+    monkeypatch.setattr(jd, "ticks_diff", _wrapped_diff)
+    fake = FakeJacdacDevice("e031165675cb77ef", [LIGHT_LEVEL], {0x101: b"\x00\x80"})
+    light = _plugged(bus, line, fake)
+    bus.get(light, 1, 0x101)
+    fake.registers[(1, 0x101)] = b"\x00\x40"
+    clock.us += days * 86_400_000_000
+    assert bus.get(light, 1, 0x101) == b"\x00\x40"
+
+
+def test_an_event_days_after_the_last_one_is_no_copy_mock(jd, bus, line, clock, monkeypatch):
+    monkeypatch.setattr(jd, "ticks_diff", _wrapped_diff)
+    fake = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263], restarts=5)
+    _plugged(bus, line, fake)
+    seen, down = _down_heard(bus, line, fake)
+    _restarted(fake)
+    line.inject(fake.announce())
+    bus.poll()
+    clock.us += 7 * 86_400_000_000
+    line.inject(down)  # the first press since the restart: the same counter and code
+    bus.poll()
+    assert seen == [0x01, 0x01]
+
+
 def test_get_keeps_registers_apart_mock(bus, line):
     fake = FakeJacdacDevice(
         "e031165675cb77ef", [LIGHT_LEVEL], {0x101: b"\x00\x80", 0x105: b"\x10\x00"}
