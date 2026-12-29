@@ -33,7 +33,7 @@ def codes(packets):
 
 
 def test_hello():
-    assert Emulator().execute("hello", 0) == 'OK {"protocol": 5, "impl": "micropython"}'
+    assert Emulator().execute("hello", 0) == 'OK {"protocol": 6, "impl": "micropython"}'
     assert json.loads(Emulator(impl="arduino").execute("hello", 0)[3:])["impl"] == "arduino"
 
 
@@ -471,24 +471,105 @@ def test_mute_get_ack_none():
     assert emu.execute("mute %s loud" % ident, 0).startswith("ERR ")
 
 
-def test_restart_refused_until_a_counter_above_1_was_announced():
+def test_restart_refused_until_the_module_has_announced_since_its_start():
     emu = Emulator()
     ident = plug(emu, "ring")
     run(emu, "plug light")
     assert emu.execute("restart " + ident, 0).startswith("ERR restart not visible yet")
     emu.due(0)  # announces counter 1
-    assert emu.execute("restart " + ident, 10) == "ERR restart not visible yet"
     emu.due(523)  # announces counter 2
     emu.receive(0x03, bytes.fromhex(ident), [(1, 0x2001, b"\x09\x00")], 1, 530)
     emu.due(530)
     assert emu.execute("restart " + ident, 540) == "OK {}"
+    assert emu.execute("restart " + ident, 540) == "ERR restart not visible yet"
     packets = emu.due(540)
     assert len(packets) == 1 and packets[0][2] == 0x0000
     assert packets[0][3][0] & 0x0F == 1
     state = run(emu, "state " + ident)
     assert state["registers"]["1:001"] == "64"
     assert state["restarts"] == 1  # the last counter announced: what the library saw
-    assert emu.execute("restart " + ident, 550) == "ERR restart not visible yet"
+
+
+def test_a_second_restart_announces_the_same_counter():
+    # The library takes a counter equal to the one before, below 15, for a restart.
+    emu = Emulator()
+    ident = plug(emu, "keycap")
+    emu.due(0)  # announces counter 1
+    emu.due(523)
+    run(emu, "restart " + ident, 1000)
+    run(emu, "after 400 restart " + ident, 1000)
+    counters = []
+    for t in range(1000, 2500):
+        counters += [(t, p[3][0] & 0x0F) for p in emu.due(t) if p[1:3] == (0, 0)]
+    assert counters == [(1000, 1), (1400, 1), (1923, 2), (2446, 3)]
+
+
+def test_restart_can_delay_its_first_announce():
+    emu = Emulator()
+    ident = plug(emu, "keycap")
+    emu.due(0)
+    emu.due(523)
+    run(emu, "press " + ident, 600)
+    emu.due(600)
+    assert run(emu, "restart %s 500" % ident, 1000) == {}
+    assert emu.due(1000) is NOTHING  # no announce, and the copies of the old press are gone
+    run(emu, "press " + ident, 1100)
+    assert [p[2] for p in emu.due(1100)] == [0x8101]  # an event, counted from 1 again
+    emu.receive(0x01, bytes.fromhex(ident), [(1, 0x1101, b"")], 1, 1150)
+    assert [p[2] for p in emu.due(1150)] == [0x1101, 0x8101]  # an answer, and a copy
+    assert run(emu, "state " + ident, 1200)["restarts"] == 0  # nothing announced yet
+    assert emu.execute("restart " + ident, 1200) == "ERR restart not visible yet"
+    assert [p[2] for p in emu.due(1498)] == [0x8101]  # the last copy, at 1220
+    run(emu, "release " + ident, 1499)
+    counters = []
+    for t in range(1499, 2100):
+        counters += [(t, p[3][0] & 0x0F) for p in emu.due(t) if p[1:3] == (0, 0)]
+    assert counters == [(1500, 1), (2023, 2)]
+    assert run(emu, "state " + ident, 2100)["restarts"] == 2
+
+
+def test_an_unplug_or_a_replug_during_the_delay_of_a_restart():
+    emu = Emulator()
+    ident = plug(emu, "keycap")
+    emu.due(0)
+    run(emu, "restart %s 500" % ident, 1000)
+    run(emu, "unplug " + ident, 1100)
+    for t in range(1100, 2100):
+        assert emu.due(t) is NOTHING  # unplugged: the delay ends without an announce
+    assert run(emu, "state " + ident, 2100)["restarts"] == 0
+    # Plugged again it announces at once, as after any `replug`: what is left of a delay is cut.
+    run(emu, "replug " + ident, 2100)
+    assert emu.due(2100)[0][3][0] & 0x0F == 1
+    run(emu, "restart %s 500" % ident, 2200)
+    run(emu, "replug " + ident, 2300)
+    assert emu.due(2300)[0][3][0] & 0x0F == 1
+    assert emu.due(2700) is NOTHING  # not a second time at the end of the delay
+    assert emu.due(2823)[0][3][0] & 0x0F == 2
+
+
+def test_restart_without_a_delay_or_with_0_announces_at_once():
+    for line in ("restart %s", "restart %s 0"):
+        emu = Emulator()
+        ident = plug(emu, "keycap")
+        emu.due(0)
+        run(emu, line % ident, 700)
+        assert emu.due(700)[0][3][0] & 0x0F == 1
+
+
+def test_restart_refuses_a_delay_that_is_not_a_count_of_ms():
+    emu = Emulator()
+    ident = plug(emu, "keycap")
+    emu.due(0)
+    for line in ("restart %s -1", "restart %s soon", "restart %s 100 200"):
+        assert emu.execute(line % ident, 100).startswith("ERR "), line
+    assert emu.due(100) is NOTHING
+    assert emu.due(523)[0][3][0] & 0x0F == 2  # no restart happened
+
+
+def test_a_test_can_ask_whether_restart_takes_a_delay():
+    # With the delay the emulator looks for the module; without it, it counts the arguments.
+    answer = Emulator().execute("restart 0000000000000000 0", 0)
+    assert answer == "ERR unknown module 0000000000000000"
 
 
 def test_restart_resets_event_counter_and_registers():

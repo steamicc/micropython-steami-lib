@@ -384,6 +384,7 @@ EXACT = {
     "replug aa": {},
     "replug aa cold": {},
     "restart aa": {},
+    "restart aa 350": {},
     "press aa": {},
     "release aa": {},
     "click aa 1": {},
@@ -425,6 +426,7 @@ def test_helpers_send_the_exact_command_text():
     client.replug("aa")
     client.replug("aa", cold=True)
     client.restart("aa")
+    client.restart("aa", 350)
     client.press("aa")
     client.release("aa")
     client.click("aa")

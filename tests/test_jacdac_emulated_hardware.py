@@ -23,8 +23,14 @@ board script prints "SYNC <name>" once its objects are bound and subscribed. The
 the emulator its actions when it sees that line (delays between actions go through `after`),
 and the script then waits a fixed time before it checks. A reading made after a `level` waits
 more than 50 ms, because `Bus.get` reuses a reply younger than 50 ms (micropython-steami-lib#785).
+
+The last scenarios (restarts announced late, or twice with the same counter) need an emulator
+of protocol 6: they ask the emulator and skip, saying why, when it cannot play them. Each
+prints the numbers it judges on a line that starts with "RAW", and fails with "scenario not
+played" when the timing did not give the sequence it is about.
 """
 
+import itertools
 import json
 import time
 
@@ -134,20 +140,26 @@ def plug_or_skip(emu, kind):
         raise
 
 
-def restart_after_settling(emu, device_id, plugged_at):
-    """Restart a module at least 1 s after its `plug` (two announces).
-
-    The emulator refuses a restart the library could not see, until the module announced a
-    restart counter above 1; one retry covers a slow start.
-    """
+def settle(plugged_at):
+    """Wait until 1 s after a `plug`: the module has announced twice."""
     wait = plugged_at + 1.0 - time.monotonic()
     if wait > 0:
         time.sleep(wait)
+
+
+def restart_after_settling(emu, device_id, plugged_at, late_ms=None):
+    """Restart a module at least 1 s after its `plug` (two announces).
+
+    The emulator refuses a restart the library could not see, until the module announced a
+    restart counter above 1 (once, since protocol 6); one retry covers a slow start.
+    `late_ms`: the first announce of the restart leaves that many ms later.
+    """
+    settle(plugged_at)
     try:
-        emu.restart(device_id)
+        emu.restart(device_id, late_ms)
     except EmulatorError:
         time.sleep(0.6)
-        emu.restart(device_id)
+        emu.restart(device_id, late_ms)
 
 
 def register(state, index, reg):
@@ -817,3 +829,394 @@ def test_ultrasonic_sensor_hardware(emu, bridge):
     result, _ = run(bridge, script, actions)
     assert result[1] is True
     assert [result[0], result[2]] == pytest.approx([87.5, 87.5], abs=0.01)
+
+
+# -- restarts announced late, or twice with the same counter ------------------------------
+
+NOBODY = "0000000000000000"  # no module has this id: a command for it changes nothing
+BLUE = "0000ff" * 8
+ANGLE_45 = "00002d00"
+LATE_MS = 500  # between a restart and its first announce
+READ_LATE_MS = 1000  # the same for a sensor read every 100 ms: four readings are asked first
+SECOND_MS = 400  # between two restarts: before the second announce of the first, at 523 ms
+CLICK_MS = 50  # between a restart and a click asked right after it
+CLICK_LASTS_MS = 50  # between the press and the release of a click
+LOGGED = 200  # announces kept for each device by the board script
+
+# First lines of a board script that needs the announces as the library read them.
+# `announces()` gives {id: [counters, how many times the library took it for restarted]}.
+# It wraps `bus._announce` and calls nothing else of the library.
+SPY = (
+    "import jacdac\n"
+    "bus = jacdac.get_bus()\n"
+    "seen = {}\n"
+    "def _spy(device_id, payload, _announce=bus._announce, _devices=bus._devices):\n"
+    "    before = _devices.get(device_id)\n"
+    "    _announce(device_id, payload)\n"
+    "    log = seen.get(device_id)\n"
+    "    if log is None:\n"
+    "        log = seen[device_id] = [bytearray(%d), 0, 0]\n"
+    "    if log[1] < %d:\n"
+    "        log[0][log[1]] = payload[0] & 15\n"
+    "        log[1] += 1\n"
+    "    if before is not None and _devices.get(device_id) is not before:\n"
+    "        log[2] += 1\n"
+    "bus._announce = _spy\n"
+    "def announces():\n"
+    "    return {k.hex(): [list(v[0][:v[1]]), v[2]] for k, v in seen.items()}\n"
+) % (LOGGED, LOGGED)
+
+
+def show(title, **numbers):
+    print("RAW %s: %s" % (title, json.dumps(numbers, sort_keys=True)))
+
+
+def need_late_announce(emu):
+    """Skip unless the emulator has `restart <id> <ms>`.
+
+    Asked for a module that does not exist, so nothing changes: with the delay the emulator
+    answers "unknown module", without it "wrong number of arguments".
+    """
+    try:
+        emu.restart(NOBODY, 0)
+    except EmulatorError as err:
+        if str(err).startswith("unknown module"):
+            return
+        pytest.skip(
+            f"this emulator has no `restart <id> <ms>` ({err}): it announces a restart at "
+            "once, before any event or reading"
+        )
+    pytest.fail(f"the emulator restarted a module that does not exist ({NOBODY})")
+
+
+def need_second_restart(emu):
+    """Skip unless the emulator restarts a module that has announced the counter 1 only.
+
+    Tried on a Keycap, then the emulator is emptied: the ids of the scenario stay the same.
+    """
+    key = emu.plug("keycap")
+    time.sleep(0.2)  # its first announce has left
+    try:
+        emu.restart(key)
+    except EmulatorError as err:
+        pytest.skip(
+            f"this emulator does not restart a module that announced the counter 1 only "
+            f"({err}): it cannot announce the counter 1 twice"
+        )
+    finally:
+        emu.reset()
+
+
+def restart_twice(emu, device_id, plugged_at):
+    """Restart a module, and again SECOND_MS later: it announces the counter 1 twice.
+
+    The second restart is sent first, with its delay: the time the serial link takes for the
+    next command then brings the two restarts closer, where it would push the second one
+    past the announce of the counter 2, 523 ms after the first.
+    """
+    settle(plugged_at)
+    emu.after(SECOND_MS, f"restart {device_id}")
+    emu.restart(device_id)
+
+
+def twice_the_same(counters):
+    """How many times the counter 1 was read twice in a row."""
+    return sum(1 for a, b in itertools.pairwise(counters) if a == b == 1)
+
+
+def test_press_before_the_announce_of_a_restart_counts_hardware(emu, bridge):
+    """One click is heard, the button restarts, counts its events from 1 again and tells a
+    click LATE_MS before its announce. Expected: one press, and one release.
+
+    Failed on the library before micropython-steami-lib#984 (v0.93.13), with 0 press: the press
+    bears the counter 1, behind the counter 2 of the release heard before the restart, and was
+    dropped as a late copy (issue #973).
+    """
+    need_late_announce(emu)
+    key = emu.plug("keycap")
+    plugged_at = time.monotonic()
+    seen = {}
+    script = SPY + (
+        "from time import sleep_ms\n"
+        "from jacdac import KeycapButton\n"
+        "button = KeycapButton()\n"
+        "button.is_connected()\n"
+        "print('SYNC click')\n"
+        "sleep_ms(1200)\n"
+        "before = button.get_presses()\n"
+        "button.was_released()\n"
+        "print('SYNC restart')\n"
+        "sleep_ms(2000)\n"
+        "result = {'before': before, 'presses': button.get_presses(),\n"
+        "          'released': button.was_released(), 'announces': announces()}\n"
+    )
+
+    def restart():
+        restart_after_settling(emu, key, plugged_at, LATE_MS)
+        emu.click(key)
+        time.sleep(0.2)  # the press and its release have left, the announce has not
+        seen["announced"] = emu.state(key)["restarts"]
+
+    result, _ = run(bridge, script, {"click": lambda: emu.click(key), "restart": restart})
+    counters, replaced = result["announces"][key]
+    show(
+        "press before the announce",
+        before=result["before"],
+        presses=result["presses"],
+        released=result["released"],
+        counters=counters,
+        replaced=replaced,
+        announced_200_ms_after_the_press=seen["announced"],
+    )
+    assert seen["announced"] == 0, "scenario not played: the announce left before the press"
+    assert replaced == 1, f"scenario not played: {replaced} restart(s) seen by the library"
+    assert result["before"] == 1
+    assert result["presses"] == 1
+    assert result["released"] is True
+
+
+def test_press_after_a_second_restart_with_the_same_counter_hardware(emu, bridge):
+    """A click is heard, the button restarts, tells a click, restarts again SECOND_MS at most
+    after the first restart and announces the counter 1 a second time, then tells another click,
+    whose events count from 1 again. Expected: 2 presses since the first restart.
+
+    Failed on the library before micropython-steami-lib#984 (v0.93.13), with 1 press: it did
+    not see the second restart, and dropped the last click as late copies (issue #973). Since
+    #984 the press is counted by its 200 ms rule; since #985 (v0.93.14) the restart is seen too
+    (`replaced` 2 on the RAW line, 1 before).
+    """
+    need_second_restart(emu)
+    key = emu.plug("keycap")
+    plugged_at = time.monotonic()
+    seen = {}
+    script = SPY + (
+        "from time import sleep_ms\n"
+        "from jacdac import KeycapButton\n"
+        "button = KeycapButton()\n"
+        "button.is_connected()\n"
+        "print('SYNC click')\n"
+        "sleep_ms(1200)\n"
+        "before = button.get_presses()\n"
+        "print('SYNC restart')\n"
+        "sleep_ms(2500)\n"
+        "result = {'before': before, 'presses': button.get_presses(), 'announces': announces()}\n"
+    )
+
+    def restart():  # sent from the last action to the first, as in restart_twice()
+        settle(plugged_at)
+        emu.after(SECOND_MS + 350, f"click {key}")
+        began = time.monotonic()
+        restart_twice(emu, key, plugged_at)
+        emu.after(CLICK_MS, f"click {key}")
+        seen["took_ms"] = round((time.monotonic() - began) * 1000)
+
+    result, _ = run(bridge, script, {"click": lambda: emu.click(key), "restart": restart})
+    counters, replaced = result["announces"][key]
+    show(
+        "press after a second restart with the same counter",
+        before=result["before"],
+        presses=result["presses"],
+        counters=counters,
+        replaced=replaced,
+        commands_took_ms=seen["took_ms"],
+    )
+    assert twice_the_same(counters) == 1, f"scenario not played: counters read {counters}"
+    assert seen["took_ms"] + CLICK_MS + CLICK_LASTS_MS < SECOND_MS, (
+        f"scenario not played: the commands took {seen['took_ms']} ms, the first click may "
+        "have come after the second restart"
+    )
+    assert result["before"] == 1
+    assert result["presses"] == 2
+
+
+def test_ring_lit_again_after_a_second_restart_with_the_same_counter_hardware(emu, bridge):
+    """A ring lit by fill(), two restarts SECOND_MS apart, and no other call for 6.5 s.
+    Expected: the ring has its brightness (1a), its cap (3c00) and its blue image again,
+    written by the bus itself.
+
+    Failed on the library before micropython-steami-lib#985 (v0.93.14): the second restart
+    announces the counter 1 again, the ring kept the registers of a module that has just
+    started (brightness 64, cap 4b00, image all 00).
+    """
+    need_second_restart(emu)
+    ring_id = emu.plug("ring")
+    plugged_at = time.monotonic()
+    seen = {}
+    script = SPY + (
+        "from time import sleep_ms\n"
+        "from jacdac import RgbRing\n"
+        "ring = RgbRing()\n"
+        "try:\n"
+        "    ring.fill((0, 0, 255))\n"
+        "    sleep_ms(300)\n"
+        "    print('SYNC restarts')\n"
+        "    sleep_ms(6500)\n"  # no call: the second image leaves 2 s after the first one
+        "    print('SYNC check')\n"
+        "    sleep_ms(800)\n"
+        "    result = announces()\n"
+        "finally:\n"
+        "    ring.clear()\n"
+        "    sleep_ms(300)\n"
+    )
+
+    def restarts():
+        seen["lit"] = emu.state(ring_id)  # also empties the list of writes
+        restart_twice(emu, ring_id, plugged_at)
+
+    def check():
+        seen["state"] = emu.state(ring_id)
+
+    result, _ = run(bridge, script, {"restarts": restarts, "check": check})
+    counters, replaced = result[ring_id]
+    after = [register(seen["state"], 1, reg) for reg in (0x001, 0x007, 0x002)]
+    show(
+        "ring after a second restart with the same counter",
+        counters=counters,
+        replaced=replaced,
+        registers_after=after,
+        writes_since_the_first_restart=seen["state"]["writes"],
+        dropped=seen["state"]["dropped"],
+    )
+    assert register(seen["lit"], 1, 0x002) == BLUE
+    assert twice_the_same(counters) == 1, f"scenario not played: counters read {counters}"
+    assert after == ["1a", "3c00", BLUE]
+
+
+def test_servo_set_again_after_a_second_restart_with_the_same_counter_hardware(emu, bridge):
+    """A servo at 45 degrees, two restarts SECOND_MS apart, and no other call for 6.5 s.
+    Expected: the module has its angle (00002d00) then its power (01) again, in that order,
+    written by the bus itself.
+
+    Failed on the library before micropython-steami-lib#985 (v0.93.14): angle 00000000 and
+    power 00, the output stayed off.
+    """
+    need_second_restart(emu)
+    plug_or_skip(emu, "power")  # no J05 hint
+    servo_id = plug_or_skip(emu, "servo")
+    plugged_at = time.monotonic()
+    seen = {}
+    script = SPY + (
+        "from time import sleep_ms\n"
+        "from jacdac import Servo\n"
+        "servo = Servo(output=1)\n"
+        "servo.set_angle(45)\n"
+        "sleep_ms(300)\n"
+        "print('SYNC restarts')\n"
+        "sleep_ms(6500)\n"
+        "print('SYNC check')\n"
+        "sleep_ms(800)\n"
+        "result = announces()\n"
+    )
+
+    def restarts():
+        seen["set"] = emu.state(servo_id)
+        restart_twice(emu, servo_id, plugged_at)
+
+    def check():
+        seen["state"] = emu.state(servo_id)
+
+    result, _ = run(bridge, script, {"restarts": restarts, "check": check})
+    counters, replaced = result[servo_id]
+    writes = seen["state"]["writes"]
+    after = [register(seen["state"], 1, reg) for reg in (0x002, 0x001)]
+    show(
+        "servo after a second restart with the same counter",
+        counters=counters,
+        replaced=replaced,
+        registers_after=after,
+        writes_since_the_first_restart=writes,
+        dropped=seen["state"]["dropped"],
+    )
+    assert [register(seen["set"], 1, reg) for reg in (0x002, 0x001)] == [ANGLE_45, "01"]
+    assert twice_the_same(counters) == 1, f"scenario not played: counters read {counters}"
+    assert after == [ANGLE_45, "01"]
+    assert writes[-2:] == [[1, 2, ANGLE_45], [1, 1, "01"]]  # the angle, then the power
+
+
+@pytest.mark.parametrize("how", ["announced late", "same counter"])
+def test_sonar_reading_is_never_zero_after_a_restart_hardware(emu, bridge, how):
+    """A distance read every 100 ms for 7.5 s; five times the Sonar Sensor restarts: asleep
+    again, it answers zeros. "announced late": its announce leaves READ_LATE_MS after the
+    restart, and readings are asked meanwhile. "same counter": it restarts again SECOND_MS later and
+    announces the counter 1 a second time. Expected: the true distance or nan, never 0.
+
+    Failed on the library before micropython-steami-lib#986 (v0.93.15) for "announced late"
+    and before #985 (v0.93.14) for "same counter": one "0" or two after each restart, the
+    reading of a sensor that sleeps given for a measure (issue #972).
+    """
+    if how == "announced late":
+        need_late_announce(emu)
+    else:
+        need_second_restart(emu)
+    ident = plug_or_skip(emu, "sonar")
+    plugged_at = time.monotonic()
+    emu.distance(ident, 150)
+    early = []  # for each late announce: [readings asked before it, counter announced by then]
+    sent = []
+    script = SPY + (
+        "from time import sleep_ms\n"
+        "from jacdac import SonarSensor\n"
+        "sensor = SonarSensor()\n"
+        "text = ''\n"  # one character per reading: "." true, "0" zero, "n" nan, "?" other
+        "other = []\n"
+        "for turn in range(75):\n"
+        "    if turn % 15 == 8:\n"
+        "        print('SYNC restart')\n"
+        "    if turn % 15 == 12:\n"
+        "        print('SYNC early')\n"
+        "    value = sensor.distance()\n"
+        "    if value != value:\n"
+        "        text += 'n'\n"
+        "    elif value == 0:\n"
+        "        text += '0'\n"
+        "    elif abs(value - 150) < 0.01:\n"
+        "        text += '.'\n"
+        "    else:\n"
+        "        text += '?'\n"
+        "        other.append(value)\n"
+        "    sleep_ms(100)\n"
+        "sleep_ms(1000)\n"  # the announce of the last restart
+        "result = {'text': text, 'other': other, 'announces': announces()}\n"
+    )
+
+    def restart():
+        sent.append(time.monotonic())
+        if how == "same counter":
+            restart_twice(emu, ident, plugged_at)
+            return
+        restart_after_settling(emu, ident, plugged_at, READ_LATE_MS)
+        early.append(emu.state(ident)["gets"])
+
+    def check():  # four readings later: the announce has not left
+        if how == "announced late":
+            state = emu.state(ident)
+            early[-1] = [state["gets"] - early[-1], state["restarts"]]
+
+    result, _ = run(bridge, script, {"restart": restart, "early": check})
+    text = result["text"]
+    counters, replaced = result["announces"][ident]
+    show(
+        f"sonar, {how}",
+        readings=text,
+        zeros=text.count("0"),
+        nans=text.count("n"),
+        true=text.count("."),
+        other=result["other"],
+        restarts_sent=len(sent),
+        asked_before_the_announce=early,
+        counters=counters,
+        replaced=replaced,
+    )
+    if how == "same counter":
+        assert twice_the_same(counters) == len(sent), (
+            f"scenario not played: counters read {counters}"
+        )
+    else:
+        assert all(asked and not announced for asked, announced in early), (
+            f"scenario not played: [readings asked, counter announced] four readings after "
+            f"each restart: {early}"
+        )
+        assert replaced == len(sent), f"scenario not played: {replaced} restart(s) seen"
+    assert text.count("0") == 0, "a zero was given for a measure"
+    assert result["other"] == []
+    assert text.count(".") >= len(text) // 2

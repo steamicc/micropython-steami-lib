@@ -139,13 +139,13 @@ A module is named by its device id, 16 hex digits. `plug` gives it.
 
 | Command | Effect | Answer |
 | --- | --- | --- |
-| `hello` | nothing | `{"protocol": 5, "impl": "micropython"}`; `{"protocol": 5, "impl": "arduino", "physical": true}` for the Arduino emulator (the client keeps it as `capabilities`; the MicroPython emulator has no `physical` key) |
+| `hello` | nothing | `{"protocol": 6, "impl": "micropython"}`; `{"protocol": 6, "impl": "arduino", "physical": true}` for the Arduino emulator (the client keeps it as `capabilities`; the MicroPython emulator has no `physical` key) |
 | `reset` | unplug and forget every module, clear the delayed actions; the Arduino emulator also turns the physical check off and restores its settings | `{}` |
 | `plug <kind> [<id>]` | add a module and start announcing it (first announce at once); `<id>` defaults to a fixed id per kind and per order (first Keycap, second Keycap…), so runs are repeatable. `ERR id already plugged` when a module with that id is plugged (unplugged ones included) | `{"id": "<id>"}` |
 | `unplug <id>` | stop announcing and answering; the module keeps its state | `{}` |
 | `replug <id>` | announce and answer again, same restart counter | `{}` |
 | `replug <id> cold` | as `replug`, for a module that also lost its supply: it starts again, as after a `restart` | `{}` |
-| `restart <id>` | as a power cycle: restart counter back to 1, event counter back to 0, registers back to their defaults (Rotary position 0, ring pixels off), and an announce at once. `ERR` while the module has not yet announced a counter above 1: the library sees a reset only when the counter goes down, so such a restart would be invisible. `ERR` for an unplugged module (`replug` it first) | `{}` |
+| `restart <id> [<ms>]` | as a power cycle: restart counter back to 1, event counter back to 0, registers back to their defaults (Rotary position 0, ring pixels off), and an announce at once. Since protocol 6, with `<ms>` (an integer, 0 or more) the first announce leaves `<ms>` later: meanwhile the module answers and tells its events, as one that started again and has not announced yet. `ERR restart not visible yet` while the module has not announced since its last start (`plug`, `restart`, `replug <id> cold`): the board would see one restart for two. Until protocol 5 the `ERR` lasted until a counter above 1 was announced, because the library then saw a reset only when the counter went down; it now takes the same counter again, below 15, for a restart, and a second `restart` before the next announce (523 ms) makes the module announce the counter 1 twice. `ERR` for an unplugged module (`replug` it first). A test finds out whether `<ms>` is taken with `restart 0000000000000000 0`: `ERR unknown module …` with it, `ERR wrong number of arguments` without | `{}` |
 | `press <id>` / `release <id>` | button pressure 1 / 0, event down (0x01) / up (0x02) | `{}` |
 | `click <id> [<n>]` | `n` presses (default 1), 50 ms down, 50 ms up | `{}` |
 | `turn <id> <clicks>` | Rotary position += clicks (signed) | `{"position": <int>}` |
@@ -438,6 +438,12 @@ Scenarios (one test each, or a few per module):
   rings; `clear()` at the end.
 - Restart: a Keycap restarted between two clicks; both counted (event counter starts again);
   a restarted ring gets its brightness and cap written again.
+- Restart announced late (protocol 6, `restart <id> <ms>`): a press told before the announce is
+  counted; a Sonar Sensor read before the announce gives no zero.
+- Second restart with the same counter (protocol 6, two `restart` 400 ms apart): the press that
+  follows is counted, a ring and a servo are configured again, a Sonar Sensor gives no zero.
+  These scenarios skip, saying why, on an emulator that cannot play them, and fail with
+  "scenario not played" when the announces read by the board are not the intended ones.
 - Unplug: after `unplug`, `is_connected()` false within `GONE_MS` plus margin, readings `nan`,
   message J01; after `replug`, bound again.
 - Two of a kind: two Keycaps; `KeycapButton(0)` and `KeycapButton(1)` get different ids; message
@@ -466,7 +472,8 @@ Timing margins are generous (hundreds of ms): the suite checks behaviour, not sp
 - Handshake by `SYNC` lines and a streaming `MpremoteBridge`, rather than fixed delays.
 - Collisions tolerated, not prevented: the emulator defers its own spontaneous frames, the
   library's retries and event copies absorb the rest.
-- `restart` refused (`ERR`) while it would be invisible to the library.
+- `restart` refused (`ERR`) while it would be invisible to the library: until the module has
+  announced once since its last start (a counter above 1, until protocol 5).
 - `writes` and `commands` capped at 32 entries each, with a `dropped` count.
 - Value conversions mirror the library's; the Slider is 8-bit; `turn` sends no event.
 - The client mounts the sources (`mount_local`), keeps the raw-REPL session open and filters
