@@ -434,7 +434,7 @@ def test_registration_has_no_scheduler_point_before_dispatch():
     last = func.body[-1]
     assert isinstance(last, ast.Expr)
     assert last.value.func.attr == "_write_reg"
-    assert last.value.args[0].id == "MCP23009_GPINTEN"
+    assert last.value.args[0].id == "_MCP23009_GPINTEN"
     calls = [
         sub.func.attr
         for sub in ast.walk(_device_function("_enable_interrupt"))
