@@ -802,7 +802,7 @@ def test_climate_action_kit_other_modules_hardware(emu, bridge):
 
     result, _ = run(bridge, script, {"gestures": gestures})
     assert result[:3] == [0, True, 8]
-    assert list(result[3]) == pytest.approx([90, 5, 80], abs=0.01)
+    assert list(result[3]) == [100, 0, 100]  # the module tells dark or bright only
     assert result[4:] == [-7, 2, 3, [True, False, True]]
     assert register(emu.state(lights), 1, 0x002) == "010203" * 8
 
@@ -1134,11 +1134,11 @@ def test_servo_set_again_after_a_second_restart_with_the_same_counter_hardware(e
 
 
 @pytest.mark.parametrize("how", ["announced late", "same counter"])
-def test_sonar_reading_is_never_zero_after_a_restart_hardware(emu, bridge, how):
-    """A distance read every 100 ms for 7.5 s; five times the Sonar Sensor restarts: asleep
-    again, it answers zeros. "announced late": its announce leaves READ_LATE_MS after the
+def test_moisture_reading_is_never_zero_after_a_restart_hardware(emu, bridge, how):
+    """A moisture read every 100 ms for 7.5 s; five times the Moisture Sensor restarts:
+    asleep again, it answers zeros, as the real one does. "announced late": its announce leaves READ_LATE_MS after the
     restart, and readings are asked meanwhile. "same counter": it restarts again SECOND_MS later and
-    announces the counter 1 a second time. Expected: the true distance or nan, never 0.
+    announces the counter 1 a second time. Expected: the true value or nan, never 0.
 
     Failed on the library before micropython-steami-lib#986 (v0.93.15) for "announced late"
     and before #985 (v0.93.14) for "same counter": one "0" or two after each restart, the
@@ -1148,15 +1148,15 @@ def test_sonar_reading_is_never_zero_after_a_restart_hardware(emu, bridge, how):
         need_late_announce(emu)
     else:
         need_second_restart(emu)
-    ident = plug_or_skip(emu, "sonar")
+    ident = plug_or_skip(emu, "moisture")
     plugged_at = time.monotonic()
-    emu.distance(ident, 150)
+    emu.level(ident, 42)
     early = []  # for each late announce: [readings asked before it, counter announced by then]
     sent = []
     script = SPY + (
         "from time import sleep_ms\n"
-        "from jacdac import SonarSensor\n"
-        "sensor = SonarSensor()\n"
+        "from jacdac import MoistureSensor\n"
+        "sensor = MoistureSensor()\n"
         "text = ''\n"  # one character per reading: "." true, "0" zero, "n" nan, "?" other
         "other = []\n"
         "for turn in range(75):\n"
@@ -1164,12 +1164,12 @@ def test_sonar_reading_is_never_zero_after_a_restart_hardware(emu, bridge, how):
         "        print('SYNC restart')\n"
         "    if turn % 15 == 12:\n"
         "        print('SYNC early')\n"
-        "    value = sensor.distance()\n"
+        "    value = sensor.moisture()\n"
         "    if value != value:\n"
         "        text += 'n'\n"
         "    elif value == 0:\n"
         "        text += '0'\n"
-        "    elif abs(value - 150) < 0.01:\n"
+        "    elif abs(value - 42) < 0.01:\n"
         "        text += '.'\n"
         "    else:\n"
         "        text += '?'\n"
@@ -1196,7 +1196,7 @@ def test_sonar_reading_is_never_zero_after_a_restart_hardware(emu, bridge, how):
     text = result["text"]
     counters, replaced = result["announces"][ident]
     show(
-        f"sonar, {how}",
+        f"moisture, {how}",
         readings=text,
         zeros=text.count("0"),
         nans=text.count("n"),

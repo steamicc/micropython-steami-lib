@@ -566,7 +566,7 @@ class Emulator:
         self._argument_count(args, 2, 2)
         slot = self._slot(args[0])
         key = (1, 0x101)
-        if slot.kind == "light":
+        if slot.kind in ("light", "solar"):
             slot.model.registers[key] = struct.pack(
                 "<H", round(_percent(args[1], 0) * 65535 / 100)
             )
@@ -577,7 +577,7 @@ class Emulator:
             slot.model.registers[key] = struct.pack(
                 "<h", round(_percent(args[1], -100) * 32767 / 100)
             )
-        elif slot.kind in ("moisture", "solar"):
+        elif slot.kind == "moisture":
             self._set_readings(slot, ratio(_number(args[1], 0, 100)), now_ms)
         else:
             raise ValueError("%s has no level" % slot.kind)
@@ -620,7 +620,9 @@ class Emulator:
     def cmd_line(self, args, now_ms):
         self._argument_count(args, 4, 4)
         slot = self._slot_of_kind(args[0], "line")
-        self._set_readings(slot, ratio(*[_number(p, 0, 100) for p in args[1:]]), now_ms)
+        # The module only tells dark or bright: 0 or 100 %.
+        spots = [100 if _number(p, 0, 100) >= 50 else 0 for p in args[1:]]
+        self._set_readings(slot, ratio(*spots), now_ms)
         return {}
 
     def cmd_force(self, args, now_ms):

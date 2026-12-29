@@ -44,16 +44,19 @@ Design: `docs/superpowers/specs/2026-12-18-jacdac-emulator-design.md`.
   tells "initializing" until a reading is asked. The Ultrasonic Sensor
   is emulated as a module that works: the real one goes silent on a STeaMi, for a reason still
   unknown ([micropython-steami-lib#866](https://github.com/steamicc/micropython-steami-lib/issues/866)),
-  and the emulator does not show that. Its sleep is an assumption, as for the kit below.
+  and the emulator does not show that. Its sleep is an assumption.
 - Restarts: a module announces at once after `restart <id>`, and `<ms>` later after
   `restart <id> <ms>`. That delay is what the test asks, not a time read on a kit. Two
   `restart` less than 523 ms apart make the module announce the counter 1 twice. Asleep after a
-  restart, the Env Sensor is silent, as the real one read on the kit B; only the sensors whose
-  sleep is an assumption (Sonar Sensor and the like) answer zeros, so the scenario of the zero
-  given for a measure plays on the Sonar Sensor only.
-- Climate Action Kit: no real module was tried. The services, the product ids and the readings
-  follow the Jacdac catalog and specification. The sleep after a power-up and its 100 ms are
-  assumptions.
+  restart, the Env Sensor and the Sonar Sensor are silent, as the real ones; the Moisture Sensor
+  answers zeros, as the real one, so the scenario of the zero given for a measure plays on it.
+- Climate Action Kit: the services, the sleep and the first registers are those read on the real
+  modules ([micropython-steami-lib#883](https://github.com/steamicc/micropython-steami-lib/issues/883)).
+  The Solar Sensor does not sleep. The Line Sensor only tells dark or bright: `line` takes any
+  percentage, and gives 100 from 50, else 0. Not known: the time the sensors take to wake (100 ms
+  here). Not played: the jumps of the Sonar Sensor, and the 16.5 m it gave for about half a second
+  after it was plugged in.
+- pH Sensor: no real module was tried. Its sleep and its 100 ms are assumptions.
 
 ## Wiring
 

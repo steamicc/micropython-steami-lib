@@ -9,7 +9,7 @@ anybody plugs a board. The three faults: a press told before the announce of a r
 given for the reading of a sensor that has just restarted (#986).
 
 Played with lib/jacdac of an older commit, they fail as the docstrings of the scenarios say:
-all six before #984, four at #984 (the two presses pass), the Sonar Sensor at #985 (announced
+all six before #984, four at #984 (the two presses pass), the Moisture Sensor at #985 (announced
 late, and here with the same counter too: a reading asked between the restart and the read of
 its announce, which is a matter of timing).
 
@@ -151,8 +151,8 @@ def test_servo_set_again_after_a_second_restart_with_the_same_counter_mock(bench
 
 
 @pytest.mark.parametrize("how", ["announced late", "same counter"])
-def test_sonar_reading_is_never_zero_after_a_restart_mock(bench, how):
-    play(suite.test_sonar_reading_is_never_zero_after_a_restart_hardware, bench, how)
+def test_moisture_reading_is_never_zero_after_a_restart_mock(bench, how):
+    play(suite.test_moisture_reading_is_never_zero_after_a_restart_hardware, bench, how)
 
 
 def test_a_late_announce_that_leaves_too_early_is_not_a_verdict(bench, monkeypatch):
@@ -170,7 +170,7 @@ def test_a_second_restart_that_comes_too_late_is_not_a_verdict(bench, monkeypatc
 SAME_COUNTER = [
     (suite.test_ring_lit_again_after_a_second_restart_with_the_same_counter_hardware,),
     (suite.test_servo_set_again_after_a_second_restart_with_the_same_counter_hardware,),
-    (suite.test_sonar_reading_is_never_zero_after_a_restart_hardware, "same counter"),
+    (suite.test_moisture_reading_is_never_zero_after_a_restart_hardware, "same counter"),
 ]
 
 
@@ -216,7 +216,7 @@ def test_the_scenarios_skip_on_an_emulator_without_the_delay():
     with pytest.raises(pytest.skip.Exception, match="has no `restart <id> <ms>`"):
         suite.test_press_before_the_announce_of_a_restart_counts_hardware(OlderEmulator(), None)
     with pytest.raises(pytest.skip.Exception, match="has no `restart <id> <ms>`"):
-        suite.test_sonar_reading_is_never_zero_after_a_restart_hardware(
+        suite.test_moisture_reading_is_never_zero_after_a_restart_hardware(
             OlderEmulator(), None, "announced late"
         )
 

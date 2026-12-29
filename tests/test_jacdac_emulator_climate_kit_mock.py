@@ -13,6 +13,7 @@ from emulator_core import Emulator  # isort: skip  # noqa: E402
 
 READY, WAKING, ASLEEP = b"\x00\x00\x00\x00", b"\x01\x00\x00\x00", b"\x03\x00\x00\x00"
 KINDS = ("moisture", "solar", "sonar")
+SLEEPING = ("moisture", "sonar")  # read on the kit: the Solar Sensor does not sleep
 
 
 # Command core
@@ -34,26 +35,50 @@ def test_service_and_product_of_the_catalog(kind, service, product):
     assert registers["0:181"] == struct.pack("<I", product).hex()
 
 
-@pytest.mark.parametrize("kind", KINDS)
-def test_a_sleeping_sensor_answers_zeros_then_its_reading(kind):
+@pytest.mark.parametrize("kind", SLEEPING)
+def test_a_sleeping_sensor_gives_no_measure_then_its_reading(kind):
     emu = Emulator()
     ident = plug(emu, kind)
-    zeros = bytes(4 if kind == "sonar" else 2)
+    # Read on the kit: asleep, the Moisture Sensor answers zeros and the Sonar Sensor nothing.
+    asleep = [] if kind == "sonar" else [bytes(2)]
     assert ask(emu, ident, 1, STATUS, 10) == [ASLEEP]
     ask(emu, ident, 1, WAKE, 20, b"\x01")
     assert ask(emu, ident, 1, STATUS, 119) == [WAKING]
-    assert ask(emu, ident, 1, READ, 119) == [zeros]
+    assert ask(emu, ident, 1, READ, 119) == asleep
     assert ask(emu, ident, 1, STATUS, 120) == [READY]
-    assert ask(emu, ident, 1, READ, 121) != [zeros]
+    assert ask(emu, ident, 1, READ, 121) not in (asleep, [])
     ask(emu, ident, 1, WAKE, 130, b"\x00")
     assert ask(emu, ident, 1, STATUS, 140) == [ASLEEP]
-    assert ask(emu, ident, 1, READ, 141) == [zeros]
+    assert ask(emu, ident, 1, READ, 141) == asleep
+
+
+def test_the_solar_sensor_has_no_status_and_reads_at_once():
+    emu = Emulator()
+    ident = plug(emu, "solar")
+    run(emu, "level %s 80" % ident)
+    assert ask(emu, ident, 1, STATUS, 10) == []
+    assert ask(emu, ident, 1, READ, 11) == [struct.pack("<H", round(0.8 * 65535))]
+    assert ask(emu, ident, 1, 0x1001, 12) == []  # nor an intensity
+
+
+def test_the_optional_registers_are_those_read_on_the_kit():
+    emu = Emulator()
+    moisture, solar, sonar = (plug(emu, kind) for kind in KINDS)
+    assert ask(emu, moisture, 1, 0x1107, 0) == [b"\x02"]
+    assert ask(emu, solar, 1, 0x1107, 1) == [b"\x01"]
+    assert ask(emu, sonar, 1, 0x1107, 2) == []
+    # The module gives its range and its error without the scale of the service (4, not 4 m).
+    assert [ask(emu, sonar, 1, reg, 3) for reg in (0x1104, 0x1105, 0x1106)] == [
+        [bytes(4)],
+        [b"\x04\x00\x00\x00"],
+        [b"\x04\x00\x00\x00"],
+    ]
 
 
 def test_values_are_those_of_the_specification():
     emu = Emulator()
     moisture, solar, sonar = (plug(emu, kind) for kind in KINDS)
-    for ident in (moisture, solar, sonar):
+    for ident in (moisture, sonar):
         ask(emu, ident, 1, WAKE, 0, b"\x01")
     for percent, raw in ((0, "0000"), (50, "0080"), (100, "ffff")):
         for ident in (moisture, solar):
@@ -128,6 +153,7 @@ def test_library_wakes_them_again_after_a_restart(rig):  # noqa: F811
     advance(rig, 1200)
     for ident in idents:
         rig.cmd("restart " + ident)
+    rig.cmd("level %s 80" % idents[1])  # as the Light Sensor, it starts again from 0
     advance(rig, 50)
     assert [read() for read in reads] == pytest.approx([12.5, 80, 150], abs=0.01)
 
@@ -141,5 +167,6 @@ def test_library_gives_nan_while_they_are_unplugged(rig):  # noqa: F811
     assert all(math.isnan(read()) for read in reads)
     for ident in idents:
         rig.cmd("replug %s cold" % ident)
+    rig.cmd("level %s 80" % idents[1])
     advance(rig, 50)
     assert [read() for read in reads] == pytest.approx([12.5, 80, 150], abs=0.01)

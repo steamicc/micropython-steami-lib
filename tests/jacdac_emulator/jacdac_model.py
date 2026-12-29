@@ -37,9 +37,9 @@ _ROTARY.update(_sensor(2, b"\x00\x00", _BUTTON_EXTRA))
 _VARIANT_1 = ((0x107, b"\x01"),)
 
 
-def _sleeper(index, asleep):
+def _sleeper(index, asleep, extra=()):
     """The registers of a sensor that sleeps after a power-up; asleep: its reading then, or None."""
-    registers = _sensor(index, asleep)
+    registers = _sensor(index, asleep, extra)
     if asleep is None:
         del registers[(index, READING)]
     registers[(index, INTENSITY)] = b"\x00"
@@ -101,11 +101,8 @@ _ENV.update(_sleeper(2, None))
 _LINE = {}
 for _i in (1, 2, 3):
     _LINE.update(_sleeper(_i, b"\x00\x00"))
-# The Dial announces its button first. Its 20 clicks per turn are those of the Rotary Button, not
-# read on the module; so are the registers of the ring for the LED Lights, whose MakeCode
-# extension names eight LEDs.
-_DIAL = _sensor(1, b"\x00\x00", _BUTTON_EXTRA)
-_DIAL.update(_sensor(2, b"\x00\x00\x00\x00", ((0x180, b"\x14\x00"), (0x181, b"\x01"))))
+# The module gives its range and its error as 4, without the scale of the service.
+_SONAR_EXTRA = ((0x104, bytes(4)), (0x105, b"\x04\x00\x00\x00"), (0x106, b"\x04\x00\x00\x00"))
 _RING = {
     (1, 0x182): b"\x08\x00",
     (1, 0x001): b"\x64",  # brightness, u0.8
@@ -114,6 +111,9 @@ _RING = {
     (1, 0x107): b"\x02",  # variant
     (1, 0x180): b"\x64",  # actual brightness
 }
+# The LED Lights start dimmer than the ring of the kit A.
+_LIGHTS = dict(_RING)
+_LIGHTS[(1, 0x001)] = _LIGHTS[(1, 0x180)] = b"\x0f"
 ANGLE, MIN_ANGLE, MAX_ANGLE = 0x002, 0x110, 0x111
 _SERVO = {}
 for _i in (1, 2):
@@ -127,13 +127,12 @@ for _i in (1, 2):
 SLEEPERS = {
     "env": (climate(22, 45), {1: 175, 2: 109}),
     "accelerometer": (forces(0, 0, -1), {1: 77}),
-    # Climate Action Kit: an assumption, no module was tried. The sleep and the zeros are those
-    # of the reference firmware of Microsoft for STM32 (jacdac-c), the 100 ms are made up.
+    # Climate Action Kit: the sleep was read on the modules, the 100 ms are made up.
     "moisture": (ratio(50), {1: 100}),
-    "solar": (ratio(50), {1: 100}),
     "sonar": (range_cm(50), {1: 100}),
-    "line": (ratio(50, 50, 50), {1: 100, 2: 100, 3: 100}),
-    # Forward Education too, and the same assumption.
+    "line": (ratio(100, 100, 100), {1: 100, 2: 100, 3: 100}),
+    # Forward Education too, but not tried: the sleep and the zeros are those of the reference
+    # firmware of Microsoft for STM32 (jacdac-c).
     "ph": (acidity(7), {1: 100}),
     # The same assumption: on the bench the real one goes silent (micropython-steami-lib#866).
     "ultrasonic": (range_cm(50), {1: 100}),
@@ -172,16 +171,17 @@ KINDS = {
     ),
     # One Power module is two devices on the bus, one per channel: plug two of them.
     "power": (13, (0x1FA4C95A,), 0x3C8BAEF1, {(1, 0x181): b"\x01"}),
-    # Climate Action Kit (Forward Education): services and product ids of the Jacdac catalog.
-    "moisture": (14, (0x1D4AA3B3,), 870361737, _sleeper(1, b"\x00\x00")),
-    "solar": (15, (0x17DC9A1C,), 1005257879, _sleeper(1, b"\x00\x00")),
-    "sonar": (16, (0x141A6B8A,), 926591985, _sleeper(1, bytes(4))),
+    # Climate Action Kit (Forward Education), read on the kit (micropython-steami-lib#883): the
+    # Solar Sensor has no status, and the Sonar Sensor asleep gives no reading.
+    "moisture": (14, (0x1D4AA3B3,), 870361737, _sleeper(1, b"\x00\x00", ((0x107, b"\x02"),))),
+    "solar": (15, (0x17DC9A1C,), 1005257879, _sensor(1, b"\x00\x00", _VARIANT_1)),
+    "sonar": (16, (0x141A6B8A,), 926591985, _sleeper(1, None, _SONAR_EXTRA)),
     # Kit B: product id of the catalog; one real reading, nothing else read on the module.
     "ultrasonic": (17, (0x141A6B8A,), 983895657, _sleeper(1, bytes(4))),
     # Climate Action Kit again.
-    "dial": (18, (BUTTON, ENCODER), 932148851, _DIAL),
+    "dial": (18, (ENCODER, BUTTON), 932148851, _ROTARY),
     "touch": (19, (BUTTON,), 1064434129, _sensor(1, b"\x00\x00", _BUTTON_EXTRA)),
-    "lights": (20, (0x1609D4F0,), 1054009247, _RING),
+    "lights": (20, (0x1609D4F0,), 1054009247, _LIGHTS),
     "line": (21, (0x126C4CB2,) * 3, 1000568338, _LINE),
     # pH Sensor (Forward Education): service and product id of the catalog.
     "ph": (22, (0x1E9778C5,), 931094303, _sleeper(1, b"\x00\x00")),

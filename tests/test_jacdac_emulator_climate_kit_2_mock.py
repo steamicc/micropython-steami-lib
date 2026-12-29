@@ -1,7 +1,7 @@
 """The Dial, Touch Sensor, LED Lights and Line Sensor of the Climate Action Kit, emulated.
 
-The Dial announces its button before its encoder, the other way round from the Rotary Button
-of the kit A (order of the Jacdac catalog, not read on the module).
+As read on the kit: the Dial announces its encoder before its button, as the Rotary Button of
+the kit A does, and the Line Sensor only answers 0 or 100 %.
 """
 
 import math
@@ -21,7 +21,7 @@ BUTTON, ENCODER, LED, REFLECTED = 0x1473A263, 0x10FA29C9, 0x1609D4F0, 0x126C4CB2
 @pytest.mark.parametrize(
     ("kind", "services", "product"),
     [
-        ("dial", (BUTTON, ENCODER), 932148851),
+        ("dial", (ENCODER, BUTTON), 932148851),
         ("touch", (BUTTON,), 1064434129),
         ("lights", (LED,), 1054009247),
         ("line", (REFLECTED,) * 3, 1000568338),
@@ -35,15 +35,15 @@ def test_services_and_product_of_the_catalog(kind, services, product):
     assert registers["0:181"] == struct.pack("<I", product).hex()
 
 
-def test_line_command_sets_each_spot():
+def test_line_command_sets_each_spot_to_dark_or_bright():
     emu = Emulator()
     ident = plug(emu, "line")
     for index in (1, 2, 3):
         ask(emu, ident, index, WAKE, 0, b"\x01")
-    run(emu, "line %s 0 50 100" % ident, 200)
+    run(emu, "line %s 49 50 100" % ident, 200)
     assert [ask(emu, ident, i, READ, 200) for i in (1, 2, 3)] == [
         [b"\x00\x00"],
-        [b"\x00\x80"],
+        [b"\xff\xff"],
         [b"\xff\xff"],
     ]
 
@@ -108,12 +108,12 @@ def test_line_sensor_class(rig):  # noqa: F811
     rig.cmd("line %s 90 5 80" % ident)
     rig.discover()
     sensor = rig.jd.LineSensor()
-    assert sensor.read() == pytest.approx((90, 5, 80), abs=0.01)
+    assert sensor.read() == (100, 0, 100)
     assert [sensor.is_bright(spot) for spot in (1, 2, 3)] == [True, False, True]
     advance(rig, 1200)
     rig.cmd("restart " + ident)
     advance(rig, 50)
-    assert sensor.read() == pytest.approx((90, 5, 80), abs=0.01)
+    assert sensor.read() == (100, 0, 100)
     rig.cmd("unplug " + ident)
     advance(rig, 2500)
     assert all(math.isnan(value) for value in sensor.read())
