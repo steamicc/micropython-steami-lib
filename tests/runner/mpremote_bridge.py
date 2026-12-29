@@ -56,9 +56,7 @@ class MpremoteBridge:
         """
         cmd = self._command(code, mount_dir)
 
-        result = subprocess.run(
-            cmd, capture_output=True, text=True, timeout=timeout, check=False
-        )
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
         if result.returncode != 0:
             stderr = result.stderr.strip()
             stdout = result.stdout.strip()
@@ -68,7 +66,8 @@ class MpremoteBridge:
         # mpremote mount adds "Local directory ... is mounted at /remote"
         # to stdout; filter it out and keep only the script output
         lines = [
-            line for line in result.stdout.strip().splitlines()
+            line
+            for line in result.stdout.strip().splitlines()
             if not line.startswith("Local directory ")
         ]
         return "\n".join(lines)
@@ -78,8 +77,14 @@ class MpremoteBridge:
         return PROJECT_ROOT / "lib" / driver_name
 
     def call_method(
-        self, driver_name, driver_class, i2c_config, method,
-        args=None, i2c_address=None, module_name=None,
+        self,
+        driver_name,
+        driver_class,
+        i2c_config,
+        method,
+        args=None,
+        i2c_address=None,
+        module_name=None,
         hardware_init=None,
     ):
         """Call a method on a driver instance and return the result."""
@@ -119,8 +124,14 @@ class MpremoteBridge:
         return result
 
     def run_script(
-        self, driver_name, driver_class, i2c_config, script,
-        module_name=None, hardware_init=None, i2c_address=None,
+        self,
+        driver_name,
+        driver_class,
+        i2c_config,
+        script,
+        module_name=None,
+        hardware_init=None,
+        i2c_address=None,
         mount_dir=None,
     ):
         """Run a custom MicroPython script with driver context.
@@ -165,11 +176,7 @@ class MpremoteBridge:
     @staticmethod
     def _raw_script_code(script):
         """Wrap a raw script so that it prints ``result`` as JSON."""
-        return (
-            f"import json\n"
-            f"{script}\n"
-            f"print(json.dumps(result))"
-        )
+        return f"import json\n{script}\nprint(json.dumps(result))"
 
     def run_raw_script(self, script, mount_dir=None, timeout=30):
         """Run a raw MicroPython script on the board without driver context.
@@ -286,10 +293,6 @@ class MpremoteBridge:
     def scan_bus(self, i2c_config):
         """Scan I2C bus and return list of addresses."""
         i2c_init = _i2c_init_code(i2c_config)
-        code = (
-            f"import json\n"
-            f"{i2c_init}\n"
-            f"print(json.dumps(i2c.scan()))"
-        )
+        code = f"import json\n{i2c_init}\nprint(json.dumps(i2c.scan()))"
         output = self._run(code)
         return json.loads(output)

@@ -20,14 +20,24 @@ def _get_board_info(port):
         return {}
     try:
         result = subprocess.run(
-            ["mpremote", "connect", port, "exec",
-             ("import sys, os\n"
-              "print(sys.implementation.name)\n"
-              "print('.'.join(str(x) for x in sys.implementation.version[:3]))\n"
-              "print(sys.implementation._machine)\n"
-              "print(sys.implementation._build)\n"
-              "print(sys.platform)")],
-            capture_output=True, text=True, timeout=15, check=False,
+            [
+                "mpremote",
+                "connect",
+                port,
+                "exec",
+                (
+                    "import sys, os\n"
+                    "print(sys.implementation.name)\n"
+                    "print('.'.join(str(x) for x in sys.implementation.version[:3]))\n"
+                    "print(sys.implementation._machine)\n"
+                    "print(sys.implementation._build)\n"
+                    "print(sys.platform)"
+                ),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
         )
         if result.returncode == 0:
             lines = result.stdout.strip().splitlines()
@@ -56,13 +66,15 @@ class ReportCollector:
         self.end_time = None
 
     def add_result(self, driver, test_name, mode, status, detail=""):
-        self.results.append({
-            "driver": driver,
-            "test": test_name,
-            "mode": mode,
-            "status": status,
-            "detail": detail,
-        })
+        self.results.append(
+            {
+                "driver": driver,
+                "test": test_name,
+                "mode": mode,
+                "status": status,
+                "detail": detail,
+            }
+        )
 
 
 # Global collector instance
@@ -143,8 +155,8 @@ def pytest_addoption(parser):
         action="store",
         default=None,
         help="Generate Markdown test reports. "
-             "Value is the report directory name, "
-             "or 'auto' for timestamped name, or 'none' to disable.",
+        "Value is the report directory name, "
+        "or 'auto' for timestamped name, or 'none' to disable.",
     )
 
 

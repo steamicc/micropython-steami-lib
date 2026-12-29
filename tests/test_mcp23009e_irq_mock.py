@@ -1539,9 +1539,7 @@ def test_irq_retry_delay_back_to_10ms_after_a_success(drv, irq_dev, chip, int_pi
     assert events == [("UP", 0, 0), ("UP", 1, 1)]
 
 
-def test_irq_retry_delay_back_to_10ms_after_a_program_read(
-    drv, irq_dev, chip, int_pin, timers
-):
+def test_irq_retry_delay_back_to_10ms_after_a_program_read(drv, irq_dev, chip, int_pin, timers):
     events = []
     failed_soft_irq(drv, irq_dev, chip, int_pin, events)
     timers.fire()

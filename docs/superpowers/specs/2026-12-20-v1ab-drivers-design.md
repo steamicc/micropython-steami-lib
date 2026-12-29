@@ -79,6 +79,7 @@ ask it, before the program is sent:
 
 ```python
 from steami import Steami
+
 Steami.set_logger(None)
 print(Steami.is_v1ab())
 Steami.end()

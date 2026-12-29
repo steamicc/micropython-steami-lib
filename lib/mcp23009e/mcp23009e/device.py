@@ -31,7 +31,7 @@ def _set_bit(reg, bit, value):
     if value == 0:
         reg &= ~(1 << bit)
     else:
-        reg |= (1 << bit)
+        reg |= 1 << bit
     return reg
 
 
@@ -54,7 +54,9 @@ def _get_bit(reg, bit):
 
 
 class MCP23009E(object):
-    def __init__(self, i2c: "I2C", address: int, reset_pin: "Pin", interrupt_pin: "Pin | None" = None) -> None:
+    def __init__(
+        self, i2c: "I2C", address: int, reset_pin: "Pin", interrupt_pin: "Pin | None" = None
+    ) -> None:
         """
         Initialise le driver MCP23009E
 
@@ -186,7 +188,13 @@ class MCP23009E(object):
         # Désactiver les interruptions
         self._write_reg(_MCP23009_GPINTEN, 0x00)
 
-    def setup(self, gpx: int, direction: "Mcp23009Direction", pullup: "Mcp23009Pullup" = MCP23009_NO_PULLUP, polarity: "Mcp23009Polarity" = MCP23009_POL_SAME) -> None:
+    def setup(
+        self,
+        gpx: int,
+        direction: "Mcp23009Direction",
+        pullup: "Mcp23009Pullup" = MCP23009_NO_PULLUP,
+        polarity: "Mcp23009Polarity" = MCP23009_POL_SAME,
+    ) -> None:
         """
         Configure un GPIO
 

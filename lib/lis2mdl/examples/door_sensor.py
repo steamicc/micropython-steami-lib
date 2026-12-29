@@ -46,14 +46,18 @@ while True:
 
     if state == "CLOSED" and drop >= OPEN_DROP_UT:
         state = "OPEN"
-        print("[t+{:.1f}s] Door opened  |B|={:.2f} uT  drop={:.2f} uT".format(
-            elapsed_seconds(start_ms), magnitude, drop
-        ))
+        print(
+            "[t+{:.1f}s] Door opened  |B|={:.2f} uT  drop={:.2f} uT".format(
+                elapsed_seconds(start_ms), magnitude, drop
+            )
+        )
 
     elif state == "OPEN" and drop <= CLOSE_RECOVER_UT:
         state = "CLOSED"
-        print("[t+{:.1f}s] Door closed  |B|={:.2f} uT  drop={:.2f} uT".format(
-            elapsed_seconds(start_ms), magnitude, drop
-        ))
+        print(
+            "[t+{:.1f}s] Door closed  |B|={:.2f} uT  drop={:.2f} uT".format(
+                elapsed_seconds(start_ms), magnitude, drop
+            )
+        )
 
     sleep_ms(200)

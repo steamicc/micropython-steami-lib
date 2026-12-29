@@ -74,7 +74,9 @@ class SSD1327Display:
         else:
             self._raw.show()
 
-    def draw_scaled_text(self, text: str, x: int, y: int, color: "ScreenColor", scale: int) -> None:
+    def draw_scaled_text(
+        self, text: str, x: int, y: int, color: "ScreenColor", scale: int
+    ) -> None:
         """Draw text with true pixel-scale zoom.
 
         Each character is rendered into a temporary 8x8 MONO_HLSB framebuf,

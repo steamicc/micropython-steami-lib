@@ -180,7 +180,9 @@ class SteamiConfig(object):
     # Temperature calibration
     # --------------------------------------------------
 
-    def set_temperature_calibration(self, sensor: "SteamiConfigSensor", gain: float = 1.0, offset: float = 0.0) -> None:
+    def set_temperature_calibration(
+        self, sensor: "SteamiConfigSensor", gain: float = 1.0, offset: float = 0.0
+    ) -> None:
         """Store temperature calibration for a sensor.
 
         Args:
@@ -229,7 +231,9 @@ class SteamiConfig(object):
             if not tc:
                 del self._data["tc"]
 
-    def apply_temperature_calibration(self, sensor_instance: "BME280 | ISM330DL | LIS2MDL | WSEN_HIDS | WSEN_PADS") -> None:
+    def apply_temperature_calibration(
+        self, sensor_instance: "BME280 | ISM330DL | LIS2MDL | WSEN_HIDS | WSEN_PADS"
+    ) -> None:
         """Apply stored calibration to a sensor instance.
 
         The sensor class name is used to look up calibration data.
@@ -305,7 +309,9 @@ class SteamiConfig(object):
     MIN_MAGNETOMETER_RANGE_LSB = 200
 
     @staticmethod
-    def unturned_magnetometer_axis(soft_iron_x: float, soft_iron_y: float, soft_iron_z: float) -> "MagnetometerAxis | None":
+    def unturned_magnetometer_axis(
+        soft_iron_x: float, soft_iron_y: float, soft_iron_z: float
+    ) -> "MagnetometerAxis | None":
         """Return the first axis the board was not turned enough on, or None.
 
         ``"X"``, ``"Y"`` or ``"Z"`` when the range of that axis (2 x soft
@@ -343,7 +349,9 @@ class SteamiConfig(object):
     # Accelerometer calibration
     # --------------------------------------------------
 
-    def set_accelerometer_calibration(self, ox: float = 0.0, oy: float = 0.0, oz: float = 0.0) -> None:
+    def set_accelerometer_calibration(
+        self, ox: float = 0.0, oy: float = 0.0, oz: float = 0.0
+    ) -> None:
         """Store accelerometer bias offsets (in g).
 
         Args:

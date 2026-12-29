@@ -82,7 +82,10 @@ def test_two_builds_have_the_same_sha256_mock(tmp_path):
     finally:
         os.umask(old)
 
-    assert hashlib.sha256(first.read_bytes()).hexdigest() == hashlib.sha256(second.read_bytes()).hexdigest()
+    assert (
+        hashlib.sha256(first.read_bytes()).hexdigest()
+        == hashlib.sha256(second.read_bytes()).hexdigest()
+    )
     with zipfile.ZipFile(first) as archive:
         for info in archive.infolist():
             assert info.date_time == (1980, 1, 1, 0, 0, 0)

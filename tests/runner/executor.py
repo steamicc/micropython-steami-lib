@@ -14,6 +14,7 @@ def prompt_yes_no(prompt):
     try:
         import termios
         import tty
+
         fd = sys.stdin.fileno()
         old = termios.tcgetattr(fd)
         try:
@@ -144,9 +145,7 @@ def run_action(action, driver_instance):
 
     if action_type == "read_register":
         reg = action["register"]
-        return driver_instance.i2c.readfrom_mem(
-            driver_instance.address, reg, 1
-        )[0]
+        return driver_instance.i2c.readfrom_mem(driver_instance.address, reg, 1)[0]
 
     if action_type == "manual":
         prompt = action.get("prompt", "Manual check required")
@@ -155,6 +154,7 @@ def run_action(action, driver_instance):
     if action_type == "interactive":
         # Prompt first, then call method (used for hold-button-and-read tests)
         import sys
+
         if not sys.stdin.isatty():
             return None  # skip in non-interactive mode
         prompt = action.get("pre_prompt", "Perform action then press Enter")

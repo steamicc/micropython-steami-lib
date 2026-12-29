@@ -29,8 +29,7 @@ print("Move the board around and watch how the field changes.")
 print()
 
 header = "{:>8} {:>8} {:>8} {:>10}   {:>17} {:>17} {:>17}".format(
-    "X(uT)", "Y(uT)", "Z(uT)", "|B|(uT)",
-    "X range", "Y range", "Z range"
+    "X(uT)", "Y(uT)", "Z(uT)", "|B|(uT)", "X range", "Y range", "Z range"
 )
 print(header)
 print("-" * len(header))

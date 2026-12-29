@@ -20,7 +20,7 @@ def _cleanup():
 
 @pytest.mark.parametrize("platform", ["pyboard", "webassembly", "a board without a port"])
 def test_the_steami_port_is_the_default_mock(monkeypatch, platform):
-    """"pyboard": the STeaMi. "webassembly": the simulator of the editor, which runs its port."""
+    """The STeaMi is "pyboard"; the simulator of the editor, "webassembly", runs its port."""
     monkeypatch.setattr(sys, "platform", platform)
     jacdac = load_jacdac()
     assert jacdac._port is sys.modules["jacdac_port_stm32wb"]
@@ -33,7 +33,9 @@ def test_a_board_of_the_table_loads_its_port_and_no_other_mock(monkeypatch):
     monkeypatch.setitem(sys.modules, "jacdac_port_fake", port)
     monkeypatch.setattr(sys, "platform", "fakeboard")
     source = (LIB / "jacdac.py").read_text(encoding="utf-8")
-    source, tables = re.subn(r"^_PORTS = \{", '_PORTS = {"fakeboard": "fake", ', source, flags=re.M)
+    source, tables = re.subn(
+        r"^_PORTS = \{", '_PORTS = {"fakeboard": "fake", ', source, flags=re.M
+    )
     source = source.replace('"fake", }', '"fake"}')
     assert tables == 1
     module = types.ModuleType("jacdac")

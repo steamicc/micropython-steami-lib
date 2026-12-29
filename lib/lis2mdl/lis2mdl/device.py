@@ -338,7 +338,9 @@ class LIS2MDL(object):
         self._temp_gain = 1.0
         self._temp_offset = float(offset_c)
 
-    def calibrate_temperature(self, ref_low: float, measured_low: float, ref_high: float, measured_high: float) -> None:
+    def calibrate_temperature(
+        self, ref_low: float, measured_low: float, ref_high: float, measured_high: float
+    ) -> None:
         """Two-point calibration from reference measurements.
 
         Computes gain and offset so that the sensor reading is adjusted
@@ -406,7 +408,9 @@ class LIS2MDL(object):
     #  --- CALIBRATIONS ---
     ##
 
-    def set_calibrate_step(self, xoff: float, yoff: float, zoff: float, xscale: float, yscale: float, zscale: float) -> None:
+    def set_calibrate_step(
+        self, xoff: float, yoff: float, zoff: float, xscale: float, yscale: float, zscale: float
+    ) -> None:
         # Set the calibration offsets and scales manually.
         self.x_off = xoff
         self.y_off = yoff
@@ -485,7 +489,9 @@ class LIS2MDL(object):
         zc = (z - self.z_off) / (self.z_scale or 1.0)
         return xc, yc, zc
 
-    def calibrate_quality(self, samples_check: int = 200, delay_ms: int = 10) -> dict[str, tuple[float, float] | float]:
+    def calibrate_quality(
+        self, samples_check: int = 200, delay_ms: int = 10
+    ) -> dict[str, tuple[float, float] | float]:
         """
         Evaluates the quality of the current calibration over a short sample.
         Returns a dict with useful metrics: center (mean), anisotropy, XY radius dispersion.
@@ -651,7 +657,16 @@ class LIS2MDL(object):
     # tilted heading was off by 40 to 55 degrees in roll.
     _MAG_Z_SIGN = -1
 
-    def heading_from_vectors_tilt(self, x: float, y: float, z: float, ax: float, ay: float, az: float, calibrated: bool = True) -> float:
+    def heading_from_vectors_tilt(
+        self,
+        x: float,
+        y: float,
+        z: float,
+        ax: float,
+        ay: float,
+        az: float,
+        calibrated: bool = True,
+    ) -> float:
         """
         Tilt-compensated heading (0..360°, never 360), clockwise from north,
         of the top of the screen. x, y, z: LIS2MDL field; ax, ay, az: ISM330DL

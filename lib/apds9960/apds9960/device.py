@@ -117,7 +117,12 @@ class APDS9960(object):
             self.in_threshold = 0
             self.out_threshold = 0
 
-    def __init__(self, i2c: "I2C", address: int = APDS9960_I2C_ADDR, valid_id: list[int] | tuple[int, ...] = APDS9960_DEV_ID) -> None:
+    def __init__(
+        self,
+        i2c: "I2C",
+        address: int = APDS9960_I2C_ADDR,
+        valid_id: list[int] | tuple[int, ...] = APDS9960_DEV_ID,
+    ) -> None:
         # I2C stuff
         self.address = address
         self.i2c = i2c
@@ -1080,9 +1085,7 @@ class APDS9960(object):
         Returns:
             int: current low threshold stored on the APDS9960
         """
-        return self._read_reg(APDS9960_REG_AILTL) | (
-            self._read_reg(APDS9960_REG_AILTH) << 8
-        )
+        return self._read_reg(APDS9960_REG_AILTL) | (self._read_reg(APDS9960_REG_AILTH) << 8)
 
     def set_light_int_low_threshold(self, threshold: int) -> None:
         """Sets the low threshold for ambient light interrupts.
@@ -1100,9 +1103,7 @@ class APDS9960(object):
         Returns:
             int: current high threshold stored on the APDS9960
         """
-        return self._read_reg(APDS9960_REG_AIHTL) | (
-            self._read_reg(APDS9960_REG_AIHTH) << 8
-        )
+        return self._read_reg(APDS9960_REG_AIHTL) | (self._read_reg(APDS9960_REG_AIHTH) << 8)
 
     def set_light_int_high_threshold(self, threshold: int) -> None:
         """Sets the high threshold for ambient light interrupts.

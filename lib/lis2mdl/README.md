@@ -196,8 +196,8 @@ mag.calibrate_reset()
 #### Output rate and power
 
 ```python
-mag.set_odr(50)            # 50 Hz
-mag.set_low_power(True)    # Enable low-power mode
+mag.set_odr(50)  # 50 Hz
+mag.set_low_power(True)  # Enable low-power mode
 ```
 
 `set_odr()`, `set_continuous()` and the `odr_hz` argument of `LIS2MDL()` accept
@@ -214,8 +214,8 @@ mag.set_low_pass(True)
 #### Configure declination and heading offset
 
 ```python
-mag.set_declination(1.5)       # Magnetic declination (°)
-mag.set_heading_offset(-5.0)   # Align physical 0°
+mag.set_declination(1.5)  # Magnetic declination (°)
+mag.set_heading_offset(-5.0)  # Align physical 0°
 ```
 
 #### Block data update (BDU)

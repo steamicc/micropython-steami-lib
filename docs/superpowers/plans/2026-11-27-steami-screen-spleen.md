@@ -324,7 +324,7 @@ for o, gx, gy in glyphs:
         i = o + r * bpr
         v = data[i] if bpr == 1 else (data[i] << 8) | data[i + 1]
         col, bit = 0, top
-        while v:                      # stops as soon as no set bit is left
+        while v:  # stops as soon as no set bit is left
             if v & bit:
                 a = col
                 while v & bit:

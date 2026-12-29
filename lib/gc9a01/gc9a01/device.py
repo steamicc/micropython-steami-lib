@@ -86,7 +86,15 @@ class GC9A01(object):
     in RAM. Creating the object touches no pin and no bus: call init().
     """
 
-    def __init__(self, spi: "SPI", dc: "Pin", cs: "Pin", rst: "Pin | None" = None, width: int = WIDTH, height: int = HEIGHT) -> None:
+    def __init__(
+        self,
+        spi: "SPI",
+        dc: "Pin",
+        cs: "Pin",
+        rst: "Pin | None" = None,
+        width: int = WIDTH,
+        height: int = HEIGHT,
+    ) -> None:
         self.spi = spi
         self.dc = dc
         self.cs = cs
@@ -302,7 +310,9 @@ class GC9A01(object):
     def text(self, s: str, x: int, y: int, i: int) -> None:
         self.framebuf.text(s, x, y, i)
 
-    def blit(self, fb: "BlitSource", x: int, y: int, key: int = -1, palette: "BlitSource | None" = None) -> None:
+    def blit(
+        self, fb: "BlitSource", x: int, y: int, key: int = -1, palette: "BlitSource | None" = None
+    ) -> None:
         """Copy fb (a FrameBuffer or a (buf, w, h, fmt[, stride]) tuple) at x, y.
 
         With a palette, each source pixel value is looked up in it first:

@@ -4,6 +4,7 @@ Ask the user to slowly rotate the board flat on a table.
 Uses calibrate_minmax_2d() to compute offsets, then displays before/after heading quality with calibrate_quality().
 Demonstrates the full calibration workflow.
 """
+
 from time import sleep_ms
 
 from lis2mdl import LIS2MDL
@@ -12,7 +13,9 @@ from machine import I2C
 
 def print_quality(title, quality):
     print(title)
-    print("  mean_xy       = ({:.3f}, {:.3f})".format(quality["mean_xy"][0], quality["mean_xy"][1]))
+    print(
+        "  mean_xy       = ({:.3f}, {:.3f})".format(quality["mean_xy"][0], quality["mean_xy"][1])
+    )
     print("  mean_z        = {:.3f}".format(quality["mean_z"]))
     print("  std_xy        = ({:.3f}, {:.3f})".format(quality["std_xy"][0], quality["std_xy"][1]))
     print("  std_z         = {:.3f}".format(quality["std_z"]))

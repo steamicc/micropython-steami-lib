@@ -42,7 +42,7 @@ _SKIPPED_16BIT = const(0x8000)
 # Calibration data registers
 _REG_CALIB_TEMP_PRESS = const(0x88)  # 26 bytes: T1..T3, P1..P9, _, H1
 _CALIB_TP_SIZE = const(26)
-_REG_CALIB_HUM = const(0xE1)         # 7 bytes: H2..H6
+_REG_CALIB_HUM = const(0xE1)  # 7 bytes: H2..H6
 _CALIB_H_SIZE = const(7)
 
 # Measurement modes
@@ -97,11 +97,20 @@ class BME280(object):
         # Block 1: 0x88, 26 bytes — T1..T3, P1..P9, _, H1
         tp = self._read_block(_REG_CALIB_TEMP_PRESS, _CALIB_TP_SIZE)
         (
-            self.dig_T1, self.dig_T2, self.dig_T3,
-            self.dig_P1, self.dig_P2, self.dig_P3,
-            self.dig_P4, self.dig_P5, self.dig_P6,
-            self.dig_P7, self.dig_P8, self.dig_P9,
-            _, self.dig_H1,
+            self.dig_T1,
+            self.dig_T2,
+            self.dig_T3,
+            self.dig_P1,
+            self.dig_P2,
+            self.dig_P3,
+            self.dig_P4,
+            self.dig_P5,
+            self.dig_P6,
+            self.dig_P7,
+            self.dig_P8,
+            self.dig_P9,
+            _,
+            self.dig_H1,
         ) = struct.unpack("<HhhHhhhhhhhhBB", tp)
 
         # Block 2: 0xE1, 7 bytes — H2..H6
@@ -214,7 +223,12 @@ class BME280(object):
     # Sensor configuration
     # --------------------------------------------------
 
-    def set_oversampling(self, temperature: "Bme280Oversampling | None" = None, pressure: "Bme280Oversampling | None" = None, humidity: "Bme280Oversampling | None" = None) -> None:
+    def set_oversampling(
+        self,
+        temperature: "Bme280Oversampling | None" = None,
+        pressure: "Bme280Oversampling | None" = None,
+        humidity: "Bme280Oversampling | None" = None,
+    ) -> None:
         """Configure oversampling for one or more channels.
 
         Args:
@@ -472,7 +486,9 @@ class BME280(object):
         self._temp_gain = 1.0
         self._temp_offset = float(offset_c)
 
-    def calibrate_temperature(self, ref_low: float, measured_low: float, ref_high: float, measured_high: float) -> None:
+    def calibrate_temperature(
+        self, ref_low: float, measured_low: float, ref_high: float, measured_high: float
+    ) -> None:
         """Two-point calibration from reference measurements.
 
         Computes gain and offset so that the sensor reading is adjusted
@@ -550,7 +566,9 @@ class BME280(object):
         self._wait_measurement()
         return self._read_all()
 
-    def altitude(self, sea_level_hpa: float | None = None, pressure_hpa: float | None = None) -> float:
+    def altitude(
+        self, sea_level_hpa: float | None = None, pressure_hpa: float | None = None
+    ) -> float:
         """Return estimated altitude in meters (ICAO barometric formula).
 
         The first parameter is the sea-level pressure, as in Arduino

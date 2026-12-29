@@ -215,7 +215,9 @@ class SSD1327_I2C(SSD1327):
 
 
 class SSD1327_SPI(SSD1327):
-    def __init__(self, width: int, height: int, spi: "SPI", dc: "Pin", res: "Pin", cs: "Pin") -> None:
+    def __init__(
+        self, width: int, height: int, spi: "SPI", dc: "Pin", res: "Pin", cs: "Pin"
+    ) -> None:
         self.rate = 10000000
         dc.init(dc.OUT, value=0)
         res.init(res.OUT, value=1)

@@ -1,6 +1,7 @@
 """
 Read temperature and pressure, format a nice display with units and a simple bar graph using # characters to visualize pressure (e.g. 1013.2 hPa [##########-----])
 """
+
 from time import sleep
 
 from machine import I2C
@@ -34,9 +35,7 @@ while True:
     temp_bar = bar_graph(temp, TEMP_MIN, TEMP_MAX)
     press_bar = bar_graph(pressure, PRESS_MIN, PRESS_MAX)
 
-    line = "T:{:5.1f}°C {} | P:{:6.1f}hPa {}".format(
-        temp, temp_bar, pressure, press_bar
-    )
+    line = "T:{:5.1f}°C {} | P:{:6.1f}hPa {}".format(temp, temp_bar, pressure, press_bar)
 
     print("\r" + line, end="")
 

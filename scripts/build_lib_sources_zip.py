@@ -31,7 +31,10 @@ def collect(lib):
             relative = source.relative_to(driver)
             if EXCLUDED_DIRS & set(relative.parts[:-1]) or relative.name in EXCLUDED_FILES:
                 continue
-            if len(relative.parts) > 1 and not (driver / relative.parts[0] / "__init__.py").exists():
+            if (
+                len(relative.parts) > 1
+                and not (driver / relative.parts[0] / "__init__.py").exists()
+            ):
                 continue  # a folder that is not a package (cmod, ...)
             name = relative.as_posix()
             if name in found:
@@ -58,7 +61,9 @@ def build(lib, out):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--lib", default=Path("lib"), type=Path)
-    parser.add_argument("--out", default=Path(".build/lib-sources/steami-lib-sources-dev.zip"), type=Path)
+    parser.add_argument(
+        "--out", default=Path(".build/lib-sources/steami-lib-sources-dev.zip"), type=Path
+    )
     args = parser.parse_args(argv)
     try:
         names = build(args.lib, args.out)

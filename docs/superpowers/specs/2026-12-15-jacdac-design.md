@@ -452,16 +452,16 @@ unplugging, and becomes a "module connected?" block.
 
 ```python
 class Module:
-    _SERVICES = ()                       # service classes the module must have
+    _SERVICES = ()  # service classes the module must have
 
     def _bind(self):
-        bus = get_bus()                  # starts the bus on the first call
-        bus.poll()                       # drains the UART buffer, updates the table
-        dev = bus.claim(self)            # my device if still there, else a free one, else None
+        bus = get_bus()  # starts the bus on the first call
+        bus.poll()  # drains the UART buffer, updates the table
+        dev = bus.claim(self)  # my device if still there, else a free one, else None
         if dev is None:
-            ...                          # missing: message once, return False
+            ...  # missing: message once, return False
         if dev.id != self._device or dev.restarts < self._restarts:
-            ...                          # attach the services, self._configure()
+            ...  # attach the services, self._configure()
         self._restarts = dev.restarts
         return True
 

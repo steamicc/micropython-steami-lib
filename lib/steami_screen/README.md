@@ -321,11 +321,11 @@ screen.show_rows(100, 20)
 ### Properties
 
 ```python
-screen.center      # (64, 64) for 128x128
-screen.radius      # 64 for 128x128
-screen.max_chars   # 16 on 128 px, 30 on 240 px
-screen.text_height(scale=1)   # 8 * scale on 128 px, 16 * scale on 240 px
-screen.text_width(s, scale=1) # len(s) * 8 * scale on both sizes
+screen.center  # (64, 64) for 128x128
+screen.radius  # 64 for 128x128
+screen.max_chars  # 16 on 128 px, 30 on 240 px
+screen.text_height(scale=1)  # 8 * scale on 128 px, 16 * scale on 240 px
+screen.text_width(s, scale=1)  # len(s) * 8 * scale on both sizes
 ```
 
 `max_chars` is the number of text characters that fit the width at scale 1. `text_height(scale)` is the cell height of `text(s, (x, y), color, scale)` (a scale below 1 counts as 1), like Arduino's `textHeight()`. `text_width(s, scale)` is its width, 8 px per character (not per UTF-8 byte) times the scale, like Arduino's `textWidth()`.

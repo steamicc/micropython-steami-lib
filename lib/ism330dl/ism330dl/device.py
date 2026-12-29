@@ -289,7 +289,9 @@ class ISM330DL(object):
         self._temp_gain = 1.0
         self._temp_offset = float(offset_c)
 
-    def calibrate_temperature(self, ref_low: float, measured_low: float, ref_high: float, measured_high: float) -> None:
+    def calibrate_temperature(
+        self, ref_low: float, measured_low: float, ref_high: float, measured_high: float
+    ) -> None:
         """Two-point calibration from reference measurements.
 
         Args:
