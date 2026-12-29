@@ -15,6 +15,7 @@ import pytest
 
 from tests import radio_rig
 from tests.fake_machine.bluetooth import frame
+from tests.test_steami_screen_golden_mock import record
 
 rig = radio_rig.rig  # the fixture
 ROOT = radio_rig.ROOT
@@ -881,6 +882,46 @@ def test_mock_activity_end_clears_a_shown_icon(rig):
     assert [is_clear(c) for c in screen.drawn()] == [True]
     rig.advance(1000)
     assert len(screen.drawn()) == 1
+
+
+def _icon_128(radio, out):
+    """Pixels of the icon on the 128 px screen, drawn by the real steami_screen."""
+
+    def script(screen):
+        radio._screen = screen
+        radio._icon(out)
+
+    try:
+        calls = record(script)
+    finally:
+        radio._screen = None
+    lit = set()
+    for name, *args in calls:
+        if name == "pixel":
+            lit.add((args[0], args[1]))
+        elif name == "fill_rect":
+            x, y, w, h = args[:4]
+            lit |= {(x + i, y + j) for i in range(w) for j in range(h)}
+        else:
+            assert name == "show"
+    return lit
+
+
+def test_mock_activity_icon_is_readable_on_a_128_px_screen(rig):
+    # Issue #733: the three waves touched each other, a blot without a direction.
+    radio = listening(rig)
+    sent, got = _icon_128(radio, True), _icon_128(radio, False)
+    for lit in (sent, got):
+        assert min(y for _, y in lit) >= 0 and max(y for _, y in lit) < 128 // 10
+        assert abs(sum(x for x, _ in lit) / len(lit) - 64) <= 4
+    # Across the middle: waves of one pixel, two dark pixels or more between them.
+    middle = sorted(x for x, y in sent if y == 6)
+    assert len(middle) == 2 and middle[1] - middle[0] >= 3
+    # The one received: the same waves turned to the left, and a dot on their right.
+    waves = {(128 - x, y) for x, y in sent}
+    assert waves < got
+    dot = got - waves
+    assert dot and min(x for x, _ in dot) > max(x for x, y in waves if y == 6) + 1
 
 
 def test_mock_activity_no_clear_when_no_icon_shown(rig):
