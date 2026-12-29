@@ -1,36 +1,54 @@
 import struct
 from time import sleep_ms, ticks_diff, ticks_ms
 
+from micropython import const
+
 from bme280.const import (
     BME280_CHIP_ID,
     BME280_I2C_DEFAULT_ADDR,
-    CALIB_H_SIZE,
-    CALIB_TP_SIZE,
-    DATA_BLOCK_SIZE,
     FILTER_SHIFT,
-    MODE_FORCED,
-    MODE_MASK,
-    MODE_NORMAL,
-    MODE_SLEEP,
     OSRS_P_SHIFT,
     OSRS_T_SHIFT,
     OSRS_X1,
-    REG_CALIB_HUM,
-    REG_CALIB_TEMP_PRESS,
-    REG_CHIP_ID,
-    REG_CONFIG,
-    REG_CTRL_HUM,
-    REG_CTRL_MEAS,
-    REG_DATA_START,
-    REG_SOFT_RESET,
-    REG_STATUS,
-    RESET_DELAY_MS,
-    SOFT_RESET_CMD,
     STANDBY_SHIFT,
-    STATUS_IM_UPDATE,
-    STATUS_MEASURING,
 )
 from bme280.exceptions import BME280InvalidDevice, BME280NotFound
+
+# Device identification
+_REG_CHIP_ID = const(0xD0)
+
+# Reset
+_REG_SOFT_RESET = const(0xE0)
+_SOFT_RESET_CMD = const(0xB6)
+
+# Status
+_REG_STATUS = const(0xF3)
+_STATUS_MEASURING = const(0x08)
+_STATUS_IM_UPDATE = const(0x01)
+
+# Control registers
+_REG_CTRL_HUM = const(0xF2)
+_REG_CTRL_MEAS = const(0xF4)
+_REG_CONFIG = const(0xF5)
+
+# Data registers (burst read 0xF7-0xFE = 8 bytes)
+_REG_DATA_START = const(0xF7)
+_DATA_BLOCK_SIZE = const(8)
+
+# Calibration data registers
+_REG_CALIB_TEMP_PRESS = const(0x88)  # 26 bytes: T1..T3, P1..P9, _, H1
+_CALIB_TP_SIZE = const(26)
+_REG_CALIB_HUM = const(0xE1)         # 7 bytes: H2..H6
+_CALIB_H_SIZE = const(7)
+
+# Measurement modes
+_MODE_SLEEP = const(0x00)
+_MODE_FORCED = const(0x01)
+_MODE_NORMAL = const(0x03)
+_MODE_MASK = const(0x03)
+
+# Timing
+_RESET_DELAY_MS = const(10)
 
 
 class BME280(object):
@@ -73,7 +91,7 @@ class BME280(object):
     def _read_calibration(self):
         """Read factory calibration (trimming) parameters from NVM."""
         # Block 1: 0x88, 26 bytes — T1..T3, P1..P9, _, H1
-        tp = self._read_block(REG_CALIB_TEMP_PRESS, CALIB_TP_SIZE)
+        tp = self._read_block(_REG_CALIB_TEMP_PRESS, _CALIB_TP_SIZE)
         (
             self.dig_T1, self.dig_T2, self.dig_T3,
             self.dig_P1, self.dig_P2, self.dig_P3,
@@ -83,7 +101,7 @@ class BME280(object):
         ) = struct.unpack("<HhhHhhhhhhhhBB", tp)
 
         # Block 2: 0xE1, 7 bytes — H2..H6
-        hum = self._read_block(REG_CALIB_HUM, CALIB_H_SIZE)
+        hum = self._read_block(_REG_CALIB_HUM, _CALIB_H_SIZE)
         self.dig_H2 = struct.unpack("<h", hum[0:2])[0]
         self.dig_H3 = hum[2]
         # H4 and H5 share register 0xE5 (12-bit values packed across 3 bytes)
@@ -122,33 +140,33 @@ class BME280(object):
         the filter and the standby time of the previous program.
         """
         # Sleep first: the sensor may ignore CONFIG in normal mode
-        self._write_reg(REG_CTRL_MEAS, MODE_SLEEP)
+        self._write_reg(_REG_CTRL_MEAS, _MODE_SLEEP)
         # Filter off, standby 0.5 ms
-        self._write_reg(REG_CONFIG, 0x00)
+        self._write_reg(_REG_CONFIG, 0x00)
         # Set humidity oversampling (must be written before ctrl_meas)
-        self._write_reg(REG_CTRL_HUM, OSRS_X1)
+        self._write_reg(_REG_CTRL_HUM, OSRS_X1)
         # Set temperature and pressure oversampling, sleep mode
         self._write_reg(
-            REG_CTRL_MEAS,
-            (OSRS_X1 << OSRS_T_SHIFT) | (OSRS_X1 << OSRS_P_SHIFT) | MODE_SLEEP,
+            _REG_CTRL_MEAS,
+            (OSRS_X1 << OSRS_T_SHIFT) | (OSRS_X1 << OSRS_P_SHIFT) | _MODE_SLEEP,
         )
 
     def _wait_boot(self, timeout_ms=50):
         """Wait for NVM data copy to complete. Raises on timeout."""
         for _ in range(timeout_ms // 5):
-            if not (self._read_reg(REG_STATUS) & STATUS_IM_UPDATE):
+            if not (self._read_reg(_REG_STATUS) & _STATUS_IM_UPDATE):
                 return
             sleep_ms(5)
         raise OSError("BME280 NVM copy timeout")
 
     def device_id(self) -> int:
         """Read chip ID register. Expected: 0x60."""
-        return self._read_reg(REG_CHIP_ID)
+        return self._read_reg(_REG_CHIP_ID)
 
     def soft_reset(self) -> None:
         """Perform a soft reset. Device returns to power-on defaults."""
-        self._write_reg(REG_SOFT_RESET, SOFT_RESET_CMD)
-        sleep_ms(RESET_DELAY_MS)
+        self._write_reg(_REG_SOFT_RESET, _SOFT_RESET_CMD)
+        sleep_ms(_RESET_DELAY_MS)
         self._wait_boot()
 
     def reset(self) -> None:
@@ -163,16 +181,16 @@ class BME280(object):
 
     def power_off(self) -> None:
         """Enter sleep mode. Stops all measurements."""
-        ctrl = self._read_reg(REG_CTRL_MEAS)
-        self._write_reg(REG_CTRL_MEAS, ctrl & ~MODE_MASK)
+        ctrl = self._read_reg(_REG_CTRL_MEAS)
+        self._write_reg(_REG_CTRL_MEAS, ctrl & ~_MODE_MASK)
 
     def power_on(self) -> None:
         """Enter normal mode. Continuous measurements at configured standby rate."""
-        self._write_normal(self._read_reg(REG_CTRL_MEAS))
+        self._write_normal(self._read_reg(_REG_CTRL_MEAS))
 
     def _write_normal(self, ctrl):
         """Write ctrl_meas with the normal mode: the first measurement starts."""
-        self._write_reg(REG_CTRL_MEAS, (ctrl & ~MODE_MASK) | MODE_NORMAL)
+        self._write_reg(_REG_CTRL_MEAS, (ctrl & ~_MODE_MASK) | _MODE_NORMAL)
         self._continuous_since = ticks_ms()
 
     def set_continuous(self, standby: "Bme280Standby | None" = None) -> None:
@@ -201,15 +219,15 @@ class BME280(object):
             humidity: OSRS_SKIP .. OSRS_X16 (None = keep current).
         """
         if humidity is not None:
-            self._write_reg(REG_CTRL_HUM, humidity)
-        ctrl = self._read_reg(REG_CTRL_MEAS)
+            self._write_reg(_REG_CTRL_HUM, humidity)
+        ctrl = self._read_reg(_REG_CTRL_MEAS)
         if temperature is not None:
             ctrl = (ctrl & ~(0x07 << OSRS_T_SHIFT)) | (temperature << OSRS_T_SHIFT)
         if pressure is not None:
             ctrl = (ctrl & ~(0x07 << OSRS_P_SHIFT)) | (pressure << OSRS_P_SHIFT)
         # ctrl_meas must always be rewritten: changes to ctrl_hum are only
         # latched when ctrl_meas is written (datasheet section 5.4.3).
-        self._write_reg(REG_CTRL_MEAS, ctrl)
+        self._write_reg(_REG_CTRL_MEAS, ctrl)
 
     def set_iir_filter(self, coefficient: "Bme280Filter") -> None:
         """Configure the IIR filter coefficient.
@@ -229,12 +247,12 @@ class BME280(object):
 
     def _write_config(self, shift, value):
         """Change one field of CONFIG, which the sensor may ignore in normal mode."""
-        ctrl = self._read_reg(REG_CTRL_MEAS)
-        normal = (ctrl & MODE_MASK) == MODE_NORMAL
+        ctrl = self._read_reg(_REG_CTRL_MEAS)
+        normal = (ctrl & _MODE_MASK) == _MODE_NORMAL
         if normal:
-            self._write_reg(REG_CTRL_MEAS, ctrl & ~MODE_MASK)
-        config = self._read_reg(REG_CONFIG)
-        self._write_reg(REG_CONFIG, (config & ~(0x07 << shift)) | (value << shift))
+            self._write_reg(_REG_CTRL_MEAS, ctrl & ~_MODE_MASK)
+        config = self._read_reg(_REG_CONFIG)
+        self._write_reg(_REG_CONFIG, (config & ~(0x07 << shift)) | (value << shift))
         if normal:
             self._write_normal(ctrl)
 
@@ -245,10 +263,10 @@ class BME280(object):
         from the BME280 datasheet (section 9.1). The result is always an
         integer ceiling so it can be passed directly to ``sleep_ms()``.
         """
-        ctrl_meas = self._read_reg(REG_CTRL_MEAS)
+        ctrl_meas = self._read_reg(_REG_CTRL_MEAS)
         osrs_t = (ctrl_meas >> OSRS_T_SHIFT) & 0x07
         osrs_p = (ctrl_meas >> OSRS_P_SHIFT) & 0x07
-        osrs_h = self._read_reg(REG_CTRL_HUM) & 0x07
+        osrs_h = self._read_reg(_REG_CTRL_HUM) & 0x07
         t_ms = 1.25
         if osrs_t:
             t_ms += 2.3 * (1 << (osrs_t - 1))
@@ -264,11 +282,11 @@ class BME280(object):
 
     def _status(self):
         """Return the raw STATUS register value."""
-        return self._read_reg(REG_STATUS)
+        return self._read_reg(_REG_STATUS)
 
     def data_ready(self) -> bool:
         """Return True when all measurements are available."""
-        return not (self._status() & STATUS_MEASURING)
+        return not (self._status() & _STATUS_MEASURING)
 
     def temperature_ready(self) -> bool:
         """Return True when temperature data is available."""
@@ -288,7 +306,7 @@ class BME280(object):
 
     def _is_sleep_mode(self):
         """Return True if the sensor is in sleep mode."""
-        return (self._read_reg(REG_CTRL_MEAS) & MODE_MASK) == MODE_SLEEP
+        return (self._read_reg(_REG_CTRL_MEAS) & _MODE_MASK) == _MODE_SLEEP
 
     def _ensure_data(self):
         """Trigger a forced measurement if the sensor is in sleep mode.
@@ -311,8 +329,8 @@ class BME280(object):
 
     def trigger_one_shot(self) -> None:
         """Trigger a single forced measurement. Poll data_ready() for completion."""
-        ctrl = self._read_reg(REG_CTRL_MEAS)
-        self._write_reg(REG_CTRL_MEAS, (ctrl & ~MODE_MASK) | MODE_FORCED)
+        ctrl = self._read_reg(_REG_CTRL_MEAS)
+        self._write_reg(_REG_CTRL_MEAS, (ctrl & ~_MODE_MASK) | _MODE_FORCED)
 
     def _wait_measurement(self):
         """Wait for measurement to complete. Raises on timeout.
@@ -337,7 +355,7 @@ class BME280(object):
 
         Returns (raw_temp, raw_press, raw_hum) as 20-bit/20-bit/16-bit integers.
         """
-        data = self._read_block(REG_DATA_START, DATA_BLOCK_SIZE)
+        data = self._read_block(_REG_DATA_START, _DATA_BLOCK_SIZE)
         raw_press = (data[0] << 12) | (data[1] << 4) | (data[2] >> 4)
         raw_temp = (data[3] << 12) | (data[4] << 4) | (data[5] >> 4)
         raw_hum = (data[6] << 8) | data[7]

@@ -1,6 +1,8 @@
 from math import pi
 from time import sleep_ms
 
+from micropython import const
+
 from ism330dl.const import (
     ACCEL_FS_2G,
     ACCEL_FS_BITS,
@@ -8,9 +10,6 @@ from ism330dl.const import (
     ACCEL_ODR_POWER_DOWN,
     ACCEL_ODR_VALUES,
     ACCEL_SENSITIVITY_MG,
-    CTRL3_C_BDU,
-    CTRL3_C_IF_INC,
-    CTRL3_C_SW_RESET,
     GYRO_FS_125DPS,
     GYRO_FS_250DPS,
     GYRO_FS_BITS,
@@ -20,22 +19,38 @@ from ism330dl.const import (
     GYRO_SENSITIVITY_MDPS,
     ISM330DL_I2C_DEFAULT_ADDR,
     ISM330DL_WHO_AM_I_VALUE,
-    REG_CTRL1_XL,
-    REG_CTRL2_G,
-    REG_CTRL3_C,
-    REG_OUT_TEMP_L,
-    REG_OUTX_L_G,
-    REG_OUTX_L_XL,
-    REG_STATUS_REG,
-    REG_WHO_AM_I,
     STANDARD_GRAVITY,
-    STATUS_GDA,
-    STATUS_TDA,
-    STATUS_XLDA,
     TEMP_OFFSET,
     TEMP_SENSITIVITY,
 )
 from ism330dl.exceptions import ISM330DLConfigError, ISM330DLIOError, ISM330DLNotFound
+
+# ---------------------------------------------------------------------
+# Registers
+# ---------------------------------------------------------------------
+_REG_WHO_AM_I = const(0x0F)
+_REG_CTRL1_XL = const(0x10)
+_REG_CTRL2_G = const(0x11)
+_REG_CTRL3_C = const(0x12)
+_REG_STATUS_REG = const(0x1E)
+
+_REG_OUT_TEMP_L = const(0x20)
+_REG_OUTX_L_G = const(0x22)
+_REG_OUTX_L_XL = const(0x28)
+
+# ---------------------------------------------------------------------
+# CTRL3_C bits
+# ---------------------------------------------------------------------
+_CTRL3_C_BDU = const(1 << 6)
+_CTRL3_C_IF_INC = const(1 << 2)
+_CTRL3_C_SW_RESET = const(1 << 0)
+
+# ---------------------------------------------------------------------
+# STATUS bits
+# ---------------------------------------------------------------------
+_STATUS_TDA = const(1 << 2)
+_STATUS_GDA = const(1 << 1)
+_STATUS_XLDA = const(1 << 0)
 
 # The output registers survive an MCU restart and SW_RESET: until the sensor
 # takes its first sample at the new configuration, they hold the last sample
@@ -134,7 +149,7 @@ class ISM330DL(object):
     # --------------------------------------------------
 
     def device_id(self) -> int:
-        return self._read_u8(REG_WHO_AM_I)
+        return self._read_u8(_REG_WHO_AM_I)
 
     def check_device(self) -> None:
         if self.device_id() != ISM330DL_WHO_AM_I_VALUE:
@@ -145,10 +160,10 @@ class ISM330DL(object):
     # --------------------------------------------------
 
     def soft_reset(self) -> None:
-        self._write_u8(REG_CTRL3_C, CTRL3_C_SW_RESET)
+        self._write_u8(_REG_CTRL3_C, _CTRL3_C_SW_RESET)
         self._gyro_on = False  # the reset puts the gyroscope in power-down
         sleep_ms(50)
-        self._write_u8(REG_CTRL3_C, CTRL3_C_BDU | CTRL3_C_IF_INC)
+        self._write_u8(_REG_CTRL3_C, _CTRL3_C_BDU | _CTRL3_C_IF_INC)
 
     # --------------------------------------------------
     # Configuration
@@ -163,7 +178,7 @@ class ISM330DL(object):
         if odr != ACCEL_ODR_POWER_DOWN:
             self._accel_odr = odr
         value = (odr << 4) | (ACCEL_FS_BITS[scale] << 2)
-        self._write_u8(REG_CTRL1_XL, value)
+        self._write_u8(_REG_CTRL1_XL, value)
 
     def configure_gyro(self, odr: "Ism330dlGyroOdr", scale: "Ism330dlGyroScale") -> None:
         if odr not in GYRO_ODR_VALUES:
@@ -177,7 +192,7 @@ class ISM330DL(object):
         self._gyro_scale = scale
         if odr != GYRO_ODR_POWER_DOWN:
             self._gyro_odr = odr
-        self._write_u8(REG_CTRL2_G, value)
+        self._write_u8(_REG_CTRL2_G, value)
         was_on = self._gyro_on
         self._gyro_on = odr != GYRO_ODR_POWER_DOWN
         if self._gyro_on and not was_on:
@@ -191,8 +206,8 @@ class ISM330DL(object):
 
     def _is_power_down(self):
         """Return True if both accel and gyro ODR are 0 (power-down)."""
-        ctrl1 = self._read_u8(REG_CTRL1_XL)
-        ctrl2 = self._read_u8(REG_CTRL2_G)
+        ctrl1 = self._read_u8(_REG_CTRL1_XL)
+        ctrl2 = self._read_u8(_REG_CTRL2_G)
         return (ctrl1 & 0xF0) == 0 and (ctrl2 & 0xF0) == 0
 
     def _ensure_data(self):
@@ -200,9 +215,9 @@ class ISM330DL(object):
         if self._is_power_down():
             self.configure_accel(self._accel_odr, self._accel_scale)
             self.configure_gyro(self._gyro_odr, self._gyro_scale)
-            ready_mask = STATUS_XLDA | STATUS_GDA | STATUS_TDA
+            ready_mask = _STATUS_XLDA | _STATUS_GDA | _STATUS_TDA
             for _ in range(50):
-                if (self._read_u8(REG_STATUS_REG) & ready_mask) == ready_mask:
+                if (self._read_u8(_REG_STATUS_REG) & ready_mask) == ready_mask:
                     return
                 sleep_ms(10)
             raise OSError("ISM330DL data ready timeout")
@@ -213,15 +228,15 @@ class ISM330DL(object):
 
     def acceleration_raw(self) -> tuple[int, int, int]:
         self._ensure_data()
-        return self._read_vector(REG_OUTX_L_XL)
+        return self._read_vector(_REG_OUTX_L_XL)
 
     def gyroscope_raw(self) -> tuple[int, int, int]:
         self._ensure_data()
-        return self._read_vector(REG_OUTX_L_G)
+        return self._read_vector(_REG_OUTX_L_G)
 
     def temperature_raw(self) -> int:
         self._ensure_data()
-        return self._read_i16(REG_OUT_TEMP_L)
+        return self._read_i16(_REG_OUT_TEMP_L)
 
     # --------------------------------------------------
     # Converted readings
@@ -335,28 +350,28 @@ class ISM330DL(object):
     # --------------------------------------------------
 
     def _status(self):
-        return self._read_u8(REG_STATUS_REG)
+        return self._read_u8(_REG_STATUS_REG)
 
     def accel_ready(self) -> bool:
-        return bool(self._status() & STATUS_XLDA)
+        return bool(self._status() & _STATUS_XLDA)
 
     def gyro_ready(self) -> bool:
-        return bool(self._status() & STATUS_GDA)
+        return bool(self._status() & _STATUS_GDA)
 
     def temperature_ready(self) -> bool:
-        return bool(self._status() & STATUS_TDA)
+        return bool(self._status() & _STATUS_TDA)
 
     def data_ready(self) -> bool:
         s = self._status()
-        return bool((s & STATUS_XLDA) and (s & STATUS_GDA) and (s & STATUS_TDA))
+        return bool((s & _STATUS_XLDA) and (s & _STATUS_GDA) and (s & _STATUS_TDA))
 
     # --------------------------------------------------
     # Power
     # --------------------------------------------------
 
     def power_off(self) -> None:
-        self._write_u8(REG_CTRL1_XL, 0)
-        self._write_u8(REG_CTRL2_G, 0)
+        self._write_u8(_REG_CTRL1_XL, 0)
+        self._write_u8(_REG_CTRL2_G, 0)
         self._gyro_on = False
 
     def power_on(self) -> None:

@@ -51,7 +51,7 @@ so that a section has the same name and place in both libraries
 
 ## Coding conventions
 
-- **Constants**: use `from micropython import const` wrapper in `const.py` files.
+- **Constants**: use the `from micropython import const` wrapper. `const.py` holds the public ones, which a program can need: I2C addresses, data rates, ranges, gains, etc. A constant that only the driver uses (register address, bit mask, delay) goes in the module that uses it, with an underscore: `_REG_STATUS = const(0xF3)`. The compiler then puts its value in the code and drops its name, so it takes no room in the firmware, whose flash is nearly full. In `const.py`, or without the underscore, its name and its value stay in the flash. The underscore only works inside one module: another file cannot import such a constant.
 - **Imports**: explicit imports only (`from <module>.const import NAME1, NAME2`). Wildcard `import *` is not allowed.
 - **Naming**: `snake_case` for all methods and variables. Enforced by ruff (N802, N803, N806).
 - **Class inheritance**: `class Foo(object):` is the existing convention.

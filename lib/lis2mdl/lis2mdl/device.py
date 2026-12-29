@@ -4,23 +4,37 @@
 import math
 from time import sleep_ms
 
+from micropython import const
+
 from lis2mdl.const import (
-    LIS2MDL_CFG_REG_A,
-    LIS2MDL_CFG_REG_B,
-    LIS2MDL_CFG_REG_C,
     LIS2MDL_I2C_ADDR,
-    LIS2MDL_INT_SOURCE_REG,
-    LIS2MDL_OFFSET_X_REG_L,
-    LIS2MDL_OFFSET_Y_REG_L,
-    LIS2MDL_OFFSET_Z_REG_L,
-    LIS2MDL_OUTX_L_REG,
-    LIS2MDL_STATUS_REG,
-    LIS2MDL_TEMP_OFFSET,
-    LIS2MDL_TEMP_OUT_H_REG,
-    LIS2MDL_TEMP_OUT_L_REG,
-    LIS2MDL_TEMP_SENSITIVITY,
-    LIS2MDL_WHO_AM_I,
 )
+
+# Register addresses
+_LIS2MDL_WHO_AM_I = const(0x4F)  # Device identification register
+_LIS2MDL_CFG_REG_A = const(0x60)  # Configuration register A
+_LIS2MDL_CFG_REG_B = const(0x61)  # Configuration register B
+_LIS2MDL_CFG_REG_C = const(0x62)  # Configuration register C
+_LIS2MDL_STATUS_REG = const(0x67)  # Status register
+
+# Output data registers
+_LIS2MDL_OUTX_L_REG = const(0x68)  # X-axis output low byte
+
+# Offset registers
+_LIS2MDL_OFFSET_X_REG_L = const(0x45)  # X-axis offset low byte
+_LIS2MDL_OFFSET_Y_REG_L = const(0x47)  # Y-axis offset low byte
+_LIS2MDL_OFFSET_Z_REG_L = const(0x49)  # Z-axis offset low byte
+
+# Temperature output registers
+_LIS2MDL_TEMP_OUT_L_REG = const(0x6E)  # Temperature output low byte
+_LIS2MDL_TEMP_OUT_H_REG = const(0x6F)  # Temperature output high byte
+
+# Temperature conversion
+_LIS2MDL_TEMP_SENSITIVITY = const(8)  # LSB/°C
+_LIS2MDL_TEMP_OFFSET = const(25)  # °C (not guaranteed by datasheet, empirical default)
+
+# Interrupt control and source registers
+_LIS2MDL_INT_SOURCE_REG = const(0x64)  # Interrupt source register
 
 
 class LIS2MDL(object):
@@ -53,26 +67,26 @@ class LIS2MDL(object):
 
         self._temp_gain = 1.0
         self._temp_offset = 0.0
-        self._temp_base_offset = LIS2MDL_TEMP_OFFSET
+        self._temp_base_offset = _LIS2MDL_TEMP_OFFSET
 
         self._end_measurement()
 
         # Perform a soft reset to ensure the sensor starts in a known state.
-        self._write_reg(LIS2MDL_CFG_REG_A, 0x20)  # SOFT_RST=1 (not 0x10)
+        self._write_reg(_LIS2MDL_CFG_REG_A, 0x20)  # SOFT_RST=1 (not 0x10)
         sleep_ms(10)  # Small delay for reset to complete
 
         # Configure the sensor's operating mode, output data rate, and other settings.
         comp = 1 if temp_comp else 0
         lp = 1 if low_power else 0
         cfg_a = (comp << 7) | (lp << 4) | (odr_bits << 2) | 0b00
-        self._write_reg(LIS2MDL_CFG_REG_A, cfg_a)  # Essential to exit IDLE mode
+        self._write_reg(_LIS2MDL_CFG_REG_A, cfg_a)  # Essential to exit IDLE mode
 
         # Configure low-pass filter and other optional settings.
-        self._write_reg(LIS2MDL_CFG_REG_B, 0x00)  # Default: LPF and offset cancellation off
+        self._write_reg(_LIS2MDL_CFG_REG_B, 0x00)  # Default: LPF and offset cancellation off
 
         # Enable block data update and optionally configure the DRDY pin.
         cfg_c = 0x10 | (0x01 if drdy_enable else 0x00)
-        self._write_reg(LIS2MDL_CFG_REG_C, cfg_c)
+        self._write_reg(_LIS2MDL_CFG_REG_C, cfg_c)
 
     ##
     # --- SET functions ---
@@ -84,18 +98,18 @@ class LIS2MDL(object):
         md = {"continuous": 0b00, "single": 0b01, "idle": 0b11}.get(mode)
         if md is None:
             raise ValueError("invalid mode")
-        reg = self._read_reg(LIS2MDL_CFG_REG_A)
+        reg = self._read_reg(_LIS2MDL_CFG_REG_A)
         reg = (reg & ~0b11) | md
-        self._write_reg(LIS2MDL_CFG_REG_A, reg)
+        self._write_reg(_LIS2MDL_CFG_REG_A, reg)
 
     def set_odr(self, hz: "Lis2mdlOdr") -> None:
         # ODR1..0: 00=10Hz, 01=20Hz, 10=50Hz, 11=100Hz
         odr_bits = {10: 0b00, 20: 0b01, 50: 0b10, 100: 0b11}.get(hz)
         if odr_bits is None:
             raise ValueError("hz must be 10, 20, 50 or 100")
-        reg = self._read_reg(LIS2MDL_CFG_REG_A)
+        reg = self._read_reg(_LIS2MDL_CFG_REG_A)
         reg = (reg & ~(0b11 << 2)) | (odr_bits << 2)
-        self._write_reg(LIS2MDL_CFG_REG_A, reg)
+        self._write_reg(_LIS2MDL_CFG_REG_A, reg)
 
     def set_continuous(self, hz: "Lis2mdlOdr" = 10) -> None:
         self.set_odr(hz)
@@ -118,26 +132,26 @@ class LIS2MDL(object):
 
     def set_low_power(self, enabled: bool) -> None:
         # LP bit (bit4) : 0=High-Res, 1=Low-Power
-        reg = self._read_reg(LIS2MDL_CFG_REG_A)
+        reg = self._read_reg(_LIS2MDL_CFG_REG_A)
         if enabled:
             reg |= 1 << 4
         else:
             reg &= ~(1 << 4)
-        self._write_reg(LIS2MDL_CFG_REG_A, reg)
+        self._write_reg(_LIS2MDL_CFG_REG_A, reg)
 
     # --- Filters / offset cancellation (CFG_REG_B: 0x61) ---
     def set_low_pass(self, enabled: bool) -> None:
         # LPF (bit0)
-        reg = self._read_reg(LIS2MDL_CFG_REG_B)
+        reg = self._read_reg(_LIS2MDL_CFG_REG_B)
         if enabled:
             reg |= 1 << 0
         else:
             reg &= ~(1 << 0)
-        self._write_reg(LIS2MDL_CFG_REG_B, reg)
+        self._write_reg(_LIS2MDL_CFG_REG_B, reg)
 
     def set_offset_cancellation(self, enabled: bool, oneshot: bool = False) -> None:
         # OFF_CANC (bit1), OFF_CANC_ONE_SHOT (bit4)
-        reg = self._read_reg(LIS2MDL_CFG_REG_B)
+        reg = self._read_reg(_LIS2MDL_CFG_REG_B)
         if enabled:
             reg |= 1 << 1
         else:
@@ -146,35 +160,35 @@ class LIS2MDL(object):
             reg |= 1 << 4
         else:
             reg &= ~(1 << 4)
-        self._write_reg(LIS2MDL_CFG_REG_B, reg)
+        self._write_reg(_LIS2MDL_CFG_REG_B, reg)
 
     # --- Interface options / BDU (CFG_REG_C: 0x62) ---
     def set_bdu(self, enable: bool = True) -> None:
         # BDU (bit4)
-        reg = self._read_reg(LIS2MDL_CFG_REG_C)
+        reg = self._read_reg(_LIS2MDL_CFG_REG_C)
         if enable:
             reg |= 1 << 4
         else:
             reg &= ~(1 << 4)
-        self._write_reg(LIS2MDL_CFG_REG_C, reg)
+        self._write_reg(_LIS2MDL_CFG_REG_C, reg)
 
     def set_endianness(self, big_endian: bool) -> None:
         # BLE (bit3)
-        reg = self._read_reg(LIS2MDL_CFG_REG_C)
+        reg = self._read_reg(_LIS2MDL_CFG_REG_C)
         if big_endian:
             reg |= 1 << 3
         else:
             reg &= ~(1 << 3)
-        self._write_reg(LIS2MDL_CFG_REG_C, reg)
+        self._write_reg(_LIS2MDL_CFG_REG_C, reg)
 
     def use_spi_4wire(self, enable: bool) -> None:
         # 4WSPI (bit2)
-        reg = self._read_reg(LIS2MDL_CFG_REG_C)
+        reg = self._read_reg(_LIS2MDL_CFG_REG_C)
         if enable:
             reg |= 1 << 2
         else:
             reg &= ~(1 << 2)
-        self._write_reg(LIS2MDL_CFG_REG_C, reg)
+        self._write_reg(_LIS2MDL_CFG_REG_C, reg)
 
     # --- Compass: heading offset & declination (software) ---
     _heading_offset_deg = 0.0  # user setting: align your physical 0°
@@ -200,9 +214,9 @@ class LIS2MDL(object):
 
     def set_hw_offsets(self, x: int, y: int, z: int) -> None:
         # writes to OFFSET_X/Y/Z_REG_L/H
-        self._write_16(LIS2MDL_OFFSET_X_REG_L, x)
-        self._write_16(LIS2MDL_OFFSET_Y_REG_L, y)
-        self._write_16(LIS2MDL_OFFSET_Z_REG_L, z)
+        self._write_16(_LIS2MDL_OFFSET_X_REG_L, x)
+        self._write_16(_LIS2MDL_OFFSET_Y_REG_L, y)
+        self._write_16(_LIS2MDL_OFFSET_Z_REG_L, z)
 
     ##
     # --- READ functions ---
@@ -234,7 +248,7 @@ class LIS2MDL(object):
 
     def _status(self) -> int:
         """Reads STATUS_REG (0x67)."""
-        return self._read_reg(LIS2MDL_STATUS_REG)
+        return self._read_reg(_LIS2MDL_STATUS_REG)
 
     def data_ready(self) -> bool:
         """True if a new XYZ triplet is ready (Zyxda bit)."""
@@ -242,7 +256,7 @@ class LIS2MDL(object):
 
     def read_int_source(self) -> int:
         """Reads INT_SOURCE_REG (0x64): source of the interrupt."""
-        return self._read_reg(LIS2MDL_INT_SOURCE_REG)
+        return self._read_reg(_LIS2MDL_INT_SOURCE_REG)
 
     def _read_reg(self, reg):
         # Read a byte from a specific register.
@@ -287,7 +301,7 @@ class LIS2MDL(object):
 
     def _read_field(self):
         """Read the output registers as they are, which clears data_ready()."""
-        buf = self.i2c.readfrom_mem(self.address, LIS2MDL_OUTX_L_REG | 0x80, 6)
+        buf = self.i2c.readfrom_mem(self.address, _LIS2MDL_OUTX_L_REG | 0x80, 6)
         x = self._to_int16((buf[1] << 8) | buf[0])
         y = self._to_int16((buf[3] << 8) | buf[2])
         z = self._to_int16((buf[5] << 8) | buf[4])
@@ -298,8 +312,8 @@ class LIS2MDL(object):
     def read_temperature_raw(self) -> int:
         """Reads the raw temperature (LSB), 8 LSB/°C, absolute offset not guaranteed."""
         self._ensure_data()
-        lo = self._read_reg(LIS2MDL_TEMP_OUT_L_REG)
-        hi = self._read_reg(LIS2MDL_TEMP_OUT_H_REG)
+        lo = self._read_reg(_LIS2MDL_TEMP_OUT_L_REG)
+        hi = self._read_reg(_LIS2MDL_TEMP_OUT_H_REG)
         v = (hi << 8) | lo
         return v - 0x10000 if (v & 0x8000) else v
 
@@ -312,7 +326,7 @@ class LIS2MDL(object):
         PR #35912).  Use ``set_temp_offset()`` or ``calibrate_temperature()``
         to calibrate against a reference thermometer.
         """
-        factory = self._temp_base_offset + self.read_temperature_raw() / LIS2MDL_TEMP_SENSITIVITY
+        factory = self._temp_base_offset + self.read_temperature_raw() / _LIS2MDL_TEMP_SENSITIVITY
         return self._temp_gain * factory + self._temp_offset
 
     def set_temp_offset(self, offset_c: float) -> None:
@@ -346,7 +360,7 @@ class LIS2MDL(object):
 
     def device_id(self) -> int:
         """Reads WHO_AM_I (should be 0x40)."""
-        return self._read_reg(LIS2MDL_WHO_AM_I)
+        return self._read_reg(_LIS2MDL_WHO_AM_I)
 
     def _read_16(self, reg_l) -> int:
         """Reads a signed 16-bit value from a _L (LSB) register."""
@@ -357,9 +371,9 @@ class LIS2MDL(object):
 
     def read_hw_offsets(self) -> tuple[int, int, int]:
         """Reads the hardware offsets (OFFSET_* registers)."""
-        ox = self._read_16(LIS2MDL_OFFSET_X_REG_L)
-        oy = self._read_16(LIS2MDL_OFFSET_Y_REG_L)
-        oz = self._read_16(LIS2MDL_OFFSET_Z_REG_L)
+        ox = self._read_16(_LIS2MDL_OFFSET_X_REG_L)
+        oy = self._read_16(_LIS2MDL_OFFSET_Y_REG_L)
+        oz = self._read_16(_LIS2MDL_OFFSET_Z_REG_L)
         return (ox, oy, oz)
 
     def read_calibration(self) -> tuple[float, float, float, float, float, float]:
@@ -688,24 +702,24 @@ class LIS2MDL(object):
 
     def get_mode(self) -> "Lis2mdlMode":
         """Returns the current mode from MD1..0 (CFG_REG_A)."""
-        r = self._read_reg(LIS2MDL_CFG_REG_A)
+        r = self._read_reg(_LIS2MDL_CFG_REG_A)
         md = r & 0b11
         return {0b00: "continuous", 0b01: "single", 0b11: "idle"}.get(md, "idle")
 
     def power_off(self) -> None:
         """Switches to IDLE mode (low power)."""
-        r = self._read_reg(LIS2MDL_CFG_REG_A)
+        r = self._read_reg(_LIS2MDL_CFG_REG_A)
         r = (r & ~0b11) | 0b11  # MD1..0 = 11
-        self._write_reg(LIS2MDL_CFG_REG_A, r)
+        self._write_reg(_LIS2MDL_CFG_REG_A, r)
 
     def power_on(self, mode: "Lis2mdlPowerOnMode" = "continuous") -> None:
         """Power on the sensor: 'continuous' (default) or 'single'."""
         md = {"continuous": 0b00, "single": 0b01}.get(mode)
         if md is None:
             raise ValueError("invalid mode")
-        r = self._read_reg(LIS2MDL_CFG_REG_A)
+        r = self._read_reg(_LIS2MDL_CFG_REG_A)
         r = (r & ~0b11) | md
-        self._write_reg(LIS2MDL_CFG_REG_A, r)
+        self._write_reg(_LIS2MDL_CFG_REG_A, r)
 
     def soft_reset(self, wait_ms: int = 10) -> None:
         """
@@ -713,9 +727,9 @@ class LIS2MDL(object):
         The bit auto-clears; after reset, the sensor returns to default values (idle mode expected).
         """
         self._end_measurement()
-        r = self._read_reg(LIS2MDL_CFG_REG_A)
+        r = self._read_reg(_LIS2MDL_CFG_REG_A)
         r |= 1 << 5  # SOFT_RST
-        self._write_reg(LIS2MDL_CFG_REG_A, r)
+        self._write_reg(_LIS2MDL_CFG_REG_A, r)
         sleep_ms(wait_ms)
 
     def reboot(self, wait_ms: int = 10) -> None:
@@ -723,11 +737,11 @@ class LIS2MDL(object):
         REBOOT (bit6) in CFG_REG_A: reload internal registers.
         The bit auto-clears.
         """
-        r = self._read_reg(LIS2MDL_CFG_REG_A)
+        r = self._read_reg(_LIS2MDL_CFG_REG_A)
         r |= 1 << 6  # REBOOT
-        self._write_reg(LIS2MDL_CFG_REG_A, r)
+        self._write_reg(_LIS2MDL_CFG_REG_A, r)
         sleep_ms(wait_ms)
 
     def is_idle(self) -> bool:
         """True if the sensor is in IDLE mode (MD1..0 == 11)."""
-        return (self._read_reg(LIS2MDL_CFG_REG_A) & 0b11) == 0b11
+        return (self._read_reg(_LIS2MDL_CFG_REG_A) & 0b11) == 0b11
