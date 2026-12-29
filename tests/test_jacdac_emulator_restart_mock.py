@@ -9,7 +9,9 @@ anybody plugs a board. The three faults: a press told before the announce of a r
 given for the reading of a sensor that has just restarted (#986).
 
 Played with lib/jacdac of an older commit, they fail as the docstrings of the scenarios say:
-all six before #984, four at #984 (the two presses pass), the late Sonar Sensor only at #985.
+all six before #984, four at #984 (the two presses pass), the Sonar Sensor at #985 (announced
+late, and here with the same counter too: a reading asked between the restart and the read of
+its announce, which is a matter of timing).
 
 One clock here: while the PC side waits or talks to the emulator, the board script stands
 still (its background task runs). On the bench the two run side by side.
@@ -65,9 +67,12 @@ class HostSerial:
     def __init__(self, rig):
         self.rig = rig
         self.incoming = b""
+        self.latency_ms = 0  # of a line, each way: 10 to 50 ms for a command on the bench
 
     def write(self, data):
+        self.rig.wait(self.latency_ms)
         self.rig.pending.append(data.decode())
+        self.rig.wait(self.latency_ms)
 
     def inWaiting(self):  # noqa: N802  (the name mpremote's transport gives it)
         self.rig.wait(1)
@@ -160,6 +165,32 @@ def test_a_second_restart_that_comes_too_late_is_not_a_verdict(bench, monkeypatc
     monkeypatch.setattr(suite, "SECOND_MS", 600)  # after the second announce: 1, 2, 1
     with pytest.raises(AssertionError, match="scenario not played"):
         suite.test_ring_lit_again_after_a_second_restart_with_the_same_counter_hardware(*bench)
+
+
+SAME_COUNTER = [
+    (suite.test_ring_lit_again_after_a_second_restart_with_the_same_counter_hardware,),
+    (suite.test_servo_set_again_after_a_second_restart_with_the_same_counter_hardware,),
+    (suite.test_sonar_reading_is_never_zero_after_a_restart_hardware, "same counter"),
+]
+
+
+@pytest.mark.parametrize("scenario", SAME_COUNTER, ids=lambda s: s[0].__name__)
+def test_a_slow_serial_link_does_not_spoil_the_second_restart(bench, scenario):
+    # 160 ms for a command and its answer, three times the bench: the counter 1 still comes
+    # twice, because the second restart is sent first and the delay only brings them closer.
+    bench[0]._transport.serial.latency_ms = 80
+    play(scenario[0], bench, *scenario[1:])
+
+
+def test_a_click_that_may_follow_the_second_restart_is_not_a_verdict(bench):
+    bench[0]._transport.serial.latency_ms = 80
+    with pytest.raises(AssertionError, match="scenario not played: the commands took"):
+        suite.test_press_after_a_second_restart_with_the_same_counter_hardware(*bench)
+
+
+def test_the_press_after_a_second_restart_stands_the_latency_of_the_bench(bench):
+    bench[0]._transport.serial.latency_ms = 25
+    play(suite.test_press_after_a_second_restart_with_the_same_counter_hardware, bench)
 
 
 class OlderEmulator:

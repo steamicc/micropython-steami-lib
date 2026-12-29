@@ -98,8 +98,10 @@ is uploaded by mounting a temporary folder at the start of the session and stopp
 The scenarios of restarts announced late, or twice with the same counter, print the numbers
 they judge on lines that start with `RAW`: keep the log of a run. They fail with "scenario
 not played" when the timing did not give the announces they are about, which is not a verdict
-on the library: run them again. `tests/test_jacdac_emulator_restart_mock.py` plays the same
-scenarios on the PC, with no board.
+on the library: run them again. For two restarts the suite sends the second one first, with
+its delay (`after 400 restart <id>`), so a slow serial link brings them closer instead of
+pushing the second past the next announce. `tests/test_jacdac_emulator_restart_mock.py`
+plays the same scenarios on the PC, with no board.
 
 ### Testing another board
 
@@ -142,7 +144,9 @@ design document above; that section is the contract (a change bumps `protocol`).
 `restart <id> <ms>` (protocol 6) sends that first announce `<ms>` later; meanwhile the module
 answers and tells its events. A restart is refused (`ERR restart not visible yet`) until the
 module has announced once since its last start: a second `restart` 400 ms after one is taken,
-and the module then announces the counter 1 twice. The scenarios that need one or the other
+and the module then announces the counter 1 twice. During the delay `state` gives `restarts` 0;
+a `replug` cuts what is left of it (the module announces at once), and an unplugged module
+does not announce when it ends. The scenarios that need one or the other
 ask the emulator first (`need_late_announce()`, `need_second_restart()` in the suite) and
 skip, saying why, on an emulator that lacks it.
 

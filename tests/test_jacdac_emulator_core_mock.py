@@ -528,6 +528,25 @@ def test_restart_can_delay_its_first_announce():
     assert run(emu, "state " + ident, 2100)["restarts"] == 2
 
 
+def test_an_unplug_or_a_replug_during_the_delay_of_a_restart():
+    emu = Emulator()
+    ident = plug(emu, "keycap")
+    emu.due(0)
+    run(emu, "restart %s 500" % ident, 1000)
+    run(emu, "unplug " + ident, 1100)
+    for t in range(1100, 2100):
+        assert emu.due(t) is NOTHING  # unplugged: the delay ends without an announce
+    assert run(emu, "state " + ident, 2100)["restarts"] == 0
+    # Plugged again it announces at once, as after any `replug`: what is left of a delay is cut.
+    run(emu, "replug " + ident, 2100)
+    assert emu.due(2100)[0][3][0] & 0x0F == 1
+    run(emu, "restart %s 500" % ident, 2200)
+    run(emu, "replug " + ident, 2300)
+    assert emu.due(2300)[0][3][0] & 0x0F == 1
+    assert emu.due(2700) is NOTHING  # not a second time at the end of the delay
+    assert emu.due(2823)[0][3][0] & 0x0F == 2
+
+
 def test_restart_without_a_delay_or_with_0_announces_at_once():
     for line in ("restart %s", "restart %s 0"):
         emu = Emulator()

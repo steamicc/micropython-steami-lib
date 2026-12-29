@@ -140,6 +140,13 @@ def plug_or_skip(emu, kind):
         raise
 
 
+def settle(plugged_at):
+    """Wait until 1 s after a `plug`: the module has announced twice."""
+    wait = plugged_at + 1.0 - time.monotonic()
+    if wait > 0:
+        time.sleep(wait)
+
+
 def restart_after_settling(emu, device_id, plugged_at, late_ms=None):
     """Restart a module at least 1 s after its `plug` (two announces).
 
@@ -147,9 +154,7 @@ def restart_after_settling(emu, device_id, plugged_at, late_ms=None):
     restart counter above 1 (once, since protocol 6); one retry covers a slow start.
     `late_ms`: the first announce of the restart leaves that many ms later.
     """
-    wait = plugged_at + 1.0 - time.monotonic()
-    if wait > 0:
-        time.sleep(wait)
+    settle(plugged_at)
     try:
         emu.restart(device_id, late_ms)
     except EmulatorError:
@@ -834,6 +839,8 @@ ANGLE_45 = "00002d00"
 LATE_MS = 500  # between a restart and its first announce
 READ_LATE_MS = 1000  # the same for a sensor read every 100 ms: four readings are asked first
 SECOND_MS = 400  # between two restarts: before the second announce of the first, at 523 ms
+CLICK_MS = 50  # between a restart and a click asked right after it
+CLICK_LASTS_MS = 50  # between the press and the release of a click
 LOGGED = 200  # announces kept for each device by the board script
 
 # First lines of a board script that needs the announces as the library read them.
@@ -901,9 +908,15 @@ def need_second_restart(emu):
 
 
 def restart_twice(emu, device_id, plugged_at):
-    """Restart a module, and again SECOND_MS later: it announces the counter 1 twice."""
-    restart_after_settling(emu, device_id, plugged_at)
-    emu.after(SECOND_MS, f"restart {device_id}")  # at once: it must come before 523 ms
+    """Restart a module, and again SECOND_MS later: it announces the counter 1 twice.
+
+    The second restart is sent first, with its delay: the time the serial link takes for the
+    next command then brings the two restarts closer, where it would push the second one
+    past the announce of the counter 2, 523 ms after the first.
+    """
+    settle(plugged_at)
+    emu.after(SECOND_MS, f"restart {device_id}")
+    emu.restart(device_id)
 
 
 def twice_the_same(counters):
@@ -963,8 +976,8 @@ def test_press_before_the_announce_of_a_restart_counts_hardware(emu, bridge):
 
 
 def test_press_after_a_second_restart_with_the_same_counter_hardware(emu, bridge):
-    """A click is heard, the button restarts, tells a click, restarts again SECOND_MS after
-    the first restart and announces the counter 1 a second time, then tells another click,
+    """A click is heard, the button restarts, tells a click, restarts again SECOND_MS at most
+    after the first restart and announces the counter 1 a second time, then tells another click,
     whose events count from 1 again. Expected: 2 presses since the first restart.
 
     Failed on the library before micropython-steami-lib#984 (v0.93.13), with 1 press: it did
@@ -975,6 +988,7 @@ def test_press_after_a_second_restart_with_the_same_counter_hardware(emu, bridge
     need_second_restart(emu)
     key = emu.plug("keycap")
     plugged_at = time.monotonic()
+    seen = {}
     script = SPY + (
         "from time import sleep_ms\n"
         "from jacdac import KeycapButton\n"
@@ -988,10 +1002,13 @@ def test_press_after_a_second_restart_with_the_same_counter_hardware(emu, bridge
         "result = {'before': before, 'presses': button.get_presses(), 'announces': announces()}\n"
     )
 
-    def restart():
+    def restart():  # sent from the last action to the first, as in restart_twice()
+        settle(plugged_at)
+        emu.after(SECOND_MS + 350, f"click {key}")
+        began = time.monotonic()
         restart_twice(emu, key, plugged_at)
-        emu.after(100, f"click {key}")
-        emu.after(750, f"click {key}")
+        emu.after(CLICK_MS, f"click {key}")
+        seen["took_ms"] = round((time.monotonic() - began) * 1000)
 
     result, _ = run(bridge, script, {"click": lambda: emu.click(key), "restart": restart})
     counters, replaced = result["announces"][key]
@@ -1001,8 +1018,13 @@ def test_press_after_a_second_restart_with_the_same_counter_hardware(emu, bridge
         presses=result["presses"],
         counters=counters,
         replaced=replaced,
+        commands_took_ms=seen["took_ms"],
     )
     assert twice_the_same(counters) == 1, f"scenario not played: counters read {counters}"
+    assert seen["took_ms"] + CLICK_MS + CLICK_LASTS_MS < SECOND_MS, (
+        f"scenario not played: the commands took {seen['took_ms']} ms, the first click may "
+        "have come after the second restart"
+    )
     assert result["before"] == 1
     assert result["presses"] == 2
 
