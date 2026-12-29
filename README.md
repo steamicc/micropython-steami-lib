@@ -62,6 +62,15 @@ Limits:
 * `im34dt05` needs `_im34dt05`, a C module of the STeaMi firmware.
 * `steami`, `steami_config`, `daplink_bridge` and `daplink_flash` are made for the STeaMi.
 
+## Completion in VS Code
+
+The typing stubs of these modules are on PyPI. In the Python environment of a program, they
+give VS Code (Pylance) and pyright the completion and the checks of types:
+
+```bash
+pip install micropython-steami-stubs
+```
+
 ## Quick start
 
 Run a driver example on your STeaMi board without installing anything permanently.

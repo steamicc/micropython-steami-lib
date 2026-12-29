@@ -134,7 +134,7 @@ api: ## Describe the public API as JSON for the online editor (VERSION=vX.Y.Z)
 		--out $(BUILD_DIR)/api/steami-api-$(or $(VERSION),dev).json --version $(or $(VERSION),dev)
 
 .PHONY: stubs
-stubs: ## Build the typing stubs of lib/ as the wheel micropython-steami-stubs, without publishing it (VERSION=vX.Y.Z)
+stubs: ## Build the typing stubs of lib/ as the wheel micropython-steami-stubs, that a release publishes on PyPI (VERSION=vX.Y.Z)
 	$(PYTHON) scripts/build_stubs.py --out $(BUILD_DIR)/stubs $(if $(VERSION),--version $(VERSION))
 	$(PYTHON) -m pip wheel --no-deps --wheel-dir $(BUILD_DIR)/stubs/dist $(BUILD_DIR)/stubs
 

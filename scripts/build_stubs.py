@@ -5,7 +5,7 @@ Usage: python3 scripts/build_stubs.py [--out .build/stubs] [--version 0.95.0]
 Writes the source tree of the package micropython-steami-stubs: one .pyi for each
 module that a program can import on the board, with the signatures, the types and
 the docstrings of lib/, and the pyproject.toml of the package. `make stubs`
-then builds the wheel. Nothing is published.
+then builds the wheel, which release.yml publishes on PyPI.
 
 stubgen (mypy) reads the sources and writes the stubs. What it cannot know is
 added after:
