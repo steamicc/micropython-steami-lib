@@ -48,6 +48,7 @@ _SLOTS = const(9)  # then the payload of each command, None when not written
 # in choose(), which reads the last copy 220 ms after the first. 400 ms leaves 280 ms
 # to read it, for a program that holds the board meanwhile (a screen, a long call).
 _COPIES_MS = const(400)
+_SENT_MS = const(200)  # after an event, none of its copies is still to be sent
 
 # sys.platform -> name of the port. Any other platform gets the port of the STeaMi,
 # which also runs in the simulator of the editor ("webassembly").
@@ -126,6 +127,7 @@ class Bus:
         self._holders = {}  # (module class, number) -> id of the device kept for its objects
         self._busy = False
         self._checked = ticks_ms()  # last look for devices gone
+        self._read = self._checked  # what was sent before has been handled
         self._kept = {}  # (device id, service index, register) -> (ticks_ms, reply)
         self._ended = ticks_us() - _APART_US  # end of the last frame sent
         # What a module that restarts gets again, by itself and in the order written:
@@ -409,7 +411,7 @@ class Bus:
         while n := self._port.poll(self._buf):
             for packet in iter_packets(self._buf, 0, n):
                 self._packet(*packet)
-        n = ticks_ms()
+        self._read = n = ticks_ms()
         if ticks_diff(n, self._checked) >= _CHECK_MS:  # after reading: fresh announces
             self._checked = n
             self._forget(n)
@@ -429,6 +431,11 @@ class Bus:
         elif command & 0x8000:
             key = (device_id, service_index)
             last = self._counters.get(key)
+            if last and ticks_diff(self._read, last[1]) > _SENT_MS:
+                # Sent since the read before, too late for a copy: new, whatever its
+                # counter. A module that restarted counts from 1 again before its
+                # announce (issue #973).
+                last = None
             if last and last[0] < 0x8000:
                 # Counted from 1 again since a restart, or kept by a release(): any
                 # event is new, but the late copies of the last one heard (same counter,

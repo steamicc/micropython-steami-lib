@@ -761,6 +761,47 @@ def test_same_event_long_after_the_last_one_is_new_at_the_announce_mock(bus, lin
     assert seen == [0x01, 0x01]
 
 
+@pytest.mark.parametrize("before", [1, 2, 5, 64, 65, 127])
+def test_event_between_a_restart_and_its_announce_is_counted_mock(bus, line, clock, before):
+    # Issue #973: counted from 1 again, the event looked older than the last one heard.
+    fake = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263], restarts=5)
+    _plugged(bus, line, fake)
+    fake.counter = before - 1
+    seen, _ = _down_heard(bus, line, fake)
+    clock.advance(150_000)
+    bus.poll()
+    clock.advance(150_000)
+    _restarted(fake)
+    down = fake.event(1, 0x01)
+    for wait_ms in (0, 20, 100):  # its three copies
+        clock.advance(wait_ms * 1000)
+        line.inject(down)
+        bus.poll()
+    assert seen == [0x01, 0x01]
+    line.inject(fake.announce())
+    line.inject(fake.event(1, 0x02))
+    bus.poll()
+    assert seen == [0x01, 0x01, 0x02]
+
+
+@pytest.mark.parametrize("held_ms", [300, 5000])
+def test_copies_read_late_by_a_program_that_holds_the_board_mock(bus, line, clock, held_ms):
+    # Two events 60 ms apart, then a long call: the last copies, the older event first,
+    # wait in the UART. The time they are read tells nothing, the read before them does.
+    fake = FakeJacdacDevice("5bed83affb0c5dae", [0x1473A263])
+    _plugged(bus, line, fake)
+    seen, down = _down_heard(bus, line, fake)
+    clock.advance(60_000)
+    up = fake.event(1, 0x02)
+    line.inject(up)
+    bus.poll()
+    line.inject(down)
+    line.inject(up)
+    clock.advance(held_ms * 1000)
+    bus.poll()
+    assert seen == [0x01, 0x02]
+
+
 def test_two_restarts_in_a_row_still_drop_the_late_copy_mock(bus, line, clock):
     # Review: each restart wrapped the counter once more, and a second restart with no
     # event in between let the late copy through.
