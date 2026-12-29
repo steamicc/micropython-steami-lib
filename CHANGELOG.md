@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.93.23](https://github.com/steamicc/micropython-steami-lib/compare/v0.93.22...v0.93.23) (2026-12-29)
+
+### Bug Fixes
+
+* **vl53l1x:** Let the previous measure end before new settings. ([#1039](https://github.com/steamicc/micropython-steami-lib/issues/1039)) ([6bfa58f](https://github.com/steamicc/micropython-steami-lib/commit/6bfa58fce6b23e5295ed2bcc09aff23736a7b440))
+
 ## [0.93.22](https://github.com/steamicc/micropython-steami-lib/compare/v0.93.21...v0.93.22) (2026-12-29)
 
 ### Bug Fixes
