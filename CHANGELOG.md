@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.93.16](https://github.com/steamicc/micropython-steami-lib/compare/v0.93.15...v0.93.16) (2026-12-29)
+
+### Bug Fixes
+
+* **daplink_bridge:** Wait longer for the DAPLink chip in the examples. ([#994](https://github.com/steamicc/micropython-steami-lib/issues/994)) ([29b905b](https://github.com/steamicc/micropython-steami-lib/commit/29b905b628bea422aa3861a4c03383b41692a027))
+
 ## [0.93.15](https://github.com/steamicc/micropython-steami-lib/compare/v0.93.14...v0.93.15) (2026-12-29)
 
 ### Bug Fixes
