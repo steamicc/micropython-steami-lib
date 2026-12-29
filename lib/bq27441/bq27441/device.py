@@ -456,12 +456,16 @@ class BQ27441(object):
         if self.execute_control_word(BQ27441_CONTROL_SET_CFGUPDATE):
             start_ms = self.get_time_ms()
             timeout = False
-            while not (self.flags() & BQ27441_FLAG_CFGUPMODE):
-                sleep_ms(1)
-                elapsed_ms = self.get_time_ms() - start_ms
-                if elapsed_ms > BQ27441_I2C_TIMEOUT:
-                    timeout = True
-                    break
+            try:
+                while not (self.flags() & BQ27441_FLAG_CFGUPMODE):
+                    sleep_ms(1)
+                    elapsed_ms = self.get_time_ms() - start_ms
+                    if elapsed_ms > BQ27441_I2C_TIMEOUT:
+                        timeout = True
+                        break
+            except OSError:
+                self.exit_config()
+                raise
 
             if not timeout:
                 # A user session only exists once the gauge is in CFGUPDATE
@@ -649,22 +653,22 @@ class BQ27441(object):
         if not self._user_config_control and not self.enter_config(False):
             return 0
 
-        if not self.block_data_control():  # enable block data memory control
-            return False  # Return false if enable fails
-        if not self.block_data_class(class_id):
-            return False
+        try:
+            if not self.block_data_control():  # enable block data memory control
+                return False  # Return false if enable fails
+            if not self.block_data_class(class_id):
+                return False
 
-        self.block_data_offset(offset // 32)  # Write 32-bit block offset (usually 0)
+            self.block_data_offset(offset // 32)  # Write 32-bit block offset (usually 0)
 
-        self.compute_block_checksum()  # Compute checksum going in
-        self.block_data_checksum()
+            self.compute_block_checksum()  # Compute checksum going in
+            self.block_data_checksum()
 
-        ret_data = self.read_block_data(offset % 32)  # Read from offset (limit to 0 - 31)
-
-        if not self._user_config_control:
-            self.exit_config()
-
-        return ret_data
+            return self.read_block_data(offset % 32)  # Read from offset (limit to 0 - 31)
+        finally:
+            # Also after an error: the gauge must not stay in CONFIG UPDATE
+            if not self._user_config_control:
+                self.exit_config()
 
     # Write a specified number of bytes to extended data specifying a
     # class ID, position offset.
@@ -679,28 +683,30 @@ class BQ27441(object):
         if not self._user_config_control and not self.enter_config(False):
             return False
 
-        if not self.block_data_control():  # enable block data memory control
-            return False  # Return false if enable fails
+        try:
+            if not self.block_data_control():  # enable block data memory control
+                return False  # Return false if enable fails
 
-        if not self.block_data_class(class_id):
-            return False
+            if not self.block_data_class(class_id):
+                return False
 
-        self.block_data_offset(offset // 32)  # Write 32-bit block offset (usually 0)
-        self.compute_block_checksum()  # Compute checksum going in
-        self.block_data_checksum()
+            self.block_data_offset(offset // 32)  # Write 32-bit block offset (usually 0)
+            self.compute_block_checksum()  # Compute checksum going in
+            self.block_data_checksum()
 
-        # Write data bytes:
-        for i in range(length):
-            # Write to offset, mod 32 if offset is greater than 32
-            # block_data_offset above sets the 32-bit block
-            self.write_block_data((offset % 32) + i, data[i])
+            # Write data bytes:
+            for i in range(length):
+                # Write to offset, mod 32 if offset is greater than 32
+                # block_data_offset above sets the 32-bit block
+                self.write_block_data((offset % 32) + i, data[i])
 
-        # Write new checksum using block_data_checksum (0x60)
-        new_csum = self.compute_block_checksum()  # Compute the new checksum
-        self.write_block_checksum(new_csum)
-
-        if not self._user_config_control:
-            self.exit_config()
+            # Write new checksum using block_data_checksum (0x60)
+            new_csum = self.compute_block_checksum()  # Compute the new checksum
+            self.write_block_checksum(new_csum)
+        finally:
+            # Also after an error: the gauge must not stay in CONFIG UPDATE
+            if not self._user_config_control:
+                self.exit_config()
 
         return True
 
