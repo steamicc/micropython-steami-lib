@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.96.1](https://github.com/steamicc/micropython-steami-lib/compare/v0.96.0...v0.96.1) (2026-12-29)
+
+### Bug Fixes
+
+* **tooling:** Describe bluetooth and aioble in the typing stubs. ([#1057](https://github.com/steamicc/micropython-steami-lib/issues/1057)) ([2103de0](https://github.com/steamicc/micropython-steami-lib/commit/2103de0d15383757b2c85bc5dde81913da2eeca4)), closes [#1056](https://github.com/steamicc/micropython-steami-lib/issues/1056)
+
 # [0.96.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.95.1...v0.96.0) (2026-12-29)
 
 ### Features
