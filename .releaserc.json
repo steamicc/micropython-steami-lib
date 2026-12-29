@@ -24,11 +24,11 @@
       "changelogTitle": "# Changelog\n\nAll notable changes to this project will be documented in this file.\nSee [Conventional Commits](https://conventionalcommits.org) for commit guidelines."
     }],
     ["@semantic-release/exec", {
-      "prepareCmd": "sed -i 's/^version = \".*\"/version = \"${nextRelease.version}\"/' pyproject.toml",
+      "prepareCmd": "python3 scripts/set_version.py ${nextRelease.version}",
       "publishCmd": "test -n \"$GITHUB_OUTPUT\" && echo 'new-release-published=true' >>\"$GITHUB_OUTPUT\" && echo 'new-release-version=${nextRelease.version}' >>\"$GITHUB_OUTPUT\" || true"
     }],
     ["@semantic-release/git", {
-      "assets": ["CHANGELOG.md", "pyproject.toml"],
+      "assets": ["CHANGELOG.md", "pyproject.toml", "lib/*/manifest.py"],
       "message": "chore(release): v${nextRelease.version}. [skip ci]\n\n${nextRelease.notes}"
     }],
     ["@semantic-release/github", {
