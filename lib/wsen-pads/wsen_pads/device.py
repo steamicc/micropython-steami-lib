@@ -158,9 +158,7 @@ class WSEN_PADS(object):
         """Raise an exception if the device ID does not match."""
         device_id = self.device_id()
         if device_id != WSEN_PADS_DEVICE_ID:
-            raise WSENPADSInvalidDevice(
-                "Invalid WSEN-PADS device ID: 0x{:02X}".format(device_id)
-            )
+            raise WSENPADSInvalidDevice("Invalid WSEN-PADS device ID: 0x{:02X}".format(device_id))
 
     def _configure_default(self):
         """
@@ -502,7 +500,9 @@ class WSEN_PADS(object):
         self._temp_gain = 1.0
         self._temp_offset = float(offset_c)
 
-    def calibrate_temperature(self, ref_low: float, measured_low: float, ref_high: float, measured_high: float) -> None:
+    def calibrate_temperature(
+        self, ref_low: float, measured_low: float, ref_high: float, measured_high: float
+    ) -> None:
         """Two-point calibration from reference measurements.
 
         Computes gain and offset so that the sensor reading is adjusted

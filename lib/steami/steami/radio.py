@@ -267,7 +267,9 @@ class Radio(Handle):
     # Sending
     # --------------------------------------------------
 
-    def advertise(self, name: str | None = None, value: float | str | None = None, size: "RadioValueSize" = 2) -> None:
+    def advertise(
+        self, name: str | None = None, value: float | str | None = None, size: "RadioValueSize" = 2
+    ) -> None:
         """Advertise name (default name()) and value, until stop_advertising().
 
         value: an int (size=2: int16, -32768 to 32767; size=1: int8, -128
@@ -841,11 +843,7 @@ class Radio(Handle):
             return
         name, payload = _fields(adv)
         if self._sniffing:
-            if (
-                payload is not None
-                and len(payload) >= _MSG_MIN
-                and payload[0] == radio_msg.MARKER
-            ):
+            if payload is not None and len(payload) >= _MSG_MIN and payload[0] == radio_msg.MARKER:
                 if len(self._frames) >= _FRAME_QUEUE:
                     del self._frames[0]
                 self._frames.append((payload, rssi))

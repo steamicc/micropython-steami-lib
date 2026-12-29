@@ -204,8 +204,10 @@ class VL53L1X(object):
             raise OSError("VL53L1X not found: wrong model ID, check wiring")
         # Write default configuration
         self.i2c.writeto_mem(
-            self.address, _REG_DEFAULT_CONFIG_START,
-            VL53L1X_DEFAULT_CONFIGURATION, addrsize=16,
+            self.address,
+            _REG_DEFAULT_CONFIG_START,
+            VL53L1X_DEFAULT_CONFIGURATION,
+            addrsize=16,
         )
         # Adjust timing; assumes MM1 and MM2 are disabled
         self._write_reg16(
@@ -291,13 +293,18 @@ class VL53L1X(object):
         self._write_reg(_REG_PHASECAL_TIMEOUT, setup[0])
         self._write_reg(_REG_VALID_PHASE_HIGH, setup[3])
         for reg, data in (
-            (_REG_RANGE_TIMEOUT_A,
-             _TIMEOUTS[i:i + 2] + setup[1:2] + _TIMEOUTS[i + 2:i + 4] + setup[2:3]),
+            (
+                _REG_RANGE_TIMEOUT_A,
+                _TIMEOUTS[i : i + 2] + setup[1:2] + _TIMEOUTS[i + 2 : i + 4] + setup[2:3],
+            ),
             (_REG_SD_CONFIG_WOI, setup[4:]),
             # VL53L1X_SetInterMeasurementInMs(): the clock of the period, + 7.5 %
-            (_REG_INTERMEASUREMENT_PERIOD,
-             ((self._read_reg16(_REG_OSC_CALIBRATE_VAL) & 0x3FF) * period_ms * 43 // 40)
-             .to_bytes(4, "big")),
+            (
+                _REG_INTERMEASUREMENT_PERIOD,
+                (
+                    (self._read_reg16(_REG_OSC_CALIBRATE_VAL) & 0x3FF) * period_ms * 43 // 40
+                ).to_bytes(4, "big"),
+            ),
         ):
             self.i2c.writeto_mem(self.address, reg, data, addrsize=16)
         self._clear_interrupt()  # a measure made with the previous settings
@@ -307,7 +314,9 @@ class VL53L1X(object):
     def data_ready(self) -> bool:
         polarity = self._read_reg(_REG_GPIO_HV_MUX_CTRL) & _GPIO_HV_MUX_CTRL_POLARITY
         ready_val = 1 if polarity == 0 else 0
-        return (self._read_reg(_REG_GPIO_TIO_HV_STATUS) & _GPIO_TIO_HV_STATUS_DATA_READY) == ready_val
+        return (
+            self._read_reg(_REG_GPIO_TIO_HV_STATUS) & _GPIO_TIO_HV_STATUS_DATA_READY
+        ) == ready_val
 
     def _clear_interrupt(self):
         self._write_reg(_REG_SYSTEM_INTERRUPT_CLEAR, _INTERRUPT_CLEAR)
@@ -330,7 +339,10 @@ class VL53L1X(object):
         self._range_status = 255
         self._ensure_data()
         data = self.i2c.readfrom_mem(
-            self.address, _REG_RESULT_RANGE_STATUS, _RESULT_BLOCK_SIZE, addrsize=16,
+            self.address,
+            _REG_RESULT_RANGE_STATUS,
+            _RESULT_BLOCK_SIZE,
+            addrsize=16,
         )
         raw = data[0] & 0x1F  # range status: bits 4:0 of the first byte
         if raw < 24:

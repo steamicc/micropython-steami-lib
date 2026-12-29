@@ -40,7 +40,8 @@
     }
   },
   "lint-staged": {
-    "*.py": "ruff check"
+    "*.py": "ruff check",
+    "*.{py,pyi,md}": "ruff format --check --force-exclude"
   },
   "overrides": {
     "picomatch": "^4.0.4",

@@ -83,7 +83,7 @@ while True:
     sleep_ms(20)
 
     if wake_button is None:
-        intf = mcp.get_intf()      # which pins triggered
+        intf = mcp.get_intf()  # which pins triggered
         intcap = mcp.get_intcap()  # latched GPIO state at interrupt time
 
         for pin_number, name in BUTTONS.items():

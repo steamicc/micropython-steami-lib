@@ -45,7 +45,14 @@ class MCP23009ActiveLowPin:
     IRQ_FALLING = MCP23009Pin.IRQ_FALLING
     IRQ_RISING = MCP23009Pin.IRQ_RISING
 
-    def __init__(self, mcp: "MCP23009E", pin_number: int, mode: "Mcp23009PinMode | None" = None, pull: "Mcp23009PinPull" = -1, value: int | None = None) -> None:
+    def __init__(
+        self,
+        mcp: "MCP23009E",
+        pin_number: int,
+        mode: "Mcp23009PinMode | None" = None,
+        pull: "Mcp23009PinPull" = -1,
+        value: int | None = None,
+    ) -> None:
         """
         Initialise une pin active-low
 
@@ -70,7 +77,9 @@ class MCP23009ActiveLowPin:
             # Par défaut, éteindre (GPIO HIGH)
             self._pin.value(1)
 
-    def init(self, mode: "Mcp23009PinMode" = -1, pull: "Mcp23009PinPull" = -1, value: int | None = None) -> None:
+    def init(
+        self, mode: "Mcp23009PinMode" = -1, pull: "Mcp23009PinPull" = -1, value: int | None = None
+    ) -> None:
         """
         (Re)configure la pin
 
@@ -123,7 +132,12 @@ class MCP23009ActiveLowPin:
         """Inverse l'état de la pin"""
         self._pin.toggle()
 
-    def irq(self, handler: "Mcp23009ActiveLowPinCallback | None" = None, trigger: "Mcp23009PinTrigger" = IRQ_FALLING | IRQ_RISING, hard: bool = False) -> "MCP23009ActiveLowPin":
+    def irq(
+        self,
+        handler: "Mcp23009ActiveLowPinCallback | None" = None,
+        trigger: "Mcp23009PinTrigger" = IRQ_FALLING | IRQ_RISING,
+        hard: bool = False,
+    ) -> "MCP23009ActiveLowPin":
         """
         Configure une interruption sur la pin
 
@@ -160,6 +174,7 @@ class MCP23009ActiveLowPin:
         if handler is None:
             wrapper = None
         else:
+
             def wrapper(pin):
                 # Le handler reçoit cette instance (active-low)
                 # avec la valeur logique déjà inversée

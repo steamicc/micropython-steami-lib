@@ -86,47 +86,47 @@ from bq27441.device import SocMeasureType, SohMeasureType, TempMeasureType
 #### Current
 
 ```python
-bq.current(CurrentMeasureType.AVG)    # Average current (default)
-bq.current(CurrentMeasureType.STBY)   # Standby current
-bq.current(CurrentMeasureType.MAX)    # Max current
+bq.current(CurrentMeasureType.AVG)  # Average current (default)
+bq.current(CurrentMeasureType.STBY)  # Standby current
+bq.current(CurrentMeasureType.MAX)  # Max current
 ```
 
 #### Capacity
 
 ```python
-bq.capacity(CapacityMeasureType.REMAIN)      # Remaining (default)
-bq.capacity(CapacityMeasureType.FULL)         # Full charge
-bq.capacity(CapacityMeasureType.AVAIL)        # Available
-bq.capacity(CapacityMeasureType.AVAIL_FULL)   # Full available
-bq.capacity(CapacityMeasureType.REMAIN_F)     # Remaining filtered
-bq.capacity(CapacityMeasureType.REMAIN_UF)    # Remaining unfiltered
-bq.capacity(CapacityMeasureType.FULL_F)       # Full filtered
-bq.capacity(CapacityMeasureType.FULL_UF)      # Full unfiltered
-bq.capacity(CapacityMeasureType.DESIGN)       # Design capacity
+bq.capacity(CapacityMeasureType.REMAIN)  # Remaining (default)
+bq.capacity(CapacityMeasureType.FULL)  # Full charge
+bq.capacity(CapacityMeasureType.AVAIL)  # Available
+bq.capacity(CapacityMeasureType.AVAIL_FULL)  # Full available
+bq.capacity(CapacityMeasureType.REMAIN_F)  # Remaining filtered
+bq.capacity(CapacityMeasureType.REMAIN_UF)  # Remaining unfiltered
+bq.capacity(CapacityMeasureType.FULL_F)  # Full filtered
+bq.capacity(CapacityMeasureType.FULL_UF)  # Full unfiltered
+bq.capacity(CapacityMeasureType.DESIGN)  # Design capacity
 ```
 
 #### State of Charge
 
 ```python
-bq.soc(SocMeasureType.FILTERED)     # Filtered SoC (default)
-bq.soc(SocMeasureType.UNFILTERED)   # Unfiltered SoC
+bq.soc(SocMeasureType.FILTERED)  # Filtered SoC (default)
+bq.soc(SocMeasureType.UNFILTERED)  # Unfiltered SoC
 ```
 
 #### State of Health
 
 ```python
-bq.soh(SohMeasureType.PERCENT)    # Health percentage (default)
-bq.soh(SohMeasureType.SOH_STAT)   # Health status bits
+bq.soh(SohMeasureType.PERCENT)  # Health percentage (default)
+bq.soh(SohMeasureType.SOH_STAT)  # Health status bits
 ```
 
 #### Temperature
 
 ```python
-bq.temperature()                                # Battery temperature in °C (default)
-bq.temperature(TempMeasureType.INTERNAL_TEMP)   # Internal IC temperature in °C
+bq.temperature()  # Battery temperature in °C (default)
+bq.temperature(TempMeasureType.INTERNAL_TEMP)  # Internal IC temperature in °C
 
-bq.temperature_k()                              # Battery temperature in Kelvin
-bq.temperature_dk()                             # Battery temperature in decikelvin (raw)
+bq.temperature_k()  # Battery temperature in Kelvin
+bq.temperature_dk()  # Battery temperature in decikelvin (raw)
 ```
 
 ### Configuration
@@ -152,10 +152,10 @@ from bq27441.device import GpoutFunctionType
 
 # Configure GPOUT function
 bq.set_gpout_function(GpoutFunctionType.SOC_INT)  # SoC change interrupt
-bq.set_gpout_function(GpoutFunctionType.BAT_LOW)   # Battery low alert
+bq.set_gpout_function(GpoutFunctionType.BAT_LOW)  # Battery low alert
 
 # GPOUT polarity
-bq.gpout_polarity()                  # Read current polarity
+bq.gpout_polarity()  # Read current polarity
 bq.set_gpout_polarity(active_high=True)
 
 # GPOUT pin direction
@@ -173,9 +173,9 @@ bq.socf_set_threshold()
 bq.socf_clear_threshold()
 
 # SoC flags and delta
-bq.soc_flag()                        # SoC1 threshold crossed
-bq.socf_flag()                       # SoCF threshold crossed
-bq.soci_delta()                      # SoC interrupt delta
+bq.soc_flag()  # SoC1 threshold crossed
+bq.socf_flag()  # SoCF threshold crossed
+bq.soci_delta()  # SoC interrupt delta
 bq.set_soci_delta(delta=1)
 
 # Pulse GPOUT

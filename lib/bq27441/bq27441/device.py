@@ -214,8 +214,8 @@ class BQ27441(object):
         self.power_on()
 
     def configure_gpout_input(self) -> None:
-            if self.gpout_pin:
-                self.gpout = Pin(self.gpout_pin, mode=Pin.IN, pull=Pin.PULL_UP)
+        if self.gpout_pin:
+            self.gpout = Pin(self.gpout_pin, mode=Pin.IN, pull=Pin.PULL_UP)
 
     def configure_gpout_output(self) -> None:
         if self.gpout_pin:
@@ -380,13 +380,19 @@ class BQ27441(object):
         else:
             raise ValueError("Unsupported TempMeasureType: {!r}".format(temp_measure_type))
 
-    def temperature(self, temp_measure_type: "Bq27441TemperatureType" = TempMeasureType.BATTERY) -> float:
+    def temperature(
+        self, temp_measure_type: "Bq27441TemperatureType" = TempMeasureType.BATTERY
+    ) -> float:
         return self._read_temperature_dk(temp_measure_type) / 10.0 - 273.15
 
-    def temperature_k(self, temp_measure_type: "Bq27441TemperatureType" = TempMeasureType.BATTERY) -> float:
+    def temperature_k(
+        self, temp_measure_type: "Bq27441TemperatureType" = TempMeasureType.BATTERY
+    ) -> float:
         return self._read_temperature_dk(temp_measure_type) / 10.0
 
-    def temperature_dk(self, temp_measure_type: "Bq27441TemperatureType" = TempMeasureType.BATTERY) -> int:
+    def temperature_dk(
+        self, temp_measure_type: "Bq27441TemperatureType" = TempMeasureType.BATTERY
+    ) -> int:
         return self._read_temperature_dk(temp_measure_type)
 
     # GPOUT Control Functions
@@ -729,7 +735,13 @@ class BQ27441(object):
     # Write a specified number of bytes to extended data specifying a
     # class ID, position offset.
 
-    def write_extended_data(self, class_id: int, offset: int, data: list[int] | tuple[int, ...] | bytes | bytearray, length: int) -> bool:
+    def write_extended_data(
+        self,
+        class_id: int,
+        offset: int,
+        data: list[int] | tuple[int, ...] | bytes | bytearray,
+        length: int,
+    ) -> bool:
         # The write must fit in one 32-byte BlockData window: past it, a
         # byte would land in BlockDataCheckSum (0x60).
         if length > 32 or (offset % 32) + length > 32:

@@ -59,7 +59,9 @@ def db_spl_from_dbfs(dbfs: float, volume: int, offset: float = 0) -> float:
     """
     if volume == 0:
         return NAN
-    return dbfs - 20 * math.log10(2 * volume) - _SENSITIVITY_DBFS + _SENSITIVITY_REF_DB_SPL + offset
+    return (
+        dbfs - 20 * math.log10(2 * volume) - _SENSITIVITY_DBFS + _SENSITIVITY_REF_DB_SPL + offset
+    )
 
 
 def _collect_on_memory_error(fn, *args):
@@ -81,7 +83,9 @@ def _collect_on_memory_error(fn, *args):
 
 if hasattr(_m, "dominant"):
 
-    def compute_dominant_frequency(buf: "array[int] | memoryview", fs: float = SAMPLE_RATE) -> float:
+    def compute_dominant_frequency(
+        buf: "array[int] | memoryview", fs: float = SAMPLE_RATE
+    ) -> float:
         """Frequency of the strongest component of buf (array('h'), FFT).
 
         The 4 KB work array goes on the C stack. Only a call made with too

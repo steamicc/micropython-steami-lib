@@ -1,7 +1,7 @@
 from micropython import const
 
 # I2C addresses
-BME280_I2C_ADDR_LOW = const(0x76)   # SDO → GND
+BME280_I2C_ADDR_LOW = const(0x76)  # SDO → GND
 BME280_I2C_ADDR_HIGH = const(0x77)  # SDO → VDDIO
 BME280_I2C_DEFAULT_ADDR = const(0x76)
 

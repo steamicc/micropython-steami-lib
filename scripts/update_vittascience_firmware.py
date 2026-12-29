@@ -55,12 +55,8 @@ REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 BRANCH_NAME_RE = re.compile(r"^[A-Za-z0-9_./-]+$")
 BOT_BRANCH_RE = re.compile("^" + re.escape(BRANCH_PREFIX) + r"([0-9]+)-([0-9]+)-([0-9]+)$")
 
-VERSION_CONST_RE = re.compile(
-    r'(const\s+STEAMI_FIRMWARE_VERSION\s*=\s*)(["\'])([^"\']+)\2(;)'
-)
-FILE_CONST_RE = re.compile(
-    r'(const\s+STEAMI_FIRMWARE_FILE\s*=\s*)(["\'])([^"\']+)\2(;)'
-)
+VERSION_CONST_RE = re.compile(r'(const\s+STEAMI_FIRMWARE_VERSION\s*=\s*)(["\'])([^"\']+)\2(;)')
+FILE_CONST_RE = re.compile(r'(const\s+STEAMI_FIRMWARE_FILE\s*=\s*)(["\'])([^"\']+)\2(;)')
 OLD_FIRMWARE_PATTERNS = (
     "steami-micropython-firmware-*.bin",
     "steami-micropython-firmware-*.hex",
@@ -341,7 +337,11 @@ def prepare_and_push_commit(
     local_env = scoped_env(env)
     branch = branch_for_tag(tag)
     run_checked(
-        runner, ["git", "checkout", "-b", branch], cwd=repo_dir, env=local_env, context="git checkout"
+        runner,
+        ["git", "checkout", "-b", branch],
+        cwd=repo_dir,
+        env=local_env,
+        context="git checkout",
     )
 
     replace_firmware_files(repo_dir, tag, firmware_bytes)
@@ -446,7 +446,9 @@ def sync_vittascience_firmware(runner=None, env=None, workdir=None):
             log(f"PR #{pr['number']} for {tag} is already open ({pr.get('url', '')}).")
             return {"action": "already-open", "tag": tag, "pr": pr["number"]}
         if not pr.get("mergedAt"):
-            log(f"PR #{pr['number']} for {tag} was closed without merging (human refusal); skipping.")
+            log(
+                f"PR #{pr['number']} for {tag} was closed without merging (human refusal); skipping."
+            )
             return {"action": "refused", "tag": tag, "pr": pr["number"]}
 
     with tempfile.TemporaryDirectory(prefix="vittascience-fw-") as tmp_str:
@@ -511,10 +513,16 @@ def sync_vittascience_firmware(runner=None, env=None, workdir=None):
                 f"{upstream_repo} is already at {outcome['current_version']} "
                 f"(target {tag}); nothing to do."
             )
-            return {"action": "up-to-date", "tag": tag, "current_version": outcome["current_version"]}
+            return {
+                "action": "up-to-date",
+                "tag": tag,
+                "current_version": outcome["current_version"],
+            }
 
         if outcome["status"] == "dry-run":
-            log(f"Dry run complete: prepared commit on {outcome['branch']}; no push or PR created.")
+            log(
+                f"Dry run complete: prepared commit on {outcome['branch']}; no push or PR created."
+            )
             return {"action": "dry-run", "tag": tag, "branch": outcome["branch"]}
 
         pr_body = build_pr_body(

@@ -27,10 +27,7 @@ def _discover_examples():
 def _discover_driver_methods(driver_dir):
     """Return the set of all method names from a driver's Python files."""
     # Find the module directory (may differ from driver dir name)
-    module_dirs = [
-        d for d in driver_dir.iterdir()
-        if d.is_dir() and (d / "device.py").exists()
-    ]
+    module_dirs = [d for d in driver_dir.iterdir() if d.is_dir() and (d / "device.py").exists()]
     if not module_dirs:
         return set()
 
@@ -63,8 +60,14 @@ STEAMI_PKG = LIB_DIR / "steami" / "steami"
 # to MicroPython patterns. Keep this list minimal: only names that cause false
 # positives. The steami classes get their own methods (_steami_class_methods).
 NON_DRIVER_METHODS = {
-    "sleep_ms", "sleep_us", "ticks_ms", "ticks_us", "ticks_diff",
-    "collect", "mem_free", "mem_alloc",
+    "sleep_ms",
+    "sleep_us",
+    "ticks_ms",
+    "ticks_us",
+    "ticks_diff",
+    "collect",
+    "mem_free",
+    "mem_alloc",
 }
 
 
@@ -224,15 +227,11 @@ class TestExampleValidation:
 
     def test_method_calls_exist_in_driver(self, driver_dir, example_path):
         """Method calls on driver objects should match actual driver API."""
-        skip, missing = _check_driver_calls(
-            driver_dir, example_path.read_text(encoding="utf-8")
-        )
+        skip, missing = _check_driver_calls(driver_dir, example_path.read_text(encoding="utf-8"))
         if skip:
             pytest.skip(f"{skip} in {example_path.name}")
         if missing:
-            details = ", ".join(
-                f"line {line}: .{method}()" for line, method in missing
-            )
+            details = ", ".join(f"line {line}: .{method}()" for line, method in missing)
             pytest.fail(
                 f"{example_path.name} calls methods not found in "
                 f"{driver_dir.name}/device.py: {details}"
@@ -712,7 +711,9 @@ def _bridge_programs():
     for path in sorted(LIB_DIR.glob("*/examples/*.py")):
         yield path, path.read_text(encoding="utf-8")
     for path in sorted(LIB_DIR.glob("*/README.md")):
-        for code in re.findall(r"```python\n(.*?)```", path.read_text(encoding="utf-8"), re.DOTALL):
+        for code in re.findall(
+            r"```python\n(.*?)```", path.read_text(encoding="utf-8"), re.DOTALL
+        ):
             yield path, code
 
 
@@ -783,7 +784,11 @@ def _run_data_logger(monkeypatch, filename, stored, bridge_id=0x4C, write_error=
             return 0x8000
 
     machine = types.ModuleType("machine")
-    machine.ADC, machine.I2C, machine.Pin = ADC, lambda bus, timeout=50000: object(), lambda name: name
+    machine.ADC, machine.I2C, machine.Pin = (
+        ADC,
+        lambda bus, timeout=50000: object(),
+        lambda name: name,
+    )
     daplink_bridge = types.ModuleType("daplink_bridge")
     daplink_bridge.DaplinkBridge = Bridge
     bridge_const = types.ModuleType("daplink_bridge.const")
@@ -890,8 +895,12 @@ def _run_lis2mdl_example(monkeypatch, name, fields):
             def calibrate_quality(self, *args, **kwargs):
                 if fields is None:
                     return {
-                        "mean_xy": (0.0, 0.0), "mean_z": 0.0, "std_xy": (0.0, 0.0),
-                        "std_z": 0.0, "r_mean_xy": 0.0, "r_std_xy": 0.0,
+                        "mean_xy": (0.0, 0.0),
+                        "mean_z": 0.0,
+                        "std_xy": (0.0, 0.0),
+                        "std_z": 0.0,
+                        "r_mean_xy": 0.0,
+                        "r_std_xy": 0.0,
                         "anisotropy_xy": 0.0,
                     }
                 return super().calibrate_quality(*args, **kwargs)
@@ -935,9 +944,7 @@ def _run_lis2mdl_example(monkeypatch, name, fields):
 
 
 @pytest.mark.parametrize(("name", "done"), LIS2MDL_CALIBRATING_EXAMPLES)
-def test_lis2mdl_example_says_when_an_axis_was_not_turned_enough(
-    monkeypatch, capsys, name, done
-):
+def test_lis2mdl_example_says_when_an_axis_was_not_turned_enough(monkeypatch, capsys, name, done):
     # A board left still: every range is 0, as calibrate() of the steami
     # layer, the example must not claim a calibration (same message as the
     # Arduino examples).

@@ -39,8 +39,15 @@ while True:
     avg_pressure = sum(pressure_samples) / len(pressure_samples)
 
     # Calculate altitude difference from baseline using barometric formula
-    altitude_diff = 44330 * (1 - (avg_pressure / baseline_pressure) ** (1/5.255))
+    altitude_diff = 44330 * (1 - (avg_pressure / baseline_pressure) ** (1 / 5.255))
 
     floor_change = round(altitude_diff / METERS_PER_FLOOR)
 
-    print("Avg Pressure:", avg_pressure, "hPa  Altitude Diff:", altitude_diff, "m  Floor Change:", floor_change)
+    print(
+        "Avg Pressure:",
+        avg_pressure,
+        "hPa  Altitude Diff:",
+        altitude_diff,
+        "m  Floor Change:",
+        floor_change,
+    )

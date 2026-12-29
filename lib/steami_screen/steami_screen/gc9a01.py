@@ -348,7 +348,9 @@ class GC9A01Display:
         else:
             self._raw.show()
 
-    def draw_scaled_text(self, text: str, x: int, y: int, color: "ScreenColor", scale: int) -> None:
+    def draw_scaled_text(
+        self, text: str, x: int, y: int, color: "ScreenColor", scale: int
+    ) -> None:
         """Draw text with true pixel-scale zoom.
 
         Each character is rendered into a temporary 8x8 MONO_HLSB framebuf,
@@ -393,7 +395,15 @@ class GC9A01Display:
         self._dims = (w << 16) | h
         return buf
 
-    def arc_rows(self, cx: int, cy: int, ro: int, ri: int, secs: tuple[tuple[int, int, int, int], ...], color: "ScreenColor") -> bool:
+    def arc_rows(
+        self,
+        cx: int,
+        cy: int,
+        ro: int,
+        ri: int,
+        secs: tuple[tuple[int, int, int, int], ...],
+        color: "ScreenColor",
+    ) -> bool:
         """Draw the ring ri - 1/2 .. ro + 1/2 of Screen._arc_rows at once, in viper.
 
         secs holds the sectors, (sx, sy, ex, ey) each, or nothing for the full
@@ -412,7 +422,14 @@ class GC9A01Display:
             _write_arc(frame, self._dims, cx, cy, (ro << 16) | ri, sx, sy, ex, ey, c)
         return True
 
-    def draw_glyphs(self, fc: "FontFace", glyphs: list[tuple[int, int, int]] | tuple[tuple[int, int, int], ...], n: int, bold: int, color: "ScreenColor") -> None:
+    def draw_glyphs(
+        self,
+        fc: "FontFace",
+        glyphs: list[tuple[int, int, int]] | tuple[tuple[int, int, int], ...],
+        n: int,
+        bold: int,
+        color: "ScreenColor",
+    ) -> None:
         """Draw Spleen glyphs of face fc, each (offset, x, y), at replication n.
 
         Only the glyph's set bits are painted, whatever the colour (BLACK

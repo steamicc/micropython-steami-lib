@@ -209,12 +209,19 @@ def test_sync_opens_pr_and_closes_superseded_bot_pr(tmp_path):
     assert runner.created_pr["head"] == "steamicc:chore/steami-firmware-v0-63-0"
     assert runner.created_pr["title"] == "chore(steami): update MicroPython firmware to v0.63.0"
     assert hashlib.sha256(payload).hexdigest() in runner.created_pr["body"]
-    assert "https://github.com/steamicc/micropython-steami-lib/releases/tag/v0.63.0" in runner.created_pr["body"]
+    assert (
+        "https://github.com/steamicc/micropython-steami-lib/releases/tag/v0.63.0"
+        in runner.created_pr["body"]
+    )
 
     # Verify updated tree on disk
     repo_dir = tmp_path / "interfaces"
-    assert (repo_dir / bot.FIRMWARE_DIR_REL / "steami-micropython-firmware-v0.63.0.bin").read_bytes() == payload
-    assert not (repo_dir / bot.FIRMWARE_DIR_REL / "steami-micropython-firmware-v0.62.2.bin").exists()
+    assert (
+        repo_dir / bot.FIRMWARE_DIR_REL / "steami-micropython-firmware-v0.63.0.bin"
+    ).read_bytes() == payload
+    assert not (
+        repo_dir / bot.FIRMWARE_DIR_REL / "steami-micropython-firmware-v0.62.2.bin"
+    ).exists()
     init_text = (repo_dir / bot.INIT_JS_REL).read_text(encoding="utf-8")
     assert 'const STEAMI_FIRMWARE_VERSION = "v0.63.0";' in init_text
 

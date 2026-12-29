@@ -36,7 +36,9 @@ _DONE_MAX = const(32)  # complete messages remembered, to drop their repeats
 _TICKS_MASK = const(0x3FFFFFFF)  # time.ticks_ms() wraps at 2**30
 
 
-def encode(group: int, sender: int, msgid: int, kind: "RadioMessageKind", body: bytes | bytearray) -> list[bytes]:
+def encode(
+    group: int, sender: int, msgid: int, kind: "RadioMessageKind", body: bytes | bytearray
+) -> list[bytes]:
     """Return the manufacturer data of each frame of a message (list of bytes)."""
     for label, v in (("group", group), ("sender", sender), ("msgid", msgid), ("kind", kind)):
         if not isinstance(v, int):
@@ -160,7 +162,9 @@ class Reassembler(object):
         if len(table) >= size:
             del table[max(table, key=lambda k: (now - table[k][0]) & _TICKS_MASK)]
 
-    def feed(self, data: bytes | bytearray | memoryview, now_ms: int) -> "tuple[int, int, int, RadioMessageKind, bytes] | None":
+    def feed(
+        self, data: bytes | bytearray | memoryview, now_ms: int
+    ) -> "tuple[int, int, int, RadioMessageKind, bytes] | None":
         """Take a frame; return (group, sender, msgid, kind, body) when a message completes."""
         self._forget(now_ms)
         if len(data) < _HEADER or data[0] != MARKER:

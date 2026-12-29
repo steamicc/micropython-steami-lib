@@ -3,7 +3,6 @@ Module fournissant une classe Pin compatible avec l'API MicroPython
 pour les GPIO du MCP23009E
 """
 
-
 from mcp23009e.const import (
     MCP23009_DIR_INPUT,
     MCP23009_DIR_OUTPUT,
@@ -43,7 +42,14 @@ class MCP23009Pin:
     IRQ_LOW_LEVEL = 3
     IRQ_HIGH_LEVEL = 4
 
-    def __init__(self, mcp: "MCP23009E", pin_number: int, mode: "Mcp23009PinMode" = -1, pull: "Mcp23009PinPull" = -1, value: int | None = None) -> None:
+    def __init__(
+        self,
+        mcp: "MCP23009E",
+        pin_number: int,
+        mode: "Mcp23009PinMode" = -1,
+        pull: "Mcp23009PinPull" = -1,
+        value: int | None = None,
+    ) -> None:
         """
         Initialise une pin virtuelle du MCP23009E
 
@@ -69,7 +75,9 @@ class MCP23009Pin:
         if mode != -1:
             self.init(mode, pull, value)
 
-    def init(self, mode: "Mcp23009PinMode" = -1, pull: "Mcp23009PinPull" = -1, value: int | None = None) -> None:
+    def init(
+        self, mode: "Mcp23009PinMode" = -1, pull: "Mcp23009PinPull" = -1, value: int | None = None
+    ) -> None:
         """
         (Re)configure la pin
 
@@ -132,7 +140,12 @@ class MCP23009Pin:
         """Inverse l'état de la pin"""
         self.value(1 - self.value())
 
-    def irq(self, handler: "Mcp23009PinCallback | None" = None, trigger: "Mcp23009PinTrigger" = IRQ_FALLING | IRQ_RISING, hard: bool = False) -> "MCP23009Pin":
+    def irq(
+        self,
+        handler: "Mcp23009PinCallback | None" = None,
+        trigger: "Mcp23009PinTrigger" = IRQ_FALLING | IRQ_RISING,
+        hard: bool = False,
+    ) -> "MCP23009Pin":
         """
         Configure une interruption sur la pin
 

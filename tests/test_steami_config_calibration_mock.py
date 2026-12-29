@@ -120,7 +120,9 @@ def test_mock_save_too_large_is_refused_before_the_erase(cfg):
 
 SETTERS = {
     "temperature_gain": lambda config, bad: config.set_temperature_calibration("bme280", gain=bad),
-    "temperature_offset": lambda config, bad: config.set_temperature_calibration("bme280", offset=bad),
+    "temperature_offset": lambda config, bad: config.set_temperature_calibration(
+        "bme280", offset=bad
+    ),
     "hard_iron": lambda config, bad: config.set_magnetometer_calibration(hard_iron_z=bad),
     "soft_iron": lambda config, bad: config.set_magnetometer_calibration(soft_iron_x=bad),
     "accelerometer": lambda config, bad: config.set_accelerometer_calibration(oy=bad),

@@ -395,6 +395,7 @@ def test_scaled_text_clips_to_every_edge(mods, scale):
     # The positions do cut the text, with some of it left in view, at each edge.
     assert crossed == {"left", "top", "right", "bottom"}
 
+
 # ----- draw_glyphs -----
 
 
@@ -626,9 +627,7 @@ def frame_pair(mods, width, height, bg, guarded=False):
     steami_screen, driver = mods
     raws = []
     for _ in range(2):
-        raw = driver.GC9A01(
-            FakeSPI(1), FakePin("dc"), FakePin("cs"), width=width, height=height
-        )
+        raw = driver.GC9A01(FakeSPI(1), FakePin("dc"), FakePin("cs"), width=width, height=height)
         raw.fill(bg)
         raws.append(raw)
     if guarded:

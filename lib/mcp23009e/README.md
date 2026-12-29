@@ -64,7 +64,7 @@ print(f"Button state: {btn.value()}")
 
 # Create a Pin object for a LED
 led = MCP23009Pin(mcp, 0, MCP23009Pin.OUT)
-led.on()   # Turn on
+led.on()  # Turn on
 led.off()  # Turn off
 led.toggle()  # Toggle state
 ```
@@ -85,11 +85,13 @@ mcp = MCP23009E(bus, address=MCP23009_I2C_ADDR, reset_pin=reset, interrupt_pin=i
 # Create pin and configure interrupt
 btn = MCP23009Pin(mcp, 7, MCP23009Pin.IN, MCP23009Pin.PULL_UP)
 
+
 def callback(pin):
     if pin.irq_level() == 0:
         print("UP pressed")
     else:
         print("UP released")
+
 
 btn.irq(handler=callback, trigger=MCP23009Pin.IRQ_FALLING | MCP23009Pin.IRQ_RISING)
 ```
@@ -308,7 +310,7 @@ mcp = MCP23009E(bus, address=MCP23009_I2C_ADDR, reset_pin=reset)
 
 # Create an active-low LED
 led = MCP23009ActiveLowPin(mcp, 0)
-led.on()   # LED lights up (GPIO goes LOW)
+led.on()  # LED lights up (GPIO goes LOW)
 led.off()  # LED turns off (GPIO goes HIGH)
 led.toggle()  # Toggle LED state
 ```

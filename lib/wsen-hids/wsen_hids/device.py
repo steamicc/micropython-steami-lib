@@ -133,14 +133,18 @@ class WSEN_HIDS(object):
             self.i2c.readfrom_mem_into(self.address, reg, self._buffer_1)
             return self._buffer_1[0]
         except OSError as exc:
-            raise WSENHIDSCommunicationError("Unable to read register 0x{:02X}".format(reg)) from exc
+            raise WSENHIDSCommunicationError(
+                "Unable to read register 0x{:02X}".format(reg)
+            ) from exc
 
     def _write_reg(self, reg, value):
         try:
             self._buffer_1[0] = value & 0xFF
             self.i2c.writeto_mem(self.address, reg, self._buffer_1)
         except OSError as exc:
-            raise WSENHIDSCommunicationError("Unable to write register 0x{:02X}".format(reg)) from exc
+            raise WSENHIDSCommunicationError(
+                "Unable to write register 0x{:02X}".format(reg)
+            ) from exc
 
     def _read_regs(self, reg, length):
         try:
@@ -155,7 +159,7 @@ class WSEN_HIDS(object):
     def _update_reg(self, reg, mask, value):
         current = self._read_reg(reg)
         current &= ~mask
-        current |= (value & mask)
+        current |= value & mask
         self._write_reg(reg, current)
 
     def _read_u16_le(self, reg_l):
@@ -223,7 +227,9 @@ class WSEN_HIDS(object):
         value = CTRL_1_BDU if enabled else 0
         self._update_reg(REG_CTRL_1, CTRL_1_BDU, value)
 
-    def set_average(self, avg_t: "WsenHidsAverage" = AVG_T_DEFAULT, avg_h: "WsenHidsAverage" = AVG_H_DEFAULT) -> None:
+    def set_average(
+        self, avg_t: "WsenHidsAverage" = AVG_T_DEFAULT, avg_h: "WsenHidsAverage" = AVG_H_DEFAULT
+    ) -> None:
         self._avg_t = avg_t
         self._avg_h = avg_h
         avg_t &= 0x07
@@ -233,8 +239,8 @@ class WSEN_HIDS(object):
 
     def set_one_shot_mode(self) -> None:
         ctrl1 = self._read_reg(REG_CTRL_1)
-        ctrl1 |= CTRL_1_PD          # sensor active
-        ctrl1 &= ~CTRL_1_ODR_MASK   # ODR = 00 => one-shot
+        ctrl1 |= CTRL_1_PD  # sensor active
+        ctrl1 &= ~CTRL_1_ODR_MASK  # ODR = 00 => one-shot
         self._write_reg(REG_CTRL_1, ctrl1)
 
     def set_continuous(self, odr: "WsenHidsRate" = ODR_1_HZ) -> None:
@@ -344,7 +350,9 @@ class WSEN_HIDS(object):
         self._temp_gain = 1.0
         self._temp_offset = float(offset_c)
 
-    def calibrate_temperature(self, ref_low: float, measured_low: float, ref_high: float, measured_high: float) -> None:
+    def calibrate_temperature(
+        self, ref_low: float, measured_low: float, ref_high: float, measured_high: float
+    ) -> None:
         """Two-point calibration from reference measurements.
 
         Computes gain and offset so that the sensor reading is adjusted

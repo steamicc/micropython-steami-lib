@@ -28,9 +28,17 @@ def _print_result(result, test):
         return
     if isinstance(result, float):
         print(f"{result:.2f}")
-    elif isinstance(result, int) and "expect" in test and isinstance(test["expect"], int) and test["expect"] > 0xFF:
+    elif (
+        isinstance(result, int)
+        and "expect" in test
+        and isinstance(test["expect"], int)
+        and test["expect"] > 0xFF
+    ):
         print(f"0x{result:04X}")
-    elif isinstance(result, int) and (test.get("action") == "read_register" or ("expect" in test and isinstance(test["expect"], int) and test["expect"] >= 0x10)):
+    elif isinstance(result, int) and (
+        test.get("action") == "read_register"
+        or ("expect" in test and isinstance(test["expect"], int) and test["expect"] >= 0x10)
+    ):
         print(f"0x{result:02X}")
     else:
         print(f"{result}")
@@ -83,9 +91,7 @@ def make_mock_instance(scenario):
         ns.update(vars(driver_module))
         exec(mock_init, ns)
         if "dev" not in ns:
-            raise ValueError(
-                f"mock_init for '{driver_name}' must define a 'dev' variable"
-            )
+            raise ValueError(f"mock_init for '{driver_name}' must define a 'dev' variable")
         return ns["dev"], driver_name
 
     # Build extra constructor kwargs from mock_pins
@@ -139,6 +145,7 @@ def test_scenario(scenario, test, mode, port, request):
         if action == "manual":
             # Skip manual tests when stdin is not available (no -s flag)
             import sys
+
             if not sys.stdin.isatty():
                 pytest.skip("manual test requires interactive mode (-s)")
 
@@ -167,8 +174,7 @@ def test_scenario(scenario, test, mode, port, request):
         elif action == "script":
             if is_board:
                 pytest.fail(
-                    "Board scenarios do not support 'script' action; "
-                    "use 'hardware_script' instead"
+                    "Board scenarios do not support 'script' action; use 'hardware_script' instead"
                 )
             mount_dir = None
             if scenario.get("dependencies"):
@@ -208,6 +214,7 @@ def test_scenario(scenario, test, mode, port, request):
                 )
             else:  # interactive
                 import sys
+
                 if not sys.stdin.isatty():
                     pytest.skip("interactive test requires interactive mode (-s)")
                 pre_prompt = test.get("pre_prompt", "Perform action then press Enter")
@@ -224,6 +231,7 @@ def test_scenario(scenario, test, mode, port, request):
                 )
         elif action == "hardware_script":
             import sys
+
             if not sys.stdin.isatty():
                 pytest.skip("hardware_script test requires interactive mode (-s)")
             pre_prompt = test.get("pre_prompt")
@@ -237,7 +245,8 @@ def test_scenario(scenario, test, mode, port, request):
                 if scenario.get("drivers"):
                     mount_dir = Path(__file__).parent.parent / "lib"
                 result = bridge.run_raw_script(
-                    test["script"], mount_dir=mount_dir,
+                    test["script"],
+                    mount_dir=mount_dir,
                 )
             else:
                 result = bridge.run_script(

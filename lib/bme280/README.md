@@ -273,10 +273,10 @@ The `steami_config` library can store the gain and offset under the `bme` key an
 ### Data-Ready Status
 
 ```python
-sensor.data_ready()          # True when all channels are ready
-sensor.temperature_ready()   # True when temperature is ready
-sensor.pressure_ready()      # True when pressure is ready
-sensor.humidity_ready()      # True when humidity is ready
+sensor.data_ready()  # True when all channels are ready
+sensor.temperature_ready()  # True when temperature is ready
+sensor.pressure_ready()  # True when pressure is ready
+sensor.humidity_ready()  # True when humidity is ready
 ```
 
 ### Configuration
@@ -320,8 +320,8 @@ Available constants: `STANDBY_0_5_MS`, `STANDBY_62_5_MS`, `STANDBY_125_MS`, `STA
 #### Sleep mode
 
 ```python
-sensor.power_off()   # enter sleep mode, stop measurements
-sensor.power_on()    # enter normal mode, continuous measurements
+sensor.power_off()  # enter sleep mode, stop measurements
+sensor.power_on()  # enter normal mode, continuous measurements
 ```
 
 #### Continuous mode
@@ -339,7 +339,7 @@ Enters normal mode with the specified standby time between measurements. If `sta
 #### Device ID
 
 ```python
-sensor.device_id()   # returns 0x60
+sensor.device_id()  # returns 0x60
 ```
 
 #### Soft Reset

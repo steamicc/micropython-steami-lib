@@ -111,8 +111,8 @@ Run `make help` to see all available targets:
 
 | Command | Description |
 |---------|-------------|
-| `make lint` | Run ruff linter |
-| `make lint-fix` | Auto-fix lint issues |
+| `make lint` | Run ruff linter and check the formatting |
+| `make lint-fix` | Auto-fix lint issues and format the code |
 | `make test` | Run mock tests (no hardware) |
 | `make test-mock` | Run mock tests |
 | `make test-hardware` | Run all hardware tests (needs board) |
@@ -134,7 +134,7 @@ Per-scenario targets are generated automatically from `tests/scenarios/*.yaml`.
 Git hooks are managed by [husky](https://typicode.github.io/husky/) and run automatically on commit:
 
 - **commit-msg** — validates commit message format via [commitlint](https://commitlint.js.org/)
-- **pre-commit** — branch name validation, content checks (conflict markers, TODO), ruff on staged `.py` files
+- **pre-commit** — branch name validation, content checks (conflict markers, TODO), ruff (rules and formatting) on staged files
 
 ### Testing
 

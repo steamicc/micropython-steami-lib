@@ -158,11 +158,13 @@ def test_crc_of_bench_announces_mock(jd):
         f = bytes.fromhex(hexa)
         assert jd.crc16(f, 2, len(f)) == f[0] | f[1] << 8
 
+
 def test_frame_end_finds_frames_in_noise_mock(jd):
     buf = b"\x00\xff" + bytes.fromhex(RING) + b"\x00" + bytes.fromhex(LIGHT)
     assert jd.frame_end(buf, 2, len(buf)) == 2 + 24
     assert jd.frame_end(buf, 0, len(buf)) == -1
-    assert jd.frame_end(buf, 2, len(buf) - 30) == -1          # cut frame
+    assert jd.frame_end(buf, 2, len(buf) - 30) == -1  # cut frame
+
 
 def test_iter_packets_decodes_announce_mock(jd):
     f = bytes.fromhex(RING)
@@ -170,17 +172,20 @@ def test_iter_packets_decodes_announce_mock(jd):
     assert (flags, dev.hex(), srv, cmd) == (0, "943aa9036cc36b98", 0, 0)
     assert payload == bytes.fromhex("3f070200f0d40916")
 
+
 def test_pack_frame_round_trip_mock(jd):
     f = jd.pack_frame(bytes.fromhex("943aa9036cc36b98"), jd.CMD_FLAG, 1, 0x2002, bytes(24))
     assert jd.frame_end(f, 0, len(f)) == len(f) == 12 + 4 + 24
     assert list(jd.iter_packets(f, 0, len(f)))[0][2:4] == (1, 0x2002)
-    g = jd.pack_frame(bytes(8), jd.CMD_FLAG, 1, 0x2001, b"\x20")   # payload padded to 4
+    g = jd.pack_frame(bytes(8), jd.CMD_FLAG, 1, 0x2001, b"\x20")  # payload padded to 4
     assert len(g) == 12 + 4 + 4 and g[2] == 8
+
 
 def test_native_and_fallback_agree_mock():
     # load once with native=True, once with native=False; compare crc16 and frame_end on the
     # bench frames and on 200 random buffers (random.Random(770)) of 0..80 bytes
     ...
+
 
 def test_fallback_prints_j03_once_mock(capsys):
     jd = load_jacdac(native=False)
@@ -196,10 +201,11 @@ def test_fallback_prints_j03_once_mock(capsys):
 ```python
 try:
     from jacdac_native import crc16, frame_end
+
     NATIVE = True
 except ImportError:
-    NATIVE = False      # plain-Python versions below, defined under this name
-except ValueError:      # "incompatible .mpy file": firmware of another MicroPython version
+    NATIVE = False  # plain-Python versions below, defined under this name
+except ValueError:  # "incompatible .mpy file": firmware of another MicroPython version
     NATIVE = False
     _say("Jacdac", "native code not loadable, update the firmware for speed", "J03")
 ```

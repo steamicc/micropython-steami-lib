@@ -191,7 +191,14 @@ def ink_rows(m: int) -> tuple[int, int]:
     return a, b
 
 
-def draw_runs(fr: "FillRect", fc: "FontFace", glyphs: list[tuple[int, int, int]] | tuple[tuple[int, int, int], ...], n: int, bold: int, c: "ScreenColor") -> None:
+def draw_runs(
+    fr: "FillRect",
+    fc: "FontFace",
+    glyphs: list[tuple[int, int, int]] | tuple[tuple[int, int, int], ...],
+    n: int,
+    bold: int,
+    c: "ScreenColor",
+) -> None:
     """Draw glyphs of fc at replication n with one fr(x, y, w, h, c) per run.
 
     glyphs is an iterable of (offset, x, y). A run is a row's span of set
