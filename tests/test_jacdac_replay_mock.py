@@ -285,6 +285,23 @@ def test_ring_plugged_back_after_the_budget_was_shared_again_mock(jd, line, port
     assert a.writes[-1] == CAP_30
 
 
+def test_a_second_restart_that_announces_the_same_counter_is_seen_mock(jd, line, port):
+    # Issue #879: the module restarts again before its second announce. It announces 1
+    # twice: the counter does not fall, but it climbs at every announce of a module that runs.
+    fake = _ring()
+    line.plug(fake)
+    ring = jd.RgbRing()
+    ring.fill((0, 0, 255))
+    _restart(line, fake)
+    line.clock.advance(400_000)
+    assert len(_pixels(fake)) == 1
+    fake.restarts = 1
+    fake.writes.clear()
+    line.announce_all()
+    line.clock.advance(2_500_000)
+    assert fake.writes == [DEFAULT_BRIGHTNESS, CAP_60, (1, 0x02, BLUE)]
+
+
 def test_a_second_restart_within_2_s_is_replayed_2_s_later_mock(jd, line, port):
     # A plug that bounces: the ring must not stay dark. Not at once either: a
     # restart caused by the image itself (an overload) would come back as fast.

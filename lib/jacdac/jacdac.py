@@ -465,7 +465,9 @@ class Bus:
     def _announce(self, device_id, payload):
         device = self._devices.get(device_id)
         restarts = payload[0] & 0x0F  # climbs to 15 after a reset, then stays
-        if device is None or restarts < device.restarts:  # new, or reset: configure again
+        # New, or reset: configure again. The counter climbs at every announce: below 15,
+        # the same one again is a second restart (issue #879).
+        if device is None or (restarts <= device.restarts and restarts < 15):
             device = self._devices[device_id] = Device(device_id)
             for key in list(self._kept):  # registers reset
                 if key[0] == device_id:

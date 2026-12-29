@@ -233,9 +233,9 @@ it has one), `device_id()` and `release()` (the object gives its module back, se
     deaf for long that the program called three times meanwhile is not written when it
     announces itself: its next call writes.
   - Known limit: a restart is seen at the announce of the module, twice a second. Two restarts
-    between two announces are seen as one, and a module that restarts in the middle of the
-    frames without the library seeing it gets the end of them only (pixels without their cap).
-    The next call of its object writes all.
+    between two announces are seen as one, a restart whose first announce is lost may not be
+    seen, and a module that restarts in the middle of the frames without the library seeing it
+    gets the end of them only (pixels without their cap). The next call of its object writes all.
   - `release()` forgets all that was kept for the module of the object, settings too: nothing
     more is written to it by itself, and a sensor is not woken. An object dropped without
     `release()` (the local variable of a function that returned) still has its module written
