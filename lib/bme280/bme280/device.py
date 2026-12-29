@@ -1,5 +1,5 @@
 import struct
-from time import sleep_ms
+from time import sleep_ms, ticks_diff, ticks_ms
 
 from bme280.const import (
     BME280_CHIP_ID,
@@ -42,6 +42,9 @@ class BME280(object):
         self.sea_level_pressure_hpa = 1013.25
         self._temp_gain = 1.0
         self._temp_offset = 0.0
+        # ticks_ms() of the switch to normal mode, None once its first
+        # measurement is over.
+        self._continuous_since = None
         self._check_device()
         self._wait_boot()
         self._read_calibration()
@@ -113,7 +116,15 @@ class BME280(object):
             )
 
     def _configure_default(self):
-        """Apply default configuration."""
+        """Apply default configuration.
+
+        A restart of the board does not reset the sensor: it still has the mode,
+        the filter and the standby time of the previous program.
+        """
+        # Sleep first: the sensor may ignore CONFIG in normal mode
+        self._write_reg(REG_CTRL_MEAS, MODE_SLEEP)
+        # Filter off, standby 0.5 ms
+        self._write_reg(REG_CONFIG, 0x00)
         # Set humidity oversampling (must be written before ctrl_meas)
         self._write_reg(REG_CTRL_HUM, OSRS_X1)
         # Set temperature and pressure oversampling, sleep mode
@@ -157,11 +168,17 @@ class BME280(object):
 
     def power_on(self) -> None:
         """Enter normal mode. Continuous measurements at configured standby rate."""
-        ctrl = self._read_reg(REG_CTRL_MEAS)
+        self._write_normal(self._read_reg(REG_CTRL_MEAS))
+
+    def _write_normal(self, ctrl):
+        """Write ctrl_meas with the normal mode: the first measurement starts."""
         self._write_reg(REG_CTRL_MEAS, (ctrl & ~MODE_MASK) | MODE_NORMAL)
+        self._continuous_since = ticks_ms()
 
     def set_continuous(self, standby: "Bme280Standby | None" = None) -> None:
         """Start continuous measurements in normal mode.
+
+        The first reading that follows waits for the first measurement.
 
         Args:
             standby: standby time constant (STANDBY_0_5_MS .. STANDBY_1000_MS).
@@ -200,9 +217,7 @@ class BME280(object):
         Args:
             coefficient: FILTER_OFF .. FILTER_16.
         """
-        config = self._read_reg(REG_CONFIG)
-        config = (config & ~(0x07 << FILTER_SHIFT)) | (coefficient << FILTER_SHIFT)
-        self._write_reg(REG_CONFIG, config)
+        self._write_config(FILTER_SHIFT, coefficient)
 
     def set_standby(self, standby: "Bme280Standby") -> None:
         """Configure the standby time for normal mode.
@@ -210,9 +225,18 @@ class BME280(object):
         Args:
             standby: STANDBY_0_5_MS .. STANDBY_1000_MS.
         """
+        self._write_config(STANDBY_SHIFT, standby)
+
+    def _write_config(self, shift, value):
+        """Change one field of CONFIG, which the sensor may ignore in normal mode."""
+        ctrl = self._read_reg(REG_CTRL_MEAS)
+        normal = (ctrl & MODE_MASK) == MODE_NORMAL
+        if normal:
+            self._write_reg(REG_CTRL_MEAS, ctrl & ~MODE_MASK)
         config = self._read_reg(REG_CONFIG)
-        config = (config & ~(0x07 << STANDBY_SHIFT)) | (standby << STANDBY_SHIFT)
-        self._write_reg(REG_CONFIG, config)
+        self._write_reg(REG_CONFIG, (config & ~(0x07 << shift)) | (value << shift))
+        if normal:
+            self._write_normal(ctrl)
 
     def measurement_time_ms(self) -> int:
         """Return the maximum measurement time in milliseconds (int, rounded up).
@@ -269,13 +293,21 @@ class BME280(object):
     def _ensure_data(self):
         """Trigger a forced measurement if the sensor is in sleep mode.
 
-        In normal mode this is a no-op. In sleep mode it triggers a
-        single conversion and waits for completion so that subsequent
-        register reads return fresh data.
+        In sleep mode it triggers a single conversion and waits for
+        completion so that subsequent register reads return fresh data. In
+        normal mode it only waits for the end of the first measurement: the
+        data registers hold no measurement before.
         """
         if self._is_sleep_mode():
             self.trigger_one_shot()
             self._wait_measurement()
+        elif self._continuous_since is not None:
+            elapsed = ticks_diff(ticks_ms(), self._continuous_since)
+            duration = self.measurement_time_ms()
+            # A negative elapsed is a switch more than six days old
+            if 0 <= elapsed <= duration:
+                sleep_ms(duration - elapsed + 1)
+            self._continuous_since = None
 
     def trigger_one_shot(self) -> None:
         """Trigger a single forced measurement. Poll data_ready() for completion."""
