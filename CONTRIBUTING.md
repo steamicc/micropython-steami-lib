@@ -24,6 +24,7 @@ lib/<component>/
 * The directory name must match the driver name (e.g. `mcp23009e`, `wsen-hids`)
 * The main class must be exposed in `__init__.py`
 * Drivers must be self-contained (no cross-driver dependencies)
+* `manifest.py` has `version="0.0.1"` in a new driver; the next release writes the version of the library there, as in every other driver.
 * Every driver is automatically checked against the upstream firmware manifest by `tests/test_frozen_manifest.py`. If a driver is intentionally **not** frozen (experimental, not yet integrated, etc.), add a `lib/<driver>/.not-frozen` marker file (it may be empty; optionally include a one-line reason) — the test will skip it and display the reason if present.
 
 ### Driver README
@@ -256,7 +257,7 @@ Releases are handled automatically by [semantic-release](https://semantic-releas
 - `BREAKING CHANGE:` in commit body → major bump (v1.0.0 → v2.0.0)
 - `docs:`, `style:`, `test:`, `ci:`, `chore:` → no release
 
-semantic-release automatically updates `pyproject.toml`, generates `CHANGELOG.md`, creates a git tag, and publishes a GitHub release with the MicroPython firmware attached:
+semantic-release automatically updates the version in `pyproject.toml` and in every `lib/*/manifest.py` (`scripts/set_version.py`), generates `CHANGELOG.md`, creates a git tag, and publishes a GitHub release with the MicroPython firmware attached:
 
 - **MicroPython firmware**: `steami-micropython-firmware-vX.Y.Z.hex` / `.bin`
 - **Installable libraries**: the `.mpy` files of every `lib/*/package.json`, the list that `mpremote mip install github:steamicc/micropython-steami-lib/lib/<driver>` reads: today `lib/jacdac` and the drivers of the V1a and V1b sensors (`apds9960`, `wsen-hids`, `wsen-pads`, still frozen in the firmware too). A release holds no folders, so `wsen_pads/device.mpy` is attached as `wsen_pads.device.mpy`. The files of Jacdac are also in `jacdac-mpy-vX.Y.Z.zip`. A port of Jacdac for another board has its own list, `lib/jacdac/package-<port>.json` (`docs/superpowers/specs/2026-12-26-jacdac-port-design.md`, "Adding a board"); the zip only holds the files of the STeaMi. Build them with `make library-mpy` (`VERSION=vX.Y.Z`), with the `mpy-cross` of the firmware. Also in `SHA256SUMS`.

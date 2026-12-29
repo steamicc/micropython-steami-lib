@@ -438,8 +438,8 @@ bump: ## Create a version tag (PART=patch|minor|major, default: patch)
 	fi; \
 	echo "$$LAST → $$NEXT"; \
 	VERSION=$${NEXT#v}; \
-	$(PYTHON) -c "import re, pathlib; p=pathlib.Path('pyproject.toml'); p.write_text(re.sub(r'^version = \".*\"', 'version = \"$$VERSION\"', p.read_text(), count=1, flags=re.MULTILINE))"; \
-	git add pyproject.toml; \
+	$(PYTHON) scripts/set_version.py $$VERSION; \
+	git add pyproject.toml lib/*/manifest.py; \
 	git commit -m "chore: Bump version to $$NEXT."; \
 	git tag -a "$$NEXT" -m "Release $$NEXT"; \
 	git push origin main "$$NEXT"; \
