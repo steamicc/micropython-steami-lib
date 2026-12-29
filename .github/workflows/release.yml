@@ -200,7 +200,7 @@ jobs:
           client-id: ${{ secrets.RELEASE_APP_ID }}
           private-key: ${{ secrets.RELEASE_APP_SECRET }}
           owner: steamicc
-          repositories: wiki_steami,micropython-steami,micropython-steami-lib   # the target repositories, comma-separated
+          repositories: wiki_steami,micropython-steami,interfaces,micropython-steami-lib   # the target repositories, comma-separated
           permission-actions: write
 
       - name: Déclencher les robots en aval
@@ -217,6 +217,7 @@ jobs:
           # the micropython-steami bot pins its lib submodule on the new release tag.
           for cible in "wiki_steami epinglages.yml" \
                        "micropython-steami epinglages.yml" \
+                       "interfaces epinglages.yml" \
                        "micropython-steami-lib update-vittascience-firmware.yml"; do
             read -r repo workflow <<<"$cible"
             gh workflow run "$workflow" -R "steamicc/$repo" \
