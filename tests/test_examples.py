@@ -707,17 +707,27 @@ def test_ble_rssi_mean_rounds_toward_zero_as_the_arduino_examples():
     assert proximity["gauge"](50) == "[" + "=" * 9 + ">" + " " * 10 + "]"
 
 
+def _bridge_programs():
+    """(path, code) of the examples and README blocks that open the DAPLink bridge."""
+    for path in sorted(LIB_DIR.glob("*/examples/*.py")):
+        yield path, path.read_text(encoding="utf-8")
+    for path in sorted(LIB_DIR.glob("*/README.md")):
+        for code in re.findall(r"```python\n(.*?)```", path.read_text(encoding="utf-8"), re.DOTALL):
+            yield path, code
+
+
 @pytest.mark.parametrize(
-    "path",
-    ["README.md", "examples/data_logger.py", "examples/erase_flash.py", "examples/write_csv.py"],
+    "code",
+    [
+        pytest.param(code, id=path.relative_to(LIB_DIR).as_posix())
+        for path, code in _bridge_programs()
+        if "DaplinkBridge(" in code and 'I2C("I2CINT"' in code
+    ],
 )
-def test_daplink_flash_writers_wait_longer_than_the_daplink_answer_timeout(path):
+def test_daplink_programs_wait_longer_than_the_daplink_answer_timeout(code):
     # The DAPLink chip answers 0xFF after 500 ms: a read given up before that
     # can leave the internal bus stuck (same value as Steami.i2c()).
-    text = (LIB_DIR / "daplink_flash" / path).read_text(encoding="utf-8")
-    buses = re.findall(r'^i2c = I2C\("I2CINT"(.*?)\)', text, re.MULTILINE)
-    assert buses
-    for arguments in buses:
+    for arguments in re.findall(r'I2C\("I2CINT"(.*?)\)', code):
         timeout = re.fullmatch(r", timeout=([\d_]+)", arguments)
         assert timeout, arguments
         assert int(timeout.group(1)) > 500_000

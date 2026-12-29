@@ -22,7 +22,9 @@ from steami import Buttons
 
 CONFIRM_TIMEOUT_MS = 10000
 
-bridge = DaplinkBridge(I2C("I2CINT"))
+# The board's internal I2C bus. The timeout (in us) is longer than the 500 ms
+# the DAPLink chip may take to answer: a read given up earlier can block the bus.
+bridge = DaplinkBridge(I2C("I2CINT", timeout=600_000))
 buttons = Buttons()
 buttons.begin()  # A, B and MENU work even when the D-pad does not answer
 
