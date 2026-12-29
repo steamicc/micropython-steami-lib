@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.93.4](https://github.com/steamicc/micropython-steami-lib/compare/v0.93.3...v0.93.4) (2026-12-29)
+
+### Bug Fixes
+
+* **jacdac:** Write a kept state again in the background after a restart. ([#951](https://github.com/steamicc/micropython-steami-lib/issues/951)) ([ac220f0](https://github.com/steamicc/micropython-steami-lib/commit/ac220f0046b7927f32e602450939d9815e7ddc29)), closes [#940](https://github.com/steamicc/micropython-steami-lib/issues/940)
+
 ## [0.93.3](https://github.com/steamicc/micropython-steami-lib/compare/v0.93.2...v0.93.3) (2026-12-29)
 
 ### Bug Fixes
