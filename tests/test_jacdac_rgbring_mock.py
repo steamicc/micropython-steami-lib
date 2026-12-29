@@ -467,3 +467,14 @@ def test_image_of_another_size_is_not_sent_mock(jd, line):
     line.plug(b)
     assert ring.num_pixels() == 12
     assert _pixels(b) == []
+
+
+@pytest.mark.parametrize("count", [64, 65, 79, 100, 300])
+def test_a_long_ring_uses_its_first_64_leds_mock(jd, line, count):
+    # Issue #977: from 79 LEDs the image passed the 240 bytes of a frame, from 84 it raised.
+    fake = FakeJacdacDevice("943aa9036cc36b98", [LED], {0x182: count.to_bytes(2, "little")})
+    line.plug(fake)
+    ring = jd.RgbRing()
+    assert ring.num_pixels() == 64
+    ring.fill((0, 0, 255))
+    assert _pixels(fake) == [bytes([0, 0, 255] * 64)]

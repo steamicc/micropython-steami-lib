@@ -36,7 +36,8 @@ class LedService(Service):
 
     def num_pixels(self) -> int:
         reply = self.get(0x182)
-        return reply[0] | reply[1] << 8 if reply and len(reply) >= 2 else 0
+        # 64 at most, as in Arduino: one frame holds the image.
+        return min(64, reply[0] | reply[1] << 8) if reply and len(reply) >= 2 else 0
 
 
 class RgbRing(Module):
@@ -109,7 +110,7 @@ class RgbRing(Module):
     def set_brightness(self, percent: float) -> None:
         if has_nan(percent):
             return
-        self._brightness = _byte(min(100, max(0, percent)) * 255 / 100)
+        self._brightness = _byte(min(100, percent) * 255 / 100)
         self._ready()
         for led in self._services:  # without the ring too: kept for its return
             if led._AGAIN:  # but nothing to a ring released, or left by the sharing

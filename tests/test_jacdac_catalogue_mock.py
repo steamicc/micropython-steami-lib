@@ -73,6 +73,10 @@ READINGS = {
         lambda v: min(75, v),
         "a strip is driven in one frame: 75 pixels at most",
     ),
+    ("LedService", "num_pixels"): (
+        lambda v: min(64, v),
+        "a ring is driven in one frame: 64 pixels at most, as in the Arduino library",
+    ),
 }
 
 # The packet a method uses, when it does not bear its name (`position` reads
