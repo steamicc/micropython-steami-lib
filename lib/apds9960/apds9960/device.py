@@ -147,6 +147,8 @@ class APDS9960(object):
         self._light_ms = ticks_ms()
         self._light_known = False
         self._blocked_ms = None
+        # whether the proximity was measured since it is on
+        self._proximity_known = False
 
         # check device id
         self.dev_id = self._read_reg(APDS9960_REG_ID)
@@ -224,8 +226,8 @@ class APDS9960(object):
         self._write_reg(APDS9960_REG_ENABLE, reg_val)
 
     # start the light (R/G/B/Ambient) sensor
-    def enable_light_sensor(self, interrupts: bool = True) -> None:
-        self.set_ambient_light_gain(APDS9960_DEFAULT_AGAIN)
+    def enable_light_sensor(self, interrupts: bool = False) -> None:
+        self._light_known = False
         self.set_ambient_light_int_enable(interrupts)
         self.power_on()
         self.set_mode(APDS9960_MODE_AMBIENT_LIGHT, True)
@@ -236,9 +238,8 @@ class APDS9960(object):
         self.set_mode(APDS9960_MODE_AMBIENT_LIGHT, False)
 
     # start the proximity sensor
-    def enable_proximity_sensor(self, interrupts: bool = True) -> None:
-        self.set_proximity_gain(APDS9960_DEFAULT_PGAIN)
-        self.set_led_drive(APDS9960_DEFAULT_LDRIVE)
+    def enable_proximity_sensor(self, interrupts: bool = False) -> None:
+        self._proximity_known = False
         self.set_proximity_int_enable(interrupts)
         self.power_on()
         self.set_mode(APDS9960_MODE_PROXIMITY, True)
@@ -249,7 +250,7 @@ class APDS9960(object):
         self.set_mode(APDS9960_MODE_PROXIMITY, False)
 
     # start the gesture recognition engine
-    def enable_gesture_sensor(self, interrupts: bool = True) -> None:
+    def enable_gesture_sensor(self, interrupts: bool = False) -> None:
         self.reset_gesture_parameters()
         self._write_reg(APDS9960_REG_WTIME, 0xFF)
         self._write_reg(APDS9960_REG_PPULSE, APDS9960_DEFAULT_GESTURE_PPULSE)
@@ -290,7 +291,8 @@ class APDS9960(object):
         fifo_data = []
 
         # make sure that power and gesture is on and data is valid
-        if not (self.get_mode() & 0b01000001) or not self.is_gesture_available():
+        needed = APDS9960_BIT_PON | APDS9960_BIT_GEN
+        if self.get_mode() & needed != needed or not self.is_gesture_available():
             return APDS9960_DIR_NONE
 
         # keep looping as long as gesture data is valid
@@ -341,7 +343,8 @@ class APDS9960(object):
         self.set_mode(APDS9960_MODE_POWER, True)
 
     def power_off(self) -> None:
-        # turn the APDS-9960 off
+        # turn the APDS-9960 off: the registers keep a measure that gets old
+        self._light_known = self._proximity_known = False
         self.set_mode(APDS9960_MODE_POWER, False)
 
     # *******************************************************************************
@@ -365,6 +368,10 @@ class APDS9960(object):
                 self._refresh_light_during_gesture()
         elif enable & APDS9960_BIT_GEN:
             self._refresh_light_during_gesture()
+        # Only the first measure, or the first with a new gain. Waiting at each reading would
+        # take one measure per color.
+        elif not self._light_known and not self._wait_light():
+            raise OSError("APDS9960 light data ready timeout")
 
     def _wait_light(self, timeout_ms=APDS9960_TIME_LIGHT_TIMEOUT):
         self._read_reg(APDS9960_REG_CDATAL)  # clears AVALID: it may tell of an old measurement
@@ -441,11 +448,15 @@ class APDS9960(object):
         enable = self.get_mode()
         if not (enable & (1 << APDS9960_MODE_PROXIMITY)) or not (enable & APDS9960_BIT_PON):
             self.enable_proximity_sensor(interrupts=False)
-            for _ in range(50):
-                if self.proximity_ready():
-                    return
-                sleep_ms(10)
-            raise OSError("APDS9960 proximity data ready timeout")
+        elif self._proximity_known or enable & APDS9960_BIT_GEN:
+            # Only the first measure. The gesture engine blocks the others while it runs.
+            return
+        for _ in range(50):
+            if self.proximity_ready():
+                self._proximity_known = True
+                return
+            sleep_ms(10)
+        raise OSError("APDS9960 proximity data ready timeout")
 
     # reads the ambient (clear) light level as a 16-bit value
     def ambient_light(self) -> int:
@@ -574,11 +585,12 @@ class APDS9960(object):
                     r_last = self.gesture_data_.r_data[i]
                     break
 
-            # calculate the first vs. last ratio of up/down and left/right
-            ud_ratio_first = ((u_first - d_first) * 100) / (u_first + d_first)
-            lr_ratio_first = ((l_first - r_first) * 100) / (l_first + r_first)
-            ud_ratio_last = ((u_last - d_last) * 100) / (u_last + d_last)
-            lr_ratio_last = ((l_last - r_last) * 100) / (l_last + r_last)
+            # calculate the first vs. last ratio of up/down and left/right, without
+            # decimals: the noise of a still hand is not a move
+            ud_ratio_first = int(((u_first - d_first) * 100) / (u_first + d_first))
+            lr_ratio_first = int(((l_first - r_first) * 100) / (l_first + r_first))
+            ud_ratio_last = int(((u_last - d_last) * 100) / (u_last + d_last))
+            lr_ratio_last = int(((l_last - r_last) * 100) / (l_last + r_last))
 
             # determine the difference between the first and last ratios
             ud_delta = ud_ratio_last - ud_ratio_first

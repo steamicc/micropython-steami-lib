@@ -93,7 +93,7 @@ measurement, about 0.1 s.
 
 #### Control
 
-* `sensor.enable_light_sensor(interrupts=True)` — enable ALS
+* `sensor.enable_light_sensor(interrupts=False)` — enable ALS
 * `sensor.disable_light_sensor()` — disable ALS
 
 #### Configuration
@@ -113,7 +113,7 @@ measurement, about 0.1 s.
 
 #### Control
 
-* `sensor.enable_proximity_sensor(interrupts=True)` — enable proximity
+* `sensor.enable_proximity_sensor(interrupts=False)` — enable proximity
 * `sensor.disable_proximity_sensor()` — disable proximity
 
 #### Configuration
@@ -148,7 +148,7 @@ if sensor.is_gesture_available():
 
 #### Control
 
-* `sensor.enable_gesture_sensor(interrupts=True)` — enable gesture detection
+* `sensor.enable_gesture_sensor(interrupts=False)` — enable gesture detection
 * `sensor.disable_gesture_sensor()` — disable gesture detection
 
 #### Configuration
