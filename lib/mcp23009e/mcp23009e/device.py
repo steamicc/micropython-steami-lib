@@ -5,6 +5,7 @@ from micropython import const
 
 from mcp23009e.const import (
     MCP23009_DIR_INPUT,
+    MCP23009_DIR_OUTPUT,
     MCP23009_LOGIC_HIGH,
     MCP23009_LOGIC_LOW,
     MCP23009_NO_PULLUP,
@@ -51,6 +52,12 @@ _RETRY_MAX_MS = 1000
 def _get_bit(reg, bit):
     """Lit un bit spécifique dans un registre"""
     return 1 if (reg & (1 << bit)) else 0
+
+
+def _check_gpx(gpx):
+    """Lève ValueError si le GPIO n'existe pas"""
+    if not 0 <= gpx <= 7:
+        raise ValueError("gpx must be 0 to 7")
 
 
 class MCP23009E(object):
@@ -203,9 +210,11 @@ class MCP23009E(object):
             direction: MCP_DIR_INPUT ou MCP_DIR_OUTPUT
             pullup: MCP_PULLUP ou MCP_NO_PULLUP (défaut: MCP_NO_PULLUP)
             polarity: MCP_POL_SAME ou MCP_POL_INVERTED (défaut: MCP_POL_SAME)
+
+        Raises:
+            ValueError: gpx n'est pas entre 0 et 7
         """
-        if gpx > 7:
-            return
+        _check_gpx(gpx)
 
         # Lire les registres actuels
         iodir = self._read_reg(_MCP23009_IODIR)
@@ -240,13 +249,17 @@ class MCP23009E(object):
 
         # Partir de OLAT (les niveaux demandés) et non de GPIO (l'état des
         # broches) : une autre sortie à drain ouvert, relâchée mais tenue à 0
-        # de l'extérieur, resterait sinon à 0. Écrire GPIO modifie OLAT.
+        # de l'extérieur, resterait sinon à 0.
         olat = self._read_reg(_MCP23009_OLAT)
-        self._write_reg(_MCP23009_GPIO, _set_bit(olat, gpx, level))
+        self._write_reg(_MCP23009_OLAT, _set_bit(olat, gpx, level))
 
     def get_level(self, gpx: int) -> "Mcp23009Level":
         """
         Lit le niveau logique d'un GPIO
+
+        Pour une sortie, c'est le niveau demandé (OLAT) : à drain ouvert, une
+        sortie relâchée mais tenue à 0 de l'extérieur se lit 0 dans
+        get_gpio(), et toggle() la redemanderait à 1.
 
         Args:
             gpx: Numéro de GPIO (0 à 7)
@@ -257,8 +270,9 @@ class MCP23009E(object):
         if gpx > 7:
             return MCP23009_LOGIC_LOW
 
-        gpio = self._read_reg(_MCP23009_GPIO)
-        return _get_bit(gpio, gpx)
+        iodir = self._read_reg(_MCP23009_IODIR)
+        output = _get_bit(iodir, gpx) == MCP23009_DIR_OUTPUT
+        return _get_bit(self._read_reg(_MCP23009_OLAT if output else _MCP23009_GPIO), gpx)
 
     def _write_reg(self, register, value):
         """Écrit une valeur dans un registre"""
@@ -486,6 +500,7 @@ class MCP23009E(object):
                 GPIO pour un changement que le composant n'a pas signalé)
 
         Raises:
+            ValueError: gpx n'est pas entre 0 et 7
             OSError: erreur de bus pendant l'enregistrement : gpx reste
                 désactivé (même s'il était activé avant). L'OSError peut
                 aussi venir d'un callback d'un autre GPIO, appelé ici pour
@@ -493,8 +508,7 @@ class MCP23009E(object):
                 dit si un GPIO suivi par watch_changes() est activé ; pour
                 un autre GPIO, enregistrer à nouveau suffit (sans événement)
         """
-        if gpx > 7:
-            return
+        _check_gpx(gpx)
 
         self.events_change[gpx] = callback
         self._enable_interrupt(gpx)
@@ -508,10 +522,9 @@ class MCP23009E(object):
             callback: Fonction appelée lors d'un front descendant (pas de paramètre)
 
         Raises:
-            OSError: comme interrupt_on_change()
+            ValueError, OSError: comme interrupt_on_change()
         """
-        if gpx > 7:
-            return
+        _check_gpx(gpx)
 
         self.events_fall[gpx] = callback
         self._enable_interrupt(gpx)
@@ -525,10 +538,9 @@ class MCP23009E(object):
             callback: Fonction appelée lors d'un front montant (pas de paramètre)
 
         Raises:
-            OSError: comme interrupt_on_change()
+            ValueError, OSError: comme interrupt_on_change()
         """
-        if gpx > 7:
-            return
+        _check_gpx(gpx)
 
         self.events_rise[gpx] = callback
         self._enable_interrupt(gpx)

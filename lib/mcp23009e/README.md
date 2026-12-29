@@ -251,7 +251,7 @@ MCP23009E(i2c, address, reset_pin, interrupt_pin=None)
 
 * `setup(gpx, direction, pullup, polarity)` - Configure a GPIO
 * `set_level(gpx, level)` - Set output level
-* `get_level(gpx)` - Read input level
+* `get_level(gpx)` - Read the level of an input, or the level asked for an output (`get_gpio()` reads the pins)
 * `interrupt_on_change(gpx, callback)` - Register change callback; `callback(level)` gets the level of the event (captured in INTCAP, or read in GPIO for a missed change). Raises `OSError` on a bus error, leaving the pin disabled, or when a handler of another pin raises it (see above)
 * `interrupt_on_falling(gpx, callback)` - Register falling edge callback; raises `OSError` as `interrupt_on_change()`
 * `interrupt_on_rising(gpx, callback)` - Register rising edge callback; raises `OSError` as `interrupt_on_change()`
