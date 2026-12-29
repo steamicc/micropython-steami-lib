@@ -33,8 +33,9 @@ from jacdac_model import (
 )
 
 # 2: the kit B modules and their commands, 3: three sensors of the Climate Action Kit, 4: its
-# Dial, Touch Sensor, LED Lights and Line Sensor, 5: the pH Sensor.
-PROTOCOL = 5
+# Dial, Touch Sensor, LED Lights and Line Sensor, 5: the pH Sensor, 6: `restart <id> <ms>`, and
+# a restart allowed as soon as the module has announced once.
+PROTOCOL = 6
 MAX_LOG = 32
 ANNOUNCE_MS = 523  # the kit modules: 522 to 524
 STREAM_MS = 102  # between two readings sent by a module, whatever streaming_interval says
@@ -485,17 +486,24 @@ class Emulator:
         return {}
 
     def cmd_restart(self, args, now_ms):
-        self._argument_count(args, 1, 1)
+        self._argument_count(args, 1, 2)
         slot = self._slot(args[0])
-        if slot.announced <= 1:
+        late = int(args[1]) if len(args) == 2 else 0
+        if late < 0:
+            raise ValueError("delay must not be negative")
+        # Not announced since its last start: the board would see one restart for two.
+        if not slot.announced:
             raise ValueError(NOT_VISIBLE)
         if not slot.announcing:
             raise ValueError("module is unplugged")
-        self._power_up(slot, now_ms)
+        self._power_up(slot, now_ms, late)
         return {}
 
-    def _power_up(self, slot, now_ms):
-        """The module starts again, with its registers and counters as new."""
+    def _power_up(self, slot, now_ms, late=0):
+        """The module starts again, with its registers and counters as new.
+
+        Its first announce leaves `late` ms later: meanwhile it answers and tells its events.
+        """
         model = slot.model
         model.restarts = 1
         model.counter = 0
@@ -509,8 +517,8 @@ class Emulator:
         slot.streams = {}
         self._plan_streams()
         slot.announced = 0
-        slot.next_announce = now_ms
-        self._wake(now_ms)
+        slot.next_announce = now_ms + late
+        self._wake(slot.next_announce)
 
     def cmd_press(self, args, now_ms):
         self._argument_count(args, 1, 1)
