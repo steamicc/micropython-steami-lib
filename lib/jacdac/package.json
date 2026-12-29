@@ -76,5 +76,6 @@
       "jacdac_ultrasonicsensor.mpy",
       "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/jacdac_ultrasonicsensor.mpy"
     ]
-  ]
+  ],
+  "version": "0.94.0"
 }

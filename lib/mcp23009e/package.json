@@ -1,0 +1,25 @@
+{
+  "urls": [
+    [
+      "mcp23009e/__init__.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/mcp23009e.__init__.mpy"
+    ],
+    [
+      "mcp23009e/active_low_pin.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/mcp23009e.active_low_pin.mpy"
+    ],
+    [
+      "mcp23009e/const.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/mcp23009e.const.mpy"
+    ],
+    [
+      "mcp23009e/device.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/mcp23009e.device.mpy"
+    ],
+    [
+      "mcp23009e/pin.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/mcp23009e.pin.mpy"
+    ]
+  ],
+  "version": "0.94.0"
+}

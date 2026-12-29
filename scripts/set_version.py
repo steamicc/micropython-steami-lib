@@ -1,8 +1,9 @@
-"""Write the release version into pyproject.toml and into each lib/*/manifest.py.
+"""Write the release version into pyproject.toml and the metadata of each driver of lib/.
 
 Usage: python3 scripts/set_version.py 0.95.0
 
-semantic-release runs it before the release commit (prepareCmd of
+The metadata are lib/*/manifest.py (frozen modules) and lib/*/package*.json
+(mip packages). semantic-release runs it before the release commit (prepareCmd of
 .releaserc.json), and `make bump` before its own. The version is the one of
 pyproject.toml, without the "v" of the tag. A file without exactly one version
 fails the run, before anything is written.
@@ -16,9 +17,10 @@ ROOT = Path(__file__).resolve().parent.parent
 
 _VERSION = re.compile(r"\d+\.\d+\.\d+")
 
-# The version field of the [project] table, and the one of metadata().
+# The version field of the [project] table, the one of metadata(), and the one of mip.
 _IN_PYPROJECT = re.compile(r'^version = "[^"]*"', re.MULTILINE)
 _IN_MANIFEST = re.compile(r'\bversion="[^"]*"')
+_IN_PACKAGE = re.compile(r'"version": "[^"]*"')
 
 
 def _replaced(path, pattern, text):
@@ -36,6 +38,8 @@ def set_version(root, version):
     contents = {pyproject: _replaced(pyproject, _IN_PYPROJECT, f'version = "{version}"')}
     for manifest in sorted(root.glob("lib/*/manifest.py")):
         contents[manifest] = _replaced(manifest, _IN_MANIFEST, f'version="{version}"')
+    for package in sorted(root.glob("lib/*/package*.json")):
+        contents[package] = _replaced(package, _IN_PACKAGE, f'"version": "{version}"')
     for path, content in contents.items():
         path.write_text(content, encoding="utf-8")
     return list(contents)

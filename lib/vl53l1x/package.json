@@ -1,0 +1,17 @@
+{
+  "urls": [
+    [
+      "vl53l1x/__init__.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/vl53l1x.__init__.mpy"
+    ],
+    [
+      "vl53l1x/const.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/vl53l1x.const.mpy"
+    ],
+    [
+      "vl53l1x/device.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/vl53l1x.device.mpy"
+    ]
+  ],
+  "version": "0.94.0"
+}

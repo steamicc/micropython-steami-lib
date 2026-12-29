@@ -16,5 +16,6 @@
       "wsen_pads/exceptions.mpy",
       "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/wsen_pads.exceptions.mpy"
     ]
-  ]
+  ],
+  "version": "0.94.0"
 }

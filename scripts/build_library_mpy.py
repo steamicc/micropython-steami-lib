@@ -28,7 +28,11 @@ from pathlib import Path
 
 JACDAC = "jacdac"
 # Files with native code -> -march of mpy-cross, and its number in py/persistentcode.h.
-NATIVE = {"jacdac_native.mpy": ("armv7emsp", 7)}
+NATIVE = {
+    "gc9a01.device.mpy": ("armv7emsp", 7),
+    "jacdac_native.mpy": ("armv7emsp", 7),
+    "steami_screen.gc9a01.mpy": ("armv7emsp", 7),
+}
 # What every program loads, with the "jacdac.mpy" file: in_base().
 BASE = ("jacdac_byteport.", "jacdac_native", "jacdac_port_")
 BASE_BUDGET = 10752  # bytes, the base files of one package together

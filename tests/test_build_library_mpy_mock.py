@@ -11,7 +11,8 @@ import pytest
 
 ROOT = Path(__file__).parent.parent
 LIB = ROOT / "lib"
-V1AB_DRIVERS = ("apds9960", "wsen-hids", "wsen-pads")
+DRIVERS = sorted(p.parent.name for p in LIB.glob("*/manifest.py") if p.parent.name != "jacdac")
+GITHUB = "github:steamicc/micropython-steami-lib/lib/"
 RELEASE = "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/"
 
 _spec = importlib.util.spec_from_file_location(
@@ -82,8 +83,59 @@ def test_check_reports_a_file_that_is_not_mpy_v6_mock():
     assert "jacdac_rgbring.mpy" in problem
 
 
-def test_installable_libraries_mock():
-    assert [folder.name for folder in build.installable(LIB)] == sorted((*V1AB_DRIVERS, "jacdac"))
+def test_every_driver_is_installable_mock():
+    assert len(DRIVERS) >= 17
+    assert [folder.name for folder in build.installable(LIB)] == sorted((*DRIVERS, "jacdac"))
+
+
+def _viper_assets():
+    """The files whose native code needs -march."""
+    return {
+        build.asset(place)
+        for folder in build.installable(LIB)
+        for place in build.all_places(folder)
+        if re.search(
+            r"^ *@micropython\.(viper|native|asm_)",
+            (folder / place).with_suffix(".py").read_text(encoding="utf-8"),
+            re.M,
+        )
+    }
+
+
+def test_the_native_files_are_those_with_viper_mock():
+    # jacdac_native is frozen on the STeaMi: only the package of another port would list it.
+    assert set(build.NATIVE) == _viper_assets() | {"jacdac_native.mpy"}
+
+
+def _dependencies(name):
+    """The libraries of lib/ that mip installs with a library, by its deps."""
+    found = set()
+    package = json.loads((LIB / name / "package.json").read_text(encoding="utf-8"))
+    for url, branch in package.get("deps", []):
+        assert branch == "main"  # mip reads the package.json of this branch
+        assert url.startswith(GITHUB)
+        dependency = url[len(GITHUB) :]
+        found |= {dependency, *_dependencies(dependency)}
+    return found
+
+
+@pytest.mark.parametrize("name", DRIVERS)
+def test_mip_installs_what_a_driver_imports_mock(name):
+    modules = {driver.replace("-", "_"): driver for driver in DRIVERS}
+    imported = set()
+    for source in (LIB / name / name.replace("-", "_")).glob("*.py"):
+        text = source.read_text(encoding="utf-8")
+        imported.update(re.findall(r"^ *(?:from|import) (\w+)", text, re.M))
+        # The table of the drivers that steami imports by name.
+        imported.update(re.findall(r'^    Chip\.\w+: \("(\w+)", "\w+"\)', text, re.M))
+    wanted = {modules[module] for module in imported if module in modules} - {name}
+    assert wanted <= _dependencies(name)
+
+
+def test_the_bridge_comes_with_the_drivers_that_take_it_mock():
+    # DaplinkFlash(bridge) and SteamiConfig(bridge): given by the program, not imported.
+    for name in ("daplink_flash", "steami_config"):
+        assert _dependencies(name) == {"daplink_bridge"}
 
 
 def _jacdac_files(port, folder=LIB / "jacdac"):
@@ -122,7 +174,7 @@ def test_each_jacdac_port_has_its_package_mock():
         assert urls == [[place, RELEASE + build.asset(place)] for place in build.places(package)]
 
 
-@pytest.mark.parametrize("name", [*V1AB_DRIVERS, "jacdac"])
+@pytest.mark.parametrize("name", [*DRIVERS, "jacdac"])
 def test_mip_package_lists_every_module_mock(name):
     folder = LIB / name
     if name == "jacdac":
