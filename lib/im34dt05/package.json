@@ -1,0 +1,17 @@
+{
+  "urls": [
+    [
+      "im34dt05/__init__.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/im34dt05.__init__.mpy"
+    ],
+    [
+      "im34dt05/const.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/im34dt05.const.mpy"
+    ],
+    [
+      "im34dt05/device.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/im34dt05.device.mpy"
+    ]
+  ],
+  "version": "0.94.0"
+}

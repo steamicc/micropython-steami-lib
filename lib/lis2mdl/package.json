@@ -1,0 +1,17 @@
+{
+  "urls": [
+    [
+      "lis2mdl/__init__.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/lis2mdl.__init__.mpy"
+    ],
+    [
+      "lis2mdl/const.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/lis2mdl.const.mpy"
+    ],
+    [
+      "lis2mdl/device.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/lis2mdl.device.mpy"
+    ]
+  ],
+  "version": "0.94.0"
+}

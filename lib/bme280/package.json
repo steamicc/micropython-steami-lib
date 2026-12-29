@@ -1,0 +1,21 @@
+{
+  "urls": [
+    [
+      "bme280/__init__.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/bme280.__init__.mpy"
+    ],
+    [
+      "bme280/const.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/bme280.const.mpy"
+    ],
+    [
+      "bme280/device.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/bme280.device.mpy"
+    ],
+    [
+      "bme280/exceptions.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/bme280.exceptions.mpy"
+    ]
+  ],
+  "version": "0.94.0"
+}

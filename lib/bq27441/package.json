@@ -1,0 +1,21 @@
+{
+  "urls": [
+    [
+      "bq27441/__init__.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/bq27441.__init__.mpy"
+    ],
+    [
+      "bq27441/const.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/bq27441.const.mpy"
+    ],
+    [
+      "bq27441/device.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/bq27441.device.mpy"
+    ],
+    [
+      "bq27441/exceptions.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/bq27441.exceptions.mpy"
+    ]
+  ],
+  "version": "0.94.0"
+}

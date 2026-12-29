@@ -1,0 +1,21 @@
+{
+  "urls": [
+    [
+      "ism330dl/__init__.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/ism330dl.__init__.mpy"
+    ],
+    [
+      "ism330dl/const.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/ism330dl.const.mpy"
+    ],
+    [
+      "ism330dl/device.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/ism330dl.device.mpy"
+    ],
+    [
+      "ism330dl/exceptions.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/ism330dl.exceptions.mpy"
+    ]
+  ],
+  "version": "0.94.0"
+}

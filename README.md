@@ -36,6 +36,32 @@ programs are in
 [micropython-steami-sample](https://github.com/steamicc/micropython-steami-sample).
 
 
+## Installing a driver on another board
+
+The firmware of the STeaMi already holds these drivers: on this board, there is
+nothing to install. On another MicroPython board, `mip` installs a driver with the
+drivers it needs, from the latest release (MicroPython with `.mpy` files of
+version 6):
+
+```bash
+mpremote mip install github:steamicc/micropython-steami-lib/lib/bme280
+```
+
+or, on a board connected to the Internet:
+
+```python
+import mip
+
+mip.install("github:steamicc/micropython-steami-lib/lib/bme280")
+```
+
+Limits:
+
+* `gc9a01` and `steami_screen` hold native code for Cortex-M4 (`armv7emsp`): another
+  processor refuses to import them.
+* `im34dt05` needs `_im34dt05`, a C module of the STeaMi firmware.
+* `steami`, `steami_config`, `daplink_bridge` and `daplink_flash` are made for the STeaMi.
+
 ## Quick start
 
 Run a driver example on your STeaMi board without installing anything permanently.

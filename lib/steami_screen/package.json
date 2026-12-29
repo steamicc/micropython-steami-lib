@@ -1,0 +1,47 @@
+{
+  "urls": [
+    [
+      "steami_screen/__init__.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/steami_screen.__init__.mpy"
+    ],
+    [
+      "steami_screen/colors.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/steami_screen.colors.mpy"
+    ],
+    [
+      "steami_screen/const.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/steami_screen.const.mpy"
+    ],
+    [
+      "steami_screen/device.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/steami_screen.device.mpy"
+    ],
+    [
+      "steami_screen/fonts.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/steami_screen.fonts.mpy"
+    ],
+    [
+      "steami_screen/gc9a01.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/steami_screen.gc9a01.mpy"
+    ],
+    [
+      "steami_screen/spleen.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/steami_screen.spleen.mpy"
+    ],
+    [
+      "steami_screen/ssd1327.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/steami_screen.ssd1327.mpy"
+    ]
+  ],
+  "deps": [
+    [
+      "github:steamicc/micropython-steami-lib/lib/gc9a01",
+      "main"
+    ],
+    [
+      "github:steamicc/micropython-steami-lib/lib/ssd1327",
+      "main"
+    ]
+  ],
+  "version": "0.94.0"
+}

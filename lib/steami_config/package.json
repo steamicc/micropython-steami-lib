@@ -1,0 +1,19 @@
+{
+  "urls": [
+    [
+      "steami_config/__init__.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/steami_config.__init__.mpy"
+    ],
+    [
+      "steami_config/device.mpy",
+      "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/steami_config.device.mpy"
+    ]
+  ],
+  "deps": [
+    [
+      "github:steamicc/micropython-steami-lib/lib/daplink_bridge",
+      "main"
+    ]
+  ],
+  "version": "0.94.0"
+}

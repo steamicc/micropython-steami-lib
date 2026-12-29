@@ -1,6 +1,6 @@
 """Tests of scripts/set_version.py and of the release configuration that runs it.
 
-Every lib/*/manifest.py has the version of pyproject.toml. semantic-release
+Every lib/*/manifest.py and lib/*/package*.json has the version of pyproject.toml. semantic-release
 writes both, then commits the files listed in the assets of .releaserc.json: a
 file left out of that list would be written, then lost.
 """
@@ -16,7 +16,7 @@ import pytest
 from scripts.set_version import set_version
 
 ROOT = Path(__file__).parent.parent
-MANIFESTS = sorted(ROOT.glob("lib/*/manifest.py"))
+METADATA = sorted([*ROOT.glob("lib/*/manifest.py"), *ROOT.glob("lib/*/package*.json")])
 
 # A new driver has this version until its first release: the version of
 # pyproject.toml would be out of date as soon as another release comes first.
@@ -28,8 +28,8 @@ def _pyproject_version(root):
     return re.search(r'^version = "([^"]*)"', text, re.MULTILINE).group(1)
 
 
-def _manifest_version(manifest):
-    return re.search(r'\bversion="([^"]*)"', manifest.read_text(encoding="utf-8")).group(1)
+def _version(path):
+    return re.search(r'\bversion"?[=:] ?"([^"]*)"', path.read_text(encoding="utf-8")).group(1)
 
 
 def _plugin(name):
@@ -40,25 +40,25 @@ def _plugin(name):
 @pytest.fixture
 def copy(tmp_path):
     """A copy of the files that the release changes, and of the script."""
-    for path in (ROOT / "pyproject.toml", ROOT / "scripts" / "set_version.py", *MANIFESTS):
+    for path in (ROOT / "pyproject.toml", ROOT / "scripts" / "set_version.py", *METADATA):
         target = tmp_path / path.relative_to(ROOT)
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(path, target)
     return tmp_path
 
 
-@pytest.mark.parametrize("manifest", MANIFESTS, ids=lambda path: path.parent.name)
-def test_manifest_has_the_version_of_the_library(manifest):
-    assert _manifest_version(manifest) in (_pyproject_version(ROOT), NOT_RELEASED)
+@pytest.mark.parametrize("path", METADATA, ids=lambda path: str(path.relative_to(ROOT / "lib")))
+def test_a_driver_has_the_version_of_the_library(path):
+    assert _version(path) in (_pyproject_version(ROOT), NOT_RELEASED)
 
 
 def test_release_command_writes_every_version(copy):
     command = _plugin("@semantic-release/exec")["prepareCmd"]
     command = command.replace("${nextRelease.version}", "12.34.56")
     subprocess.run(command, shell=True, check=True, cwd=copy)
-    manifests = sorted(copy.glob("lib/*/manifest.py"))
-    assert len(manifests) == len(MANIFESTS) > 0
-    assert {_manifest_version(manifest) for manifest in manifests} == {"12.34.56"}
+    paths = [copy / path.relative_to(ROOT) for path in METADATA]
+    assert {path.name for path in paths} >= {"manifest.py", "package.json"}
+    assert {_version(path) for path in paths} == {"12.34.56"}
     assert _pyproject_version(copy) == "12.34.56"
 
 
@@ -70,7 +70,7 @@ def test_release_commit_has_every_file_written(copy):
 
 def test_only_the_version_changes(copy):
     set_version(copy, "12.34.56")
-    for path in (ROOT / "pyproject.toml", *MANIFESTS):
+    for path in (ROOT / "pyproject.toml", *METADATA):
         before = path.read_text(encoding="utf-8").splitlines()
         after = (copy / path.relative_to(ROOT)).read_text(encoding="utf-8").splitlines()
         assert len(before) == len(after)

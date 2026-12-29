@@ -16,5 +16,6 @@
       "apds9960/exceptions.mpy",
       "https://github.com/steamicc/micropython-steami-lib/releases/latest/download/apds9960.exceptions.mpy"
     ]
-  ]
+  ],
+  "version": "0.94.0"
 }

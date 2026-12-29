@@ -452,7 +452,7 @@ bump: ## Create a version tag (PART=patch|minor|major, default: patch)
 	echo "$$LAST → $$NEXT"; \
 	VERSION=$${NEXT#v}; \
 	$(PYTHON) scripts/set_version.py $$VERSION; \
-	git add pyproject.toml lib/*/manifest.py; \
+	git add pyproject.toml lib/*/manifest.py lib/*/package*.json; \
 	git commit -m "chore: Bump version to $$NEXT."; \
 	git tag -a "$$NEXT" -m "Release $$NEXT"; \
 	git push origin main "$$NEXT"; \

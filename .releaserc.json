@@ -28,7 +28,7 @@
       "publishCmd": "test -n \"$GITHUB_OUTPUT\" && echo 'new-release-published=true' >>\"$GITHUB_OUTPUT\" && echo 'new-release-version=${nextRelease.version}' >>\"$GITHUB_OUTPUT\" || true"
     }],
     ["@semantic-release/git", {
-      "assets": ["CHANGELOG.md", "pyproject.toml", "lib/*/manifest.py"],
+      "assets": ["CHANGELOG.md", "pyproject.toml", "lib/*/manifest.py", "lib/*/package*.json"],
       "message": "chore(release): v${nextRelease.version}. [skip ci]\n\n${nextRelease.notes}"
     }],
     ["@semantic-release/github", {
