@@ -268,6 +268,8 @@ The API file lists, for each module a program imports, its classes (constructor 
 
 `python` and `noms` come from `scripts/firmware_names.json`, which is never edited: `scripts/firmware_names.py` reads the name tables of `firmware.elf`, and the sources of the Python modules frozen over a module in C (`time`). `firmware.yml` fails when the file is not the one of the firmware it has just built, for example after a change in the fork. Then run `make micropython-update micropython-firmware firmware-names`, read what changes, and commit the file. `tests/test_firmware_names_hardware.py` compares it with a board.
 
+`make stubs` (`VERSION=vX.Y.Z`) builds the typing stubs of `lib/`, the wheel `micropython-steami-stubs` in `.build/stubs/dist`, for the completion of VS Code (Pylance) and pyright. `scripts/build_stubs.py` writes them from the sources, with `stubgen` of mypy, and its docstring says what it adds. They are neither attached to a release nor published on PyPI yet ([#427](https://github.com/steamicc/micropython-steami-lib/issues/427)). To try them: `pip install .build/stubs/dist/*.whl` in the environment of a program.
+
 The DAPLink interface firmware is not attached: it is released by [steamicc/DAPLink](https://github.com/steamicc/DAPLink/releases), whose version names the firmware itself. The release notes link the latest DAPLink release at the time of the release (`stm32f103xb_steami32_if_crc.bin`). Releases made before this change still carry a `steami-daplink-firmware-vX.Y.Z` file named after the library version; it is not the firmware to use. `make daplink-firmware` still builds it locally.
 
 To force a specific version manually (override):
