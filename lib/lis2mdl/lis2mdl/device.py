@@ -12,6 +12,7 @@ from lis2mdl.const import (
 
 # Register addresses
 _LIS2MDL_WHO_AM_I = const(0x4F)  # Device identification register
+_LIS2MDL_WHO_AM_I_VALUE = const(0x40)
 _LIS2MDL_CFG_REG_A = const(0x60)  # Configuration register A
 _LIS2MDL_CFG_REG_B = const(0x61)  # Configuration register B
 _LIS2MDL_CFG_REG_C = const(0x62)  # Configuration register C
@@ -68,6 +69,9 @@ class LIS2MDL(object):
         self._temp_gain = 1.0
         self._temp_offset = 0.0
         self._temp_base_offset = _LIS2MDL_TEMP_OFFSET
+
+        if self.device_id() != _LIS2MDL_WHO_AM_I_VALUE:
+            raise OSError("LIS2MDL not found: wrong chip ID, check wiring")
 
         self._end_measurement()
 
@@ -278,11 +282,7 @@ class LIS2MDL(object):
 
     def calibrated_field(self) -> tuple[float, float, float]:
         """Reads the calibrated field (offset/scale per axis), normalized (unitless, ~circle in XY)."""
-        x, y, z = self.magnetic_field()
-        x = (x - self.x_off) / self.x_scale
-        y = (y - self.y_off) / self.y_scale
-        z = (z - self.z_off) / self.z_scale
-        return (x, y, z)
+        return self.calibrate_apply(*self.magnetic_field())
 
     def magnitude_ut(self) -> float:
         """Total magnetic field strength (µT)."""
@@ -477,7 +477,7 @@ class LIS2MDL(object):
 
     def calibrate_apply(self, x: float, y: float, z: float) -> tuple[float, float, float]:
         """
-        Applies the current calibration (offset + scale per axis).
+        Applies the current calibration (offset + scale per axis, 1 for a scale of 0).
         Returns normalized ~unitless values.
         """
         xc = (x - self.x_off) / (self.x_scale or 1.0)
