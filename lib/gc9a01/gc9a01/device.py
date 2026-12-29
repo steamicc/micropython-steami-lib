@@ -2,32 +2,42 @@ from time import sleep_ms
 
 import framebuf
 import micropython
+from micropython import const
 
-from gc9a01.const import (
-    BAUDRATE,
-    CASET,
-    DISPOFF,
-    DISPON,
-    DISPON_DELAY_MS,
-    HEIGHT,
-    INIT_SEQUENCE,
-    INVOFF,
-    INVON,
-    MADCTL,
-    ORIENT_NORMAL,
-    ORIENT_ROTATED,
-    PALETTE_RGB565,
-    RAMWR,
-    RASET,
-    RESET_DELAY_MS,
-    RESET_PULSE_MS,
-    SLEEP_DELAY_MS,
-    SLPIN,
-    SLPOUT,
-    STRIP_ROWS,
-    SWRESET,
-    WIDTH,
-)
+from gc9a01.const import BAUDRATE, HEIGHT, INIT_SEQUENCE, PALETTE_RGB565, WIDTH
+
+# standard commands (MIPI DCS)
+_SWRESET = const(0x01)
+_SLPIN = const(0x10)
+_SLPOUT = const(0x11)
+_INVOFF = const(0x20)
+_INVON = const(0x21)
+_DISPOFF = const(0x28)
+_DISPON = const(0x29)
+_CASET = const(0x2A)
+_RASET = const(0x2B)
+_RAMWR = const(0x2C)
+_MADCTL = const(0x36)
+
+# MADCTL (memory access control) bits
+_MAD_MY = const(0x80)
+_MAD_MX = const(0x40)
+_MAD_BGR = const(0x08)
+
+# MADCTL values of rotate(), as GC9A01_ORIENT_* of the Arduino driver: the
+# V1c orientation of INIT_SEQUENCE, and the same turned by 180 degrees
+_ORIENT_NORMAL = const(_MAD_BGR)
+_ORIENT_ROTATED = const(_MAD_MY | _MAD_MX | _MAD_BGR)
+
+# rows converted to RGB565 per SPI write in show(): 16 rows of 240 pixels
+# take 7680 bytes, well below the 65535-byte DMA limit
+_STRIP_ROWS = const(16)
+
+# delays (milliseconds)
+_RESET_PULSE_MS = const(10)
+_RESET_DELAY_MS = const(120)
+_SLEEP_DELAY_MS = const(120)
+_DISPON_DELAY_MS = const(20)
 
 
 @micropython.viper
@@ -85,7 +95,7 @@ class GC9A01(object):
         self.height = height
         self.buffer = bytearray((width + 1) // 2 * height)
         self.framebuf = framebuf.FrameBuffer(self.buffer, width, height, framebuf.GS4_HMSB)
-        self._rows = min(STRIP_ROWS, height)
+        self._rows = min(_STRIP_ROWS, height)
         self._strip = bytearray(width * 2 * self._rows)
         # The 16 RGB565 words of the palette, stored by an RGB565 FrameBuffer
         # (native little-endian words): the bytes the panel expects.
@@ -124,11 +134,11 @@ class GC9A01(object):
         if rst is None:
             raise ValueError("no rst pin: use soft_reset()")
         rst.init(rst.OUT, value=1)
-        sleep_ms(RESET_PULSE_MS)
+        sleep_ms(_RESET_PULSE_MS)
         rst.value(0)
-        sleep_ms(RESET_PULSE_MS)
+        sleep_ms(_RESET_PULSE_MS)
         rst.value(1)
-        sleep_ms(RESET_DELAY_MS)
+        sleep_ms(_RESET_DELAY_MS)
 
     def soft_reset(self) -> None:
         """Software reset: the SWRESET command, then its 120 ms wait.
@@ -136,8 +146,8 @@ class GC9A01(object):
         Leaves the panel asleep with its default registers: call init() again.
         """
         self._begin()
-        self._command(SWRESET)
-        sleep_ms(RESET_DELAY_MS)
+        self._command(_SWRESET)
+        sleep_ms(_RESET_DELAY_MS)
 
     def init(self) -> None:
         """Reset and set up the panel, send a cleared frame, then DISPON.
@@ -159,25 +169,25 @@ class GC9A01(object):
             n = seq[i + 1]
             self._command(seq[i], seq[i + 2 : i + 2 + n])
             i += 2 + n
-        self._command(SLPOUT)
-        sleep_ms(SLEEP_DELAY_MS)
+        self._command(_SLPOUT)
+        sleep_ms(_SLEEP_DELAY_MS)
         self.fill(0)
         self.show()
-        self._command(DISPON)
-        sleep_ms(DISPON_DELAY_MS)
+        self._command(_DISPON)
+        sleep_ms(_DISPON_DELAY_MS)
 
     def power_off(self) -> None:
         self._begin()
-        self._command(DISPOFF)
-        self._command(SLPIN)
+        self._command(_DISPOFF)
+        self._command(_SLPIN)
         # SLPOUT must not follow SLPIN within 120 ms
-        sleep_ms(SLEEP_DELAY_MS)
+        sleep_ms(_SLEEP_DELAY_MS)
 
     def power_on(self) -> None:
         self._begin()
-        self._command(SLPOUT)
-        sleep_ms(SLEEP_DELAY_MS)
-        self._command(DISPON)
+        self._command(_SLPOUT)
+        sleep_ms(_SLEEP_DELAY_MS)
+        self._command(_DISPON)
 
     def invert(self, invert: bool) -> None:
         """Show the colours inverted (True) or as drawn (False).
@@ -188,19 +198,19 @@ class GC9A01(object):
         is not changed and no show() is needed. init() sets it back to False.
         """
         self._begin()
-        self._command(INVOFF if invert else INVON)
+        self._command(_INVOFF if invert else _INVON)
 
     def rotate(self, rotate: bool) -> None:
         """Turn the picture by 180 degrees (True) or back (False), then show().
 
         Same MADCTL values as GC9A01::rotate() of the Arduino driver:
-        ORIENT_ROTATED or ORIENT_NORMAL (the V1c orientation of init()).
+        _ORIENT_ROTATED or _ORIENT_NORMAL (the V1c orientation of init()).
         MADCTL only changes how new data is written to the panel RAM, so the
         frame is sent again and the picture turns right away. init() sets it
         back to False.
         """
         self._begin()
-        self._command(MADCTL, bytes((ORIENT_ROTATED if rotate else ORIENT_NORMAL,)))
+        self._command(_MADCTL, bytes((_ORIENT_ROTATED if rotate else _ORIENT_NORMAL,)))
         self.show()
 
     def show(self) -> None:
@@ -227,13 +237,13 @@ class GC9A01(object):
         window[0] = window[1] = 0
         window[2] = (self.width - 1) >> 8
         window[3] = (self.width - 1) & 0xFF
-        self._write(CASET, window)
+        self._write(_CASET, window)
         window[0] = y0 >> 8
         window[1] = y0 & 0xFF
         window[2] = (y1 - 1) >> 8
         window[3] = (y1 - 1) & 0xFF
-        self._write(RASET, window)
-        self._write(RAMWR)
+        self._write(_RASET, window)
+        self._write(_RAMWR)
         self.dc.value(1)
         row_bytes = width * 2
         for r in range(y0, y1, rows):

@@ -469,7 +469,7 @@ def blit_strips(dev):
     framebuf = sys.modules["framebuf"]
     const = importlib.import_module("gc9a01.const")
     width, height = dev.width, dev.height
-    rows = min(const.STRIP_ROWS, height)
+    rows = min(sys.modules["gc9a01.device"]._STRIP_ROWS, height)
     strip = bytearray(width * 2 * rows)
     strip_fb = framebuf.FrameBuffer(strip, width, rows, framebuf.RGB565)
     palette = framebuf.FrameBuffer(bytearray(32), 16, 1, framebuf.RGB565)
