@@ -1,6 +1,7 @@
 # RGB Ring of the Jacdac kit: `from jacdac import RgbRing`.
 # fill() and clear() light the ring at once; set_pixel() changes a buffer
 # that show() sends. The LED current cap is shared between the rings on the bus.
+# A ring that restarts is dark: the image shown goes back with its settings.
 from jacdac import Module, Service, get_bus, has_nan
 
 DEFAULT_BRIGHTNESS = 26  # u0.8, about 10 %: the LEDs are blinding at close range
@@ -46,6 +47,7 @@ class RgbRing(Module):
         self._brightness = DEFAULT_BRIGHTNESS
         self._count = 0
         self._buffer = bytearray()
+        self._shown = None  # the image the ring shows: sent again after a restart
 
     def _configure(self):
         led = self._services[0]
@@ -58,7 +60,20 @@ class RgbRing(Module):
         ok = led.set_brightness(self._brightness)
         _rings[self._device.id] = led  # a new or restarted ring: write the cap again
         _share()
-        return ok and hasattr(led, "cap")
+        ok = ok and hasattr(led, "cap")  # the cap before the pixels: never lit without it
+        shown = self._shown
+        if ok and shown and len(shown) == 3 * count:
+            ok = led.set_pixels(shown)
+        return ok
+
+    def _unbound(self, forget=False):
+        if forget:
+            self._shown = None
+
+    def _send(self):
+        self._shown = bytes(self._buffer)
+        if not self._services[0].set_pixels(self._shown):
+            self._configured = False  # not acknowledged: sent again at the next call
 
     def _ready(self):
         if not self._bind():
@@ -71,10 +86,12 @@ class RgbRing(Module):
 
     def fill(self, color: tuple[float, float, float] | list[float]) -> None:
         rgb = _rgb(color)
-        if rgb is None or not self._ready():
+        if rgb is None:
             return
-        self._buffer = bytearray(rgb * self._count)
-        self._services[0].set_pixels(self._buffer)
+        self._shown = None  # a new image: the old one is not sent first
+        if self._ready():
+            self._buffer = bytearray(rgb * self._count)
+            self._send()
 
     def clear(self) -> None:
         self.fill((0, 0, 0))
@@ -88,8 +105,9 @@ class RgbRing(Module):
             self._buffer[3 * i : 3 * i + 3] = rgb
 
     def show(self) -> None:
+        self._shown = None
         if self._ready():
-            self._services[0].set_pixels(self._buffer)
+            self._send()
 
     def set_brightness(self, percent: float) -> None:
         if has_nan(percent):

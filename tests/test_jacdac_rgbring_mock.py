@@ -256,3 +256,214 @@ def test_wrong_colour_shape_is_ignored_mock(jd, line):
     ring.fill((1, 2))
     ring.show()
     assert _pixels(fake) == [bytes(24)]
+
+
+def _restart(line, fake):
+    fake.restarts = 5  # a real restart each time: the counter climbs, then falls
+    line.announce_all()
+    fake.writes.clear()
+    fake.restarts = 1
+    line.announce_all()
+
+
+def test_restart_shows_the_image_again_mock(jd, line):
+    # Issue #940: a ring that restarts is dark; the image goes back at the next call.
+    fake = _ring(restarts=5)
+    line.plug(fake)
+    ring = jd.RgbRing()
+    ring.set_brightness(50)
+    ring.fill((0, 0, 255))
+    _restart(line, fake)
+    assert ring.num_pixels() == 8
+    assert fake.writes == [  # the cap before the pixels: never lit without it
+        (1, 0x01, bytes([128])),
+        (1, 0x07, (60).to_bytes(2, "little")),
+        (1, 0x02, bytes([0, 0, 255] * 8)),
+    ]
+    ring.num_pixels()
+    assert len(_pixels(fake)) == 1  # once per restart
+
+
+def test_restart_shows_what_was_shown_not_the_buffer_mock(jd, line):
+    fake = _ring(restarts=5)
+    line.plug(fake)
+    ring = jd.RgbRing()
+    ring.fill((1, 2, 3))
+    ring.set_pixel(0, (255, 0, 0))  # not sent: show() was not called
+    _restart(line, fake)
+    ring.num_pixels()
+    assert _pixels(fake) == [bytes([1, 2, 3] * 8)]
+    ring.show()  # the buffer is kept
+    assert _pixels(fake)[-1] == bytes([255, 0, 0] + [1, 2, 3] * 7)
+
+
+def test_restart_shows_nothing_before_a_first_image_mock(jd, line):
+    fake = _ring(restarts=5)
+    line.plug(fake)
+    ring = jd.RgbRing()
+    ring.set_pixel(0, (255, 0, 0))
+    _restart(line, fake)
+    ring.num_pixels()
+    assert _pixels(fake) == []
+
+
+def test_a_new_image_after_a_restart_is_sent_alone_mock(jd, line):
+    fake = _ring(restarts=5)
+    line.plug(fake)
+    ring = jd.RgbRing()
+    ring.fill((0, 0, 255))
+    _restart(line, fake)
+    ring.fill((255, 0, 0))  # no flash of the old image first
+    assert _pixels(fake) == [bytes([255, 0, 0] * 8)]
+    ring.set_pixel(0, (0, 255, 0))
+    _restart(line, fake)
+    ring.show()  # the same for show() as the first call
+    assert _pixels(fake) == [bytes([0, 255, 0] + [255, 0, 0] * 7)]
+
+
+def test_set_pixel_after_a_restart_shows_the_old_image_first_mock(jd, line):
+    # Accepted: set_pixel() as the first call replays, then show() sends the new image.
+    fake = _ring(restarts=5)
+    line.plug(fake)
+    ring = jd.RgbRing()
+    ring.fill((255, 0, 0))
+    _restart(line, fake)
+    ring.set_pixel(0, (0, 255, 0))
+    assert _pixels(fake) == [bytes([255, 0, 0] * 8)]
+    ring.show()
+    assert _pixels(fake) == [bytes([255, 0, 0] * 8), bytes([0, 255, 0] + [255, 0, 0] * 7)]
+
+
+def test_a_new_image_asked_without_the_module_forgets_the_old_one_mock(jd, line):
+    fake = _ring()
+    line.plug(fake)
+    for ask in ("fill", "show"):
+        ring = jd.RgbRing()
+        ring.fill((0, 0, 255))
+        line.unplug(fake)
+        line.clock.advance(2_001_000)
+        if ask == "fill":
+            ring.fill((255, 0, 0))  # lost: no module
+        else:
+            ring.show()
+        fake.writes.clear()
+        line.plug(fake)
+        assert ring.num_pixels() == 8
+        assert _pixels(fake) == []  # nothing stale comes back
+        ring.release()
+
+
+def test_image_waits_for_the_power_cap_mock(jd, line):
+    fake = _ring(restarts=5)
+    line.plug(fake)
+    ring = jd.RgbRing()
+    ring.fill((0, 0, 255))
+    _restart(line, fake)
+    fake.acks = False
+    ring.num_pixels()
+    assert _pixels(fake) == []  # the cap is not acknowledged: no pixels yet
+    fake.acks = True
+    fake.writes.clear()
+    ring.num_pixels()
+    assert fake.writes[-1] == (1, 0x02, bytes([0, 0, 255] * 8))
+    assert fake.writes.index((1, 0x07, (60).to_bytes(2, "little"))) < len(fake.writes) - 1
+
+
+class _Deaf(FakeJacdacDevice):
+    """A ring that takes the writes of one register without the acknowledgement asked."""
+
+    deaf = 0  # the register, 0 for none
+
+    def handle(self, data):
+        out = super().handle(data)
+        return [] if self.deaf and data[14] | data[15] << 8 == 0x2000 | self.deaf else out
+
+
+def _deaf_ring():
+    return _Deaf("943aa9036cc36b98", [LED], {0x182: b"\x08\x00"}, restarts=5)
+
+
+def test_image_waits_for_an_acknowledged_power_cap_mock(jd, line):
+    fake = _deaf_ring()
+    line.plug(fake)
+    ring = jd.RgbRing()
+    ring.fill((0, 0, 255))
+    _restart(line, fake)
+    fake.deaf = 0x07  # the brightness is acknowledged, the cap alone is not
+    ring.num_pixels()
+    assert (1, 0x01, bytes([26])) in fake.writes
+    assert _pixels(fake) == []
+    fake.deaf = 0
+    ring.num_pixels()
+    assert _pixels(fake) == [bytes([0, 0, 255] * 8)]
+
+
+def test_unacked_image_is_sent_again_mock(jd, line):
+    fake = _deaf_ring()
+    line.plug(fake)
+    ring = jd.RgbRing()
+    ring.fill((0, 0, 255))
+    _restart(line, fake)
+    fake.deaf = 0x02
+    ring.num_pixels()
+    fake.deaf = 0
+    fake.writes.clear()
+    ring.num_pixels()
+    assert _pixels(fake) == [bytes([0, 0, 255] * 8)]
+    ring.num_pixels()
+    assert len(_pixels(fake)) == 1
+
+
+def test_unacked_new_image_after_a_restart_is_sent_again_mock(jd, line):
+    fake = _deaf_ring()
+    line.plug(fake)
+    ring = jd.RgbRing()
+    ring.fill((0, 0, 255))
+    _restart(line, fake)
+    fake.deaf = 0x02
+    ring.fill((255, 0, 0))  # the ring just restarted does not acknowledge it
+    fake.deaf = 0
+    fake.writes.clear()
+    ring.num_pixels()
+    assert _pixels(fake) == [bytes([255, 0, 0] * 8)]  # not left dark and configured
+    ring.num_pixels()
+    assert len(_pixels(fake)) == 1
+
+
+def test_release_forgets_the_image_mock(jd, line):
+    fake = _ring(restarts=5)
+    line.plug(fake)
+    ring = jd.RgbRing()
+    ring.fill((0, 0, 255))
+    ring.release()
+    _restart(line, fake)
+    ring.num_pixels()  # the same object, bound again
+    jd.RgbRing().num_pixels()  # and a new one
+    assert _pixels(fake) == []
+
+
+def test_image_follows_the_object_to_another_ring_mock(jd, line):
+    a, b = _ring("aa00000000000001"), _ring("bb00000000000002")
+    line.plug(a)
+    ring = jd.RgbRing()
+    ring.fill((0, 0, 255))
+    line.unplug(a)
+    line.clock.advance(2_001_000)
+    ring.num_pixels()
+    line.plug(b)
+    assert ring.num_pixels() == 8
+    assert _pixels(b) == [bytes([0, 0, 255] * 8)]
+
+
+def test_image_of_another_size_is_not_sent_mock(jd, line):
+    a = _ring("aa00000000000001")
+    b = FakeJacdacDevice("bb00000000000002", [LED], {0x182: b"\x0c\x00"})
+    line.plug(a)
+    ring = jd.RgbRing()
+    ring.fill((0, 0, 255))
+    line.unplug(a)
+    line.clock.advance(2_001_000)
+    ring.num_pixels()
+    line.plug(b)
+    assert ring.num_pixels() == 12
+    assert _pixels(b) == []

@@ -45,6 +45,7 @@ class RgbStrip(RgbRing):
 
     def _configure(self):
         strip = self._services[0]
-        if self._length is not None and strip.length() not in (0, self._length):
-            strip.set_num_pixels(self._length)
+        wrong = self._length is not None and strip.length() not in (0, self._length)
+        if wrong and not strip.set_num_pixels(self._length):
+            return False  # not acknowledged: written again at the next call
         return super()._configure()

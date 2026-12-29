@@ -129,3 +129,77 @@ def test_a_longer_length_left_in_the_module_is_shortened_mock(jd, line):
     line.plug(fake)
     assert jd.RgbStrip(length=75).num_pixels() == 75
     assert (1, 0x81, b"\x4b\x00") in fake.writes
+
+
+def test_restart_runs_the_image_again_mock(jd, line):
+    # Issue #940: the program of the image is a command, sent again after the settings.
+    fake = _strip(3, restarts=5)
+    line.plug(fake)
+    strip = jd.RgbStrip(length=3)
+    strip.fill((1, 2, 3))
+    strip.set_pixel(0, (9, 9, 9))  # not shown
+    fake.writes.clear()
+    fake.commands.clear()
+    seen = []
+    fake.commands = _Watched(seen, fake.writes)
+    fake.restarts = 1
+    line.announce_all()
+    assert strip.num_pixels() == 3
+    assert fake.commands == [(1, RUN, _program([1, 2, 3] * 3))]
+    assert (1, 0x07, b"\x3c\x00") in seen[0]  # the cap was written before the image
+    strip.num_pixels()
+    assert len(fake.commands) == 1
+
+
+class _Watched(list):
+    """A list of commands that notes the writes already there at each one."""
+
+    def __init__(self, seen, writes):
+        super().__init__()
+        self._seen = seen
+        self._writes = writes
+
+    def append(self, item):
+        self._seen.append(list(self._writes))
+        super().append(item)
+
+
+def test_release_forgets_the_image_of_a_strip_mock(jd, line):
+    fake = _strip(3, restarts=5)
+    line.plug(fake)
+    strip = jd.RgbStrip()
+    strip.fill((1, 2, 3))
+    strip.release()
+    fake.commands.clear()
+    fake.restarts = 1
+    line.announce_all()
+    strip.num_pixels()
+    assert fake.commands == []
+
+
+class _DeafToLength(FakeJacdacDevice):
+    """A strip that drops the writes of its length while `deaf`."""
+
+    deaf = False
+
+    def handle(self, data):
+        if self.deaf and data[14] | data[15] << 8 == 0x2081:
+            return []
+        return super().handle(data)
+
+
+def test_unacked_length_after_a_restart_is_written_again_mock(jd, line):
+    registers = {0x81: b"\x03\x00", 0x01: b"\x0f", 0x07: b"\xc8\x00"}
+    fake = _DeafToLength("b2b2c3d4e5f60718", [LED_STRIP], registers, restarts=5)
+    line.plug(fake)
+    strip = jd.RgbStrip(length=3)
+    strip.fill((1, 2, 3))
+    fake.restarts = 1
+    fake.registers[(1, 0x81)] = b"\x0f\x00"  # back from its restart with its own length
+    fake.deaf = True
+    line.announce_all()
+    strip.num_pixels()
+    fake.deaf = False
+    fake.commands.clear()
+    assert strip.num_pixels() == 3  # not left configured at 15 without its image
+    assert fake.commands == [(1, RUN, _program([1, 2, 3] * 3))]

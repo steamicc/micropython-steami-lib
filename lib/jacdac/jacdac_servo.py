@@ -1,5 +1,6 @@
 # Servo of the KittenBot Jacdac kit B: `from jacdac import Servo`.
 # The module drives two servos, one Jacdac service each: one object per output.
+# A module that restarts lets its arms go: the angle goes back, on that module only.
 from struct import pack
 
 from jacdac import Module, Service, _say, has_nan
@@ -23,6 +24,7 @@ class Servo(Module):
     _NAME = "Servo"
     _HUNGRY = True
     _enabled = False
+    _angle = None  # (device id, degrees) last asked: set again after a restart
 
     def __init__(self, number: int = 0, output: int = 1) -> None:
         if not 1 <= output <= OUTPUTS:
@@ -38,12 +40,29 @@ class Servo(Module):
             self._services = []
             _say(self._NAME, "no output {} on this module".format(self._output), "J06")
         else:
-            self._services[0]._index = found[self._output - 1]
+            servo = self._services[0]
+            servo._index = found[self._output - 1]
+            angle = self._angle
+            if angle:
+                if angle[0] != self._device.id:
+                    self._angle = None  # another module: its arm is not moved unasked
+                else:  # the angle first, and no power on an angle that did not arrive
+                    self._enabled = servo.set_angle(angle[1]) and servo.set_enabled(True)
+                    return self._enabled
+
+    def _unbound(self, forget=False):
+        if forget:
+            self._angle = None
 
     def set_angle(self, degrees: float) -> None:
-        if has_nan(degrees) or not self._bind() or not self._services:
+        if has_nan(degrees):
+            return
+        self._angle = None  # a new angle: the old one is not set first
+        if not self._bind() or not self._services:
             return
         servo = self._services[0]
-        servo.set_angle(degrees)
-        if not self._enabled:  # after the angle: the arm goes straight to it
+        self._angle = (self._device.id, degrees)
+        if not servo.set_angle(degrees):
+            self._configured = False  # not acknowledged: set again at the next call
+        elif not self._enabled:  # after the angle: the arm goes straight to it
             self._enabled = servo.set_enabled(True)
