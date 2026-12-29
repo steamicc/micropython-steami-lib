@@ -70,7 +70,12 @@ def make_mock_instance(scenario):
         registers[key] = v
 
     fake_i2c = FakeI2C(registers=registers, address=address)
-    driver_module, _ = load_driver_mock(driver_name, fake_i2c, module_name=module_name)
+    driver_module, _ = load_driver_mock(
+        driver_name,
+        fake_i2c,
+        module_name=module_name,
+        dependencies=scenario.get("dependencies", ()),
+    )
 
     mock_init = scenario.get("mock_init")
     if mock_init is not None:
@@ -261,6 +266,6 @@ def test_scenario(scenario, test, mode, port, request):
             _print_result(result, test)
             assert passed, msg
         finally:
-            cleanup_driver(driver_name)
+            cleanup_driver(driver_name, dependencies=scenario.get("dependencies", ()))
     else:
         pytest.fail(f"Unknown mode: {mode}")

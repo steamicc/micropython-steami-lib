@@ -261,6 +261,19 @@ tests:
 
 The test runner automatically discovers new YAML files.
 
+### Drivers a scenario depends on
+
+A scenario whose driver needs another driver of `lib/` names its directory under `dependencies`:
+
+```yaml
+# tests/scenarios/daplink_flash.yaml: DaplinkFlash is built on a DaplinkBridge
+driver: daplink_flash
+dependencies:
+  - daplink_bridge
+```
+
+Mock tests then load these drivers with the tested one, and remove them after the test; hardware `script` tests mount `lib/` on the board. `tests/test_scenario_dependencies_mock.py` checks that every mock scenario loads without the help of another test.
+
 ### Board release of a scenario
 
 A scenario whose chip is not on every release lists the releases it applies to with `releases`, using the names of `steami.Release` (`V1a`, `V1b`, `V1c`). The field may also be set on one test, and then replaces the value of the scenario:
