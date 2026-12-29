@@ -293,6 +293,8 @@ Available constants: `OSRS_SKIP`, `OSRS_X1`, `OSRS_X2`, `OSRS_X4`, `OSRS_X8`, `O
 
 Pass `None` to keep the current setting for a channel.
 
+A channel set to `OSRS_SKIP` is not measured: it reads as `nan`. The pressure and the humidity are computed from the temperature, so all three are `nan` without it.
+
 #### IIR Filter
 
 ```python
@@ -346,7 +348,7 @@ sensor.device_id()   # returns 0x60
 sensor.soft_reset()
 ```
 
-Sends the reset command and waits for NVM reload.
+Sends the reset command, waits for the NVM reload, re-reads the calibration data, and re-applies the default configuration, as Arduino `softReset()`. The temperature correction set by `set_temp_offset()` or `calibrate_temperature()` is kept.
 
 #### Full Reset
 
@@ -354,7 +356,7 @@ Sends the reset command and waits for NVM reload.
 sensor.reset()
 ```
 
-Performs a soft reset, re-reads calibration data, and re-applies default configuration.
+Same as `soft_reset()`.
 
 ## Comparison with other MicroPython BME280 drivers
 
