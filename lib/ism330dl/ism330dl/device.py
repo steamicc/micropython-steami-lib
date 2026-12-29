@@ -328,20 +328,20 @@ class ISM330DL(object):
 
         if abs(gz) > abs(gx) and abs(gz) > abs(gy):
             if gz > threshold:
-                return "TURNING RIGHT", gz
+                return "TURNING_RIGHT", gz
             if gz < -threshold:
-                return "TURNING LEFT", abs(gz)
+                return "TURNING_LEFT", abs(gz)
 
         if abs(gx) > abs(gy):
             if gx > threshold:
-                return "TILTING LEFT", gx
+                return "TILTING_LEFT", gx
             if gx < -threshold:
-                return "TILTING RIGHT", abs(gx)
+                return "TILTING_RIGHT", abs(gx)
         else:
             if gy > threshold:
-                return "TILTING DOWN", gy
+                return "TILTING_DOWN", gy
             if gy < -threshold:
-                return "TILTING UP", abs(gy)
+                return "TILTING_UP", abs(gy)
 
         return "STABLE", 0
 

@@ -565,12 +565,12 @@ Ism330dlOrientation: TypeAlias = Literal[
     "MOVING",
 ]
 Ism330dlMotion: TypeAlias = Literal[
-    "TURNING RIGHT",
-    "TURNING LEFT",
-    "TILTING LEFT",
-    "TILTING RIGHT",
-    "TILTING DOWN",
-    "TILTING UP",
+    "TURNING_RIGHT",
+    "TURNING_LEFT",
+    "TILTING_LEFT",
+    "TILTING_RIGHT",
+    "TILTING_DOWN",
+    "TILTING_UP",
     "STABLE",
 ]
 # The code and the payload of an event.
