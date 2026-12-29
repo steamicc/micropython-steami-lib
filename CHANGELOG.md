@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.93.12](https://github.com/steamicc/micropython-steami-lib/compare/v0.93.11...v0.93.12) (2026-12-29)
+
+### Bug Fixes
+
+* **jacdac:** Start the background again after a Ctrl-C. ([#990](https://github.com/steamicc/micropython-steami-lib/issues/990)) ([9dca22c](https://github.com/steamicc/micropython-steami-lib/commit/9dca22cef4627bb2bc98d5375e5f7f19eaa400ae))
+
 ## [0.93.11](https://github.com/steamicc/micropython-steami-lib/compare/v0.93.10...v0.93.11) (2026-12-29)
 
 ### Bug Fixes
