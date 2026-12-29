@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.93.3](https://github.com/steamicc/micropython-steami-lib/compare/v0.93.2...v0.93.3) (2026-12-29)
+
+### Bug Fixes
+
+* **jacdac:** Show the image and set the angle again after a restart. ([#942](https://github.com/steamicc/micropython-steami-lib/issues/942)) ([c8f4211](https://github.com/steamicc/micropython-steami-lib/commit/c8f42111e579f46ce574600311bd1395c6c65d67)), closes [#940](https://github.com/steamicc/micropython-steami-lib/issues/940) [#940](https://github.com/steamicc/micropython-steami-lib/issues/940)
+* **mcp23009e:** Keep the level of the other outputs in set_level(). ([#981](https://github.com/steamicc/micropython-steami-lib/issues/981)) ([eadc55e](https://github.com/steamicc/micropython-steami-lib/commit/eadc55e1e7b730da85240942ae310e7b0eab0b55))
+
 ## [0.93.2](https://github.com/steamicc/micropython-steami-lib/compare/v0.93.1...v0.93.2) (2026-12-28)
 
 ### Bug Fixes
