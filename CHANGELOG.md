@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.93.5](https://github.com/steamicc/micropython-steami-lib/compare/v0.93.4...v0.93.5) (2026-12-29)
+
+### Bug Fixes
+
+* **bme280:** Start without the old settings and wait for the first value. ([#979](https://github.com/steamicc/micropython-steami-lib/issues/979)) ([f8f80cb](https://github.com/steamicc/micropython-steami-lib/commit/f8f80cb88d0ce148be249183f548b1e19df8500e))
+
 ## [0.93.4](https://github.com/steamicc/micropython-steami-lib/compare/v0.93.3...v0.93.4) (2026-12-29)
 
 ### Bug Fixes
