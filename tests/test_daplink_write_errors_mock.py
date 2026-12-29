@@ -187,7 +187,8 @@ def test_a_good_write(chip, phase):
     firmware, _, flash = chip
     firmware.now = phase
     text = "0123456789" * 8
-    assert flash.write(text) == 80
+    written = flash.write(text)
+    assert written == 80
     assert firmware.file == text.encode()
 
 
