@@ -64,12 +64,15 @@ Limits:
 
 ## Completion in VS Code
 
-The typing stubs of these modules are on PyPI. In the Python environment of a program, they
+The typing stubs of these modules are on PyPI. In the folder `typings` of a project, they
 give VS Code (Pylance) and pyright the completion and the checks of types:
 
 ```bash
-pip install micropython-steami-stubs
+pip install --target typings micropython-steami-stubs
 ```
+
+The [wiki](https://wiki.steami.cc/docs/software/micropython/outils/vscode) shows each step
+(in French).
 
 ## Quick start
 
