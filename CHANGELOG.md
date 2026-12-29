@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.93.11](https://github.com/steamicc/micropython-steami-lib/compare/v0.93.10...v0.93.11) (2026-12-29)
+
+### Bug Fixes
+
+* **jacdac:** Use the first 64 LEDs of a longer ring. ([#989](https://github.com/steamicc/micropython-steami-lib/issues/989)) ([3007f1d](https://github.com/steamicc/micropython-steami-lib/commit/3007f1d30bdd679adc562608563a8681f30f7f78))
+
 ## [0.93.10](https://github.com/steamicc/micropython-steami-lib/compare/v0.93.9...v0.93.10) (2026-12-29)
 
 ### Bug Fixes
