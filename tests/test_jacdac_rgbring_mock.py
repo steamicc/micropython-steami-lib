@@ -13,6 +13,8 @@ from tests.fake_machine.jacdac_line import (
 )
 
 LED = 0x1609D4F0
+RELAY = 0x183FE656
+SERVO = 0x12FC9103
 NAN = float("nan")
 
 
@@ -170,6 +172,38 @@ def test_a_ring_left_by_its_object_takes_no_share_mock(jd, line):
     assert ring.device_id() == "bb00000000000002"
     assert set(_caps(b)) == {60}
     assert len(sys.modules["jacdac_rgbring"]._rings) == 1
+
+
+def test_a_ring_that_changed_kind_takes_no_share_mock(jd, line):
+    # Issue #879: still on the bus, but with another firmware, it kept its part.
+    a, b = _ring("aa00000000000001"), _ring("bb00000000000002", restarts=5)
+    line.plug(a)
+    line.plug(b)
+    ring_a, ring_b = jd.RgbRing(0), jd.RgbRing(1)
+    ring_a.num_pixels()
+    ring_b.num_pixels()
+    assert _caps(a)[-1] == 30
+    b.services, b.restarts = (RELAY,), 1
+    line.announce_all()
+    ring_a.clear()
+    assert _caps(a)[-1] == 60
+
+
+def test_a_ring_that_changed_kind_leaves_the_state_of_its_new_kind_mock(jd, line):
+    # What the bus keeps for the servo must not go with the ring that was there.
+    a, b = _ring("aa00000000000001"), _ring("bb00000000000002", restarts=5)
+    line.plug(a)
+    line.plug(b)
+    ring_a, ring_b = jd.RgbRing(0), jd.RgbRing(1)
+    ring_a.num_pixels()
+    ring_b.num_pixels()
+    b.services, b.restarts = (SERVO,), 1
+    line.announce_all()
+    jd.Servo().set_angle(90)
+    kept = list(jd._bus._plays[b.id, 1])
+    ring_a.clear()  # shares the budget again
+    ring_b.clear()  # looks for a ring
+    assert jd._bus._plays[b.id, 1] == kept
 
 
 def test_missing_ring_does_nothing_mock(jd, line, capsys):

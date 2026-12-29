@@ -2,7 +2,7 @@
 # fill() and clear() light the ring at once; set_pixel() changes a buffer
 # that show() sends. The LED current cap is shared between the rings on the bus.
 # A ring that restarts is dark: the image shown goes back with its settings.
-from jacdac import Module, Service, get_bus, has_nan
+from jacdac import Module, Service, has_nan
 
 DEFAULT_BRIGHTNESS = 26  # u0.8, about 10 %: the LEDs are blinding at close range
 LED_BUDGET_MA = 60  # for all the rings together: the connector gives 100 mA
@@ -110,7 +110,7 @@ class RgbRing(Module):
     def set_brightness(self, percent: float) -> None:
         if has_nan(percent):
             return
-        self._brightness = _byte(min(100, percent) * 255 / 100)
+        self._brightness = _byte(percent * 255 / 100)  # 100 at most
         self._ready()
         for led in self._services:  # without the ring too: kept for its return
             if led._AGAIN:  # but nothing to a ring released, or left by the sharing
@@ -119,9 +119,9 @@ class RgbRing(Module):
 
 def _share():
     """Give each ring on the bus its part of the budget: one per module, whatever the objects."""
-    devices = get_bus()._devices
     for gone in list(_rings):
-        if gone not in devices:
+        led = _rings[gone]
+        if not led._bus._there((gone, led._index), led.CLASS):  # or another kind now
             # An object that went to another ring leaves nothing behind. And the
             # cap kept for a ring unplugged is stale: not written if it comes back.
             _rings.pop(gone)._lose(True)
