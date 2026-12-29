@@ -1,0 +1,28 @@
+# Shared test cases
+
+These files are the reference of the tests that this library and
+[arduino-steami-lib](https://github.com/steamicc/arduino-steami-lib) (Arduino and CODAL) run
+in the same way. arduino-steami-lib has a copy of each: change the file here first, then copy it.
+
+- `radio_msg.json`: the frames of the radio messages (`tests/test_steami_radio_msg_mock.py`).
+- `<driver>.json`: the cases of a driver (`tests/test_driver_vectors_mock.py`).
+
+## The cases of a driver
+
+A case starts from a chip described by its registers, calls the driver, and checks what the calls
+return, then the registers.
+
+| Key | Meaning |
+|-----|---------|
+| `registers` | Values at the start, one or more bytes in hexadecimal from an address. Those of a case replace the common ones; the others are 0. |
+| `steps` | The calls, in order. `begin` creates the driver (`begin()` in C++). A step with `registers` changes the chip instead. |
+| `call`, `args` | A method and its arguments, under their MicroPython names. |
+| `expect` | A number, a boolean, an object for a reading of several values, or `"error"`: an `OSError` or a `ValueError` here, `NAN` or `false` in C++. Without it, the call must only succeed. |
+| `after` | Registers at the end. |
+| `differs` | A library (`python` or `cpp`) whose behaviour is not the one of the case, with the issue that follows it. The case must then fail there: once it passes, remove the key. |
+| `auto_increment_bit` | Bit of the register address that a read of several bytes needs. |
+
+The order and the number of the transactions on the bus are not compared: one library may read in
+one go what the other reads byte by byte. The tests of one language only (types, names of the
+exceptions, memory, interrupts), and those which need a chip that changes by itself, stay in each
+library.
