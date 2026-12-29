@@ -65,10 +65,6 @@ READINGS = {
         lambda v: (-v[1], v[0], -v[2]),
         "the chip is turned on the KittenBot module: axes of a module held with its text readable",
     ),
-    ("AccelerometerService", "asleep"): (
-        lambda v: bool(v[0] & 0xFF),
-        "only the low byte of the status code is read: 0 is ready",
-    ),
     ("LedStripService", "num_pixels"): (
         lambda v: min(75, v),
         "a strip is driven in one frame: 75 pixels at most",
@@ -78,15 +74,12 @@ READINGS = {
 # The packet a method uses, when it does not bear its name (`position` reads
 # the register position, `set_angle` writes angle, `is_active` reads active).
 PACKETS = {
-    ("AccelerometerService", "asleep"): "status_code",
     ("LedStripService", "length"): "num_pixels",
     ("LedStripService", "set_pixels"): "run",  # a small light program, not a register
 }
 
 # Reading methods that accept a reply shorter than the format of the catalogue.
-SHORT_REPLIES = {
-    ("AccelerometerService", "asleep"): "one byte is enough to tell ready from asleep",
-}
+SHORT_REPLIES = {}
 
 # The gestures of the accelerometer, catalogue name -> library name: the chip is
 # turned a quarter turn and upside down on the KittenBot module.

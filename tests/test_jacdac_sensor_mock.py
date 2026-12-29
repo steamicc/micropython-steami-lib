@@ -106,6 +106,116 @@ def test_woken_once_mock(jd, line):
     assert [w for w in fake.writes if w[1] == 0x001] == [(1, 0x001, b"\x01")]
 
 
+KINDS = [  # class of the module, service, method, raw reading, value
+    ("EnvSensor", 0x1421BAC7, "temperature", b"\x00\x54\x00\x00", 21.0),
+    ("UltrasonicSensor", 0x141A6B8A, "distance", b"\x00\x80\x00\x00", 50.0),
+    ("SonarSensor", 0x141A6B8A, "distance", b"\x00\x80\x00\x00", 50.0),
+    ("MoistureSensor", 0x1D4AA3B3, "moisture", b"\xff\xff", 100.0),
+    ("PhSensor", 0x1E9778C5, "ph", b"\x00\x70", 7.0),
+    ("SolarSensor", 0x17DC9A1C, "light_level", b"\xff\xff", 100.0),
+]
+
+
+def _restart(fake):
+    """The sensor restarts: it sleeps again, and will announce it."""
+    fake._woken.clear()
+    fake._asked.clear()
+    fake.restarts = 1
+    fake.writes.clear()
+
+
+def _kind(line, service, raw, **options):
+    services, registers = [service], {(1, 0x101): raw}
+    if service == 0x1421BAC7:
+        services.append(0x16C810B8)
+        registers[(2, 0x101)] = b"\x00\xc8\x00\x00"  # 50 %
+    return SleepingSensor(
+        line.clock, "a1b2c3d4e5f60718", services, registers, stale=bytes(len(raw)), **options
+    )
+
+
+@pytest.mark.parametrize(("name", "service", "method", "raw", "value"), KINDS)
+def test_zero_of_a_sensor_that_restarted_is_no_measure_mock(
+    jd, line, name, service, method, raw, value
+):
+    # Issue #972: read before its announce, a sensor that sleeps again gave 0.
+    fake = _kind(line, service, raw)
+    fake.restarts = 5
+    line.plug(fake)
+    read = getattr(getattr(jd, name)(), method)
+    assert read() == pytest.approx(value)
+    line.clock.advance(60_000)  # past the reply kept
+    _restart(fake)
+    fake.last_announce = line.clock.ticks_ms()  # its announce comes in 500 ms
+    assert read() == pytest.approx(value)  # woken by the call
+    line.clock.advance(1_000_000)  # the announce
+    count = len(fake.writes)
+    assert read() == pytest.approx(value)
+    assert len(fake.writes) == count  # not woken twice
+
+
+def test_zeros_of_an_env_sensor_that_does_not_wake_are_no_measure_mock(jd, line):
+    fake = _kind(line, 0x1421BAC7, b"\x00\x54\x00\x00")
+    line.plug(fake)
+    sensor = jd.EnvSensor()
+    assert (sensor.temperature(), sensor.humidity()) == (21.0, 50.0)
+    line.clock.advance(60_000)
+    _restart(fake)
+    fake._wake_ms = 10_000
+    assert math.isnan(sensor.temperature())
+    assert math.isnan(sensor.humidity())
+
+
+def test_zero_of_a_sensor_awake_is_a_measure_mock(jd, line):
+    fake = _kind(line, 0x1421BAC7, bytes(4))  # 0 degree
+    line.plug(fake)
+    sensor = jd.EnvSensor()
+    assert sensor.temperature() == 0
+    line.clock.advance(60_000)
+    fake.writes.clear()
+    assert sensor.temperature() == 0
+    assert fake.writes == []
+
+
+def test_zero_of_a_sensor_without_a_status_is_a_measure_mock(jd, line):
+    # Nothing is asked for ever: each unanswered question would hold the program 90 ms.
+    fake = FakeJacdacDevice("a1b2c3d4e5f60718", [0x1D4AA3B3], {0x101: b"\x00\x00"})
+    line.plug(fake)
+    sensor = jd.MoistureSensor()
+    assert sensor.moisture() == 0
+    line.clock.advance(60_000)
+    start = line.clock.ticks_ms()
+    assert sensor.moisture() == 0
+    assert line.clock.ticks_ms() - start < 30
+
+
+def test_zero_with_a_lost_status_is_no_measure_mock(jd, line):
+    fake = _kind(line, 0x1421BAC7, b"\x00\x54\x00\x00")
+    line.plug(fake)
+    sensor = jd.EnvSensor()
+    assert not math.isnan(sensor.temperature())
+    line.clock.advance(60_000)
+    _restart(fake)
+    handle = fake.handle
+    fake.handle = lambda data: [] if data[14:16] == b"\x03\x11" else handle(data)
+    assert math.isnan(sensor.temperature())
+
+
+def test_line_sensor_that_restarted_mock(jd, line):
+    services = [0x126C4CB2] * 3
+    registers = {(i, 0x101): b"\xff\xff" for i in (1, 2, 3)}
+    fake = SleepingSensor(line.clock, "a1b2c3d4e5f60718", services, registers, stale=b"\x00\x00")
+    line.plug(fake)
+    sensor = jd.LineSensor()
+    assert sensor.read() == (100.0, 100.0, 100.0)
+    line.clock.advance(60_000)
+    _restart(fake)
+    assert sensor.read() == (100.0, 100.0, 100.0)
+    line.clock.advance(60_000)
+    _restart(fake)
+    assert sensor.is_bright(2)
+
+
 def test_never_ready_does_not_block_mock(jd, line):
     fake = _accelerometer(line)
     fake._wake_ms = 1_000_000

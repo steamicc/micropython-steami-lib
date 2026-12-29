@@ -39,7 +39,7 @@ class LineSensor(SensorModule):
         # Once bound: each call of _bind() may wait for a sensor that is not ready.
         if i >= len(self._services) or i >= self._awake:
             return NAN
-        return self._services[i].brightness()
+        return self._value("brightness", i)
 
     def read(self) -> tuple[float, float, float]:
         """Light sent back to each spot in percent, in the order of the module: 0 dark, 100 bright."""

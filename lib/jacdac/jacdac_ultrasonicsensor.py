@@ -24,4 +24,4 @@ class UltrasonicSensor(SensorModule):
     _NAME = "Ultrasonic sensor"
 
     def distance(self) -> float:
-        return self._services[0].distance() if self._measures() else NAN
+        return self._reading("distance")
