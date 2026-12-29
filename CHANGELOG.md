@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.93.8](https://github.com/steamicc/micropython-steami-lib/compare/v0.93.7...v0.93.8) (2026-12-29)
+
+### Bug Fixes
+
+* **daplink_bridge:** Report the failed writes and the refused names. ([#978](https://github.com/steamicc/micropython-steami-lib/issues/978)) ([b5b6b83](https://github.com/steamicc/micropython-steami-lib/commit/b5b6b83ff0d1d96e868a18bdc6d8e00b88ee490d))
+
 ## [0.93.7](https://github.com/steamicc/micropython-steami-lib/compare/v0.93.6...v0.93.7) (2026-12-29)
 
 ### Bug Fixes
