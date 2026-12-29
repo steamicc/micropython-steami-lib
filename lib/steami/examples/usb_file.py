@@ -7,8 +7,9 @@ held at start-up.
 Works on every release (V1a, V1b and V1c). The DAPLink chip keeps one file,
 shared with the other logging scripts: the lines are appended after what it
 holds. Hold button A while the script starts to erase it and begin with the
-CSV header. Unplug and replug the board to see TEMP.CSV on the USB drive, then
-open it in a spreadsheet. Writing takes about 6 ms per byte.
+CSV header. Unplug the USB cable and the battery, then plug the board back in,
+to see TEMP.CSV on the USB drive and open it in a spreadsheet. Writing takes
+about 6 ms per byte.
 """
 
 from time import sleep_ms, ticks_diff, ticks_ms

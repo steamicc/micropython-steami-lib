@@ -562,8 +562,19 @@ the USB connector) keeps one user file in its external flash (W25Q64JV, 8 MB)
 and shows it on the USB drive of the board. `UsbFile` writes it through the
 I2C bridge of that chip (address 0x3B), with the shared drivers
 `Steami.daplink_bridge()` and `Steami.daplink_flash()`, on every release. What
-it writes stays after a reset or a power cycle: unplug and replug the board to
-see the file on the USB drive.
+it writes stays after a reset or a power cycle.
+
+**Seeing the file on the USB drive.** The DAPLink chip fixes the name and the
+size of the file when it builds the drive: when it starts, and after a program
+is copied to the drive. What `UsbFile` writes later does not change them. To see
+the new name and all the lines, unplug the USB cable **and** the battery, then
+plug the board back in. This is not enough:
+
+- unmounting (ejecting) the drive on the computer and mounting it again: the file
+  keeps its old name and its old size, so the lines added since can be cut off, and
+  a file that was empty stays missing;
+- unplugging the USB cable alone while the battery is connected: it keeps the
+  DAPLink chip running.
 
 | Method | Does |
 |---|---|
