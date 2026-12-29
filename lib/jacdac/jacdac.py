@@ -29,6 +29,20 @@ _ANNOUNCE_MS = const(500)
 _TICK_MS = const(50)  # background poll period: 4.9 % CPU with 6 modules (20 ms: 5.6 %)
 _APART_US = const(1000)  # between the end of a frame and the start of the next one
 _TRIES = const(10)  # looks at the line before a frame, each up to 1 ms apart
+_AGAIN_MS = const(2000)  # between two replays to one module: one that restarts on them
+_AGAIN_MAX = const(3)  # replays in a row with no acknowledged write: then a call is awaited
+_SETTLED_MS = const(50)  # after the announce of a restart: the module may not listen yet
+# What the bus keeps of a service to write it again (Bus._plays), by index:
+_DUE = const(0)  # the slots to send, one bit each; negative: all of them, after a restart
+_BEGUN = const(1)  # a replay is under way: its frames follow each other
+_SINCE = const(2)  # ticks_ms the wait counts from: no time to come is kept (wrap of the ticks)
+_WAIT = const(3)  # ms after _SINCE before which no replay begins
+_COMMANDS = const(4)  # Service._AGAIN
+_CLASS = const(5)  # of the service: nothing goes to another one at the same index
+_ROW = const(6)  # replays begun since the last call whose whole list was acknowledged
+_OPEN = const(7)  # the slots the program wrote last without an acknowledgement, one bit each
+_SOON = const(8)  # ticks_ms of the last write not acknowledged: written again 50 ms later
+_SLOTS = const(9)  # then the payload of each command, None when not written
 # A module sends an event at 0, 20 and 120 ms (kit, bench of 2026-12-23). The time of
 # a copy is the time it is read: 50 ms later at most with the background poll, 100 ms
 # in choose(), which reads the last copy 220 ms after the first. 400 ms leaves 280 ms
@@ -114,6 +128,10 @@ class Bus:
         self._checked = ticks_ms()  # last look for devices gone
         self._kept = {}  # (device id, service index, register) -> (ticks_ms, reply)
         self._ended = ticks_us() - _APART_US  # end of the last frame sent
+        # What a module that restarts gets again, by itself and in the order written:
+        # (device id, service index) -> a list, see _DUE. One per service, not per object.
+        self._plays = {}
+        self._last = {}  # same key -> the object that asked its image or its angle last
 
     # -- sending
     def _write(self, frame, background=False):
@@ -210,20 +228,118 @@ class Bus:
         timeout_ms: int = 30,
         retries: int = 2,
         kind: int = _SET,
+        again: "Service | None" = None,
     ) -> bool:
+        """`again`: the service, when a module that restarts gets this write again."""
         self._kept.pop((device.id, service_index, reg), None)  # the value changes
         frame = pack_frame(device.id, CMD_FLAG | _ACK_FLAG, service_index, kind | reg, payload)
+        play = None
+        if again and kind | reg in again._AGAIN:
+            key = (device.id, service_index)
+            # The module as it is now: one that restarted since the service was made
+            # is written to (the cap of a ring, when the budget is shared again).
+            device = self._there(key, again.CLASS)
+            play = self._plays.get(key)
+            if play and play[_COMMANDS] != again._AGAIN:
+                play = None  # of another service that was there before
+            if device and play is None:
+                play = [0, False, 0, 0, again._AGAIN, again.CLASS, 0, 0, 0]
+                play += [None] * len(again._AGAIN)
+                self._plays[key] = play
+            if play:
+                slot = _SLOTS + again._AGAIN.index(kind | reg)
+                # Even without an answer, or without the module: the last value asked.
+                play[slot] = payload
+                play[_OPEN] |= 1 << slot - _SLOTS
+            if not device:  # gone, or another service there: kept for its return, not sent
+                return False
         self._ack = (device.id, frame[0] | frame[1] << 8)
         try:
             for _ in range(1 if device.mute else retries + 1):
                 self._acked = False
                 self._write(frame)
                 if self._wait(timeout_ms, lambda: self._acked):
+                    if play:
+                        play[_DUE] &= ~(1 << slot - _SLOTS)  # the module has it: not sent again
+                        play[_OPEN] &= ~(1 << slot - _SLOTS)
+                        last = _SLOTS + again._AGAIN.index(None)
+                        for i in range(_SLOTS, len(play)):
+                            if play[i] is None:
+                                if i > last:  # no image, no angle or no power yet
+                                    break
+                            elif play[_DUE] >> i - _SLOTS & 1:
+                                break
+                        else:  # and it has the whole list, acknowledged: it listens
+                            if not play[_OPEN]:
+                                play[_ROW] = 0
                     return True
             device.mute = True
+            if play:
+                if again._AGAIN[0]:
+                    # Maybe lost: all goes again in the background, in order (the cap
+                    # before the image), 50 ms from now. The replay of a restart that
+                    # waits keeps its time, and the 2 s after one hold the next restart.
+                    play[_DUE] |= (1 << len(again._AGAIN)) - 1
+                    play[_SOON] = ticks_ms()
+                else:
+                    # A servo: never by itself what its module did not acknowledge.
+                    # Without its angle the power does not leave: the output stays off.
+                    play[slot] = None
             return False
         finally:
             self._ack = None
+
+    def _there(self, key, service_class):
+        """The device of the key (device id, service index), if that service is still its."""
+        device = self._devices.get(key[0])
+        if device and device.services[key[1] - 1 : key[1]] == (service_class,):
+            return device
+        return None
+
+    def _replay(self, now):
+        # One frame, the next of a module that restarted, or that did not acknowledge
+        # a write of the program. Not acknowledged: nothing waits in the background.
+        # A replay begins 50 ms after the restart was read at the earliest, and 2 s
+        # after the last frame replayed for a restart, also when the module restarts
+        # meanwhile: then it gets the whole of it, later. One that restarts because
+        # of them (an overload) must not do so without end: three in a row.
+        for key in self._plays:
+            play = self._plays[key]
+            # A time kept for days, past the range of the ticks, holds for 2 s at most.
+            due = play[_DUE]
+            if due > 0:  # a write not acknowledged, and no restart
+                due = not 0 <= ticks_diff(now, play[_SOON]) < _SETTLED_MS
+            elif due:
+                due = not 0 <= ticks_diff(now, play[_SINCE]) < play[_WAIT]
+            if play[_DUE] and (play[_BEGUN] or due):
+                if not self._there(key, play[_CLASS]):
+                    del self._plays[key]  # unplugged, or another module: its next call writes
+                    return
+                sent = True  # the command before: what follows None goes after it only
+                follows = False
+                for slot, command in enumerate(play[_COMMANDS]):
+                    if command is None:
+                        follows = True
+                        continue
+                    payload = play[_SLOTS + slot]
+                    if follows and not (sent and payload is not None):
+                        break  # no pixels without the cap, no power without the angle
+                    sent = payload is not None
+                    if sent and play[_DUE] >> slot & 1:
+                        if not play[_BEGUN]:
+                            if play[_ROW] >= _AGAIN_MAX:
+                                break
+                            play[_BEGUN] = True
+                            play[_ROW] += 1
+                        if play[_DUE] < 0:  # a restart, maybe caused by these frames
+                            play[_SINCE] = now
+                            play[_WAIT] = _AGAIN_MS
+                        # Taken off first: a frame that fails is not sent for ever.
+                        play[_DUE] &= ~(1 << slot)
+                        self._write(pack_frame(key[0], CMD_FLAG, key[1], command, payload), True)
+                        return
+                play[_DUE] = 0
+                play[_BEGUN] = False
 
     def subscribe(
         self,
@@ -342,6 +458,16 @@ class Bus:
                 if key[0] == device_id:
                     last = self._counters[key]
                     self._counters[key] = (last[0] & 0x7FFF, last[1])
+            now = ticks_ms()
+            for key in self._plays:  # all it was written goes again, from the first one
+                if key[0] == device_id:
+                    play = self._plays[key]
+                    play[_DUE] = -1
+                    play[_BEGUN] = False
+                    # 50 ms at least, or what is left of the 2 s.
+                    if not _SETTLED_MS < play[_WAIT] - ticks_diff(now, play[_SINCE]) <= _AGAIN_MS:
+                        play[_SINCE] = now
+                        play[_WAIT] = _SETTLED_MS
         device.restarts = restarts
         if payload != device.raw:
             device.raw = payload
@@ -423,19 +549,28 @@ def _start_background(bus):
         # connected: slow status LED, and more restarts (issue #847). Not in a
         # frame, nor while an answer is awaited: the next tick will do.
         now = ticks_ms()
-        if ticks_diff(now, announced) >= _ANNOUNCE_MS and not (
-            bus._busy or bus._wanted or bus._ack
-        ):
+        if bus._busy or bus._wanted or bus._ack:
+            return
+        if ticks_diff(now, announced) >= _ANNOUNCE_MS:
             announced = now
             restarts = min(restarts + 1, 15)
             # Client, frames, broadcast and acks; then one packet sent.
             bus._write(pack_frame(board, 0, CONTROL, 0x0000, bytes((restarts, 0x0F, 1, 0))), True)
+        else:  # one frame per tick: the announce, or what a restarted module lost
+            bus._replay(now)
 
     bus._port.background(scheduled, _TICK_MS)
 
 
 class Service:
     CLASS = 0
+    # The commands written again to a module that restarted, in this order. Right
+    # after None: what the program asked last (an image, an angle), that _lose()
+    # forgets. A command after None is never written without the one before it.
+    # A write of the program that is not acknowledged goes again in the background
+    # too, with the whole list. Not when the list begins with None (a servo): then
+    # the bus forgets it, and nothing moves before the next call.
+    _AGAIN = ()
 
     def __init__(self, bus: "Bus", device: "Device", index: int) -> None:
         self._bus = bus
@@ -445,8 +580,28 @@ class Service:
     def get(self, reg: int) -> bytes | None:
         return self._bus.get(self._device, self._index, reg)
 
-    def set(self, reg: int, payload: bytes | bytearray) -> bool:
-        return self._bus.set(self._device, self._index, reg, payload)
+    def set(self, reg: int, payload: bytes | bytearray, kind: int = _SET) -> bool:
+        return self._bus.set(self._device, self._index, reg, payload, kind=kind, again=self)
+
+    def _was(self, command, payload):
+        """What was asked last for a command kept of the module, by any object; else `payload`."""
+        play = self._bus._plays.get((self._device.id, self._index))
+        if play and play[_COMMANDS] == self._AGAIN:
+            return play[_SLOTS + self._AGAIN.index(command)] or payload
+        return payload
+
+    def _lose(self, whole=False):
+        """Not written again by itself: what the program asked last, or all of it."""
+        plays = self._bus._plays
+        key = (self._device.id, self._index)
+        if whole:
+            self._AGAIN = ()  # and nothing this service writes from now on is kept
+            plays.pop(key, None)
+        elif key in plays:
+            play = plays[key]
+            slot = _SLOTS + 1 + play[_COMMANDS].index(None)
+            if slot < len(play):  # a sensor keeps nothing after None
+                play[slot] = None
 
     def command(self, command: int, payload: bytes | bytearray = b"") -> None:
         self._bus.command(self._device, self._index, command, payload)
@@ -457,6 +612,7 @@ class Module:
     _EXCLUDES = ()
     _NAME = "module"
     _HUNGRY = False  # needs more current than the connector of the board gives
+    _asked = None  # what the program asked last and a restart loses: an image, an angle
 
     def __init__(self, number: int = 0) -> None:
         self._number = number
@@ -486,6 +642,9 @@ class Module:
                 _say(self._NAME, "not on the Jacdac bus", "J01")
             return False
         if device is not self._device:  # a new Device object after a reset too
+            for service in self._services:  # of the last module: no object for it now
+                if service._device.id != device.id:
+                    service._lose(True)
             moved = self._device is not None and device.id != self._device.id
             self._device = device
             self._services = [s(bus, device, device.index_of(s.CLASS)) for s in self._SERVICES]
@@ -523,6 +682,28 @@ class Module:
             get_bus()._holders.pop((type(self), self._number), None)
         self._device = None
         self._bound_once = False  # a number binds as a new object, a chosen one never
+        self._lose(True)
+
+    def _ask(self, asked=None):
+        """Keep the image or the angle the program asks, and tell the one to write again.
+
+        One per service: None once another object asked its own on it since. This
+        object forgets its own then, and never writes it back over the other one.
+        """
+        last = get_bus()._last
+        key = (self._device.id, self._services[0]._index)
+        if asked is not None:
+            last[key] = self
+            self._asked = asked
+        elif last.get(key, self) is not self:
+            self._asked = None
+        return self._asked
+
+    def _lose(self, whole=False):
+        """Forget what the program asked last, or all: the bus does not write it again either."""
+        for service in self._services:
+            service._lose(whole)
+        self._asked = None
         self._unbound(True)
 
     def is_connected(self) -> bool:

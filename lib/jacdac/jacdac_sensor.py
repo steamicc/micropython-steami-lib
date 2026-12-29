@@ -5,6 +5,7 @@
 from jacdac import Module, sleep_ms, ticks_diff, ticks_ms
 
 _INTENSITY = 0x001  # 1: measure, 0: sleep
+_SET_INTENSITY = 0x2001
 _STATUS = 0x103  # 0: ready, 1: initializing, 3: sleeping
 _GET_READING = 0x1101
 _WAKE_MS = 500  # 175 ms at most seen on the kit
@@ -21,6 +22,7 @@ class SensorModule(Module):
     def _configure(self):
         start = ticks_ms()
         for service in self._services:
+            service._AGAIN = (_SET_INTENSITY, None)  # woken by the bus too, if it restarts
             if not service.set(_INTENSITY, b"\x01"):
                 return False
         for i, service in enumerate(self._services):

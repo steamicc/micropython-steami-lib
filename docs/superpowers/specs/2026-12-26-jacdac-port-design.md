@@ -75,8 +75,9 @@ The contract is at the level of **frames**. A byte, a break or a pin never cross
 - `background=True` marks a frame that must not hold up the rest of the board. On the STeaMi,
   the interrupt of the serial port then stays on, and no other (micropython-steami-lib#916: an
   interrupt that runs during a frame leaves a silence in it, and modules restart on 60 µs). The
-  library gives it for its client announce, and for nothing else: a frame sent by the event
-  handler of a module, which also runs in the background, has `False`.
+  library gives it for its client announce and for what it writes again by itself to a module
+  that restarted (an image of a strip is a frame of 248 bytes), and for nothing else: a frame
+  sent by the event handler of a module, which also runs in the background, has `False`.
 - A port that turns interrupts off for a frame turns them back on whatever happens, a Ctrl-C
   included: in MicroPython, the `try` right after the call that turns them off, and no test in
   its `finally` (a pending exception is raised at a jump of the bytecode).
@@ -192,8 +193,8 @@ of a port has to read and fill the queues of whole frames.
    `jacdac_native.py` stays the only file with viper code: the simulator leaves it out, and its
    build fails if another file has some. The emulator of `tests/jacdac_emulator/` borrows functions
    of `jacdac.py` that move, and counts the bad CRCs: it stays below the contract, on the bytes, and
-   takes them from the new files, with the same timing. The size limit covers these four files together: 10240
-   bytes of `.mpy` (8704 until 2026-12-27, raised by the maintainer).
+   takes them from the new files, with the same timing. The size limit covers these four files together: 10752
+   bytes of `.mpy` (8704 until 2026-12-27, 10240 until 2026-12-28, raised by the maintainer).
 3. The port is chosen when the library loads, from `sys.platform`, with the one of the STeaMi as
    the default: the simulator says `webassembly` and runs that port. Each target gets its own mip
    package file. The scenario suite takes the tested board's settings as options. Issue:

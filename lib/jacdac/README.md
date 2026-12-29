@@ -167,36 +167,120 @@ it has one), `device_id()` and `release()` (the object gives its module back, se
   x = -1 g and `"tilt_left"`, the bottom edge down gives y = 1 g and `"tilt_up"`. The KittenBot
   module itself uses other axes and names, which the library corrects.
 - A module that restarts forgets what the board wrote to it: a ring or a strip goes dark, a servo
-  lets its arm go. At the next call of one of the object's methods (any of them, `is_connected()`
-  too), the library writes it again:
+  lets its arm go, a sensor of the kit B sleeps. The library writes it again by itself, in the
+  background, as soon as the module announces that it restarted or is plugged back: a ring filled
+  once lights up again though the program sleeps or never calls it again.
   - `RgbRing` and `RgbStrip`: the brightness and the LED current cap, then the image last shown
-    by `fill()`, `clear()` or `show()`, not the pixels changed by `set_pixel()` since. The pixels
-    wait for the cap to be acknowledged. The image follows the object to another module only if
-    it has the same number of LEDs.
-  - `Servo`: the last angle, then the power of the output. Only on the module that got that angle,
-    also when it was unplugged and plugged back: the arm of a module plugged in its place does
-    not move before the next `set_angle()`.
-  - `fill()`, `clear()`, `show()` and `set_angle()` send the new image or angle alone, without
-    the old one first. Any other method called first after the restart, `set_pixel()` too, writes
-    the old one: a program that calls `set_pixel()` then `show()` sends the old image, then the
-    new one.
+    by `fill()`, `clear()` or `show()`, not the pixels changed by `set_pixel()` since. A strip
+    gets its length first, only if a call of the program had to write it (the module held
+    another one). The brightness is the last one asked, also by a `set_brightness()` called
+    while the module was unplugged. The cap is the current part of the module: with a second
+    ring on the bus since the image was shown, half of the budget.
+  - `Servo`: the last angle, then the power of the output, for each output, and only when the
+    module had acknowledged both before it restarted.
+  - The sensors of the kit B (and those of the Climate Action Kit): woken, so that a gesture made
+    before the next call of the program is heard.
+  - Only to the module that got them, also when it was unplugged and plugged back. A module
+    plugged in its place gets nothing before the next call of its object: then a ring or a strip
+    with the same number of LEDs shows the image, and the arm of a servo does not move before the
+    next `set_angle()`. Once the object went to another module, the first one gets nothing more.
+  - A ring plugged back after the program called another ring meanwhile waits for the next call
+    of its object: its part of the LED current changed while it was away. A ring that restarted
+    and stayed on the bus still gets its new cap at once when another ring joins, even if its
+    object made no call since: the rings together never take more than the budget.
+  - One frame every 50 ms, the first one 50 to 150 ms after the library read that the module
+    restarted, in the order they were first written: the cap before the pixels, the angle
+    before the power. A ring has its image back 100 ms after that first frame (not measured on
+    real modules). The pixels never leave without the cap before them, nor the power without
+    the angle. These frames ask for no acknowledgement: one that is lost is not sent again
+    before the next call of the object. So a servo whose replayed angle frame is lost while
+    the power frame arrives is switched on at the angle its module starts with: the risk that
+    remains.
+  - A write of the program that a ring, a strip or a sensor does not acknowledge (three tries)
+    is written again the same way, about 50 ms later, restart or not: the brightness, the cap
+    and the image, all of them and in that order, once. A ring that was deaf when `fill()` was
+    called, restarting for instance, thus shows the image though the program never calls again.
+    This does not wait for the end of the 2 s below, and neither starts nor shortens them:
+    when the module then announces that it restarted, its frames leave 50 ms later, or 2 s
+    after the last frame written for an earlier restart. A restart already read that waits
+    for these 2 s keeps its time.
+  - Never for a `Servo`: an angle or a power that the module did not acknowledge is forgotten,
+    with the older angle of that output, whichever object asked it, and the output stays off
+    until the next call, which tries again. The library never
+    switches a servo on by itself on an angle that its module did not acknowledge.
+  - Between two exchanges of the program: never inside a frame, nor while an answer is awaited.
+    A method that makes several exchanges (the first call after a restart, the wake-up of a
+    sensor) may see one of these frames, for another module, leave between two of them.
+  - Before each frame the library checks that the module is on the bus, with the same service
+    at the same place. If not, it forgets what it kept for it: the next call of the object
+    writes.
+  - At most once every 2 s for a module that restarts. One that restarts again within that
+    time, even in the middle of these frames, gets them all, from the first one, once the 2 s
+    are over: a ring whose plug bounces does not stay dark.
+  - Three times in a row at most, the writes not acknowledged that are written again counted
+    with the restarts. After three, the library waits for a call of the program after which
+    the module has acknowledged the whole of what is kept for it: the settings and the image
+    of a ring or a strip, the angle and the power of a servo, the wake-up of a sensor. It
+    counts again from there. Calls that get no acknowledgement do not start the count again,
+    nor do settings acknowledged without the image: a ring that never acknowledges its image
+    is written again three times in a row, however often the program calls.
+    A strip that restarts because its image takes too much current is thus tried three times,
+    2 s apart, also once the program is over, then left dark: plug the Power module. A ring
+    deaf for long that the program called three times meanwhile is not written when it
+    announces itself: its next call writes.
+  - Known limit: a restart is seen at the announce of the module, twice a second. Two restarts
+    between two announces are seen as one, and a module that restarts in the middle of the
+    frames without the library seeing it gets the end of them only (pixels without their cap).
+    The next call of its object writes all.
+  - `release()` forgets all that was kept for the module of the object, settings too: nothing
+    more is written to it by itself, and a sensor is not woken. An object dropped without
+    `release()` (the local variable of a function that returned) still has its module written
+    again: the library keeps what was written, by module, and not the objects.
   - A new image or angle asked while the module is unplugged is lost, and the old one is
-    forgotten: nothing is written when the module comes back, until the next `fill()`, `show()`
-    or `set_angle()`.
-  - An image or an angle that the module does not acknowledge is written again at the next call.
-  - `release()` forgets the image and the angle.
-  - Two objects on the same module each write their own image or angle again, at their own next
-    call: the module gets the one of the object called last, not the last one asked.
+    forgotten: nothing is shown or moved when the module comes back, until the next `fill()`,
+    `show()` or `set_angle()`. A ring still gets its brightness and its cap. For a servo this
+    holds whichever object asks the new angle, when it can tell which output it means: it took
+    that output before, or another object with the same number and the same output asked the
+    angle kept. A `Servo` object with a number that never took a module cannot tell: the
+    angle kept is left, and the arm goes back to it when the module comes back.
+  - Two objects on the same module (the same output, for a servo): one state is kept for it.
+    The module gets the image or the angle asked last, once. The object that did not ask last
+    forgets its own image or angle: its next call after a restart writes the settings, never
+    its old image over the one of the other object. If it only changes the brightness, the
+    ring keeps the image of the other object, also after a restart. The brightness is the one
+    asked last for that ring, by either object: after a restart the next call of the other
+    object writes that one, not its own older one.
+  - It goes on once the program is over, as long as the board is not reset (Ctrl-D, or the RESET
+    button): a ring unplugged then lights up again when plugged back, a servo goes back to its
+    angle. `clear()` or `release()` at the end of the program avoid it.
 
-  Nothing is written while the program does not call the object: a ring filled once stays dark
-  after a restart until its next call. The image goes back at each restart, as often as the
-  module restarts and the program calls the object.
+  The next call of one of the object's methods after a restart (any of them, `is_connected()`
+  too) still writes everything again, acknowledged this time, as the library cannot tell whether
+  the frames of the background arrived: the module gets the same image or angle twice, which
+  shows nothing. What that call writes and the module acknowledges is not sent again in the
+  background. At that call:
+  - `fill()`, `clear()`, `show()` and `set_angle()` send the new image or angle alone, without
+    the old one first, and the background never sends the old one after it. Any other method
+    called first, `set_pixel()` too, writes the old one: a program that calls `set_pixel()` then
+    `show()` sends the old image, then the new one.
+  - The pixels wait for the cap to be acknowledged, and the power of a servo for its angle. What
+    the module does not acknowledge is written again at the next call, and once by the
+    background before it, but for a servo (see above).
+  - Of two objects on the same module, only the one that asked its image or angle last writes
+    it again. A ring plugged in the place of the first one is the exception: each object
+    writes its own image there, at its own next call.
+  - A method of an object without a module (released, or its module gone from the bus) writes
+    nothing and does not wait: `set_brightness()` only keeps the value for the return of the
+    ring.
+
+  On a board whose port has no background task, only the next call writes.
 - `Relay.is_on()` reads the module. A relay that restarts opens its contact, and the library never
-  closes it again by itself: that would switch on a pump or a lamp that nobody asked for at that
-  time. The program closes it again if it needs to. KittenBot gives 5 V and 1 A at most for the
-  contact: never the mains.
+  closes it again by itself, in the background or at the next call: that would switch on a pump
+  or a lamp that nobody asked for at that time, maybe once the program is over. The program
+  closes it again if it needs to. KittenBot gives 5 V and 1 A at most for the contact: never the
+  mains.
 - `Haptic.vibrate()` does not wait for the end of the vibration. A vibration cut by a restart of
-  the module is not played again.
+  the module is never played again.
 - The Servo module drives two servos: `Servo(output=1)` and `Servo(output=2)`, one object each.
 - `RgbStrip` waits for the module to acknowledge each image, as `RgbRing` does, and sends a lost one
   again.

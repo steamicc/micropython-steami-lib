@@ -9,12 +9,13 @@ MAX_PIXELS = 75  # a whole strip in one frame: a second one could overwrite the 
 
 class LedStripService(Service):
     CLASS = 0x126F00E0
+    _AGAIN = (0x2081, 0x2001, 0x2007, None, 0x81)  # length, brightness, cap; then the image
 
     def set_pixels(self, data: bytes | bytearray) -> bool:
         # setall with one colour per pixel, then show without a wait. A command (kind 0)
         # acknowledged as a set is: a lost frame is sent again, a strip does not stay lit.
         program = b"\xd0\xc0" + bytes((len(data) // 3,)) + data + b"\xd5\x00"
-        return self._bus.set(self._device, self._index, 0x81, program, kind=0)
+        return self.set(0x81, program, 0)
 
     def set_brightness(self, value: int) -> bool:
         return self.set(0x01, bytes((value,)))
