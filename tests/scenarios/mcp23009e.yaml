@@ -204,9 +204,9 @@ tests:
     action: script
     script: |
       dev.set_iodir(0xFE)
-      dev.set_gpio(0x00)
+      dev.set_olat(0x00)
       dev.set_level(0, 1)
-      result = dev.get_level(0) == 1 and dev.get_gpio() == 0x01
+      result = dev.get_level(0) == 1 and dev.get_olat() == 0x01
     expect_true: true
     mode: [mock]
 
@@ -214,9 +214,9 @@ tests:
     action: script
     script: |
       dev.set_iodir(0xFE)
-      dev.set_gpio(0x01)
+      dev.set_olat(0x01)
       dev.set_level(0, 0)
-      result = dev.get_level(0) == 0 and dev.get_gpio() == 0x00
+      result = dev.get_level(0) == 0 and dev.get_olat() == 0x00
     expect_true: true
     mode: [mock]
 
@@ -239,8 +239,9 @@ tests:
     script: |
       dev.set_iodir(0xFF)
       dev.set_gpio(0xF0)
+      dev.set_olat(0xF0)
       dev.set_level(4, 0)
-      result = dev.get_gpio() == 0xF0 and dev.get_level(4) == 1
+      result = dev.get_olat() == 0xF0 and dev.get_level(4) == 1
     expect_true: true
     mode: [mock]
 
@@ -248,9 +249,9 @@ tests:
     action: script
     script: |
       dev.set_iodir(0x00)
-      dev.set_gpio(0xAA)
+      dev.set_olat(0xAA)
       dev.set_level(8, 1)
-      result = dev.get_gpio() == 0xAA
+      result = dev.get_olat() == 0xAA
     expect_true: true
     mode: [mock]
 
