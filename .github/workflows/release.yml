@@ -223,3 +223,58 @@ jobs:
             gh workflow run "$workflow" -R "steamicc/$repo" \
               || echo "::warning::Bot $workflow of steamicc/$repo not dispatched: its cron will take over (check the App's Actions write permission and its installation on this repository)."
           done
+
+  # The typing stubs of lib/ for VS Code and pyright, on PyPI as
+  # micropython-steami-stubs. After the release, which does not wait for them:
+  # a failure here can be run again alone.
+  build-stubs:
+    name: Build the typing stubs
+    needs: [release, publish-release]
+    if: needs.release.outputs.new-release-published == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: v${{ needs.release.outputs.new-release-version }}
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15.2"
+
+      - run: python3 -m pip install -e ".[dev]"
+
+      - run: make stubs VERSION="v${{ needs.release.outputs.new-release-version }}"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: stubs
+          path: .build/stubs/dist/*.whl
+          include-hidden-files: true # .build is a hidden folder
+          if-no-files-found: error
+          retention-days: 14
+
+  # Trusted publishing: PyPI accepts this workflow and this environment, without
+  # any password. Renaming one of them breaks the publication until the publisher
+  # is changed on PyPI. Only this job, which runs no code of the repository, gets
+  # the id-token.
+  publish-stubs:
+    name: Publish the typing stubs on PyPI
+    needs: build-stubs
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/micropython-steami-stubs/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: stubs
+          path: dist
+
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          skip-existing: true # a second run of the job is not an error

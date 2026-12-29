@@ -21,9 +21,12 @@ TARGETS = [
 ]
 
 
+def _jobs():
+    return yaml.safe_load(RELEASE.read_text(encoding="utf-8"))["jobs"]
+
+
 def _steps():
-    workflow = yaml.safe_load(RELEASE.read_text(encoding="utf-8"))
-    return workflow["jobs"]["publish-release"]["steps"]
+    return _jobs()["publish-release"]["steps"]
 
 
 def _token_step():
@@ -71,3 +74,27 @@ def test_a_failed_dispatch_does_not_fail_the_release():
     step = _dispatch_step()
     assert step["continue-on-error"] is True
     assert '|| echo "::warning::' in step["run"]
+
+
+def test_the_stubs_are_published_after_the_release():
+    jobs = _jobs()
+    assert "publish-release" in jobs["build-stubs"]["needs"]
+    assert jobs["publish-stubs"]["needs"] == "build-stubs"
+    others = [job for name, job in jobs.items() if name not in ("build-stubs", "publish-stubs")]
+    assert not any("stubs" in str(job.get("needs")) for job in others)
+
+
+def test_only_the_upload_to_pypi_has_the_environment_and_its_token():
+    # PyPI trusts the environment "pypi" of release.yml: a new name breaks the publication.
+    jobs = _jobs()
+    assert jobs["publish-stubs"]["environment"]["name"] == "pypi"
+    assert jobs["publish-stubs"]["permissions"] == {"id-token": "write"}
+    assert "id-token" not in jobs["build-stubs"]["permissions"]
+    assert not any("run" in step for step in jobs["publish-stubs"]["steps"])
+
+
+def test_the_stubs_have_the_version_of_the_release():
+    steps = _jobs()["build-stubs"]["steps"]
+    version = "v${{ needs.release.outputs.new-release-version }}"
+    assert steps[0]["with"]["ref"] == version
+    assert any(step.get("run") == f'make stubs VERSION="{version}"' for step in steps)
