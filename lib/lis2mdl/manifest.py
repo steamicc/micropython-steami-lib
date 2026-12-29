@@ -1,6 +1,6 @@
 metadata(
     description="Driver of LIS2MDL magnetometer sensor.",
-    version="0.95.0",
+    version="0.95.1",
 )
 
 package("lis2mdl")
