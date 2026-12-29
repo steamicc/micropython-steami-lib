@@ -18,6 +18,9 @@ added after:
 - an object made by the module (Steami = _Board()) gets its class;
 - the names that steami and jacdac load on demand (__getattr__) become imports,
   found as scripts/extract_api.py finds them for the online editor.
+
+bluetooth and aioble, which the firmware has but not micropython-stm32-stubs, are
+copied from stubs/ (see its README).
 """
 
 import argparse
@@ -33,6 +36,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from extract_api import Library, Resolver  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
+COPIED = ROOT / "stubs"
 TYPES_FILE = ROOT / "typings" / "__builtins__.pyi"
 TYPES_MODULE = "_steami_types"
 
@@ -45,7 +49,9 @@ name = "micropython-steami-stubs"
 version = "{version}"
 description = "Typing stubs of the MicroPython modules of the STeaMi board."
 readme = "README.md"
-license = "GPL-3.0-or-later"
+# MIT: bluetooth and aioble, from micropython-stubs.
+license = "GPL-3.0-or-later AND MIT"
+license-files = ["LICENSE-micropython-stubs.md"]
 requires-python = ">=3.10"
 # machine, framebuf... that the stubs use, and time, network... of MicroPython.
 dependencies = ["micropython-stm32-stubs>=1.24"]
@@ -64,7 +70,7 @@ README = """# micropython-steami-stubs
 
 Typing stubs of the MicroPython modules frozen in the firmware of the
 [STeaMi](https://www.steami.cc/) board: `steami`, `steami_screen`, `jacdac` and the
-drivers (`bme280`, `vl53l1x`...). With them, VS Code (Pylance) and pyright complete and
+drivers (`bme280`, `vl53l1x`...), with `bluetooth` and `aioble`. With them, VS Code (Pylance) and pyright complete and
 check a program written for the board. They contain no code to run.
 
 In the folder of the project:
@@ -86,7 +92,8 @@ resolved from source", set `reportMissingModuleSource` to `none`
 
 The version is the one of
 [micropython-steami-lib](https://github.com/steamicc/micropython-steami-lib), whose
-sources give the stubs.
+sources give the stubs. Those of `bluetooth` and `aioble` come from
+[micropython-stubs](https://github.com/josverl/micropython-stubs), by Jos Verlinde (MIT).
 """
 
 
@@ -217,6 +224,9 @@ def build(lib, out, version):
             # Any other name is an error on the board: the stub must not accept it.
             text = imports + re.sub(r"^def __getattr__\(.*\n", "", text, flags=re.MULTILINE)
         stub.write_text(with_types(text, names), encoding="utf-8")
+    shutil.copy(COPIED / "bluetooth.pyi", out)
+    shutil.copytree(COPIED / "aioble", out / "aioble")
+    shutil.copy(COPIED / "LICENSE.md", out / "LICENSE-micropython-stubs.md")
     shutil.copy(TYPES_FILE, out / f"{TYPES_MODULE}.pyi")
     (out / "pyproject.toml").write_text(PYPROJECT.format(version=version), encoding="utf-8")
     (out / "README.md").write_text(README, encoding="utf-8")

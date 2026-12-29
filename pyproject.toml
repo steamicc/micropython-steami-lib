@@ -55,6 +55,7 @@ output = ".build/coverage/coverage.xml"
 [tool.ruff]
 line-length = 99
 target-version = "py310"
+extend-exclude = ["stubs"]  # from micropython-stubs, see stubs/README.md
 # The type names of typings/__builtins__.pyi, which the annotations of lib/ use in
 # quotes. tests/test_types_mock.py compares the two lists.
 builtins = [
