@@ -1,31 +1,33 @@
 from time import sleep_us
 
 import framebuf
+from micropython import const
 
-from ssd1327.const import (
-    REG_CMD,
-    REG_DATA,
-    SET_COL_ADDR,
-    SET_COMMAND_LOCK,
-    SET_CONTRAST,
-    SET_DISP,
-    SET_DISP_CLK_DIV,
-    SET_DISP_MODE,
-    SET_DISP_OFFSET,
-    SET_DISP_START_LINE,
-    SET_FN_SELECT_A,
-    SET_FN_SELECT_B,
-    SET_GRAYSCALE_LINEAR,
-    SET_GRAYSCALE_TABLE,
-    SET_MUX_RATIO,
-    SET_PHASE_LEN,
-    SET_PRECHARGE,
-    SET_ROW_ADDR,
-    SET_SCROLL_DEACTIVATE,
-    SET_SECOND_PRECHARGE,
-    SET_SEG_REMAP,
-    SET_VCOM_DESEL,
-)
+from ssd1327.const import SET_DISP_OFFSET, SET_SEG_REMAP
+
+# commands
+_SET_COL_ADDR = const(0x15)
+_SET_SCROLL_DEACTIVATE = const(0x2E)
+_SET_ROW_ADDR = const(0x75)
+_SET_CONTRAST = const(0x81)
+_SET_DISP_START_LINE = const(0xA1)
+_SET_DISP_MODE = const(0xA4)  # 0xA4 normal, 0xA5 all on, 0xA6 all off, 0xA7 when inverted
+_SET_MUX_RATIO = const(0xA8)
+_SET_FN_SELECT_A = const(0xAB)
+_SET_DISP = const(0xAE)  # 0xAE power off, 0xAF power on
+_SET_PHASE_LEN = const(0xB1)
+_SET_DISP_CLK_DIV = const(0xB3)
+_SET_SECOND_PRECHARGE = const(0xB6)
+_SET_GRAYSCALE_TABLE = const(0xB8)
+_SET_GRAYSCALE_LINEAR = const(0xB9)
+_SET_PRECHARGE = const(0xBC)
+_SET_VCOM_DESEL = const(0xBE)
+_SET_FN_SELECT_B = const(0xD5)
+_SET_COMMAND_LOCK = const(0xFD)
+
+# registers
+_REG_CMD = const(0x80)
+_REG_DATA = const(0x40)
 
 
 class SSD1327(object):
@@ -54,11 +56,11 @@ class SSD1327(object):
 
     def init_display(self) -> None:
         for cmd in (
-            SET_COMMAND_LOCK,
+            _SET_COMMAND_LOCK,
             0x12,  # Unlock
-            SET_DISP,  # Display off
+            _SET_DISP,  # Display off
             # Resolution and layout
-            SET_DISP_START_LINE,
+            _SET_DISP_START_LINE,
             0x00,
             SET_DISP_OFFSET,
             self.offset,  # Set vertical offset by COM from 0~127
@@ -70,53 +72,53 @@ class SSD1327(object):
             # Enable COM split odd even
             SET_SEG_REMAP,
             0x51,
-            SET_MUX_RATIO,
+            _SET_MUX_RATIO,
             self.height - 1,
             # Timing and driving scheme
-            SET_FN_SELECT_A,
+            _SET_FN_SELECT_A,
             0x01,  # Enable internal VDD regulator
-            SET_PHASE_LEN,
+            _SET_PHASE_LEN,
             0x51,  # Phase 1: 1 DCLK, Phase 2: 5 DCLKs
-            SET_DISP_CLK_DIV,
+            _SET_DISP_CLK_DIV,
             0x01,  # Divide ratio: 1, Oscillator Frequency: 0
-            SET_PRECHARGE,
+            _SET_PRECHARGE,
             0x08,  # Set pre-charge voltage level: VCOMH
-            SET_VCOM_DESEL,
+            _SET_VCOM_DESEL,
             0x07,  # Set VCOMH COM deselect voltage level: 0.86*Vcc
-            SET_SECOND_PRECHARGE,
+            _SET_SECOND_PRECHARGE,
             0x01,  # Second Pre-charge period: 1 DCLK
-            SET_FN_SELECT_B,
+            _SET_FN_SELECT_B,
             0x62,  # Enable enternal VSL, Enable second precharge
             # Display
-            SET_GRAYSCALE_LINEAR,  # Use linear greyscale lookup table
-            SET_CONTRAST,
+            _SET_GRAYSCALE_LINEAR,  # Use linear greyscale lookup table
+            _SET_CONTRAST,
             0x7F,  # Medium brightness
-            SET_DISP_MODE,  # Normal, not inverted
-            SET_COL_ADDR,
+            _SET_DISP_MODE,  # Normal, not inverted
+            _SET_COL_ADDR,
             self.col_addr[0],
             self.col_addr[1],
-            SET_ROW_ADDR,
+            _SET_ROW_ADDR,
             self.row_addr[0],
             self.row_addr[1],
-            SET_SCROLL_DEACTIVATE,
-            SET_DISP | 0x01,
+            _SET_SCROLL_DEACTIVATE,
+            _SET_DISP | 0x01,
         ):  # Display on
             self.write_cmd(cmd)
         self.fill(0)
         self.write_data(self.buffer)
 
     def power_off(self) -> None:
-        self.write_cmd(SET_FN_SELECT_A)
+        self.write_cmd(_SET_FN_SELECT_A)
         self.write_cmd(0x00)  # Disable internal VDD regulator, to save power
-        self.write_cmd(SET_DISP)
+        self.write_cmd(_SET_DISP)
 
     def power_on(self) -> None:
-        self.write_cmd(SET_FN_SELECT_A)
+        self.write_cmd(_SET_FN_SELECT_A)
         self.write_cmd(0x01)  # Enable internal VDD regulator
-        self.write_cmd(SET_DISP | 0x01)
+        self.write_cmd(_SET_DISP | 0x01)
 
     def contrast(self, contrast: int) -> None:
-        self.write_cmd(SET_CONTRAST)
+        self.write_cmd(_SET_CONTRAST)
         self.write_cmd(contrast)  # 0-255
 
     def rotate(self, rotate: bool) -> None:
@@ -129,14 +131,14 @@ class SSD1327(object):
 
     def invert(self, invert: bool) -> None:
         self.write_cmd(
-            SET_DISP_MODE | (invert & 1) << 1 | (invert & 1)
+            _SET_DISP_MODE | (invert & 1) << 1 | (invert & 1)
         )  # 0xA4=Normal, 0xA7=Inverted
 
     def show(self) -> None:
-        self.write_cmd(SET_COL_ADDR)
+        self.write_cmd(_SET_COL_ADDR)
         self.write_cmd(self.col_addr[0])
         self.write_cmd(self.col_addr[1])
-        self.write_cmd(SET_ROW_ADDR)
+        self.write_cmd(_SET_ROW_ADDR)
         self.write_cmd(self.row_addr[0])
         self.write_cmd(self.row_addr[1])
         self.write_data(self.buffer)
@@ -148,10 +150,10 @@ class SSD1327(object):
         if y1 <= y0:
             return
         stride = self.width // 2
-        self.write_cmd(SET_COL_ADDR)
+        self.write_cmd(_SET_COL_ADDR)
         self.write_cmd(self.col_addr[0])
         self.write_cmd(self.col_addr[1])
-        self.write_cmd(SET_ROW_ADDR)
+        self.write_cmd(_SET_ROW_ADDR)
         self.write_cmd(self.row_addr[0] + y0)
         self.write_cmd(self.row_addr[0] + y1 - 1)
         self.write_data(memoryview(self.buffer)[y0 * stride : y1 * stride])
@@ -161,13 +163,13 @@ class SSD1327(object):
         # (level 0 has none), in increasing order.
         if len(data) != 15:
             raise ValueError("lookup table needs 15 values")
-        self.write_cmd(SET_GRAYSCALE_TABLE)
+        self.write_cmd(_SET_GRAYSCALE_TABLE)
         for value in data:
             self.write_cmd(value)
 
     def linear_lookup(self) -> None:
         # Go back to the default linear greyscale table.
-        self.write_cmd(SET_GRAYSCALE_LINEAR)
+        self.write_cmd(_SET_GRAYSCALE_LINEAR)
 
     def fill(self, col: int) -> None:
         self.framebuf.fill(col)
@@ -199,8 +201,8 @@ class SSD1327_I2C(SSD1327):
     def __init__(self, width: int, height: int, i2c: "I2C", address: int = 0x3C) -> None:
         self.i2c = i2c
         self.address = address
-        self.cmd_arr = bytearray([REG_CMD, 0])  # Co=1, D/C#=0
-        self.data_list = [bytes((REG_DATA,)), None]
+        self.cmd_arr = bytearray([_REG_CMD, 0])  # Co=1, D/C#=0
+        self.data_list = [bytes((_REG_DATA,)), None]
         super().__init__(width, height)
 
     def write_cmd(self, cmd: int) -> None:

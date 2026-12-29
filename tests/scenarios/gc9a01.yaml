@@ -20,13 +20,13 @@ tests:
   - name: "Inversion and MADCTL commands match the Arduino driver"
     action: script
     script: |
-      import gc9a01.const as c
+      import gc9a01.device as c
       result = (
-          c.INVOFF == 0x20
-          and c.INVON == 0x21
-          and c.MADCTL == 0x36
-          and c.ORIENT_NORMAL == 0x08
-          and c.ORIENT_ROTATED == 0xC8
+          c._INVOFF == 0x20
+          and c._INVON == 0x21
+          and c._MADCTL == 0x36
+          and c._ORIENT_NORMAL == 0x08
+          and c._ORIENT_ROTATED == 0xC8
       )
     expect_true: true
     mode: [mock]
@@ -34,8 +34,8 @@ tests:
   - name: "Normal orientation is the MADCTL of the init sequence"
     action: script
     script: |
-      import gc9a01.const as c
-      result = b"\x36\x01" + bytes([c.ORIENT_NORMAL]) + b"\x21\x00" in c.INIT_SEQUENCE
+      import gc9a01.device as c
+      result = b"\x36\x01" + bytes([c._ORIENT_NORMAL]) + b"\x21\x00" in c.INIT_SEQUENCE
     expect_true: true
     mode: [mock]
 

@@ -43,6 +43,42 @@ _V1AB_Y_TOP = const(43)
 _V1AB_Y_BOT = const(63)
 _V1AB_SPI_RATE = const(10_000_000)
 
+# The commands and delays of the two screens, the same as in gc9a01/device.py and
+# ssd1327/device.py: written again here because a private constant, which takes no
+# room in the flash, cannot be imported. tests/test_screen_constants_mock.py
+# compares them.
+# GC9A01
+_SLPOUT = const(0x11)
+_DISPON = const(0x29)
+_CASET = const(0x2A)
+_RASET = const(0x2B)
+_RAMWR = const(0x2C)
+_RESET_PULSE_MS = const(10)
+_RESET_DELAY_MS = const(120)
+_SLEEP_DELAY_MS = const(120)
+_DISPON_DELAY_MS = const(20)
+
+# SSD1327
+_SET_COL_ADDR = const(0x15)
+_SET_SCROLL_DEACTIVATE = const(0x2E)
+_SET_ROW_ADDR = const(0x75)
+_SET_CONTRAST = const(0x81)
+_SET_SEG_REMAP = const(0xA0)
+_SET_DISP_START_LINE = const(0xA1)
+_SET_DISP_OFFSET = const(0xA2)
+_SET_DISP_MODE = const(0xA4)  # 0xA4 normal, 0xA5 all on, 0xA6 all off, 0xA7 when inverted
+_SET_MUX_RATIO = const(0xA8)
+_SET_FN_SELECT_A = const(0xAB)
+_SET_DISP = const(0xAE)  # 0xAE power off, 0xAF power on
+_SET_PHASE_LEN = const(0xB1)
+_SET_DISP_CLK_DIV = const(0xB3)
+_SET_SECOND_PRECHARGE = const(0xB6)
+_SET_GRAYSCALE_LINEAR = const(0xB9)
+_SET_PRECHARGE = const(0xBC)
+_SET_VCOM_DESEL = const(0xBE)
+_SET_FN_SELECT_B = const(0xD5)
+_SET_COMMAND_LOCK = const(0xFD)
+
 
 def _isqrt(n):
     """Return floor(sqrt(n)) for non-negative int n using integer Newton steps."""
@@ -106,21 +142,7 @@ def _fill_gc9a01_row(row, y, width):
 
 def _draw_gc9a01(spi, dc, cs, rst):
     """Initialise the V1c GC9A01 panel and stream the black + yellow eyes screen."""
-    from gc9a01.const import (
-        BAUDRATE,
-        CASET,
-        DISPON,
-        DISPON_DELAY_MS,
-        HEIGHT,
-        INIT_SEQUENCE,
-        RAMWR,
-        RASET,
-        RESET_DELAY_MS,
-        RESET_PULSE_MS,
-        SLEEP_DELAY_MS,
-        SLPOUT,
-        WIDTH,
-    )
+    from gc9a01.const import BAUDRATE, HEIGHT, INIT_SEQUENCE, WIDTH
 
     cmd_buf = bytearray(1)
 
@@ -141,11 +163,11 @@ def _draw_gc9a01(spi, dc, cs, rst):
     dc.init(dc.OUT, value=0)
     spi.init(baudrate=BAUDRATE, polarity=0, phase=0)
     rst.init(rst.OUT, value=1)
-    sleep_ms(RESET_PULSE_MS)
+    sleep_ms(_RESET_PULSE_MS)
     rst.value(0)
-    sleep_ms(RESET_PULSE_MS)
+    sleep_ms(_RESET_PULSE_MS)
     rst.value(1)
-    sleep_ms(RESET_DELAY_MS)
+    sleep_ms(_RESET_DELAY_MS)
 
     seq = memoryview(INIT_SEQUENCE)
     i = 0
@@ -153,8 +175,8 @@ def _draw_gc9a01(spi, dc, cs, rst):
         n = seq[i + 1]
         command(seq[i], seq[i + 2 : i + 2 + n])
         i += 2 + n
-    command(SLPOUT)
-    sleep_ms(SLEEP_DELAY_MS)
+    command(_SLPOUT)
+    sleep_ms(_SLEEP_DELAY_MS)
 
     window = bytearray(4)
     row_bytes = WIDTH * 2
@@ -172,11 +194,11 @@ def _draw_gc9a01(spi, dc, cs, rst):
     cs.value(0)
     window[2] = (WIDTH - 1) >> 8
     window[3] = (WIDTH - 1) & 0xFF
-    write(CASET, window)
+    write(_CASET, window)
     window[2] = (HEIGHT - 1) >> 8
     window[3] = (HEIGHT - 1) & 0xFF
-    write(RASET, window)
-    write(RAMWR)
+    write(_RASET, window)
+    write(_RAMWR)
     dc.value(1)
 
     write_blank_rows(_V1C_Y_TOP)
@@ -187,34 +209,12 @@ def _draw_gc9a01(spi, dc, cs, rst):
     write_blank_rows(HEIGHT - _V1C_Y_BOT - 1)
     cs.value(1)
 
-    command(DISPON)
-    sleep_ms(DISPON_DELAY_MS)
+    command(_DISPON)
+    sleep_ms(_DISPON_DELAY_MS)
 
 
 def _draw_ssd1327(spi, dc, cs, rst):
     """Initialise the V1a/V1b SSD1327 OLED and stream the black + white eyes screen."""
-    from ssd1327.const import (
-        SET_COL_ADDR,
-        SET_COMMAND_LOCK,
-        SET_CONTRAST,
-        SET_DISP,
-        SET_DISP_CLK_DIV,
-        SET_DISP_MODE,
-        SET_DISP_OFFSET,
-        SET_DISP_START_LINE,
-        SET_FN_SELECT_A,
-        SET_FN_SELECT_B,
-        SET_GRAYSCALE_LINEAR,
-        SET_MUX_RATIO,
-        SET_PHASE_LEN,
-        SET_PRECHARGE,
-        SET_ROW_ADDR,
-        SET_SCROLL_DEACTIVATE,
-        SET_SECOND_PRECHARGE,
-        SET_SEG_REMAP,
-        SET_VCOM_DESEL,
-    )
-
     cmd_buf = bytearray(1)
 
     def write_cmd(cmd):
@@ -241,42 +241,42 @@ def _draw_ssd1327(spi, dc, cs, rst):
 
     spi.init(baudrate=_V1AB_SPI_RATE, polarity=0, phase=0)
     for cmd in (
-        SET_COMMAND_LOCK,
+        _SET_COMMAND_LOCK,
         0x12,
-        SET_DISP,
-        SET_DISP_START_LINE,
+        _SET_DISP,
+        _SET_DISP_START_LINE,
         0x00,
-        SET_DISP_OFFSET,
+        _SET_DISP_OFFSET,
         0x00,
-        SET_SEG_REMAP,
+        _SET_SEG_REMAP,
         0x51,
-        SET_MUX_RATIO,
+        _SET_MUX_RATIO,
         _V1AB_HEIGHT - 1,
-        SET_FN_SELECT_A,
+        _SET_FN_SELECT_A,
         0x01,
-        SET_PHASE_LEN,
+        _SET_PHASE_LEN,
         0x51,
-        SET_DISP_CLK_DIV,
+        _SET_DISP_CLK_DIV,
         0x01,
-        SET_PRECHARGE,
+        _SET_PRECHARGE,
         0x08,
-        SET_VCOM_DESEL,
+        _SET_VCOM_DESEL,
         0x07,
-        SET_SECOND_PRECHARGE,
+        _SET_SECOND_PRECHARGE,
         0x01,
-        SET_FN_SELECT_B,
+        _SET_FN_SELECT_B,
         0x62,
-        SET_GRAYSCALE_LINEAR,
-        SET_CONTRAST,
+        _SET_GRAYSCALE_LINEAR,
+        _SET_CONTRAST,
         0x7F,
-        SET_DISP_MODE,
-        SET_COL_ADDR,
+        _SET_DISP_MODE,
+        _SET_COL_ADDR,
         0,
         (_V1AB_WIDTH // 2) - 1,
-        SET_ROW_ADDR,
+        _SET_ROW_ADDR,
         0,
         _V1AB_HEIGHT - 1,
-        SET_SCROLL_DEACTIVATE,
+        _SET_SCROLL_DEACTIVATE,
     ):
         write_cmd(cmd)
 
@@ -297,7 +297,7 @@ def _draw_ssd1327(spi, dc, cs, rst):
         else:
             write_data(blank)
 
-    write_cmd(SET_DISP | 0x01)
+    write_cmd(_SET_DISP | 0x01)
 
 
 def show_idle_eyes(i2c: "I2C | None" = None, spi: "SPI | None" = None, dc: "Pin | None" = None, cs: "Pin | None" = None, rst: "Pin | None" = None) -> bool:
