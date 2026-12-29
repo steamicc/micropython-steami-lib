@@ -1,5 +1,5 @@
 # Moisture Sensor of the Forward Education Climate Action Kit: `from jacdac import MoistureSensor`.
-# Written from the specification of the service: not tried on the module yet.
+# The value follows the height of the probe that is wet, not a water content.
 from jacdac import NAN, Service
 from jacdac_sensor import SensorModule
 

@@ -1,6 +1,6 @@
 # Line Sensor of the Forward Education Climate Action Kit: `from jacdac import LineSensor`.
 # Three spots that tell a bright surface from a dark one, one Jacdac service each.
-# Written from the specification of the service: not tried on the module yet.
+# The module only answers 0 or 100 %, and 0 with nothing in front too.
 from jacdac import NAN, Service
 from jacdac_sensor import SensorModule
 
