@@ -11,13 +11,15 @@ from pathlib import Path
 
 import pytest
 
+from tests.fake_machine import FakePin
 from tests.runner.executor import cleanup_driver, load_driver_mock
 
 VECTORS = Path(__file__).parent / "vectors"
 
-# For each file: the folder under lib/, the class, and the names of the values
-# of the methods which return a tuple.
+# For each file: the folder under lib/, the class, the names of the values of the
+# methods which return a tuple, and the other arguments of the class.
 DRIVERS = {
+    "apds9960": {"folder": "apds9960", "class": "uAPDS9960", "fields": {}},
     "bme280": {
         "folder": "bme280",
         "class": "BME280",
@@ -55,12 +57,27 @@ DRIVERS = {
             "read_calibration": ("x_off", "y_off", "z_off", "x_scale", "y_scale", "z_scale"),
         },
     },
+    "mcp23009e": {
+        "folder": "mcp23009e",
+        "class": "MCP23009E",
+        "fields": {},
+        "arguments": lambda: {"address": 0x20, "reset_pin": FakePin("RST_EXPANDER")},
+    },
+    "vl53l1x": {"folder": "vl53l1x", "class": "VL53L1X", "fields": {}},
     "wsen_hids": {
         "folder": "wsen-hids",
         "class": "WSEN_HIDS",
         "fields": {
             "read": ("humidity", "temperature"),
             "read_one_shot": ("humidity", "temperature"),
+        },
+    },
+    "wsen_pads": {
+        "folder": "wsen-pads",
+        "class": "WSEN_PADS",
+        "fields": {
+            "read": ("pressure", "temperature"),
+            "read_one_shot": ("pressure", "temperature"),
         },
     },
 }
@@ -73,20 +90,45 @@ class RegisterChip:
     bytes does not set its auto-increment bit. A one-shot measure is over at
     once: the bits which start it take the value of the end of the measure. A
     subcommand of the control register changes registers, or chooses what this
-    register answers.
+    register answers. A FIFO gives its batches one after the other.
     """
 
-    def __init__(self, data, effects):
+    def __init__(self, data, effects, batches=()):
         self.address = int(data["address"], 16)
         self.bit = int(data.get("auto_increment_bit", "0"), 16)
         self.one_shot = {k: int(v, 16) for k, v in data.get("one_shot", {}).items()}
-        self.mask = int(data.get("address_mask", "FF"), 16) & ~self.bit
+        self.address_bits = 8 * data.get("address_size", 1)
+        every_bit = "F" * (self.address_bits // 4)
+        self.mask = int(data.get("address_mask", every_bit), 16) & ~self.bit
+        self.writes_to = {int(k, 16): int(v, 16) for k, v in data.get("writes_to", {}).items()}
         control = data.get("control", {})
         self.control = int(control["register"], 16) if control else None
         self.answers = {int(k, 16): int(v, 16) for k, v in control.get("answers", {}).items()}
         effects = {**control.get("effects", {}), **effects}
         self.effects = {int(k, 16): blocks for k, blocks in effects.items()}
         self.values = {}
+        fifo = data.get("fifo", {})
+        self.fifo = int(fifo["register"], 16) if fifo else None
+        self.fifo_width = fifo.get("width", 1)
+        self.fifo_level = int(fifo.get("level", "0"), 16)
+        self.fifo_status = int(fifo.get("status", "0"), 16)
+        self.batches = [bytearray.fromhex(batch) for batch in batches]
+        self.count_fifo()
+
+    def count_fifo(self):
+        if self.fifo is not None:
+            while self.batches and not self.batches[0]:
+                del self.batches[0]
+            level = len(self.batches[0]) // self.fifo_width if self.batches else 0
+            self.values[self.fifo_level] = level
+            self.values[self.fifo_status] = 1 if level else 0
+
+    def read_fifo(self, nbytes):
+        batch = self.batches[0] if self.batches else bytearray()
+        data = bytes(batch[:nbytes])
+        del batch[:nbytes]
+        self.count_fifo()
+        return data + bytes(nbytes - len(data))
 
     def scan(self):
         return [self.address]
@@ -99,21 +141,26 @@ class RegisterChip:
             for offset, value in enumerate(bytes.fromhex(text)):
                 self.values[int(start, 16) + offset] = value
 
-    def readfrom_mem(self, address, reg, nbytes):
+    def check_address(self, address, addrsize):
         if address != self.address:
             raise OSError("no chip at this address")
+        assert addrsize == self.address_bits, "wrong size of a register address"
+
+    def readfrom_mem(self, address, reg, nbytes, *, addrsize=8):
+        self.check_address(address, addrsize)
         step = 1 if not self.bit or reg & self.bit else 0
         first = reg & self.mask
+        if first == self.fifo:
+            return self.read_fifo(nbytes)
         if first == self.control:
             first = self.answers.get(self.subcommand(), first)
         return bytes(self.values.get(first + i * step, 0) for i in range(nbytes))
 
-    def readfrom_mem_into(self, address, reg, buf):
-        buf[:] = self.readfrom_mem(address, reg, len(buf))
+    def readfrom_mem_into(self, address, reg, buf, *, addrsize=8):
+        buf[:] = self.readfrom_mem(address, reg, len(buf), addrsize=addrsize)
 
-    def writeto_mem(self, address, reg, buf):
-        if address != self.address:
-            raise OSError("no chip at this address")
+    def writeto_mem(self, address, reg, buf, *, addrsize=8):
+        self.check_address(address, addrsize)
         for offset, value in enumerate(bytes(buf)):
             target = (reg & self.mask) + offset
             one_shot = self.one_shot
@@ -122,7 +169,7 @@ class RegisterChip:
                 and value & one_shot["mask"] == one_shot["value"]
             ):
                 value = value & ~one_shot["mask"] | one_shot.get("then", 0)
-            self.values[target] = value
+            self.values[self.writes_to.get(target, target)] = value
             # The subcommand runs at its second byte.
             if self.control is not None and target == self.control + 1:
                 self.set(self.effects.get(self.subcommand(), {}))
@@ -139,6 +186,21 @@ class Clock:
 
     def ticks_ms(self):
         return self.now
+
+
+class Events:
+    """The calls that the driver makes to the callbacks of a case."""
+
+    def __init__(self):
+        self.calls = []
+
+    def callback(self, name):
+        return lambda *args: self.calls.append(" ".join([name, *map(str, args)]))
+
+    def take(self):
+        text = ", ".join(self.calls)
+        self.calls.clear()
+        return text
 
 
 def cases():
@@ -178,7 +240,8 @@ def check(step, call, fields, tolerance):
 @pytest.mark.parametrize(("name", "data", "case"), list(cases()))
 def test_shared_case(name, data, case):
     driver = DRIVERS[name]
-    chip = RegisterChip(data, case.get("effects", {}))
+    chip = RegisterChip(data, case.get("effects", {}), case.get("fifo", ()))
+    events = Events()
     chip.set(data["registers"])
     chip.set(case.get("registers", {}))
     module, _ = load_driver_mock(driver["folder"], chip, name)
@@ -193,15 +256,20 @@ def test_shared_case(name, data, case):
             elif step["call"] == "begin":
 
                 def begin():
-                    return getattr(module, driver["class"])(chip)
+                    arguments = driver.get("arguments", dict)()
+                    return getattr(module, driver["class"])(chip, **arguments)
 
                 if step.get("expect") == "error":
                     check(step, begin, driver["fields"], data["tolerance"])
                 else:
                     device = begin()
+            elif step["call"] == "events":
+                check(step, events.take, driver["fields"], data["tolerance"])
             else:
                 method = getattr(device, step["call"])
-                args = step.get("args", {})
+                args = dict(step.get("args", {}))
+                if "callback" in args:
+                    args["callback"] = events.callback(args["callback"])
                 check(step, lambda m=method, a=args: m(**a), driver["fields"], data["tolerance"])
     finally:
         cleanup_driver(driver["folder"], name)
