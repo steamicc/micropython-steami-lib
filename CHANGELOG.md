@@ -3,6 +3,8 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.93.21](https://github.com/steamicc/micropython-steami-lib/compare/v0.93.20...v0.93.21) (2026-12-29)
+
 ## [0.93.20](https://github.com/steamicc/micropython-steami-lib/compare/v0.93.19...v0.93.20) (2026-12-29)
 
 ### Bug Fixes
