@@ -93,11 +93,13 @@ def hsv(self) -> tuple[float, float, float]:
 
 ## Linting
 
+`make lint` checks the rules and the formatting (`ruff format`), which also covers the Python blocks of the Markdown files:
+
 ```bash
 make lint
 ```
 
-To automatically fix issues:
+To automatically fix issues and format the code:
 
 ```bash
 make lint-fix
@@ -236,7 +238,7 @@ All pull requests must pass these checks:
 | Check | Workflow | Description |
 |-------|----------|-------------|
 | Commit messages | `check-commits.yml` | Validates the branch name, every commit message and the PR title (the squash commit message) |
-| Linting | `python-linter.yml` | Runs `ruff check` |
+| Linting | `python-linter.yml` | Runs `ruff check` and `ruff format --check` |
 | Mock tests | `tests.yml` | Runs mock driver tests |
 | Example validation | `tests.yml` | Validates example files syntax and imports |
 | Frozen manifest | `tests.yml` | Verifies every `lib/*/` driver is declared in the upstream firmware manifest |

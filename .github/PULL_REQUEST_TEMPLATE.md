@@ -10,7 +10,7 @@
 
 ## Checklist
 
-- [ ] `ruff check` passes
+- [ ] `make lint` passes (`ruff check` and `ruff format --check`)
 - [ ] `python -m pytest tests/ -k mock -v` passes (no mock test broken)
 - [ ] Tested on hardware (if applicable)
 - [ ] README updated (if adding/changing public API)

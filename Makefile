@@ -34,12 +34,14 @@ install: $(VENV_DIR)/bin/activate node_modules/.package-lock.json ## Install dev
 # --- Linting ---
 
 .PHONY: lint
-lint: ## Run ruff linter
+lint: ## Run ruff linter and check the formatting
 	$(PYTHON) -m ruff check
+	$(PYTHON) -m ruff format --check
 
 .PHONY: lint-fix
-lint-fix: ## Auto-fix lint issues
+lint-fix: ## Auto-fix lint issues and format the code
 	$(PYTHON) -m ruff check --fix
+	$(PYTHON) -m ruff format
 
 # --- Testing ---
 
