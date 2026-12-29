@@ -209,6 +209,8 @@ class BQ27441(object):
                 "BQ27441 not detected at I2C address 0x{:02X}. "
                 "Make sure a battery is connected.".format(self.address)
             )
+        if not self.is_valid_device():
+            raise OSError("BQ27441 not found: wrong device type")
 
         self.configure_gpout_input()
         self.power_on()
@@ -222,13 +224,16 @@ class BQ27441(object):
             self.gpout = Pin(self.gpout_pin, mode=Pin.OUT)
 
     def power_on(self) -> None:
-        """Wake up fuel gauge ic if in shutdown mode"""
+        """Wake up fuel gauge ic if in shutdown mode, and give it the capacity.
+
+        Raises:
+            OSError: the gauge does not take the capacity. Its charge would be
+                that of another battery.
+        """
         self.disable_shutdown_mode()
         sleep_ms(10)
-        try:
-            self.set_capacity(self.capacity_mAh)
-        except Exception:
-            raise
+        if not self.set_capacity(self.capacity_mAh):
+            raise OSError("BQ27441 configuration failed")
 
     def power_off(self) -> None:
         """Put fuel gauge ic in shutdown mode by sending shutdown i2c cmd"""
@@ -473,14 +478,12 @@ class BQ27441(object):
         return self.write_extended_data(_BQ27441_ID_DISCHARGE, 2, thresholds, 2)
 
     # Check if the SOC1 flag is set
-    def soc_flag(self) -> int:
-        flag_state = self.flags()
-        return flag_state & _BQ27441_FLAG_SOC1
+    def soc_flag(self) -> bool:
+        return bool(self.flags() & _BQ27441_FLAG_SOC1)
 
     # Check if the SOCF flag is set
-    def socf_flag(self) -> int:
-        flag_state = self.flags()
-        return flag_state & _BQ27441_FLAG_SOCF
+    def socf_flag(self) -> bool:
+        return bool(self.flags() & _BQ27441_FLAG_SOCF)
 
     # Get the SOC_INT interval delta
     def soci_delta(self) -> int:
@@ -595,7 +598,7 @@ class BQ27441(object):
 
     # Read the flags() command
     def flags(self) -> int:
-        return self.read_word(_BQ27441_COMMAND_FLAGS)
+        return self.read_word(_BQ27441_COMMAND_FLAGS, "<H")
 
     # Read the CONTROL_STATUS subcommand of control()
     def _control_status(self):
@@ -603,9 +606,8 @@ class BQ27441(object):
 
     # Private Functions
     # Check if the BQ27441 - G1A is sealed or not.
-    def sealed(self) -> int:
-        stat = self._control_status()
-        return stat & _BQ27441_STATUS_SS
+    def sealed(self) -> bool:
+        return bool(self._control_status() & _BQ27441_STATUS_SS)
 
     # Seal the BQ27441 - G1A
     def seal(self) -> int:
