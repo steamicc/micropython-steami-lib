@@ -102,13 +102,17 @@ class LIS2MDL(object):
         self.set_mode("continuous")
 
     def trigger_one_shot(self) -> None:
+        # Read the last values, or data_ready() stays true for them.
+        self._read_field()
         self.set_mode("single")
 
     def read_one_shot(self) -> tuple[int, int, int]:
         self.trigger_one_shot()
         for _ in range(50):
             if self.data_ready():
-                return self.magnetic_field()
+                # Not magnetic_field(): the sensor is idle again, it would
+                # start another conversion.
+                return self._read_field()
             sleep_ms(2)
         raise OSError("LIS2MDL one-shot data ready timeout")
 
@@ -217,7 +221,7 @@ class LIS2MDL(object):
     def _ensure_data(self):
         """Trigger a single conversion if the sensor is in idle mode."""
         if self.is_idle():
-            self.set_mode("single")
+            self.trigger_one_shot()
             for _ in range(50):
                 if self.data_ready():
                     return
@@ -279,6 +283,10 @@ class LIS2MDL(object):
     def magnetic_field(self) -> tuple[int, int, int]:
         # Read the raw magnetic field data (X, Y, Z) from the sensor.
         self._ensure_data()
+        return self._read_field()
+
+    def _read_field(self):
+        """Read the output registers as they are, which clears data_ready()."""
         buf = self.i2c.readfrom_mem(self.address, LIS2MDL_OUTX_L_REG | 0x80, 6)
         x = self._to_int16((buf[1] << 8) | buf[0])
         y = self._to_int16((buf[3] << 8) | buf[2])
