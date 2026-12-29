@@ -48,10 +48,11 @@ class UsbFile(Handle):
     """The file of the STeaMi USB drive: the DAPLink chip and its flash, on every release.
 
     The DAPLink chip keeps one user file in its external flash (W25Q64JV, 8 MB)
-    and shows it on the USB drive of the board: unplug and replug the board
-    to see what was written. Uses the shared drivers of the board,
-    Steami.daplink_bridge() and Steami.daplink_flash(). Creating it touches no
-    hardware.
+    and shows it on the USB drive of the board, with the name and the size
+    it had when the chip started: unplug the USB cable and the battery, then
+    plug the board back in, to see what was written. Uses the shared drivers
+    of the board, Steami.daplink_bridge() and Steami.daplink_flash(). Creating
+    it touches no hardware.
 
     set_name(), write_line() and clear() change the board: they write to the
     flash of the DAPLink chip, which keeps it after a reset or a power cycle.
