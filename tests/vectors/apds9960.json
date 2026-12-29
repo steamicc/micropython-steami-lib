@@ -517,7 +517,6 @@
     },
     {
       "name": "a still hand after a gesture cancels it",
-      "differs": {"cpp": "https://github.com/steamicc/arduino-steami-lib/issues/804"},
       "fifo": [
         "96 32 64 64 96 32 64 64 96 32 64 64 96 32 64 64 96 32 64 64 32 96 64 64",
         "64 64 64 64 64 64 64 64 64 64 64 64 64 64 64 64 64 64 64 64 64 64 64 64",
