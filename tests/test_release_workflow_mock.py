@@ -15,7 +15,7 @@ RELEASE = Path(__file__).parent.parent / ".github" / "workflows" / "release.yml"
 
 TARGETS = [
     "wiki_steami epinglages.yml",
-    "micropython-steami suivre-micropython-steami-lib.yml",
+    "micropython-steami epinglages.yml",
     "micropython-steami-lib update-vittascience-firmware.yml",
 ]
 

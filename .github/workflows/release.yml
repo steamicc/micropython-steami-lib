@@ -216,7 +216,7 @@ jobs:
           # One target per "<repository> <bot>" string; a failed target does not stop the next ones:
           # the micropython-steami bot pins its lib submodule on the new release tag.
           for cible in "wiki_steami epinglages.yml" \
-                       "micropython-steami suivre-micropython-steami-lib.yml" \
+                       "micropython-steami epinglages.yml" \
                        "micropython-steami-lib update-vittascience-firmware.yml"; do
             read -r repo workflow <<<"$cible"
             gh workflow run "$workflow" -R "steamicc/$repo" \
