@@ -14,3 +14,7 @@ SECTOR_SIZE = const(256)
 MAX_SECTORS = const(32752)
 FILENAME_LEN = const(8)
 EXT_LEN = const(3)
+
+# Reads of ERROR that follow a WRITE_DATA: its third step can still fail, when
+# the data crosses a page of the flash (see DaplinkBridge._command_error)
+WRITE_ERROR_READS = const(5)

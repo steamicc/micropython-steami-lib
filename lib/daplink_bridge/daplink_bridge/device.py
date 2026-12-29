@@ -8,6 +8,7 @@ from daplink_bridge.const import (
     CMD_READ_SECTOR,
     CMD_WHO_AM_I,
     CMD_WRITE_CONFIG,
+    CONFIG_ERROR_READS,
     CONFIG_SIZE,
     DAPLINK_BRIDGE_DEFAULT_ADDR,
     MAX_WRITE_CHUNK,
@@ -162,6 +163,29 @@ class DaplinkBridge(object):
                 raise OSError("DAPLink bridge busy timeout")
             sleep_ms(5)
 
+    def _start_command(self):
+        """Wait until the bridge is idle and forget the errors of past commands."""
+        self._wait_busy()
+        self._error()
+
+    def _command_error(self, reads):
+        """Wait for the end of the write command just sent and return its error bits.
+
+        The chip clears the "command failed" bit at every command, STATUS
+        included, so ERROR is read first. The chip answers a read at its next
+        30 ms tick, and runs one step of the command at each tick: reads is the
+        last step that can fail, plus 2. All the errors are then known,
+        however slow the chip is. 0xFF is not an error but a chip that took
+        more than 500 ms to answer.
+        """
+        result = 0
+        for _ in range(reads):
+            err = self._error()
+            if err != 0xFF:
+                result |= err
+        self._wait_busy()
+        return result
+
     # --------------------------------------------------
     # Config zone (1 KB persistent storage in F103 internal flash)
     # --------------------------------------------------
@@ -210,11 +234,12 @@ class DaplinkBridge(object):
 
     def clear_config(self) -> None:
         """Erase the 1 KB config zone."""
-        self._wait_busy()
+        self._start_command()
         self._write_cmd(CMD_CLEAR_CONFIG)
+        # The chip holds the bus during the erase: longer than the default
+        # timeout of the bus (50 ms) if it is asked something then.
         sleep_ms(100)
-        self._wait_busy()
-        err = self._error()
+        err = self._command_error(CONFIG_ERROR_READS)
         if err:
             raise OSError("DAPLink config clear error: 0x{:02X}".format(err))
 
@@ -224,6 +249,8 @@ class DaplinkBridge(object):
         Args:
             data: bytes or str to store.
             offset: byte offset within the config zone (0-1023).
+
+        Raises OSError at the first block that is not written.
         """
         if isinstance(data, str):
             data = data.encode()
@@ -236,8 +263,8 @@ class DaplinkBridge(object):
         max_payload = len(buf) - 4
         buf[0] = CMD_WRITE_CONFIG
         pos = 0
+        self._start_command()
         while pos < length:
-            self._wait_busy()
             chunk_len = min(max_payload, length - pos)
             cur_offset = offset + pos
             buf[1] = (cur_offset >> 8) & 0xFF
@@ -248,11 +275,10 @@ class DaplinkBridge(object):
                 buf[i] = 0
             self.i2c.writeto(self.address, buf)
             sleep_ms(50)
+            err = self._command_error(CONFIG_ERROR_READS)
+            if err:
+                raise OSError("DAPLink config write error: 0x{:02X}".format(err))
             pos += chunk_len
-        self._wait_busy()
-        err = self._error()
-        if err:
-            raise OSError("DAPLink config write error: 0x{:02X}".format(err))
 
     def read_config(self) -> bytes:
         """Read config zone content.

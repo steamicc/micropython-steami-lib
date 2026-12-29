@@ -39,3 +39,7 @@ VERSION_SIZE = const(12)
 # Config zone probe timings (ms)
 PROBE_TIMEOUT_MS = const(500)
 PROBE_SETTLE_MS = const(150)
+
+# Reads of ERROR that follow a config command, which runs in one step
+# (see DaplinkBridge._command_error)
+CONFIG_ERROR_READS = const(3)
