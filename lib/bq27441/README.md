@@ -184,7 +184,7 @@ bq.pulse_gpout()
 
 ### Power Management
 
-* `bq.power_on()` — wake device from shutdown
+* `bq.power_on()` — wake device from shutdown; raises `OSError` when the gauge does not take the battery capacity, as `BQ27441(i2c)`
 * `bq.power_off()` — enter shutdown mode
 * `bq.enable_shutdown_mode()` — enable shutdown via GPOUT
 * `bq.enter_shutdown_mode()` — enter shutdown
