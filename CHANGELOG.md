@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.93.6](https://github.com/steamicc/micropython-steami-lib/compare/v0.93.5...v0.93.6) (2026-12-29)
+
+### Bug Fixes
+
+* **lis2mdl:** Return the new measurement in one-shot mode. ([#980](https://github.com/steamicc/micropython-steami-lib/issues/980)) ([a55219a](https://github.com/steamicc/micropython-steami-lib/commit/a55219aa809c06aa4cddae0a2c4c424e618057f3))
+
 ## [0.93.5](https://github.com/steamicc/micropython-steami-lib/compare/v0.93.4...v0.93.5) (2026-12-29)
 
 ### Bug Fixes
