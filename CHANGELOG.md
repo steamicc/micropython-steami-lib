@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.93.7](https://github.com/steamicc/micropython-steami-lib/compare/v0.93.6...v0.93.7) (2026-12-29)
+
+### Bug Fixes
+
+* **bq27441:** Leave the configuration mode after an error. ([#982](https://github.com/steamicc/micropython-steami-lib/issues/982)) ([3e25fc3](https://github.com/steamicc/micropython-steami-lib/commit/3e25fc39a3a10ef23a565d2c8edfc81f462589b2))
+
 ## [0.93.6](https://github.com/steamicc/micropython-steami-lib/compare/v0.93.5...v0.93.6) (2026-12-29)
 
 ### Bug Fixes
