@@ -227,10 +227,11 @@ class MCP23009E(object):
         if _get_bit(iodir, gpx) == MCP23009_DIR_INPUT:
             return  # Le pin est en entrée, on ne peut pas modifier son niveau
 
-        # Modifier le registre GPIO
-        gpio = self._read_reg(MCP23009_GPIO)
-        gpio = _set_bit(gpio, gpx, level)
-        self._write_reg(MCP23009_GPIO, gpio)
+        # Partir de OLAT (les niveaux demandés) et non de GPIO (l'état des
+        # broches) : une autre sortie à drain ouvert, relâchée mais tenue à 0
+        # de l'extérieur, resterait sinon à 0. Écrire GPIO modifie OLAT.
+        olat = self._read_reg(MCP23009_OLAT)
+        self._write_reg(MCP23009_GPIO, _set_bit(olat, gpx, level))
 
     def get_level(self, gpx: int) -> "Mcp23009Level":
         """
