@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.93.19](https://github.com/steamicc/micropython-steami-lib/compare/v0.93.18...v0.93.19) (2026-12-29)
+
+### Bug Fixes
+
+* **ism330dl:** Name the motions with an underscore, as in Arduino. ([#1022](https://github.com/steamicc/micropython-steami-lib/issues/1022)) ([b970b7f](https://github.com/steamicc/micropython-steami-lib/commit/b970b7f3fe20b1ffd83356ce28f1ea5cc803f957))
+
 ## [0.93.18](https://github.com/steamicc/micropython-steami-lib/compare/v0.93.17...v0.93.18) (2026-12-29)
 
 ## [0.93.17](https://github.com/steamicc/micropython-steami-lib/compare/v0.93.16...v0.93.17) (2026-12-29)
