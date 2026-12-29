@@ -206,6 +206,8 @@ class Bus:
         kept = self._kept.get(key)
         if kept is not None and ticks_diff(ticks_ms(), kept[0]) < _FRESH_MS:
             return kept[1]
+        if self._busy:  # in an event handler: the bus cannot read the answer
+            return None
         self._wanted = (device.id, service_index, _GET | reg)
         try:
             for _ in range(1 if device.mute else retries + 1):  # mute: probably unplugged
@@ -253,6 +255,7 @@ class Bus:
                 play[_OPEN] |= 1 << slot - _SLOTS
             if not device:  # gone, or another service there: kept for its return, not sent
                 return False
+        ack = self._ack  # of the set in progress, for one called by an event handler
         self._ack = (device.id, frame[0] | frame[1] << 8)
         try:
             for _ in range(1 if device.mute else retries + 1):
@@ -287,7 +290,7 @@ class Bus:
                     play[slot] = None
             return False
         finally:
-            self._ack = None
+            self._ack = ack
 
     def _there(self, key, service_class):
         """The device of the key (device id, service index), if that service is still its."""
@@ -349,6 +352,9 @@ class Bus:
         owner: object = None,
     ) -> None:
         """Hand the events of a service to `handler`, with those who hear it already.
+
+        The bus cannot read inside a handler: get() gives None there, unless its reply is kept,
+        and set() writes without an acknowledgement.
 
         `owner` is the object the handler is a method of: it subscribes once, and must
         take the attributes `_idle` and `_configured` (no `__slots__`). No object
