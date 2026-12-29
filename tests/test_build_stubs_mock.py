@@ -102,6 +102,29 @@ def test_an_unknown_name_is_not_accepted(trees):
         assert "__getattr__" not in {getattr(node, "name", None) for node in trees[module].body}
 
 
+def _parameters(tree, name):
+    """The parameters of each version of a method of BLE, without self."""
+    ble = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "BLE")
+    methods = [n for n in ble.body if getattr(n, "name", "") == name]
+    return [[a.arg for a in m.args.posonlyargs + m.args.args][1:] for m in methods]
+
+
+def test_bluetooth_has_the_parameters_of_the_firmware(trees):
+    # extmod/modbluetooth.c; the stubs of micropython-stubs have mistakes here.
+    tree = trees["bluetooth"]
+    assert _parameters(tree, "gatts_notify") == [["conn_handle", "value_handle", "data"]]
+    assert _parameters(tree, "gatts_indicate") == [["conn_handle", "value_handle", "data"]]
+    assert _parameters(tree, "gatts_set_buffer") == [["value_handle", "len", "append"]]
+    assert _parameters(tree, "gap_pair") == [["conn_handle"]]
+    assert "handle: memoryview" not in ast.unparse(tree)
+
+
+def test_aioble_is_in_the_package_with_its_license(stubs, trees):
+    exported = build_stubs._bound(trees["aioble"])
+    assert {"scan", "advertise", "Device", "Service", "Characteristic"} <= exported
+    assert "Jos Verlinde" in (stubs / "LICENSE-micropython-stubs.md").read_text(encoding="utf-8")
+
+
 def test_the_package_has_the_version_without_the_v(stubs):
     text = (stubs / "pyproject.toml").read_text(encoding="utf-8")
     assert 'version = "1.2.3"' in text
