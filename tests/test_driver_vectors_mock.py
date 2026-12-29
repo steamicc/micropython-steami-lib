@@ -26,6 +26,20 @@ DRIVERS = {
             "read_one_shot": ("temperature", "pressure", "humidity"),
         },
     },
+    "ism330dl": {
+        "folder": "ism330dl",
+        "class": "ISM330DL",
+        "fields": {
+            "acceleration_raw": ("x", "y", "z"),
+            "acceleration_g": ("x", "y", "z"),
+            "acceleration_ms2": ("x", "y", "z"),
+            "gyroscope_raw": ("x", "y", "z"),
+            "gyroscope_dps": ("x", "y", "z"),
+            "gyroscope_rads": ("x", "y", "z"),
+            "get_accel_offset": ("x", "y", "z"),
+            "motion": ("type", "value"),
+        },
+    },
     "lis2mdl": {
         "folder": "lis2mdl",
         "class": "LIS2MDL",
@@ -136,6 +150,8 @@ def test_shared_case(name, data, case):
     chip.set(data["registers"])
     chip.set(case.get("registers", {}))
     module, _ = load_driver_mock(driver["folder"], chip, name)
+    # The chip answers at once: the waits of the driver only make the tests slow.
+    module.sleep_ms = lambda ms: None
     device = None
     try:
         for step in case["steps"]:
