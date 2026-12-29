@@ -29,7 +29,7 @@ def prompt_yes_no(prompt):
         return response.strip().lower() in ("", "y", "yes")
 
 
-def load_driver_mock(driver_name, fake_i2c, module_name=None):
+def load_driver_mock(driver_name, fake_i2c, module_name=None, dependencies=()):
     """Load a driver using FakeI2C on CPython.
 
     Patches machine and micropython modules, imports the driver,
@@ -40,6 +40,8 @@ def load_driver_mock(driver_name, fake_i2c, module_name=None):
         fake_i2c: FakeI2C instance with pre-loaded registers
         module_name: Python module name if different from driver_name
                      (e.g. 'wsen_pads' when dir is 'wsen-pads')
+        dependencies: directory names under lib/ of the other drivers it needs
+                      (e.g. ['daplink_bridge'] for 'daplink_flash')
     """
     if module_name is None:
         module_name = driver_name
@@ -93,27 +95,30 @@ def load_driver_mock(driver_name, fake_i2c, module_name=None):
         utime.ticks_diff = time.ticks_diff
         sys.modules["utime"] = utime
 
-    # Add driver lib path to sys.path
+    # Add the lib paths of the driver and its dependencies to sys.path
     root = Path(__file__).parent.parent.parent
-    driver_lib = root / "lib" / driver_name
-    if str(driver_lib) not in sys.path:
-        sys.path.insert(0, str(driver_lib))
+    for lib_name in (*dependencies, driver_name):
+        lib_path = str(root / "lib" / lib_name)
+        if lib_path not in sys.path:
+            sys.path.insert(0, lib_path)
 
-    # Force reimport of the driver module
-    for mod_name in list(sys.modules):
-        if mod_name.startswith(module_name):
-            del sys.modules[mod_name]
+    # Force reimport of the driver module and its dependencies
+    _forget_modules(module_name, *dependencies)
 
     driver_module = importlib.import_module(f"{module_name}.device")
     return driver_module, fake_i2c
 
 
-def cleanup_driver(driver_name, module_name=None):
-    """Remove patched modules after test."""
-    mod_prefix = module_name or driver_name
+def _forget_modules(*prefixes):
+    """Remove the modules whose name starts with one of the prefixes."""
     for mod_name in list(sys.modules):
-        if mod_name.startswith(mod_prefix):
+        if mod_name.startswith(prefixes):
             del sys.modules[mod_name]
+
+
+def cleanup_driver(driver_name, module_name=None, dependencies=()):
+    """Remove the driver, its dependencies and the patched modules after a test."""
+    _forget_modules(module_name or driver_name, *dependencies)
     sys.modules.pop("machine", None)
     sys.modules.pop("micropython", None)
     sys.modules.pop("framebuf", None)
