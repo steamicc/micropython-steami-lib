@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.93.9](https://github.com/steamicc/micropython-steami-lib/compare/v0.93.8...v0.93.9) (2026-12-29)
+
+### Bug Fixes
+
+* **jacdac:** Keep the read in progress when a handler calls get(). ([#987](https://github.com/steamicc/micropython-steami-lib/issues/987)) ([62dcf6e](https://github.com/steamicc/micropython-steami-lib/commit/62dcf6edd56bdc4e830d0912ddee7ae08d9a12e4))
+
 ## [0.93.8](https://github.com/steamicc/micropython-steami-lib/compare/v0.93.7...v0.93.8) (2026-12-29)
 
 ### Bug Fixes
