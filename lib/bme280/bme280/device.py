@@ -10,6 +10,7 @@ from bme280.const import (
     OSRS_P_SHIFT,
     OSRS_T_SHIFT,
     OSRS_X1,
+    OSRS_X16,
     STANDBY_SHIFT,
 )
 from bme280.exceptions import BME280InvalidDevice, BME280NotFound
@@ -34,6 +35,9 @@ _REG_CONFIG = const(0xF5)
 # Data registers (burst read 0xF7-0xFE = 8 bytes)
 _REG_DATA_START = const(0xF7)
 _DATA_BLOCK_SIZE = const(8)
+# Raw values of a channel which is not measured (OSRS_SKIP)
+_SKIPPED_20BIT = const(0x80000)
+_SKIPPED_16BIT = const(0x8000)
 
 # Calibration data registers
 _REG_CALIB_TEMP_PRESS = const(0x88)  # 26 bytes: T1..T3, P1..P9, _, H1
@@ -164,16 +168,16 @@ class BME280(object):
         return self._read_reg(_REG_CHIP_ID)
 
     def soft_reset(self) -> None:
-        """Perform a soft reset. Device returns to power-on defaults."""
+        """Reset the sensor, re-read calibration, and apply the default configuration."""
         self._write_reg(_REG_SOFT_RESET, _SOFT_RESET_CMD)
         sleep_ms(_RESET_DELAY_MS)
         self._wait_boot()
-
-    def reset(self) -> None:
-        """Reset, re-read calibration, and reconfigure."""
-        self.soft_reset()
         self._read_calibration()
         self._configure_default()
+
+    def reset(self) -> None:
+        """Same as :meth:`soft_reset`."""
+        self.soft_reset()
 
     # --------------------------------------------------
     # Power and mode control
@@ -268,12 +272,13 @@ class BME280(object):
         osrs_p = (ctrl_meas >> OSRS_P_SHIFT) & 0x07
         osrs_h = self._read_reg(_REG_CTRL_HUM) & 0x07
         t_ms = 1.25
+        # The codes above OSRS_X16 are x16 too
         if osrs_t:
-            t_ms += 2.3 * (1 << (osrs_t - 1))
+            t_ms += 2.3 * (1 << (min(osrs_t, OSRS_X16) - 1))
         if osrs_p:
-            t_ms += 2.3 * (1 << (osrs_p - 1)) + 0.575
+            t_ms += 2.3 * (1 << (min(osrs_p, OSRS_X16) - 1)) + 0.575
         if osrs_h:
-            t_ms += 2.3 * (1 << (osrs_h - 1)) + 0.575
+            t_ms += 2.3 * (1 << (min(osrs_h, OSRS_X16) - 1)) + 0.575
         return int(t_ms) + (1 if t_ms != int(t_ms) else 0)
 
     # --------------------------------------------------
@@ -361,6 +366,14 @@ class BME280(object):
         raw_hum = (data[6] << 8) | data[7]
         return raw_temp, raw_press, raw_hum
 
+    def _is_skipped(self, reg, shift):
+        """Return True if the oversampling of a channel is OSRS_SKIP.
+
+        Only read when the raw value is the one of a disabled channel, which
+        a real measurement may also give.
+        """
+        return not (self._read_reg(reg) >> shift) & 0x07
+
     # --------------------------------------------------
     # Compensation formulas (BME280 datasheet section 4.2.3)
     # --------------------------------------------------
@@ -377,10 +390,36 @@ class BME280(object):
     def _corrected_temperature(self, raw_temp):
         """Return the temperature in degrees C with gain/offset applied.
 
-        ``t_fine`` (used by pressure and humidity) stays uncorrected.
+        ``t_fine`` (used by pressure and humidity) stays uncorrected. It is
+        None when the temperature is disabled: no channel can be computed.
         """
+        if raw_temp == _SKIPPED_20BIT and self._is_skipped(_REG_CTRL_MEAS, OSRS_T_SHIFT):
+            self.t_fine = None
+            return float("nan")
         factory = self._compensate_temperature(raw_temp) / 100.0
         return self._temp_gain * factory + self._temp_offset
+
+    def _pressure(self, raw_press):
+        """Return the pressure in hPa, from the t_fine of the same measurement."""
+        if self.t_fine is None or (
+            raw_press == _SKIPPED_20BIT and self._is_skipped(_REG_CTRL_MEAS, OSRS_P_SHIFT)
+        ):
+            return float("nan")
+        return self._compensate_pressure(raw_press) / 25600.0
+
+    def _humidity(self, raw_hum):
+        """Return the humidity in %RH, from the t_fine of the same measurement."""
+        if self.t_fine is None or (
+            raw_hum == _SKIPPED_16BIT and self._is_skipped(_REG_CTRL_HUM, 0)
+        ):
+            return float("nan")
+        return self._compensate_humidity(raw_hum) / 1024.0
+
+    def _read_all(self):
+        """Return (temp_c, press_hpa, hum_rh) from the data registers."""
+        raw_temp, raw_press, raw_hum = self._read_raw()
+        temp_c = self._corrected_temperature(raw_temp)
+        return temp_c, self._pressure(raw_press), self._humidity(raw_hum)
 
     def _compensate_pressure(self, raw_press):
         """Compute compensated pressure in Pa (Q24.8 fixed point)."""
@@ -475,8 +514,8 @@ class BME280(object):
         """
         self._ensure_data()
         raw_temp, raw_press, _ = self._read_raw()
-        self._compensate_temperature(raw_temp)
-        return self._compensate_pressure(raw_press) / 25600.0
+        self._corrected_temperature(raw_temp)
+        return self._pressure(raw_press)
 
     def humidity(self) -> float:
         """Return compensated relative humidity in %RH (float).
@@ -486,21 +525,20 @@ class BME280(object):
         """
         self._ensure_data()
         raw_temp, _, raw_hum = self._read_raw()
-        self._compensate_temperature(raw_temp)
-        return self._compensate_humidity(raw_hum) / 1024.0
+        self._corrected_temperature(raw_temp)
+        return self._humidity(raw_hum)
 
     def read(self) -> tuple[float, float, float]:
         """Return (temperature_c, pressure_hpa, humidity_rh) tuple.
+
+        A channel disabled with ``OSRS_SKIP`` is ``nan``, here and in the
+        methods of one channel. Without the temperature, the three are.
 
         If the sensor is in sleep mode, a forced measurement is triggered
         automatically before reading.
         """
         self._ensure_data()
-        raw_temp, raw_press, raw_hum = self._read_raw()
-        temp_c = self._corrected_temperature(raw_temp)
-        press_hpa = self._compensate_pressure(raw_press) / 25600.0
-        hum_rh = self._compensate_humidity(raw_hum) / 1024.0
-        return temp_c, press_hpa, hum_rh
+        return self._read_all()
 
     def read_one_shot(self) -> tuple[float, float, float]:
         """Trigger a forced measurement, wait, and return (temp_c, press_hpa, hum_rh).
@@ -510,11 +548,7 @@ class BME280(object):
         """
         self.trigger_one_shot()
         self._wait_measurement()
-        raw_temp, raw_press, raw_hum = self._read_raw()
-        temp_c = self._corrected_temperature(raw_temp)
-        press_hpa = self._compensate_pressure(raw_press) / 25600.0
-        hum_rh = self._compensate_humidity(raw_hum) / 1024.0
-        return temp_c, press_hpa, hum_rh
+        return self._read_all()
 
     def altitude(self, sea_level_hpa: float | None = None, pressure_hpa: float | None = None) -> float:
         """Return estimated altitude in meters (ICAO barometric formula).
