@@ -28,6 +28,8 @@ _NAMES = {
     1054009247: "LED Lights",
     1000568338: "Line Sensor",
     931094303: "pH Sensor",
+    943529908: "Breakout Board",
+    873600795: "Breakout Board",
 }
 # End of the generated part.
 _products = {}  # device id -> product identifier, read once

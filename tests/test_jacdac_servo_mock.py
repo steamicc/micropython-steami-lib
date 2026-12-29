@@ -110,7 +110,7 @@ def test_power_asked_again_without_an_ack_mock(jd, line):
 
 
 def test_unknown_output_mock(jd):
-    for output in (0, 3):
+    for output in (0, 4):
         with pytest.raises(ValueError, match="output"):
             jd.Servo(output=output)
 

@@ -139,7 +139,8 @@ Text over USB serial, one command per line, one answer per command (`OK <json>` 
 `after <ms> <command>`, for the kit B `climate`, `force`, `gesture`, `power`, and for the Sonar and
 Ultrasonic Sensors `distance`, for the Line Sensor `line`, for the pH Sensor `ph`. Kinds: `keycap`, `rotary`, `slider`, `light`, `magnet`, `ring`, `env`,
 `accelerometer`, `relay`, `haptic`, `servo`, `strip`, `power`, `moisture`, `solar`, `sonar`,
-`ultrasonic`, `dial`, `touch`, `lights`, `line`, `ph`. The
+`ultrasonic`, `dial`, `touch`, `lights`, `line`, `ph`,
+`breakout` (the Breakout Board: three servo outputs, then the relay of its pump). The
 table, the answers and the value conversions are in the "Control protocol" section of the
 design document above; that section is the contract (a change bumps `protocol`).
 
