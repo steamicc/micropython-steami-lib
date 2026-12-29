@@ -67,9 +67,15 @@ Typing stubs of the MicroPython modules frozen in the firmware of the
 drivers (`bme280`, `vl53l1x`...). With them, VS Code (Pylance) and pyright complete and
 check a program written for the board. They contain no code to run.
 
+In the folder of the project:
+
 ```bash
-pip install micropython-steami-stubs
+pip install --target typings micropython-steami-stubs
 ```
+
+VS Code and pyright read the folder `typings` by default, before the modules of the
+Python of the computer. With a plain `pip install`, they would read `time` and `gc` there,
+and report `time.sleep_ms` or `gc.mem_free` as unknown.
 
 The stubs of MicroPython itself (`machine`...) come with it, from
 [micropython-stm32-stubs](https://pypi.org/project/micropython-stm32-stubs/).
