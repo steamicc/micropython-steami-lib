@@ -99,6 +99,14 @@ test-all: ## Run all tests (mock + hardware)
 test-examples: ## Validate all example files (syntax + imports)
 	$(PYTHON) -m pytest tests/test_examples.py -v
 
+.PHONY: mockups
+mockups: ## Compare the screens of steami_screen with their mockups (page in .build/mockups)
+	$(PYTHON) -m tests.mockups.review --out $(BUILD_DIR)/mockups
+
+.PHONY: mockups-record
+mockups-record: ## Accept the screens and scores of today, after a look at `make mockups`
+	$(PYTHON) -m tests.mockups.review --record
+
 .PHONY: api-coverage
 api-coverage: ## List the public functions and methods that no test calls (MAX=n: fail above n)
 	$(PYTHON) scripts/api_coverage.py $(if $(MAX),--max-uncovered $(MAX))

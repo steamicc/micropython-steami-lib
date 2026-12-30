@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200">
+  <defs>
+    <clipPath id="circle-clip-08-angry">
+      <circle cx="100" cy="100" r="95"/>
+    </clipPath>
+  </defs>
+  <circle cx="100" cy="100" r="97" fill="none" stroke="#555" stroke-width="3"/>
+  <circle cx="100" cy="100" r="95" fill="#000"/>
+  <g clip-path="url(#circle-clip-08-angry)">
+    <path d="M45.50 67.87A38.33 38.33 0 0 1 88.02 96.56L76.70 99.38A26.67 26.67 0 0 0 47.12 79.42Z" fill="#ff0"/>
+    <path d="M111.98 96.56A38.33 38.33 0 0 1 154.50 67.87L152.88 79.42A26.67 26.67 0 0 0 123.30 99.38Z" fill="#ff0"/>
+    <circle cx="66.67" cy="116.67" r="9.17" fill="#ff0"/>
+    <circle cx="133.33" cy="116.67" r="9.17" fill="#ff0"/>
+    <path d="M68.19 152.62A51.67 51.67 0 0 1 131.81 152.62L124.63 161.81A40.00 40.00 0 0 0 75.37 161.81Z" fill="#ff0"/>
+  </g>
+</svg>

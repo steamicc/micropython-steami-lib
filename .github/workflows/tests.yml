@@ -50,3 +50,22 @@ jobs:
       # For information: add MAX=n to fail above n uncovered names.
       - name: "🔎 List the public API that no test calls"
         run: make api-coverage
+
+      # The mock tests fail when a screen is not the accepted one: this shows
+      # how, with each mockup, the render and their difference.
+      - name: "🖼 Compare the screens with their mockups"
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p .build
+          python3 -m tests.mockups.review --out .build/mockups > .build/mockups.md
+          cat .build/mockups.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: "🖼 Upload the comparison page"
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: mockups
+          path: .build/mockups
+          include-hidden-files: true # .build is a hidden folder
+          retention-days: 14

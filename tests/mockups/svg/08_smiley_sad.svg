@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200">
+  <defs>
+    <clipPath id="circle-clip-08-sad">
+      <circle cx="100" cy="100" r="95"/>
+    </clipPath>
+  </defs>
+  <circle cx="100" cy="100" r="97" fill="none" stroke="#555" stroke-width="3"/>
+  <circle cx="100" cy="100" r="95" fill="#000"/>
+  <g clip-path="url(#circle-clip-08-sad)">
+    <path d="M13.64 96.56A38.33 38.33 0 0 1 63.94 69.81L59.95 80.77A26.67 26.67 0 0 0 24.96 99.38Z" fill="#ff0"/>
+    <path d="M136.06 69.81A38.33 38.33 0 0 1 186.36 96.56L175.04 99.38A26.67 26.67 0 0 0 140.05 80.77Z" fill="#ff0"/>
+    <path d="M68.19 152.62A51.67 51.67 0 0 1 131.81 152.62L124.63 161.81A40.00 40.00 0 0 0 75.37 161.81Z" fill="#ff0"/>
+  </g>
+</svg>
