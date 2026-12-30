@@ -80,7 +80,7 @@ def test_mock_selected_menu_text_is_lifted_over_its_bar_at_128():
     calls = record(lambda s: s.menu(["Temp", "Hum"], selected=0, color=BLUE))
     assert _colours(calls) == [6]  # the DARK highlight bar
     texts = [(c[1], c[-1]) for c in calls if c[0] == "text"]
-    assert texts == [("> Temp", 10), ("  Hum", 9)]
+    assert texts == [(">", 10), ("Temp", 10), ("Hum", 9)]
 
 
 def test_mock_primitives_never_adjust_colours_at_128():

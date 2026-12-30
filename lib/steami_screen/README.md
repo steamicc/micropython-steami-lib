@@ -267,6 +267,8 @@ On the 240 px screen, a value or an axis label too long for the round screen kee
 screen.menu(["Item 1", "Item 2", "Item 3"], selected=1)
 ```
 
+Each item is centred on the screen. The selected one sits on a bar, with a `>` at its left; an item too wide to be centred there starts after the `>`. An item too long for its row keeps only the first characters that fit.
+
 #### Compass
 
 ```python

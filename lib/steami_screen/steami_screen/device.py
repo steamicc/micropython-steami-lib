@@ -723,7 +723,7 @@ class Screen:
     def menu(
         self, items: list[str] | tuple[str, ...], selected: int = 0, color: "ScreenColor" = WHITE
     ) -> None:
-        """Draw a scrollable list menu."""
+        """Draw a scrollable list menu, each item centred on the screen."""
         k = self.k
         u = self.u
         item_h = u(self.CHAR_H + 6)
@@ -738,20 +738,29 @@ class Screen:
                     break
                 visible += 1
         start = max(0, min(selected - visible // 2, len(items) - visible))
-        x = u(18)
+        cx = self.width // 2
 
         for i in range(start, min(start + visible, len(items))):
             iy = u(35 + 14 * (i - start))
+            item, c = items[i], GRAY
+            lo, hi = self._chord(iy, iy + 8 * k - 1) or (0, self.width - 1)
             if i == selected:
                 by = iy - u(STEAMI_MENU_BAR_PAD)
                 self._fill_rect(u(15), by, self.width - u(30), item_h, DARK)
-                text, c = "> " + items[i], self._lifted(color, DARK)
-            else:
-                text, c = "  " + items[i], GRAY
+                c = self._lifted(color, DARK)
+                x = max(lo, u(16))
+                if k > 1:
+                    x, w = self._put(">", x, iy, c, TEXT, k, 0, x)
+                    lo = x + 2 * w
+                else:
+                    self._text8(">", x, iy, c, 1, "text")
+                    lo = x + 9
+            # Centred on the screen, or after the marker when it is too wide.
             if k > 1:
-                self._put(text, x, iy, c, TEXT, k, 0, x, None, k)
+                self._put(item, cx, iy, c, TEXT, k, 1, lo, None, k)
             else:
-                self._text8(text, x, iy, c, 1, "text")
+                item = item[: (hi - lo + 1) // 8]
+                self._text8(item, max(lo, cx - len(item) * 4), iy, c, 1, "text")
 
     def compass(self, heading: float, color: "ScreenColor" = LIGHT) -> None:
         """Draw a compass with a rotating needle (none for a NaN or infinite heading)."""

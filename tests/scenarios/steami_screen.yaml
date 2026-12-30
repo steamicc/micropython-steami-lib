@@ -219,8 +219,8 @@ tests:
           d = dev._d
           d.clear_calls()
           dev.menu(["A", "B", "C"], selected=1)
-          text_calls = [c for c in d.calls if c[0] == "text"]
-          result = len(text_calls) == 3
+          texts = [c[1] for c in d.calls if c[0] == "text"]
+          result = texts == ["A", ">", "B", "C"]
       expect_true: true
       mode: [mock]
 
