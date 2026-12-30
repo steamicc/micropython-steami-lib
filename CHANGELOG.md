@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.97.2](https://github.com/steamicc/micropython-steami-lib/compare/v0.97.1...v0.97.2) (2026-12-30)
+
+### Bug Fixes
+
+* **steami:** Open the I2C buses at 100 kHz by default. ([#1068](https://github.com/steamicc/micropython-steami-lib/issues/1068)) ([f5ba8ee](https://github.com/steamicc/micropython-steami-lib/commit/f5ba8eebd3cceaa0f886c70790bb3bc7790cb5b2))
+
 ## [0.97.1](https://github.com/steamicc/micropython-steami-lib/compare/v0.97.0...v0.97.1) (2026-12-30)
 
 ### Bug Fixes
