@@ -354,8 +354,8 @@ class Radio(Handle):
 
         screen is a steami_screen Screen (or any object with its line(),
         circle(), rect(), arc() and show()). While a message goes out, an
-        icon of three waves to the right is drawn, and the band is cleared at
-        the end. When a message is queued, an icon of three waves to the left
+        icon of waves to the right is drawn, and the band is cleared at
+        the end. When a message is queued, an icon of waves to the left
         and a dot is drawn by the next receive() (or another reading call),
         and cleared by the first one 500 ms later. The band is the full
         width and the tenth of the height of the screen: nothing else is
@@ -664,6 +664,7 @@ class Radio(Handle):
         if self._rx_pending:
             self._rx_pending = False
             self._icon(False)
+            # Even if the draw failed: part of the icon may be in the frame.
             self._rx_shown = True
             self._rx_due = ticks_add(ticks_ms(), _RX_SHOW_MS)
         elif self._rx_shown and ticks_diff(ticks_ms(), self._rx_due) >= 0:
@@ -676,22 +677,22 @@ class Radio(Handle):
             self._icon_clear()
 
     def _icon(self, out):
-        # Three waves to the right (out), or to the left with a dot, in the
-        # band. Best effort: a screen that fails never breaks the radio.
+        # Waves to the right (out), or to the left with a dot, in the band:
+        # three, or the two that fit on 128 px. Best effort: a screen that fails
+        # never breaks the radio.
         screen = self._screen
         if screen is None:
             return
         try:
             w = screen.width
             h = screen.height // _BAND_DIV
-            unit = max(1, (h - 2) // 6)
-            reach = 3 * unit
+            unit = max(3, (h - 2) // 6)  # closer, the waves make a blot
             cy = h // 2
-            cx = w // 2 + (-1 if out else 1) * (reach // 3)
+            cx = w // 2 + (-unit if out else unit)
             if not out:
-                screen.circle(cx, cy, max(1, unit // 2), color=_WHITE, fill=True)
-            for k in (1, 2, 3):
-                screen.arc(cx, cy, k * unit, 45 if out else 225, 90, _WHITE, 1)
+                screen.circle(cx, cy, unit // 2, color=_WHITE, fill=True)
+            for r in range(unit, min(3 * unit, cy) + 1, unit):
+                screen.arc(cx, cy, r, 45 if out else 225, 90, _WHITE, 1)
             screen.show()
         except Exception:  # noqa: S110 (best effort: the radio must not depend on the screen)
             pass

@@ -6,12 +6,19 @@ mutes the scan and advertises each frame for 200 ms, 3 rounds; the messages
 heard go to a queue of 8, read by receive().
 """
 
+import runpy
+import sys
+import time
+import types
+
 import pytest
 
 from tests import radio_rig
 from tests.fake_machine.bluetooth import frame
+from tests.test_steami_screen_golden_mock import record
 
 rig = radio_rig.rig  # the fixture
+ROOT = radio_rig.ROOT
 
 OTHER = bytes((0xC0, 0x01, 0x02, 0x03, 0x04, 0x05))
 THIRD = bytes((0xC0, 0x01, 0x02, 0x03, 0x04, 0x06))
@@ -877,6 +884,46 @@ def test_mock_activity_end_clears_a_shown_icon(rig):
     assert len(screen.drawn()) == 1
 
 
+def _icon_128(radio, out):
+    """Pixels of the icon on the 128 px screen, drawn by the real steami_screen."""
+
+    def script(screen):
+        radio._screen = screen
+        radio._icon(out)
+
+    try:
+        calls = record(script)
+    finally:
+        radio._screen = None
+    lit = set()
+    for name, *args in calls:
+        if name == "pixel":
+            lit.add((args[0], args[1]))
+        elif name == "fill_rect":
+            x, y, w, h = args[:4]
+            lit |= {(x + i, y + j) for i in range(w) for j in range(h)}
+        else:
+            assert name == "show"
+    return lit
+
+
+def test_mock_activity_icon_is_readable_on_a_128_px_screen(rig):
+    # Issue #733: the three waves touched each other, a blot without a direction.
+    radio = listening(rig)
+    sent, got = _icon_128(radio, True), _icon_128(radio, False)
+    for lit in (sent, got):
+        assert min(y for _, y in lit) >= 0 and max(y for _, y in lit) < 128 // 10
+        assert abs(sum(x for x, _ in lit) / len(lit) - 64) <= 4
+    # Across the middle: waves of one pixel, two dark pixels or more between them.
+    middle = sorted(x for x, y in sent if y == 6)
+    assert len(middle) == 2 and middle[1] - middle[0] >= 3
+    # The one received: the same waves turned to the left, and a dot on their right.
+    waves = {(128 - x, y) for x, y in sent}
+    assert waves < got
+    dot = got - waves
+    assert dot and min(x for x, _ in dot) > max(x for x, y in waves if y == 6) + 1
+
+
 def test_mock_activity_no_clear_when_no_icon_shown(rig):
     radio = listening(rig)
     screen = FakeScreen()
@@ -884,6 +931,72 @@ def test_mock_activity_no_clear_when_no_icon_shown(rig):
     radio.show_activity(screen, False)
     radio.end()
     assert screen.calls == []
+
+
+def test_mock_activity_failing_screen_on_the_rx_clear_path(rig):
+    # The icon is drawn, then the bus fails: the clear must not reach the program.
+    radio = listening(rig)
+    screen = FakeScreen()
+    _shown_icon(rig, radio, screen)
+    failed = []
+
+    def show():
+        failed.append(rig.now)
+        raise OSError("bus error")
+
+    screen.show = show
+    rig.advance(600)
+    assert radio.receive() is not None
+    assert [is_clear(c) for c in screen.drawn()] == [True] and len(failed) == 1
+    assert radio.receive() is None
+    assert len(failed) == 1  # not tried again
+
+
+def test_mock_example_shows_the_last_message_on_the_screen(monkeypatch):
+    screen = FakeScreen()
+    screen.begin = screen.title = screen.subtitle = lambda *a: None
+    screen.value = lambda *a, **kw: screen.calls.append(("value", a, kw))
+    inbox = [(1, "ping", 1, "1234"), (0, None, "a long text, longer than a line", "ABCD")]
+
+    def yes(*args):
+        return True
+
+    def nothing(*args):
+        return None
+
+    radio = types.SimpleNamespace(
+        begin=yes,
+        listen=yes,
+        set_group=nothing,
+        show_activity=nothing,
+        end=nothing,
+        name=lambda: "STeaMi-0001",
+        receive=lambda: inbox.pop(0) if inbox else None,
+    )
+    buttons = types.SimpleNamespace(begin=yes, was_pressed=lambda name: False)
+
+    loops = []
+
+    def sleep_ms(ms):
+        loops.append(ms)
+        if len(loops) == 3:
+            raise KeyboardInterrupt
+
+    fake = types.ModuleType("steami")
+    fake.Radio, fake.Buttons, fake.Screen = lambda: radio, lambda: buttons, lambda: screen
+    monkeypatch.setitem(sys.modules, "steami", fake)
+    monkeypatch.setattr(time, "sleep_ms", sleep_ms, raising=False)
+    runpy.run_path(str(ROOT / "lib" / "steami" / "examples" / "radio_messages.py"))
+
+    # Only the last of the messages drained together is drawn, once, cut to 16.
+    values = [c for c in screen.calls if c[0] == "value"]
+    assert [(c[1][0], c[2]["label"]) for c in values] == [("a long text, lon", "From ABCD")]
+    # Neither a clear() after the first screen nor the rectangle wipes the radio icon.
+    assert [c[0] for c in screen.calls].count("clear") == 1
+    assert [c[0] for c in screen.calls[-3:]] == ["rect", "value", "show"]
+    _, y, _, h = screen.calls[-3][1][:4]
+    assert y >= screen.height // 10
+    assert y + h <= screen.height
 
 
 # --------------------------------------------------
