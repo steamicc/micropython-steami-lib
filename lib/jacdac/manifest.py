@@ -1,6 +1,6 @@
 metadata(
     description="Client of the Jacdac modules: the base, without the drivers of the modules",
-    version="0.96.2",
+    version="0.96.3",
 )
 
 # The driver of each module (jacdac_slider, jacdac_rgbring...) is installed on
