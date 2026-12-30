@@ -194,7 +194,7 @@ MODULES = {
             # readinto and write raise OSError "I2C operation not supported"
             # (extmod/machine_i2c.c:324, 363, 377, 391, 415); scl and sda are refused (:215).
             "I2C": {
-                "init": "id, *, freq=400000, timeout=50000",  # machine_i2c.c:197-201 (id required, the rest KW_ONLY)
+                "init": "id, *, freq=100000, timeout=50000",  # machine_i2c.c:202-206 (id required, the rest KW_ONLY)
                 "methodes": {
                     "deinit": "",  # extmod/machine_i2c.c:339
                     "readfrom": "addr, nbytes, stop=True",  # :445 (3..4)
