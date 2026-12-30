@@ -952,11 +952,21 @@ def test_mock_activity_failing_screen_on_the_rx_clear_path(rig):
     assert len(failed) == 1  # not tried again
 
 
-def test_mock_example_shows_the_last_message_on_the_screen(monkeypatch):
+@pytest.mark.parametrize(
+    ("message", "value", "unit"),
+    [
+        # On one line, "temperature -123.5" was cut to a value that looks right.
+        ((2, "temperature", -123.5, "ABCD"), "-123.5", "temperature"),
+        ((1, "a name longer than the line", 7, "ABCD"), "7", "a name longe..."),
+        ((0, None, "123456789012345", "ABCD"), "123456789012345", None),
+        ((0, None, "temperature: -123.5", "ABCD"), "temperature:...", None),
+    ],
+)
+def test_mock_example_shows_the_last_message_on_the_screen(monkeypatch, message, value, unit):
     screen = FakeScreen()
     screen.begin = screen.title = screen.subtitle = lambda *a: None
     screen.value = lambda *a, **kw: screen.calls.append(("value", a, kw))
-    inbox = [(1, "ping", 1, "1234"), (0, None, "a long text, longer than a line", "ABCD")]
+    inbox = [(1, "ping", 1, "1234"), message]
 
     def yes(*args):
         return True
@@ -988,9 +998,9 @@ def test_mock_example_shows_the_last_message_on_the_screen(monkeypatch):
     monkeypatch.setattr(time, "sleep_ms", sleep_ms, raising=False)
     runpy.run_path(str(ROOT / "lib" / "steami" / "examples" / "radio_messages.py"))
 
-    # Only the last of the messages drained together is drawn, once, cut to 16.
+    # Only the last of the messages drained together is drawn, once.
     values = [c for c in screen.calls if c[0] == "value"]
-    assert [(c[1][0], c[2]["label"]) for c in values] == [("a long text, lon", "From ABCD")]
+    assert [(c[1][:2], c[2]["label"]) for c in values] == [((value, unit), "From ABCD")]
     # Neither a clear() after the first screen nor the rectangle wipes the radio icon.
     assert [c[0] for c in screen.calls].count("clear") == 1
     assert [c[0] for c in screen.calls[-3:]] == ["rect", "value", "show"]
