@@ -8,9 +8,9 @@ Press A to send ("ping", n) with n going up by one; every message received
 is printed with its sender, and the screen shows the last one (its name and
 value, cut to 16 characters). Press Ctrl-C to stop.
 
-A message of 22 bytes or less takes about 0.6 s to send, and the board hears
-nothing while it sends. A press of A made meanwhile is not lost: the next
-was_pressed() reports it (several presses give one).
+A message of 22 bytes or less takes about 0.76 s to send with the icon, and
+the board hears nothing while it sends. A press of A made meanwhile is not
+lost: the next was_pressed() reports it (several presses give one).
 Boards in different groups do not hear each other: change GROUP (0 to 255)
 on some of them to try.
 """

@@ -741,8 +741,9 @@ frames of messages, and `receive()` ignores the frames of `advertise()`: a
 program can use both.
 
 **Durations.** A message goes out in frames of 22 bytes of body at most,
-each held 200 ms and sent in 3 rounds: about 0.6 s per frame, so 0.6 s for a
-short message and about 3.6 s for 128 bytes (6 frames). Below 200 ms per
+each held 200 ms and sent in 3 rounds: about 0.6 s per frame, plus the
+rest of the work: 0.76 s for a short message and 3.8 s for 128 bytes (6 frames),
+measured with the icon of `show_activity()`. Below 200 ms per
 frame nothing gets through (measured). **A board hears nothing while it
 sends**: listening stops during `send()` and resumes after. Two boards that
 send at the same time do not hear each other, so `send()` first listens

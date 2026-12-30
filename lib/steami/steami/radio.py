@@ -324,8 +324,9 @@ class Radio(Handle):
 
         The kit's message: the radio listens first (it starts by itself, unless
         listen(False) was called), waits for a quiet air (up to 3 s more when
-        it stays busy), then does not listen while it goes out (about 0.6 s per
-        22 bytes); advertising and listening resume as before.
+        it stays busy), then does not listen while it goes out (0.76 s up to
+        22 bytes with the icon of show_activity(), then 0.6 s per 22 bytes
+        more); advertising and listening resume as before.
         Raises ValueError when it is not a text or too long, before anything
         is sent. False without radio, while sniffing, or when the radio
         refused a part of the message: it did not go out whole.
