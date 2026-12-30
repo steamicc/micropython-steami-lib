@@ -61,14 +61,14 @@
   },
   "06_dpad_menu": {
     "128": {
-      "similarity": 79.8,
-      "missing": 0.8,
-      "extra": 33.3
+      "similarity": 79.5,
+      "missing": 0.9,
+      "extra": 33.6
     },
     "240": {
-      "similarity": 81.5,
-      "missing": 19.4,
-      "extra": 17.7
+      "similarity": 90.4,
+      "missing": 10.5,
+      "extra": 8.7
     }
   },
   "07_compass": {

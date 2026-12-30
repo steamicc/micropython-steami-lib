@@ -51,6 +51,9 @@ The face_normal and face_compact entries were re-recorded when the built-in
 faces became vector shapes in the style of the idle eyes, with nine new faces
 and the skull (#891). face_bitmap, a custom 8x8 bitmap, is unchanged, and so is
 every other entry.
+The menu and accents entries were re-recorded when the menu items were centred,
+as at 240 px and as Arduino: the ">" marker is now a call of its own, and only
+the x of the menu texts changed; no other entry changed.
 
 Regenerate (only on purpose): STEAMI_GOLDEN_WRITE=1 python3 -m pytest <this file>
 The writer rewrites every entry the same way, so `git diff` must show only the

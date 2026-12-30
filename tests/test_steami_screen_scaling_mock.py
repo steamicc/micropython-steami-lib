@@ -1138,6 +1138,65 @@ def test_mock_menu_cuts_long_items(panel):
     assert not outside(raw, slack=0)
 
 
+def _ink(raw, colour, top, height):
+    """(first, last) column inked in a colour on rows top..top + height - 1."""
+    b = box(raw, colour, top, top + height - 1)
+    return b[0], b[2]
+
+
+@pytest.mark.parametrize("size", [128, 240])
+def test_mock_menu_centres_every_row(panel, size):
+    # As Arduino's menuRow(): each item is centred on the screen, on its own
+    # width, and the sixth row is no longer pushed right by the circle.
+    items = ["Temperature", "Humidity", "Distance", "Light", "Battery", "Proximity"]
+    s, raw = panel(size)
+    s.menu(items, selected=2)
+    for i, item in enumerate(items):
+        if i == 2:
+            continue
+        left, right = _ink(raw, GRAY, s.u(35 + 14 * i), 8 * s.k)
+        width = len(item) * 8  # one 8 px cell a character on both panels
+        x = size // 2 - width // 2
+        assert x <= left and right < x + width, item
+        assert left - x <= 8 and x + width - 1 - right <= 8, item
+
+
+@pytest.mark.parametrize("size", [128, 240])
+def test_mock_menu_selection_barely_moves_the_item(panel, size):
+    # The marker stays at the left of the bar, and the item stays centred. On
+    # 128 px an item of 9 characters or more may start up to 5 px further
+    # right, to leave the marker clear (Arduino moves it by as much).
+    items = ["Temperature", "Humidity", "Distance", "Light", "Battery", "Proximity"]
+    for i, item in enumerate(items):
+        s, raw = panel(size)
+        s.menu(items, selected=(i + 1) % 6)
+        top, height = s.u(35 + 14 * i), 8 * s.k
+        gray = {p for p, c in lit(raw).items() if c == GRAY and top <= p[1] < top + height}
+        s, raw = panel(size)
+        s.menu(items, selected=i)
+        white = {p for p, c in lit(raw).items() if c == WHITE and top <= p[1] < top + height}
+        moves = [d for d in range(6) if {(x + d, y) for x, y in gray} <= white]
+        assert moves, item
+        assert moves[0] == 0 or (size == 128 and len(item) >= 9), item
+        text = {(x + moves[0], y) for x, y in gray}
+        marker = white - text
+        assert marker and max(x for x, _ in marker) < min(x for x, _ in text)
+        assert min(x for x, _ in marker) >= s.u(15)
+        assert not set(outside(raw, slack=0)) & white  # the fixed bar may leave the circle
+
+
+@pytest.mark.parametrize("size", [128, 240])
+def test_mock_menu_cuts_a_long_item_inside_the_circle(panel, size):
+    # The first characters are kept, after the marker on the selected row.
+    for selected in (0, 1):
+        s, raw = panel(size)
+        s.menu(["WXYZ" * 10, "ok"], selected=selected)
+        assert not outside(raw, slack=0)
+        colour = WHITE if selected == 0 else GRAY
+        left, right = _ink(raw, colour, s.u(35), 8 * s.k)
+        assert left < s.u(20) and right > size - s.u(20)
+
+
 def test_mock_graph_labels_inside_the_box_at_128(panel):
     # As at 240 and as Arduino (drawGraphLabel): the labels sit inside the box,
     # right of its left axis (gx = u(15 + 6) = 21), and are never cut by the
