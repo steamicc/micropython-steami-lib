@@ -49,6 +49,10 @@ font of the drawings. Even so, a screen made of text does not reach 100 %:
 compare a score with the earlier ones of the same screen, not with another
 screen.
 
+`similarity` alone can miss a small text that disappears, when it was already
+out of place. `missing` rises then, and `make test-mock` compares every pixel
+with the accepted render anyway.
+
 ## Changing or adding a mockup
 
 Edit the SVG, then draw its image, and record:
@@ -56,7 +60,8 @@ Edit the SVG, then draw its image, and record:
 ```bash
 pip install cairosvg
 python -c "import cairosvg; cairosvg.svg2png(url='tests/mockups/svg/NAME.svg', \
-    write_to='tests/mockups/ref/NAME.png', output_width=384, output_height=384)"
+    write_to='tests/mockups/ref/NAME.png', output_width=384, output_height=384, \
+    background_color='black')"
 make mockups-record
 ```
 
