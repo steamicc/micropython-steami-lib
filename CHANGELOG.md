@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.96.4](https://github.com/steamicc/micropython-steami-lib/compare/v0.96.3...v0.96.4) (2026-12-30)
+
+### Bug Fixes
+
+* **steami_screen:** Draw larger values and six menu rows on the V1c. ([#1061](https://github.com/steamicc/micropython-steami-lib/issues/1061)) ([1bc2311](https://github.com/steamicc/micropython-steami-lib/commit/1bc231143f7149da8b413789cf66b22bababea4a))
+
 ## [0.96.3](https://github.com/steamicc/micropython-steami-lib/compare/v0.96.2...v0.96.3) (2026-12-30)
 
 ## [0.96.2](https://github.com/steamicc/micropython-steami-lib/compare/v0.96.1...v0.96.2) (2026-12-30)

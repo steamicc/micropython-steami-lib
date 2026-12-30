@@ -1,6 +1,6 @@
 metadata(
     description="Driver for the IMP34DT05 PDM microphone",
-    version="0.96.3",
+    version="0.96.4",
 )
 
 package("im34dt05")
