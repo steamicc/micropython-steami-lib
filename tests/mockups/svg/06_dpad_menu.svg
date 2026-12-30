@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200">
+  <defs>
+    <clipPath id="circle-clip-06">
+      <circle cx="100" cy="100" r="95"/>
+    </clipPath>
+  </defs>
+  <!-- Screen border -->
+  <circle cx="100" cy="100" r="97" fill="none" stroke="#555" stroke-width="3"/>
+  <circle cx="100" cy="100" r="95" fill="#000"/>
+  <g clip-path="url(#circle-clip-06)">
+    <!-- Title -->
+    <text x="100" y="43.8" text-anchor="middle" fill="#999" font-family="monospace" font-size="13">Menu</text>
+    <!-- Menu items (x = measured first visible char; y = screen_y*1.5625+8) -->
+    <text x="76.0" y="67.2" fill="#999" font-family="monospace" font-size="13">Temperature</text>
+    <text x="69.3" y="89.1" fill="#999" font-family="monospace" font-size="13">Humidity</text>
+    <!-- Selected item with highlight bar -->
+    <rect x="23.4" y="95.3" width="153.1" height="21.9" fill="#666"/>
+    <text x="53.6" y="110.9" fill="#fff" font-family="monospace" font-size="13">&gt; Distance</text>
+    <text x="62.0" y="132.8" fill="#999" font-family="monospace" font-size="13">Pressure</text>
+    <text x="66.7" y="154.7" fill="#999" font-family="monospace" font-size="13">Battery</text>
+    <text x="71.9" y="176.6" fill="#999" font-family="monospace" font-size="13">Compass</text>
+  </g>
+</svg>
