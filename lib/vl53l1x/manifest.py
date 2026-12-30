@@ -1,6 +1,6 @@
 metadata(
     description="Driver for the vl53l1x ToF sensor",
-    version="0.97.2",
+    version="0.97.3",
 )
 
 package("vl53l1x")

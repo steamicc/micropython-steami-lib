@@ -1,6 +1,6 @@
 metadata(
     description="Board-level functions for the STeaMi: release detection and shared drivers.",
-    version="0.97.2",
+    version="0.97.3",
 )
 
 package("steami")

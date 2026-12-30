@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.97.3](https://github.com/steamicc/micropython-steami-lib/compare/v0.97.2...v0.97.3) (2026-12-30)
+
+### Bug Fixes
+
+* **steami:** Never cut the value shown by radio_messages.py. ([#1070](https://github.com/steamicc/micropython-steami-lib/issues/1070)) ([aaa5bea](https://github.com/steamicc/micropython-steami-lib/commit/aaa5beae05b949f685514359e413540ee8622714))
+
 ## [0.97.2](https://github.com/steamicc/micropython-steami-lib/compare/v0.97.1...v0.97.2) (2026-12-30)
 
 ### Bug Fixes
