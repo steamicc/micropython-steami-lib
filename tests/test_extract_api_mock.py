@@ -632,11 +632,11 @@ def _by_name(params):
 
 def test_keyword_only_parameters_have_a_third_item_mock(api):
     machine = api["modules"]["machine"]["classes"]
-    # Timer(-1, Timer.PERIODIC) and I2C(1, 400000) raise on the board
+    # Timer(-1, Timer.PERIODIC) and I2C(1, 100000) raise on the board
     timer = machine["Timer"]
     assert timer["init"][0] == ["id", "-1"]
     assert all(p[2] is True for p in timer["init"][1:]) and len(timer["init"][0]) == 2
-    assert _by_name(machine["I2C"]["init"])["freq"] == ["freq", "400000", True]
+    assert _by_name(machine["I2C"]["init"])["freq"] == ["freq", "100000", True]
     assert machine["I2C"]["init"][0] == ["id", None]
     assert _by_name(machine["SPI"]["init"])["baudrate"] == ["baudrate", "500000"]
     assert _by_name(machine["SPI"]["init"])["polarity"] == ["polarity", "0", True]
