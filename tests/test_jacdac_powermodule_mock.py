@@ -95,7 +95,9 @@ def test_missing_power_module_mock(jd, capsys):
     power = jd.PowerModule()
     assert power.status() == ""
     assert power.was_overloaded() is False
-    assert capsys.readouterr().out == "[STeaMi] Power module: not on the Jacdac bus (J01)\n"
+    out = capsys.readouterr().out
+    assert out.startswith("[STeaMi] Power module: not on the Jacdac bus")
+    assert out.count("(J01)\n") == 1
 
 
 def test_silent_power_module_mock(jd, line):

@@ -21,6 +21,7 @@ NAN = float("nan")
 _POWER = const(0x1FA4C95A)
 DISCOVERY_MS = const(600)  # KittenBot modules ignore the announce request (bench)
 GONE_MS = const(2000)
+_SILENT_MS = const(1400)  # under GONE_MS - 500: see Module._bind()
 _MARK = b"\xaa\xaa\xaa\xaa"  # broadcast mark of the device id (jacdac-c)
 _FRAME_MAX = const(252)
 _CHECK_MS = const(200)
@@ -641,7 +642,8 @@ class Module:
     _SERVICES = ()
     _EXCLUDES = ()
     _NAME = "module"
-    _HUNGRY = False  # needs more current than the connector of the board gives
+    # Needs more current than the connector of the board gives: a chain with a Power module.
+    _HUNGRY = False
     _asked = None  # what the program asked last and a restart loses: an image, an angle
 
     def __init__(self, number: int = 0) -> None:
@@ -669,7 +671,14 @@ class Module:
                 self._unbound()
             if not self._said:
                 self._said = True
-                _say(self._NAME, "not on the Jacdac bus", "J01")
+                detail = "not on the Jacdac bus"
+                # No announce of any module for a while: a chain that goes off is
+                # forgotten one module after the other, up to 500 ms apart.
+                if self._HUNGRY and not any(
+                    ticks_diff(ticks_ms(), d.seen) < _SILENT_MS for d in bus.devices()
+                ):
+                    detail += ", nor any module: check the charger of the Power module"
+                _say(self._NAME, detail, "J01")
             return False
         if device is not self._device:  # a new Device object after a reset too
             for service in self._services:  # of the last module: no object for it now

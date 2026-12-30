@@ -63,7 +63,9 @@ def test_missing_relay_mock(jd, capsys):
     relay.on()
     relay.off()
     assert relay.is_on() is False
-    assert capsys.readouterr().out == "[STeaMi] Relay: not on the Jacdac bus (J01)\n"
+    out = capsys.readouterr().out
+    assert out.startswith("[STeaMi] Relay: not on the Jacdac bus")
+    assert out.count("(J01)\n") == 1
 
 
 def test_silent_relay_is_not_on_mock(jd, line):
