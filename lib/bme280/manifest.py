@@ -1,6 +1,6 @@
 metadata(
     description="Driver for BME280 pressure, humidity and temperature sensor.",
-    version="0.97.0",
+    version="0.97.1",
 )
 
 package("bme280")

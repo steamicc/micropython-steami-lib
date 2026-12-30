@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.97.1](https://github.com/steamicc/micropython-steami-lib/compare/v0.97.0...v0.97.1) (2026-12-30)
+
+### Bug Fixes
+
+* **steami_screen:** Centre the menu items. ([#1064](https://github.com/steamicc/micropython-steami-lib/issues/1064)) ([48ea06a](https://github.com/steamicc/micropython-steami-lib/commit/48ea06a5b995b2f416dab99a7fe61f6e8d21a1f5))
+
 # [0.97.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.96.4...v0.97.0) (2026-12-30)
 
 ### Features
