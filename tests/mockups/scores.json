@@ -6,9 +6,9 @@
       "extra": 47.9
     },
     "240": {
-      "similarity": 42.3,
-      "missing": 68.8,
-      "extra": 34.3
+      "similarity": 59.8,
+      "missing": 45.6,
+      "extra": 33.7
     }
   },
   "02_battery": {
@@ -18,9 +18,9 @@
       "extra": 33.8
     },
     "240": {
-      "similarity": 82.5,
-      "missing": 23.3,
-      "extra": 10.8
+      "similarity": 81.7,
+      "missing": 16.1,
+      "extra": 20.3
     }
   },
   "03_comfort_dual": {
@@ -30,9 +30,9 @@
       "extra": 65.1
     },
     "240": {
-      "similarity": 51.3,
-      "missing": 58.7,
-      "extra": 32.4
+      "similarity": 78.3,
+      "missing": 20.5,
+      "extra": 22.9
     }
   },
   "04_circular_gauge": {
@@ -42,9 +42,9 @@
       "extra": 23.4
     },
     "240": {
-      "similarity": 89.0,
-      "missing": 15.0,
-      "extra": 6.5
+      "similarity": 92.8,
+      "missing": 7.1,
+      "extra": 7.4
     }
   },
   "05_scrolling_graph": {
@@ -67,8 +67,8 @@
     },
     "240": {
       "similarity": 81.5,
-      "missing": 21.1,
-      "extra": 15.8
+      "missing": 19.4,
+      "extra": 17.7
     }
   },
   "07_compass": {

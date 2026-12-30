@@ -346,13 +346,13 @@ def test_mock_widget_text_routes_to_the_spleen_faces(mods):
     spleen = sys.modules["steami_screen.spleen"]
     f8x16 = spleen.F8X16
     o_h, o_i = fonts.offset(f8x16, "H"), fonts.offset(f8x16, "i")
-    o_4, o_2 = fonts.offset(spleen.F16X32, "4"), fonts.offset(spleen.F16X32, "2")
-    # Title and text(at=...) are 8x16 x f/2; value(42) is 16x32 at f 4, bold.
+    o_4, o_2 = fonts.offset(spleen.F12X24, "4"), fonts.offset(spleen.F12X24, "2")
+    # Title and text(at=...) are 8x16 x f/2; value(42) is 12x24 x 2 at f 6, bold.
     assert d.calls[:4] == [
         ("glyphs", 8, 16, [(o_h, 112, 37), (o_i, 120, 37)], 1, 0),
         ("glyphs", 8, 16, [(o_h, 191, 37), (o_i, 199, 37)], 1, 0),
         ("glyphs", 8, 16, [(o_h, 104, 141), (o_i, 120, 141)], 2, 0),
-        ("glyphs", 16, 32, [(o_4, 104, 104), (o_2, 120, 104)], 1, 1),
+        ("glyphs", 12, 24, [(o_4, 96, 96), (o_2, 120, 96)], 2, 1),
     ]
     o_x, o_y = fonts.offset(f8x16, "x"), fonts.offset(f8x16, "y")
     assert d.calls[4:] == [
@@ -433,63 +433,65 @@ def test_mock_subtitle_cuts_a_line_that_cannot_fit(panel):
 
 # Value faces on 240 (design 5.1): f 2 is 8x16, f 3 12x24, f 4 16x32, judged on
 # the whole text; '.' and ':' are narrow (half advance), 12x24 and 16x32 are
-# bold. The fit lowers f from scale * k down to k and skips a factor without a
-# face. Ink rows: 16x32 digits 6..25, 12x24 4..18, 8x16 2..11, 6x12 1..8.
+# bold. The fit lowers f from 1.5 * scale * k (6 by default) down to k and skips
+# a factor without a face. At CENTER, W and E the value cell is centred on row
+# 120, with or without a unit, which is drawn at its top + 7f. Ink rows: 16x32
+# digits 6..25, 12x24 4..18, 8x16 2..11, 6x12 1..8.
 
 
 def test_mock_value_center_with_unit_and_offset(panel):
-    # Arduino kValues "72", "%", CENTER, yOffset -12: block 8f + 8f/3 + 8k = 58 at
-    # f 4, top 120 + u(-12) - 29 = 69 (16x32 ink 75..94); the unit 8x16 at top + 8f.
+    # Arduino kValues "72", "%", CENTER, yOffset -12: top 120 + u(-12) - 4f = 74 at
+    # f 6 (12x24 x 2, ink 82..111); the unit 8x16 at top + 7f = 116.
     s, raw = panel()
     s.value(72, unit="%", y_offset=-12)
-    assert box(raw, WHITE) == (106, 75, 134, 94)
-    assert box(raw, LIGHT) == (117, 103, 122, 112)
+    assert box(raw, WHITE) == (98, 82, 143, 111)
+    assert box(raw, LIGHT) == (117, 118, 122, 127)
 
 
 def test_mock_value_center_default(panel):
-    # Arduino: f = 2k = 4, no unit: top cy - 8f/2 = 104, 16x32 bold; "23.5" is
-    # 16 + 16 + 8 + 16 = 56 px wide (narrow '.').
+    # Arduino: f = 3k = 6, top cy - 4f = 96, 12x24 x 2 bold; "23.5" is
+    # 24 + 24 + 12 + 24 = 84 px wide (narrow '.').
     s, raw = panel()
     s.value(23.5)
-    assert box(raw, WHITE) == (94, 110, 146, 129)
+    assert box(raw, WHITE) == (80, 104, 161, 133)
     s, raw = panel()
     s.value(8)
-    assert box(raw, WHITE) == (114, 110, 126, 129)
-    assert count(raw, WHITE) == 146
+    assert box(raw, WHITE) == (110, 104, 131, 133)
+    assert count(raw, WHITE) == 372
 
 
 def test_mock_value_program_04_and_01(panel):
     # Arduino programs 04 (distance) and 01 (temperature): value and unit.
     s, raw = panel()
     s.value(342, unit="mm")
-    assert box(raw, WHITE) == (98, 97, 142, 116)
-    assert box(raw, LIGHT) == (112, 128, 126, 134)
+    assert box(raw, WHITE) == (86, 104, 155, 133)
+    assert box(raw, LIGHT) == (112, 143, 126, 149)
     s, raw = panel()
     s.value(23.5, unit="°C")
-    assert box(raw, WHITE) == (94, 97, 146, 116)
-    assert box(raw, LIGHT) == (113, 124, 126, 134)
+    assert box(raw, WHITE) == (80, 104, 161, 133)
+    assert box(raw, LIGHT) == (113, 139, 126, 149)
 
 
 def test_mock_value_at_n_and_s(panel):
-    # Arduino: at N the 16x32 value sits on the floor row 67 of f 4, the unit
-    # 8x16 at 67 + 8f = 99; S mirrors it.
+    # Arduino: at N the 24x48 value sits on the floor row 67 of a TEXT at
+    # scale 2, the unit 8x16 at 67 + 7f = 109; S mirrors it.
     s, raw = panel()
     s.value(23.5, unit="°C", at="N")
-    assert box(raw, WHITE) == (94, 73, 146, 92)
-    assert box(raw, LIGHT) == (113, 100, 126, 110)
+    assert box(raw, WHITE) == (80, 75, 161, 104)
+    assert box(raw, LIGHT) == (113, 110, 126, 120)
     s, raw = panel()
     s.value(23.5, unit="°C", at="S")
-    assert box(raw, WHITE) == (94, 147, 146, 166)
-    assert box(raw, LIGHT) == (113, 174, 126, 184)
+    assert box(raw, WHITE) == (80, 133, 161, 162)
+    assert box(raw, LIGHT) == (113, 168, 126, 178)
 
 
 # Arduino kSides[240]: value(text, "C", W or E). The half region is sized for
 # the widest of the text and "88.8" (14f with the narrow '.').
 SIDES_240 = {
-    "1": ((55, 97, 65, 116), (175, 97, 185, 116)),
-    "8888": ((30, 97, 90, 116), (150, 97, 210, 116)),
-    "123456": ((15, 97, 106, 116), (135, 97, 226, 116)),
-    "12:34:56": ((20, 100, 101, 114), (141, 100, 222, 114)),
+    "1": ((52, 104, 69, 133), (173, 104, 190, 133)),
+    "8888": ((14, 104, 107, 133), (135, 104, 228, 133)),
+    "123456": ((14, 110, 105, 129), (136, 110, 227, 129)),
+    "12:34:56": ((19, 112, 100, 126), (142, 112, 223, 126)),
 }
 
 
@@ -505,23 +507,26 @@ def test_mock_value_mockup_03(panel):
     # Arduino mockup 03: two values side by side, with label and unit.
     s, raw = panel()
     s.value(23.5, "°C", "W", "TEMP")
-    assert box(raw, WHITE) == (34, 97, 86, 116)
-    assert box(raw, GRAY) == (51, 73, 73, 80)
-    assert box(raw, LIGHT) == (52, 124, 65, 134)
+    assert box(raw, WHITE) == (20, 104, 101, 133)
+    assert box(raw, GRAY) == (50, 78, 72, 85)
+    assert box(raw, LIGHT) == (53, 139, 66, 149)
     s, raw = panel()
     s.value(45.3, "%", "E", "HUM")
-    assert box(raw, WHITE) == (154, 97, 206, 116)
-    assert box(raw, GRAY) == (168, 73, 184, 80)
-    assert box(raw, LIGHT) == (179, 125, 184, 134)
+    assert box(raw, WHITE) == (141, 104, 222, 133)
+    assert box(raw, GRAY) == (169, 78, 185, 85)
+    assert box(raw, LIGHT) == (177, 140, 182, 149)
 
 
 def test_mock_value_side_is_cut_at_factor_k(panel):
     # Arduino test_value_truncation: at the floor f = k = 2 (8x16, TEXT ladder),
-    # "Uncomfortable" and "ABCDEFGHIJKLMNO" are cut to the same 13 cells.
-    for text in ("Uncomfortable", "ABCDEFGHIJKLMNO"):
+    # "Uncomfortable" (13 cells) is whole and 15 letters are cut to 14 cells.
+    for text, expected in (
+        ("Uncomfortable", (7, 114, 109, 123)),
+        ("ABCDEFGHIJKLMNO", (3, 114, 113, 123)),
+    ):
         s, raw = panel()
         s.value(text, unit="C", at="W")
-        assert box(raw, WHITE) == (7, 104, 109, 113), text
+        assert box(raw, WHITE) == expected, text
 
 
 def test_mock_value_center_cut_near_the_edge(panel):
@@ -529,7 +534,7 @@ def test_mock_value_center_cut_near_the_edge(panel):
     # f 2 and are cut at the chord of their ink rows.
     s, raw = panel()
     s.value("888888888888888", unit="C", y_offset=-50)
-    assert box(raw, WHITE) == (76, 11, 162, 20)
+    assert box(raw, WHITE) == (60, 21, 178, 30)
 
 
 def test_mock_value_label_and_unit_stay_in_their_half(panel):
@@ -559,12 +564,12 @@ def test_mock_value_stays_inside_at_every_anchor(panel, at):
 def test_mock_value_floor_is_k_at_the_corners(panel):
     # Design 5.1: f never falls below k, corners included. At NE scale 1 the
     # value is 8x16 on row 37 (ink 39..48), its label 6x12 at 37 - 7 - 12 = 18
-    # (ink 19..26), the unit at 37 + 8f = 53.
+    # (ink 19..26), the unit at 37 + 7f = 51.
     s, raw = panel()
     s.value(8, "C", "NE", "TEMP", scale=1)
     assert box(raw, WHITE) == (197, 39, 203, 48)
     assert box(raw, GRAY) == (159, 19, 181, 26)
-    assert box(raw, LIGHT) == (197, 55, 203, 64)
+    assert box(raw, LIGHT) == (197, 53, 203, 62)
     assert not outside(raw, slack=0)
     s, raw = panel()
     s.value(8, "C", "NW", "TEMP", scale=1)
@@ -581,20 +586,21 @@ def test_mock_value_floor_is_k_at_the_corners(panel):
 
 def test_mock_value_label_row_unchanged_when_it_fits(panel):
     # Arduino: the label cell top stays at value top - u(4) - 12 when it fits
-    # (16x32 value top 67 at f 4, label cell 48, ink 49..56).
+    # (24x48 value top 67 at f 6, label cell 48, ink 49..56).
     s, raw = panel()
     s.value(8, "C", "NE", "TEMP")
-    assert box(raw, GRAY) == (183, 49, 205, 56)
-    assert box(raw, WHITE) == (189, 73, 201, 92)
-    assert box(raw, LIGHT) == (191, 101, 197, 110)
+    assert box(raw, GRAY) == (179, 49, 201, 56)
+    assert box(raw, WHITE) == (181, 75, 202, 104)
+    assert box(raw, LIGHT) == (187, 111, 193, 120)
 
 
 def test_mock_value_fit_floor_and_skipped_factors(panel):
-    # Arduino: from scale 4 (f 8) the fit falls to f 2 for wide texts; at W
-    # "8888" skips f 7 (no face) and takes f 6, 12x24 x 2 (ink 104..133).
+    # Arduino: from scale 4 (f 12) the fit falls to f 2 for wide texts; at W
+    # "8888" skips f 11, 10 and 7 (no face), is too wide at f 9 and 8, and takes
+    # f 6, 12x24 x 2 (ink 104..133).
     s, raw = panel()
     s.value("888888888888888", "°C", y_offset=-50, scale=4)
-    assert box(raw, WHITE) == (76, 11, 162, 20)
+    assert box(raw, WHITE) == (60, 21, 178, 30)
     s, raw = panel()
     s.value("ABCDEFGHIJKLMNO", at="W", scale=4)
     assert box(raw, WHITE) == (3, 114, 113, 123)
@@ -607,17 +613,17 @@ def test_mock_value_fit_floor_and_skipped_factors(panel):
 
 
 def test_mock_value_bold_stays_in_its_cells(panel):
-    # Design 5.2: the bold strike at x + n stays inside the cells (16x32 at
-    # f 4: 4 * 16 + 8 = 72 px from x 84; 12x24 x 2 at f 6: 4 * 24 + 12 = 108 px
-    # from x 66).
+    # Design 5.2: the bold strike at x + n stays inside the cells (12x24 x 2 at
+    # f 6: 4 * 24 + 12 = 108 px from x 66; 12x24 x 3 at f 9: 4 * 36 + 18 = 162 px
+    # from x 39).
     s, raw = panel()
     s.value("-88.8")
-    assert count(raw, WHITE) == 473
-    assert all(84 <= x < 156 for (x, _), c in lit(raw).items() if c == WHITE)
-    s, raw = panel()
-    s.value("-88.8", scale=3)
     assert count(raw, WHITE) == 1176
     assert all(66 <= x < 174 for (x, _), c in lit(raw).items() if c == WHITE)
+    s, raw = panel()
+    s.value("-88.8", scale=3)
+    assert count(raw, WHITE) == 2646
+    assert all(39 <= x < 201 for (x, _), c in lit(raw).items() if c == WHITE)
 
 
 def test_mock_value_narrow_colon(panel):
@@ -642,21 +648,21 @@ def test_mock_value_unknown_character(panel):
     s, raw = panel()
     s.value("?5")
     assert euro == lit(raw)
-    assert box(raw, WHITE) == (104, 108, 133, 127)
-    assert count(raw, WHITE) == 236
+    assert box(raw, WHITE) == (96, 102, 140, 131)
+    assert count(raw, WHITE) == 531
 
 
 def test_mock_value_face_follows_the_whole_text(mods):
     # Review Focus 5: str(val) forms that are not plain numbers take the TEXT
-    # ladder (8x16 x 2 at f 4, never bold); "-0.5" takes the value set. A NaN
+    # ladder (8x16 x 3 at f 6, never bold); "-0.5" takes the value set. A NaN
     # float shows "--" (the value set), so the text "nan" stands for it here.
     steami_screen, _ = mods
     d = RecordingDisplay()
     s = steami_screen.Screen(d)
     for val, expected in (
-        ("nan", (8, 16, 3, 2, 0)),
-        (1e-05, (8, 16, 5, 2, 0)),
-        (-0.5, (16, 32, 4, 1, 1)),
+        ("nan", (8, 16, 3, 3, 0)),
+        (1e-05, (8, 16, 5, 3, 0)),
+        (-0.5, (12, 24, 4, 2, 1)),
     ):
         s.value(val)
         kind, w, h, glyphs, n, bold = d.calls[-1]
@@ -1102,15 +1108,14 @@ def test_mock_compass_heading_rounding(panel, size):
 # ----- menu, graph -----
 
 
-def test_mock_menu_shows_five_rows_inside_the_circle(panel):
+def test_mock_menu_shows_six_rows_inside_the_circle(panel):
     # Arduino section 5.9 menu: rows u(35 + 14 j), a row is used when the chord at
-    # its cell rows holds 12 cells (192 px): 5 rows on 240 (MicroPython: 6 on 128).
-    # Kept MicroPython difference: Arduino shows 6 rows with a bar clipped per
-    # scanline; the items are 8x16 text.
+    # its cell rows holds 12 cells of 8 px: 6 rows on 240 as on 128 and on the
+    # mockup (a seventh would start at row 223, whose chord is 40 px).
     items = ["Temperature", "Humidity", "Pressure", "Light", "Sound", "Distance", "Battery"]
     s, raw = panel()
     s.menu(items, selected=0)
-    tops = [65, 91, 118, 144, 170]
+    tops = [65, 91, 118, 144, 170, 196]
     rows = sorted({y for (x, y), c in lit(raw).items() if c in (WHITE, GRAY)})
     assert rows[0] >= tops[0] and rows[-1] <= tops[-1] + 15
     for top in tops:
@@ -1119,6 +1124,11 @@ def test_mock_menu_shows_five_rows_inside_the_circle(panel):
     # u(14) = 26 rows.
     assert box(raw, DARK) == (28, 62, 211, 87)
     assert not outside(raw, slack=0)
+    # The list scrolls only when it has a seventh item.
+    s, raw = panel()
+    s.menu(items[:6], selected=5)
+    assert box(raw, WHITE)[1] >= 196
+    assert box(raw, GRAY, 65, 80) is not None
 
 
 def test_mock_menu_cuts_long_items(panel):

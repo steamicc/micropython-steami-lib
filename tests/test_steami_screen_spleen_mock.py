@@ -473,21 +473,21 @@ def test_mock_native_widget_text_is_one_write_per_glyph(panel):  # noqa: F811
 
 
 def test_mock_value_label_draws_accents_in_6x12(panel, psp):  # noqa: F811
-    # Design 5.4, LABEL face: the value "8" is 16x32 at top 104, its label 6x12
-    # at 104 - u(4) - 12 = 85, centred on x 120 (12 px wide). 'É' inks row 0,
+    # Design 5.4, LABEL face: the value "8" is 24x48 at top 96, its label 6x12
+    # at 96 - u(4) - 12 = 77, centred on x 120 (12 px wide). 'É' inks row 0,
     # 'Ÿ' is the slot-159 Y.
     s, raw = panel(240)
     s.value(8, label="ÉŸ")
     gray = {p for p, c in lit(raw).items() if c == GRAY}
-    pixels = spleen_pixels(psp.F6X12, "ÉŸ", 114, 85, 1)
+    pixels = spleen_pixels(psp.F6X12, "ÉŸ", 114, 77, 1)
     assert gray == pixels
     assert len(pixels) == 36
-    assert box(raw, GRAY) == (114, 85, 124, 93)
+    assert box(raw, GRAY) == (114, 77, 124, 85)
 
 
 def test_mock_program_04_text_is_28_glyph_writes(panel):  # noqa: F811
     # Program 04: gauge labels 1 + 3, title 8, value 3, unit 2, subtitle 11.
-    # The bold 16x32 value "342" was two blits per glyph (31 in all); the
+    # The bold value "342" was two blits per glyph (31 in all); the
     # writer ORs the bold column in the same call, so it is 3 writes, not 6.
     # The text adds no blit, and no fill_rect to the gauge's own.
     s, raw = panel(240)

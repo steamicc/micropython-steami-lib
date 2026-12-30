@@ -166,6 +166,8 @@ The 240 px panel (V1c) draws every text in the Spleen 2.1.0 bitmap fonts, with A
 
 In a value, the 12x24 and 16x32 faces are bold (each glyph is drawn twice, one font column apart), and `.` and `:` are narrow on every face (half a cell wide). `value()` lowers the factor until the value fits, down to `k`, and skips a factor that has no face.
 
+On 240 px a digit is half as wide as it is tall, so `value()` starts from `f = 1.5 * k * scale`: digits 24 px wide and 48 px tall by default, the size of the [mockups](../../tests/mockups/README.md). A value too wide for the screen, or for its half at `"W"` or `"E"`, takes smaller digits. The digits stay centred on the middle of the screen, with or without a unit; the unit is just below them.
+
 Accents and other characters:
 
 * On 240 px the accented letters (`ÀÂÄÇÈÉÊËÎÏÔÖÙÛÜàâäçèéêëîïôöùûüÿŸ`) and `°` are drawn from the font. Any other character (a control character, `"€"`, an emoji) is drawn as one `?` cell.
@@ -174,7 +176,7 @@ Accents and other characters:
 Kept MicroPython differences (on 240 px, compared with Arduino's `SteamiScreen`):
 
 * The graph keeps three labels with "k" formatting, in the 6x12 face, with their rows taken from the ink edges.
-* The menu keeps its fixed bar and 5 visible rows.
+* The menu keeps its fixed bar.
 * The gauge fill is 2 px thicker, and the gauge outer radius is `radius - u(4)`.
 * The value label is lowered when none of its characters fits.
 * The margins of the cardinal positions come from the real glyph heights.

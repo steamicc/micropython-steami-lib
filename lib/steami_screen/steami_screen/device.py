@@ -133,8 +133,10 @@ class Screen:
         k = self.k
         return (8 * f + 4 * k) * self.width // (128 * k)
 
-    def _at(self, at, tw, f):
+    def _at(self, at, tw, f, mf=None):
         """(x, y) of text tw px wide, glyph factor f, at a cardinal position.
+
+        The margins are those of glyph factor mf (f by default).
 
         The N/S row moves down until the text fits the circle, from a floor of
         2 cells + 4 (in 128 px units). When k > 1 it stops at the cap, the row
@@ -143,6 +145,8 @@ class Screen:
         sits.
         """
         k = self.k
+        if mf is None:
+            mf = f
         cx, cy = self.center
         r = self.radius
         h = tw // 2
@@ -153,14 +157,14 @@ class Screen:
         else:
             m = max(
                 r - int(math.sqrt(max(0, r * r - h * h))) + 2,
-                (16 * f + 4 * k) * self.width // (128 * k),
+                (16 * mf + 4 * k) * self.width // (128 * k),
             )
         x = cx - tw // 2
         y = cy - 4 * f if k == 1 else self.u(64 - 4 * (f // k))
         if at in ("NW", "W", "SW"):
-            x = self._margin_ew(f)
+            x = self._margin_ew(mf)
         elif at in ("NE", "E", "SE"):
-            x = self.width - self._margin_ew(f) - tw
+            x = self.width - self._margin_ew(mf) - tw
         if at in ("N", "NE", "NW"):
             y = m
         elif at in ("S", "SE", "SW"):
@@ -345,14 +349,17 @@ class Screen:
     def _value(self, text, unit, at, label, color, scale, y_offset):
         """value() when k > 1: Arduino's fit of the value, its label and unit.
 
-        The glyph factor goes from scale * k down to k until the value fits
-        its region, skipping a factor without a value face; at k the value is
-        cut. W and E use the half region of their side, sized for the widest
-        of the text and "88.8". The value and its label are fitted once, then
-        placed.
+        A digit advances 4f here, half a cell: the glyph factor starts at
+        1.5 * scale * k, 24 px digits by default, as on the mockups. It goes
+        down to k until the value fits its region, skipping a factor without a
+        value face; at k the value is cut. At CENTER, W and E the digits are
+        centred on the row of the centre, with or without a unit. W and E use
+        the half region of their side, sized for the widest of the text and
+        "88.8". The value and its label are fitted once, then placed.
         """
         k = self.k
-        f = max(scale, 1) * k
+        big = max(scale, 1) * k  # the factor of a TEXT of that scale
+        f = big * 3 // 2
         cx, cy = self.center
         w = self.width
         gap = self.u(STEAMI_VALUE_SIDE_GAP)
@@ -365,10 +372,9 @@ class Screen:
                 f -= 1
                 continue
             vw = fonts.width(text, len(text), VALUE, f)
-            x, y = self._at(at, vw, f)
+            x, y = self._at(at, vw, f, min(f, big))
             if not corner and at not in ("N", "S"):
-                block = 8 * f + (8 * f // 3 + 8 * k if unit else 0)
-                y = cy + self.u(y_offset) - block // 2
+                y = cy + self.u(y_offset) - 4 * f
             lo, hi = 0, w - 1
             if side or corner:
                 c = self._chord(y, y + 8 * f - 1) or (w, -w)
@@ -415,7 +421,8 @@ class Screen:
             ly, fit = self._label_fit(label, ly0, y, lo, hi, sh)
             self._place(label, ax, ly, GRAY, LABEL, k, align, fit)
         if unit:
-            self._put(unit, ax, y + 8 * f, LIGHT, TEXT, k, align, lo, hi, sh)
+            # The last 2f rows of a value cell are empty: the unit takes f of them.
+            self._put(unit, ax, y + 7 * f, LIGHT, TEXT, k, align, lo, hi, sh)
 
     def _label_fit(self, label, ly, y, lo, hi, sh):
         """(row, fit) of a value label whose cell top is ly, the value top y.
@@ -723,13 +730,11 @@ class Screen:
         visible = min(len(items), (self.height - 40) // item_h)
         if k > 1:
             # Rows u(35 + 14 j) whose chord holds the marker and 10 cells.
-            # Kept MicroPython difference: Arduino shows 6 rows with a bar
-            # clipped per scanline; here 5 rows (192 px chords) on 240 px.
             visible = 0
             while visible < len(items):
                 y = u(35 + 14 * visible)
                 c = self._chord(y, y + 8 * k - 1)
-                if not c or c[1] - c[0] + 1 < STEAMI_MENU_ROW_CELLS * 8 * k:
+                if not c or c[1] - c[0] + 1 < STEAMI_MENU_ROW_CELLS * fonts.advance(TEXT, k):
                     break
                 visible += 1
         start = max(0, min(selected - visible // 2, len(items) - visible))
