@@ -19,6 +19,7 @@ class PowerService(Service):
 class PowerModule(Module):
     _SERVICES = (PowerService,)
     _NAME = "Power module"
+    _HUNGRY = True  # for the hint on its charger, when no module is heard
     _heard = ()
     _overloaded = False
 

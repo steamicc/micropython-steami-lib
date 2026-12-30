@@ -134,7 +134,9 @@ def test_nan_is_ignored_mock(jd, line):
 
 def test_missing_servo_mock(jd, capsys):
     jd.Servo().set_angle(90)
-    assert capsys.readouterr().out == "[STeaMi] Servo: not on the Jacdac bus (J01)\n"
+    out = capsys.readouterr().out
+    assert out.startswith("[STeaMi] Servo: not on the Jacdac bus")
+    assert out.count("(J01)\n") == 1
 
 
 def test_hint_without_the_power_module_mock(jd, line, capsys):

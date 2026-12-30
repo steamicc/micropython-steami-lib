@@ -424,3 +424,52 @@ def test_a_file_missing_behind_a_module_is_named_mock(jd, monkeypatch):
 def test_a_file_without_that_class_is_an_attribute_error_mock(jd, name):
     with pytest.raises(AttributeError, match=name):
         getattr(jd, name)
+
+
+# -- a silent chain (issue #1036): a Power module without its charger switches off all the others
+
+CHARGER = (
+    "[STeaMi] Demo: not on the Jacdac bus, nor any module: "
+    "check the charger of the Power module (J01)\n"
+)
+
+
+@pytest.fixture
+def hungry(demo):
+    demo._HUNGRY = True
+    return demo
+
+
+def test_silent_chain_names_the_charger_mock(hungry, capsys):
+    obj = hungry()
+    assert [obj.is_connected() for _ in range(3)] == [False, False, False]
+    assert capsys.readouterr().out == CHARGER
+
+
+def test_chain_that_goes_off_names_the_charger_mock(hungry, line, clock, capsys):
+    # The modules go off together, but their last announces are up to 500 ms apart.
+    mine, other = _device("aa00000000000001"), FakeJacdacDevice("bb00000000000002", [BUTTON])
+    line.plug(mine)
+    obj = hungry()
+    assert obj.is_connected() is True
+    line.unplug(mine)
+    clock.advance(400_000)
+    line.plug(other)  # the last announce of the other one
+    assert obj.is_connected() is True
+    line.unplug(other)
+    capsys.readouterr()
+    clock.advance(1_700_000)
+    assert obj.is_connected() is False
+    assert capsys.readouterr().out == CHARGER
+
+
+def test_other_modules_heard_no_charger_mock(hungry, line, capsys):
+    line.plug(FakeJacdacDevice("bb00000000000002", [BUTTON]))
+    assert hungry().is_connected() is False
+    assert capsys.readouterr().out == "[STeaMi] Demo: not on the Jacdac bus (J01)\n"
+
+
+@pytest.mark.parametrize("name", ["PowerModule", "Relay", "RgbStrip", "Servo"])
+def test_modules_of_a_chain_with_a_power_module_mock(jd, name, capsys):
+    assert getattr(jd, name)().is_connected() is False
+    assert "check the charger of the Power module (J01)" in capsys.readouterr().out
