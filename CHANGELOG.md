@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.96.2](https://github.com/steamicc/micropython-steami-lib/compare/v0.96.1...v0.96.2) (2026-12-30)
+
+### Bug Fixes
+
+* **steami:** Make the radio icons readable on 128 px, show the last message. ([#888](https://github.com/steamicc/micropython-steami-lib/issues/888)) ([1145e2b](https://github.com/steamicc/micropython-steami-lib/commit/1145e2bfb132deec7e65d462259e756d34803e01)), closes [#733](https://github.com/steamicc/micropython-steami-lib/issues/733) [#736](https://github.com/steamicc/micropython-steami-lib/issues/736)
+
 ## [0.96.1](https://github.com/steamicc/micropython-steami-lib/compare/v0.96.0...v0.96.1) (2026-12-29)
 
 ### Bug Fixes
