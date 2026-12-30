@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.97.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.96.4...v0.97.0) (2026-12-30)
+
+### Features
+
+* **jacdac:** Name the charger when a Power chain is silent. ([#1062](https://github.com/steamicc/micropython-steami-lib/issues/1062)) ([568ebef](https://github.com/steamicc/micropython-steami-lib/commit/568ebef8219e1491ee61f42a03edd6f7ea943230))
+
 ## [0.96.4](https://github.com/steamicc/micropython-steami-lib/compare/v0.96.3...v0.96.4) (2026-12-30)
 
 ### Bug Fixes

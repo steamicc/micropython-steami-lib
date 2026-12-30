@@ -1,6 +1,6 @@
 metadata(
     description="Driver of BQ27441 LiPo Fuel Gauge.",
-    version="0.96.4",
+    version="0.97.0",
 )
 
 package("bq27441")

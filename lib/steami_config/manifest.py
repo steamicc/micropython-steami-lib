@@ -1,6 +1,6 @@
 metadata(
     description="Persistent configuration for the STeaMi board",
-    version="0.96.4",
+    version="0.97.0",
 )
 
 package("steami_config")
