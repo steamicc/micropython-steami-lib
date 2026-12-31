@@ -137,6 +137,7 @@ def _load():
     modules = [
         getattr(jd, name)
         for path in sorted(JACDAC_LIB.glob("jacdac_*.py"))
+        if not path.stem.startswith("jacdac_port_")  # a port may need the modules of its board
         for name, value in list(vars(__import__(path.stem)).items())
         if isinstance(value, type) and "jacdac_" + name.lower() == path.stem
         if issubclass(value, jd.Module)

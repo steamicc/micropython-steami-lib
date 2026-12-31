@@ -53,7 +53,7 @@ _SENT_MS = const(200)  # after an event, none of its copies is still to be sent
 
 # sys.platform -> name of the port. Any other platform gets the port of the STeaMi,
 # which also runs in the simulator of the editor ("webassembly").
-_PORTS = {}
+_PORTS = {"microbit": "microbit"}
 _port = __import__("jacdac_port_" + _PORTS.get(sys.platform, "stm32wb"))
 
 

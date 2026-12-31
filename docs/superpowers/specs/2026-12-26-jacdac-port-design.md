@@ -216,6 +216,30 @@ another board has its port. Set aside:
 boards of the same MicroPython port with another wiring would need a finer choice, for example
 `sys.implementation._machine`. Neither the Pico nor the micro:bit V2 is in that case.
 
+## The micro:bit V2
+
+`jacdac_port_microbit.py` is written over `_jacdac`, a C module that the official firmware does not
+have: `jdlow.c` and `hw.cpp` of pxt-jacdac with queues of whole frames (16 received, 4 sent). The
+library is frozen in that firmware, which loads no `.mpy` file: this port has no mip package.
+
+Measured on a micro:bit V2 with a trial firmware, without any module, 500 frames of 20 bytes, by the
+timer of the chip:
+
+| | MicroPython | MakeCode, seen by a STeaMi on 2026-12-23 |
+| --- | --- | --- |
+| Start break | 12.3 us | 15 to 16 us |
+| Silence before the bytes | 53.2 us | 52 us |
+| Silence before the final break | 11.1 us on average | 10.3 us |
+
+The two were not measured in the same way. About 3 % of the frames had more than 12 us before the
+final break, up to 24 us: something holds the interrupt, not found yet.
+
+- `background()` uses `microbit.run_every()`, which stops for good when its function raises: the
+  port catches the error and prints it.
+- The callback stops when `main.py` ends: no more announce, and the modules act as if no board
+  were there.
+- **Not checked yet:** receiving, and any real module.
+
 ## Adding a board
 
 1. `jacdac_port_<name>.py`: `crc16` and `Port`, over `BytePort` for a port that works byte by byte.

@@ -44,6 +44,13 @@ def test_a_board_of_the_table_loads_its_port_and_no_other_mock(monkeypatch):
     assert "jacdac_port_stm32wb" not in sys.modules
 
 
+def test_the_microbit_loads_its_port_mock(monkeypatch):
+    port = types.ModuleType("jacdac_port_microbit")
+    monkeypatch.setitem(sys.modules, "jacdac_port_microbit", port)
+    monkeypatch.setattr(sys, "platform", "microbit")
+    assert load_jacdac()._port is port
+
+
 def _port_files():
     return {p.stem[len("jacdac_port_") :] for p in LIB.glob("jacdac_port_*.py")}
 

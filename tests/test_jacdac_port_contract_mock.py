@@ -4,7 +4,9 @@ Specification: docs/superpowers/specs/2026-12-26-jacdac-port-design.md. A port i
 added to PORTS with the function that makes its module and its line.
 """
 
+import importlib
 import sys
+import types
 
 import pytest
 
@@ -95,9 +97,42 @@ def _stm32wb(native=True):
     return line, module, module.Port()
 
 
+def _microbit():
+    """The micro:bit V2: `_jacdac`, the C module of its firmware, is the fake port here."""
+    line = FakeLine(FakeClock())
+    driver = jacdac_port.Port(line)
+
+    def run_every(callback, ms):
+        """As on the board: an error in the callback is printed, then it never runs again."""
+        alive = [True]
+
+        def call():
+            if alive:
+                try:
+                    callback()
+                except Exception:
+                    alive.clear()
+
+        driver.background(call, ms)
+        return call
+
+    c_module = types.ModuleType("_jacdac")
+    c_module.start, c_module.device_id = driver.start, driver.device_id
+    c_module.poll, c_module.crc16 = driver.poll, jacdac_port.crc16
+    c_module.send = driver.send
+    microbit = types.ModuleType("microbit")
+    microbit.run_every = run_every
+    sys.print_exception = lambda error: None  # only in MicroPython
+    sys.modules["_jacdac"], sys.modules["microbit"] = c_module, microbit
+    load_jacdac()  # puts lib/jacdac in the path
+    module = importlib.import_module("jacdac_port_microbit")
+    return line, module, module.Port()
+
+
 PORTS = {
     "fake": _fake,
     "fake, no background": lambda: _fake(has_background=False),
+    "microbit": _microbit,
     "stm32wb": _stm32wb,
     "stm32wb, no native code": lambda: _stm32wb(native=False),
 }
@@ -109,6 +144,9 @@ def rig(request):
     port.start()
     yield line, module, port
     cleanup_jacdac()
+    for name in ("_jacdac", "microbit", "jacdac_port_microbit"):
+        sys.modules.pop(name, None)
+    vars(sys).pop("print_exception", None)
     vars(micropython_stub).pop("schedule", None)
 
 
@@ -297,6 +335,26 @@ def test_the_background_callback_is_not_entered_twice(rig):
     told = port.background(callback, 50)
     line.clock.sleep_ms(500)
     assert deepest == (1 if told else 0)
+
+
+def test_an_error_in_the_background_callback_does_not_stop_it(rig):
+    """Without it, no more announce: the modules act as if no board were there."""
+    line, _, port = rig
+    if "fake" in type(port).__module__:
+        pytest.skip("the fake port lets the errors of a test out")
+    calls = []
+
+    def callback():
+        calls.append(line.clock.ticks_ms())
+        if len(calls) == 1:
+            raise ValueError("in the handler of a pupil")
+
+    port.background(callback, 50)
+    try:
+        line.clock.sleep_ms(300)
+    except ValueError:  # the firmware of the STeaMi prints it and goes on
+        line.clock.sleep_ms(300)
+    assert len(calls) >= 4
 
 
 def test_device_id_is_8_bytes_and_does_not_change(rig):
