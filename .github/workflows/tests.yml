@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 jobs:
-  mock-tests:
+  tests:
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
