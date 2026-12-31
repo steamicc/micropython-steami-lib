@@ -19,6 +19,7 @@ jobs:
   release:
     name: Semantic Release
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: write
       issues: write
@@ -64,6 +65,7 @@ jobs:
     needs: release
     if: needs.release.outputs.new-release-published == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: write
     steps:
@@ -139,6 +141,7 @@ jobs:
     needs: [release, micropython-firmware]
     if: needs.release.outputs.new-release-published == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
@@ -232,6 +235,7 @@ jobs:
     needs: [release, publish-release]
     if: needs.release.outputs.new-release-published == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -264,6 +268,7 @@ jobs:
     name: Publish the typing stubs on PyPI
     needs: build-stubs
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     environment:
       name: pypi
       url: https://pypi.org/project/micropython-steami-stubs/
