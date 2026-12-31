@@ -240,7 +240,8 @@ All pull requests must pass these checks:
 
 | Check | Workflow | Description |
 |-------|----------|-------------|
-| Commit messages | `check-commits.yml` | Validates the branch name, every commit message and the PR title (the squash commit message) |
+| Commit messages | `check-commits.yml` | Validates the branch name and every commit message |
+| PR title | `pr-title.yml` | Validates the PR title (the squash commit message) |
 | Linting | `python-linter.yml` | Runs `ruff check` and `ruff format --check` |
 | Mock tests | `tests.yml` | Runs mock driver tests |
 | Example validation | `tests.yml` | Validates example files syntax and imports |
@@ -248,7 +249,7 @@ All pull requests must pass these checks:
 
 ### Dependabot
 
-`.github/dependabot.yml` opens one grouped pull request per ecosystem (GitHub Actions, pip, npm) each month, plus the security updates. Its commits and titles read `chore(deps): bump ...`, which never releases. `check-commits.yml` skips the branch name and commit checks for pull requests opened by `dependabot[bot]` and accepts their `chore(deps):` title; every other pull request is checked as above. Major versions of the actions and `ruff` (same version across the organisation) are moved by hand. Dependabot pull requests are reviewed and merged by hand, never automatically.
+`.github/dependabot.yml` opens one grouped pull request per ecosystem (GitHub Actions, pip, npm) each month, plus the security updates. Its commits and titles read `chore(deps): bump ...`, which never releases. `check-commits.yml` skips the branch name and commit checks for pull requests opened by `dependabot[bot]` and `pr-title.yml` accepts their `chore(deps):` title; every other pull request is checked as above. Major versions of the actions and `ruff` (same version across the organisation) are moved by hand. Dependabot pull requests are reviewed and merged by hand, never automatically.
 
 ## Releasing
 
