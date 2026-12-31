@@ -48,7 +48,7 @@ def test_firmware_inputs_need_a_build(path):
         "docs/superpowers/plans/plan.md",
         "tests/test_scenarios.py",
         "scripts/deploy_usb.py",
-        ".github/workflows/tests.yml",
+        ".github/workflows/ci.yml",
         ".github/actions/other/action.yml",
         "library/steami.py",
         "Makefile.bak",

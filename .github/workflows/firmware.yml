@@ -4,13 +4,11 @@ name: "🔧 Firmware"
 # pull request that breaks the freezing of a driver or the firmware size fails
 # here instead of leaving the release a draft.
 #
-# No `paths` filter: `firmware` is a required check, and a workflow skipped by
-# a filter never reports it. The job always runs and decides in a step whether
-# the pull request touches an input of the build.
+# Called by ci.yml on every pull request, without a `paths` filter: the job
+# decides in a step whether the pull request touches an input of the build.
 
 on:
-  pull_request:
-    branches: ["main"]
+  workflow_call:
 
 permissions:
   contents: read

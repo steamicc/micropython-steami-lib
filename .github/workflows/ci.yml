@@ -1,4 +1,4 @@
-name: "🧪 Mock Tests"
+name: CI
 
 on:
   push:
@@ -9,8 +9,41 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: "⏳ Checkout repository"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: "🔍 Lint the workflows (actionlint 1.7.12)"
+        run: >-
+          docker run --rm -v "$PWD:/repo:ro" -w /repo
+          rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+          -color -shellcheck= -pyflakes=
+
+      - name: "🐍 Set up Python"
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          cache: "pip"
+          cache-dependency-path: pyproject.toml
+          python-version: "3.15.2"
+
+      - name: "🛠 Install dependencies"
+        run: python3 -m pip install -e ".[dev]"
+
+      - name: "😾 Lint and check the formatting with ruff"
+        run: make lint
+
   tests:
+    name: tests
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -70,3 +103,25 @@ jobs:
           path: .build/mockups
           include-hidden-files: true # .build is a hidden folder
           retention-days: 14
+
+  # On pull requests only: release.yml builds the firmware on main.
+  firmware:
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/firmware.yml
+
+  # Green when all the other jobs of the workflow are. Required check: do not rename it.
+  ci-ok:
+    name: ci-ok
+    needs: [lint, tests, firmware]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Read the results of the other jobs
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+          FIRMWARE: ${{ github.event_name == 'pull_request' && 'success' || 'skipped' }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$RESULTS"
+          jq -e --arg firmware "$FIRMWARE" '.lint.result == "success" and .tests.result == "success"
+                 and .firmware.result == $firmware' <<< "$RESULTS"

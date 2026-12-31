@@ -242,10 +242,10 @@ All pull requests must pass these checks:
 |-------|----------|-------------|
 | Commit messages | `check-commits.yml` | Validates the branch name and every commit message |
 | PR title | `pr-title.yml` | Validates the PR title (the squash commit message) |
-| Linting | `python-linter.yml` | Runs `ruff check` and `ruff format --check` |
-| Mock tests | `tests.yml` | Runs mock driver tests |
-| Example validation | `tests.yml` | Validates example files syntax and imports |
-| Frozen manifest | `tests.yml` | Verifies every `lib/*/` driver is declared in the upstream firmware manifest |
+| Linting | `ci.yml` (`lint`) | Runs `ruff check` and `ruff format --check` |
+| Mock tests | `ci.yml` (`tests`) | Runs mock driver tests |
+| Example validation | `ci.yml` (`tests`) | Validates example files syntax and imports |
+| Frozen manifest | `ci.yml` (`tests`) | Verifies every `lib/*/` driver is declared in the upstream firmware manifest |
 
 ### Dependabot
 
