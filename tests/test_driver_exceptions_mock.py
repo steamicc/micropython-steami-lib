@@ -23,6 +23,7 @@ DRIVERS = [
     ("apds9960", "apds9960", "APDS9960Error"),
     ("bme280", "bme280", "BME280Error"),
     ("ism330dl", "ism330dl", "ISM330DLError"),
+    ("scd4x", "scd4x", "SCD4XError"),
     ("wsen-hids", "wsen_hids", "WSENHIDSError"),
     ("wsen-pads", "wsen_pads", "WSENPADSError"),
 ]
@@ -73,6 +74,7 @@ def test_mock_driver_errors_derive_from_base(exceptions_of, driver, module, base
 @pytest.mark.parametrize(
     ("driver", "module", "name"),
     [
+        ("scd4x", "scd4x", "SCD4XTimeout"),
         ("wsen-hids", "wsen_hids", "WSENHIDSTimeoutError"),
         ("wsen-pads", "wsen_pads", "WSENPADSTimeout"),
     ],

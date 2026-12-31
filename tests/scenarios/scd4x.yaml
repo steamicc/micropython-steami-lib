@@ -1,0 +1,678 @@
+driver: scd4x
+driver_class: SCD4X
+i2c_address: 0x62
+
+# Not on the board: a sensor plugged into the Qwiic port. Its hardware tests
+# are skipped when it does not answer.
+external: true
+
+i2c:
+  id: '"I2CEXT"'
+
+# The sensor takes 16-bit commands, not registers: a fake sensor on a
+# simulated time replaces FakeI2C. It raises AssertionError when the driver
+# breaks a rule of the datasheet (delay, forbidden command, checksum).
+mock_init: |
+  from tests.fake_machine.scd4x_sensor import FakeSCD4x, attach
+  dev = SCD4X(FakeSCD4x(attach()))
+
+tests:
+  # ----- Start -----
+
+  - name: "Variant of an SCD41"
+    action: call
+    method: device_id
+    expect: 1
+    mode: [mock]
+
+  - name: "Known variant"
+    action: script
+    script: |
+      result = dev.device_id() in (0, 1, 5)
+    expect_true: true
+    mode: [mock, hardware]
+
+  - name: "Serial number of the datasheet example"
+    action: call
+    method: serial_number
+    expect: 273325796834238
+    mode: [mock]
+
+  - name: "Serial number is not empty"
+    action: script
+    script: |
+      result = 0 < dev.serial_number() < (1 << 48)
+    expect_true: true
+    mode: [mock, hardware]
+
+  - name: "Start stops a sensor left measuring by another program"
+    action: script
+    script: |
+      fake = type(i2c)(i2c.clock, state="periodic")
+      SCD4X(fake)
+      result = fake.state == "idle" and [c for c, _ in fake.log] == [0x3F86, 0x3682, 0x202F]
+    expect_true: true
+    mode: [mock]
+
+  - name: "Start wakes a sleeping sensor up"
+    action: script
+    script: |
+      fake = type(i2c)(i2c.clock, state="asleep")
+      SCD4X(fake)
+      result = fake.state
+    expect: "idle"
+    mode: [mock]
+
+  - name: "Missing sensor raises SCD4XNotFound, an OSError"
+    action: script
+    script: |
+      try:
+          SCD4X(type(i2c)(i2c.clock, present=False))
+          result = "no error"
+      except OSError as exc:
+          result = type(exc).__name__ + ": " + str(exc)
+    expect: "SCD4XNotFound: No SCD4x at address 0x62"
+    mode: [mock]
+
+  - name: "Another address is used for every transfer"
+    action: script
+    script: |
+      fake = type(i2c)(i2c.clock, address=0x63)
+      result = SCD4X(fake, address=0x63).device_id()
+    expect: 1
+    mode: [mock]
+
+  - name: "SCD43 is known, and has the single shot"
+    action: script
+    script: |
+      sensor = SCD4X(type(i2c)(i2c.clock, variant=5))
+      result = (sensor.device_id(), sensor.read_one_shot()[0]) == (5, 500)
+    expect_true: true
+    mode: [mock]
+
+  # ----- Checksum and conversion -----
+
+  - name: "Checksum of the datasheet example"
+    action: script
+    script: |
+      result = dev._crc8(0xBE, 0xEF)
+    expect: 0x92
+    mode: [mock, hardware]
+
+  - name: "Wrong checksum raises SCD4XCRCError"
+    action: script
+    script: |
+      i2c.bad_words = (0,)
+      try:
+          dev.altitude_m()
+          result = "no error"
+      except OSError as exc:
+          result = type(exc).__name__
+    expect: "SCD4XCRCError"
+    mode: [mock]
+
+  - name: "The checksum of every word is verified"
+    action: script
+    script: |
+      names = []
+      for word in (0, 1, 2):
+          i2c.bad_words = (word,)
+          try:
+              dev.read_one_shot()
+          except OSError as exc:
+              names.append(type(exc).__name__)
+      result = names == ["SCD4XCRCError"] * 3
+    expect_true: true
+    mode: [mock]
+
+  - name: "A read without answer raises SCD4XCommunicationError"
+    action: script
+    script: |
+      i2c.refuse_read = True
+      try:
+          dev.altitude_m()
+          result = "no error"
+      except OSError as exc:
+          result = type(exc).__name__
+    expect: "SCD4XCommunicationError"
+    mode: [mock]
+
+  - name: "Measurement of the datasheet example"
+    action: script
+    script: |
+      dev.set_continuous()
+      co2, temperature, humidity = dev.read()
+      result = (co2, round(temperature, 2), round(humidity, 1)) == (500, 25.0, 37.0)
+    expect_true: true
+    mode: [mock]
+
+  # ----- Periodic modes -----
+
+  - name: "First read waits for the first measurement"
+    action: script
+    script: |
+      dev.set_continuous()
+      start = i2c.clock.now
+      dev.read()
+      result = i2c.clock.now - start
+    expect_range: [4990, 5050]
+    mode: [mock]
+
+  - name: "Reads of one period give one measurement, without waiting"
+    action: script
+    script: |
+      dev.set_continuous()
+      first = dev.co2_ppm()
+      start = i2c.clock.now
+      i2c.words = [900, 0, 0]
+      same = (dev.co2_ppm(), round(dev.temperature()), round(dev.humidity()))
+      waited = i2c.clock.now - start
+      i2c.clock.now += 5000
+      result = same == (first, 25, 37) and waited < 20 and dev.co2_ppm() == 900
+    expect_true: true
+    mode: [mock]
+
+  - name: "Low power period is 30 s"
+    action: script
+    script: |
+      dev.set_continuous(30)
+      start = i2c.clock.now
+      dev.read()
+      result = i2c.log[2:4] and i2c.clock.now - start
+    expect_range: [29990, 30050]
+    mode: [mock]
+
+  - name: "Changing the period stops the sensor first"
+    action: script
+    script: |
+      dev.set_continuous()
+      del i2c.log[:]
+      dev.set_continuous(30)
+      result = [c for c, _ in i2c.log] == [0x3F86, 0x21AC]
+    expect_true: true
+    mode: [mock]
+
+  - name: "Unknown period raises ValueError"
+    action: script
+    script: |
+      try:
+          dev.set_continuous(10)
+          result = False
+      except ValueError:
+          result = i2c.state == "idle"
+    expect_true: true
+    mode: [mock]
+
+  - name: "A sensor that stops measuring raises SCD4XTimeout"
+    action: script
+    script: |
+      dev.set_continuous()
+      dev.read()
+      i2c.stuck = True
+      i2c.clock.now += 6000
+      try:
+          dev.read()
+          result = "old value"
+      except OSError as exc:
+          result = type(exc).__name__
+    expect: "SCD4XTimeout"
+    mode: [mock]
+
+  - name: "SCD4XTimeout comes after two periods of waiting"
+    action: script
+    script: |
+      waits = []
+      for period in (5, 30):
+          dev.set_continuous(period)
+          dev.read()
+          i2c.stuck = True
+          i2c.clock.now += period * 1000 + 100
+          start = i2c.clock.now
+          try:
+              dev.read()
+          except OSError:
+              waits.append(i2c.clock.now - start)
+          i2c.stuck = False
+      result = 10000 <= waits[0] < 10050 and 60000 <= waits[1] < 60050
+    expect_true: true
+    mode: [mock]
+
+  - name: "After a power cut, read() fails until set_continuous()"
+    action: script
+    script: |
+      dev.set_continuous()
+      dev.read()
+      i2c.cut_power()
+      names = []
+      for _ in range(2):
+          i2c.clock.now += 6000
+          try:
+              dev.read()
+          except OSError as exc:
+              names.append(type(exc).__name__)
+      dev.set_continuous()
+      result = names == ["SCD4XTimeout"] * 2 and dev.read()[0] == 500
+    expect_true: true
+    mode: [mock]
+
+  - name: "A wrong checksum in a periodic mode does not stop the next reads"
+    action: script
+    script: |
+      dev.set_continuous()
+      i2c.bad_words = (1,)
+      try:
+          dev.read()
+          failed = False
+      except OSError:
+          failed = True
+      i2c.bad_words = ()
+      result = failed and dev.read()[0] == 500
+    expect_true: true
+    mode: [mock]
+
+  - name: "A new periodic mode forgets the last measurement"
+    action: script
+    script: |
+      result = True
+      for before in (dev.set_continuous, dev.stop_continuous):
+          before()
+          dev.read()
+          i2c.words = [i2c.words[0] + 100, 0, 0]
+          dev.set_continuous()
+          result = result and dev.co2_ppm() == i2c.words[0]
+    expect_true: true
+    mode: [mock]
+
+  - name: "Settings are refused while measuring, pressure is not"
+    action: script
+    script: |
+      dev.set_continuous()
+      refused = 0
+      calls = (
+          dev.altitude_m, dev.self_heating_offset, dev.auto_calibration, dev.self_test,
+          dev.reboot, dev.save_settings, dev.factory_reset, dev.trigger_one_shot,
+          lambda: dev.force_calibration(420), lambda: dev.set_altitude_m(10),
+      )
+      for call in calls:
+          try:
+              call()
+          except OSError as exc:
+              refused += type(exc).__name__ == "SCD4XStateError"
+      dev.set_ambient_pressure_hpa(987)
+      result = refused == len(calls) and dev.ambient_pressure_hpa() == 987
+    expect_true: true
+    mode: [mock]
+
+  - name: "Stop waits 500 ms, and does nothing twice"
+    action: script
+    script: |
+      dev.set_continuous()
+      start = i2c.clock.now
+      dev.stop_continuous()
+      dev.stop_continuous()
+      result = i2c.clock.now - start
+    expect_range: [500, 502]
+    mode: [mock]
+
+  # ----- Single shot -----
+
+  - name: "Single shot of an SCD41 takes 5 s"
+    action: script
+    script: |
+      start = i2c.clock.now
+      co2 = dev.read_one_shot()[0]
+      result = co2 == 500 and 5000 <= i2c.clock.now - start < 5050
+    expect_true: true
+    mode: [mock]
+
+  - name: "Triggered single shot: no command before its end"
+    action: script
+    script: |
+      dev.trigger_one_shot()
+      del i2c.log[:]
+      early = dev.data_ready()
+      silent = i2c.log == []
+      i2c.clock.now += 5000
+      result = not early and silent and dev.data_ready() and dev.read()[0] == 500
+    expect_true: true
+    mode: [mock]
+
+  - name: "A command during a single shot waits for its end"
+    action: script
+    script: |
+      dev.trigger_one_shot()
+      altitude = dev.altitude_m()
+      result = altitude == 0 and dev.read()[0] == 500
+    expect_true: true
+    mode: [mock]
+
+  - name: "After a wrong checksum, read() takes a new single shot"
+    action: script
+    script: |
+      i2c.bad_words = (1,)
+      try:
+          dev.read()
+          failed = "no error"
+      except OSError as exc:
+          failed = type(exc).__name__
+      i2c.bad_words = ()
+      i2c.words = [900, 0, 0]
+      result = failed == "SCD4XCRCError" and dev.co2_ppm() == 900
+    expect_true: true
+    mode: [mock]
+
+  - name: "After a lost single shot, read() takes a new one"
+    action: script
+    script: |
+      dev.trigger_one_shot()
+      i2c.cut_power()
+      try:
+          dev.read()
+          failed = "no error"
+      except OSError as exc:
+          failed = type(exc).__name__
+      result = failed == "SCD4XTimeout" and dev.co2_ppm() == 500
+    expect_true: true
+    mode: [mock]
+
+  - name: "Each read() without a periodic mode is a new single shot"
+    action: script
+    script: |
+      dev.read()
+      i2c.words = [900, 0, 0]
+      result = dev.co2_ppm()
+    expect: 900
+    mode: [mock]
+
+  - name: "Reboot, factory reset and power off forget a single shot not read"
+    action: script
+    script: |
+      shots = []
+      for forget in (dev.reboot, dev.factory_reset, dev.power_off):
+          dev.trigger_one_shot()
+          forget()
+          dev.power_on()
+          del i2c.log[:]
+          dev.read()
+          shots.append([c for c, _ in i2c.log].count(0x219D))
+      result = shots == [1, 1, 1]
+    expect_true: true
+    mode: [mock]
+
+  - name: "A periodic mode forgets a single shot not read"
+    action: script
+    script: |
+      dev.trigger_one_shot()
+      dev.set_continuous()
+      start = i2c.clock.now
+      dev.read()
+      result = i2c.clock.now - start
+    expect_range: [4990, 5050]
+    mode: [mock]
+
+  - name: "A single shot is over, even once the tick counter has wrapped"
+    action: script
+    script: |
+      dev.trigger_one_shot()
+      i2c.clock.now -= 100000  # ticks_diff() is negative after a long time
+      i2c._busy_until = i2c.clock.now
+      result = dev.data_ready()
+    expect_true: true
+    mode: [mock]
+
+  - name: "SCD40 has no single shot"
+    action: script
+    script: |
+      sensor = SCD4X(type(i2c)(i2c.clock, variant=0))
+      names = []
+      for call in (sensor.read, sensor.read_one_shot, sensor.auto_calibration_periods):
+          try:
+              call()
+          except OSError as exc:
+              names.append(type(exc).__name__)
+      sensor.set_continuous()
+      result = names == ["SCD4XNotSupported"] * 3 and sensor.co2_ppm() == 500
+    expect_true: true
+    mode: [mock]
+
+  # ----- Power -----
+
+  - name: "Power off sleeps, power on wakes up"
+    action: script
+    script: |
+      dev.set_continuous()
+      dev.power_off()
+      dev.power_off()
+      asleep = i2c.state == "asleep"
+      try:
+          dev.read()
+          refused = False
+      except OSError as exc:
+          refused = type(exc).__name__ == "SCD4XStateError"
+      dev.power_on()
+      result = asleep and refused and dev.read()[0] == 500
+    expect_true: true
+    mode: [mock]
+
+  - name: "The pressure is refused while asleep"
+    action: script
+    script: |
+      dev.power_off()
+      names = []
+      for call in (dev.ambient_pressure_hpa, lambda: dev.set_ambient_pressure_hpa(990)):
+          try:
+              call()
+          except OSError as exc:
+              names.append(type(exc).__name__)
+      result = names == ["SCD4XStateError"] * 2
+    expect_true: true
+    mode: [mock]
+
+  - name: "Power off of an SCD40 leaves it idle"
+    action: script
+    script: |
+      fake = type(i2c)(i2c.clock, variant=0)
+      sensor = SCD4X(fake)
+      sensor.set_continuous()
+      sensor.power_off()
+      sensor.power_on()
+      result = fake.state == "idle" and all(c not in (0x36E0, 0x36F6) for c, _ in fake.log)
+    expect_true: true
+    mode: [mock]
+
+  - name: "Power on checks that the sensor is there"
+    action: script
+    script: |
+      dev.power_off()
+      i2c.present = False
+      names = []
+      for call in (dev.power_on, dev.read):
+          try:
+              call()
+          except OSError as exc:
+              names.append(type(exc).__name__)
+      i2c.present = True
+      dev.power_on()
+      result = names == ["SCD4XCommunicationError", "SCD4XStateError"] and dev.read()[0] == 500
+    expect_true: true
+    mode: [mock]
+
+  # ----- Settings -----
+
+  - name: "Settings use the words of the datasheet"
+    action: script
+    script: |
+      del i2c.log[:]
+      dev.set_self_heating_offset(5.4)
+      dev.set_altitude_m(1950)
+      dev.set_ambient_pressure_hpa(987)
+      dev.set_auto_calibration(False)
+      dev.set_auto_calibration_target_ppm(435)
+      dev.set_auto_calibration_periods(76, 156)
+      result = i2c.log == [
+          (0x241D, 0x07E6), (0x2427, 0x079E), (0xE000, 0x03DB), (0x2416, 0),
+          (0x243A, 0x01B3), (0x2445, 0x004C), (0x244E, 0x009C),
+      ]
+    expect_true: true
+    mode: [mock]
+
+  - name: "Settings are read back"
+    action: script
+    script: |
+      offset = round(dev.self_heating_offset(), 1)
+      dev.set_altitude_m(110)
+      dev.set_auto_calibration(False)
+      result = (
+          offset, dev.altitude_m(), dev.ambient_pressure_hpa(), dev.auto_calibration(),
+          dev.auto_calibration_target_ppm(), dev.auto_calibration_periods(),
+      ) == (6.2, 110, 1013, False, 400, (44, 156))
+    expect_true: true
+    mode: [mock]
+
+  - name: "Values out of range raise ValueError and send nothing"
+    action: script
+    script: |
+      del i2c.log[:]
+      refused = 0
+      for method, args in (
+          (dev.set_self_heating_offset, (-1,)), (dev.set_self_heating_offset, (21,)),
+          (dev.set_altitude_m, (3001,)), (dev.set_ambient_pressure_hpa, (101300,)),
+          (dev.set_ambient_pressure_hpa, (699,)), (dev.force_calibration, (0,)),
+          (dev.set_auto_calibration_target_ppm, (300,)),
+          (dev.set_auto_calibration_periods, (42, 156)),
+      ):
+          try:
+              method(*args)
+          except ValueError:
+              refused += 1
+      result = refused == 8 and i2c.log == []
+    expect_true: true
+    mode: [mock]
+
+  - name: "Save, reboot and factory reset send one command each"
+    action: script
+    script: |
+      del i2c.log[:]
+      dev.save_settings()
+      dev.reboot()
+      dev.factory_reset()
+      dev.altitude_m()
+      result = [c for c, _ in i2c.log] == [0x3615, 0x3646, 0x3632, 0x2322]
+    expect_true: true
+    mode: [mock]
+
+  # ----- Calibration and self test -----
+
+  - name: "Forced calibration returns the correction"
+    action: script
+    script: |
+      correction = dev.force_calibration(480)
+      result = correction == -50 and i2c.log[-1] == (0x362F, 0x01E0)
+    expect_true: true
+    mode: [mock]
+
+  - name: "Failed forced calibration raises SCD4XCalibrationError"
+    action: script
+    script: |
+      i2c.calibration_answer = 0xFFFF
+      try:
+          dev.force_calibration(480)
+          result = "no error"
+      except OSError as exc:
+          result = type(exc).__name__
+    expect: "SCD4XCalibrationError"
+    mode: [mock]
+
+  - name: "Self test"
+    action: script
+    script: |
+      good = dev.self_test()
+      i2c.self_test_answer = 4
+      result = good and not dev.self_test()
+    expect_true: true
+    mode: [mock]
+
+  - name: "Temperature offset, then two-point calibration"
+    action: script
+    script: |
+      dev.set_continuous()
+      dev.set_temp_offset(-2)
+      offset = round(dev.temperature(), 2)
+      dev.calibrate_temperature(0, 5, 40, 45)
+      result = (offset, round(dev.temperature(), 2)) == (23.0, 20.0)
+    expect_true: true
+    mode: [mock]
+
+  - name: "Two-point calibration applies its gain"
+    action: script
+    script: |
+      dev.calibrate_temperature(0, 10, 40, 30)
+      result = round(dev.temperature(), 1)
+    expect: 30.0
+    mode: [mock]
+
+  - name: "Two-point calibration on a single point raises ValueError"
+    action: script
+    script: |
+      try:
+          dev.calibrate_temperature(0, 20, 40, 20)
+          result = False
+      except ValueError:
+          result = round(dev.temperature(), 2) == 25.0
+    expect_true: true
+    mode: [mock]
+
+  # ----- On the board: nothing is saved in the sensor -----
+
+  - name: "First periodic measurement is plausible"
+    action: script
+    script: |
+      dev.set_continuous()
+      co2, temperature, humidity = dev.read()
+      dev.stop_continuous()
+      result = 300 <= co2 <= 5000 and 5 <= temperature <= 50 and 5 <= humidity <= 95
+    expect_true: true
+    mode: [hardware]
+
+  - name: "Pressure is accepted while measuring"
+    action: script
+    script: |
+      dev.set_continuous()
+      dev.set_ambient_pressure_hpa(990)
+      result = dev.ambient_pressure_hpa()
+      dev.stop_continuous()
+    expect: 990
+    mode: [hardware]
+
+  - name: "Altitude is written, then restored by a reboot"
+    action: script
+    script: |
+      before = dev.altitude_m()
+      dev.set_altitude_m(before + 100)
+      changed = dev.altitude_m()
+      dev.reboot()
+      result = changed == before + 100 and dev.altitude_m() == before
+    expect_true: true
+    mode: [hardware]
+
+  - name: "Single shot (SCD41, SCD43)"
+    action: script
+    script: |
+      result = dev.device_id() == 0 or 300 <= dev.read_one_shot()[0] <= 5000
+    expect_true: true
+    mode: [hardware]
+
+  - name: "Power off, then on"
+    action: script
+    script: |
+      dev.power_off()
+      dev.power_on()
+      result = dev.altitude_m() >= 0
+    expect_true: true
+    mode: [hardware]
+
+  - name: "Self test finds no malfunction"
+    action: call
+    method: self_test
+    expect: true
+    mode: [hardware]

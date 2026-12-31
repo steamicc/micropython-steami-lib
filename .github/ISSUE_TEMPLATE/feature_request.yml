@@ -35,6 +35,7 @@ body:
         - ism330dl
         - lis2mdl
         - mcp23009e
+        - scd4x
         - ssd1327
         - steami_config
         - vl53l1x
