@@ -81,11 +81,11 @@ test-jacdac-emulated: ## Run the Jacdac scenarios against the emulator (PORT = t
 
 .PHONY: test-interactive-buttons
 test-interactive-buttons: ## Interactive check of the buttons on a V1c, with a human (STEP=n: one step)
-	$(PYTHON) -m mpremote connect $(PORT) mount lib exec "STEP = $(or $(STEP),0)" run tests/interactive/steami_buttons.py
+	$(PYTHON) -m mpremote connect $(PORT) soft-reset mount lib exec "STEP = $(or $(STEP),0)" run tests/interactive/steami_buttons.py
 
 .PHONY: test-interactive-microphone
 test-interactive-microphone: ## Interactive check of the microphone on a V1c, with a human, on the frozen modules (STEP=n: one step, STEP=12 after a full run; MOUNT=1: lib/ sources, no screen)
-	$(PYTHON) -m mpremote connect $(PORT) $(if $(filter 1,$(MOUNT)),mount lib) exec "STEP = $(or $(STEP),0)" run tests/interactive/steami_microphone.py
+	$(PYTHON) -m mpremote connect $(PORT) soft-reset $(if $(filter 1,$(MOUNT)),mount lib) exec "STEP = $(or $(STEP),0)" run tests/interactive/steami_microphone.py
 
 .PHONY: test-sensors
 test-sensors: ## Run sensor driver hardware tests (I2C devices)
@@ -245,7 +245,7 @@ run: ## Run a script on the board with live output (SCRIPT=path/to/file.py)
 	@if [ -z "$(SCRIPT)" ]; then \
 		echo "Error: SCRIPT is required. Usage: make run SCRIPT=lib/.../example.py"; exit 1; \
 	fi
-	$(PYTHON) -m mpremote connect $(PORT) run $(SCRIPT)
+	$(PYTHON) -m mpremote connect $(PORT) soft-reset run $(SCRIPT)
 
 .PHONY: deploy-script
 deploy-script: ## Deploy a script as main.py for autonomous execution (SCRIPT=path/to/file.py)
@@ -258,7 +258,7 @@ deploy-script: ## Deploy a script as main.py for autonomous execution (SCRIPT=pa
 
 .PHONY: run-main
 run-main: ## Re-execute main.py on the board and capture output
-	$(PYTHON) -m mpremote connect $(PORT) exec "exec(open('/flash/main.py').read())"
+	$(PYTHON) -m mpremote connect $(PORT) soft-reset exec "exec(open('/flash/main.py').read())"
 
 .PHONY: micropython-clean
 micropython-clean: ## Clean MicroPython firmware build artifacts
@@ -415,7 +415,7 @@ repl: ## Open MicroPython REPL on the board
 
 .PHONY: mount
 mount: ## Mount lib/ on the board for live testing
-	$(PYTHON) -m mpremote connect $(PORT) mount lib/
+	$(PYTHON) -m mpremote connect $(PORT) soft-reset mount lib/
 
 .PHONY: list-frozen
 list-frozen: ## List frozen modules on the connected board

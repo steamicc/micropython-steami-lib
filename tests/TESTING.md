@@ -179,7 +179,7 @@ and 7 need a person; the others a quiet room. The screen shows each
 instruction in French, with a 3-2-1 countdown when the step asks for
 something; each step ends with a `Step n: PASS` (or `FAIL`, `SKIP`) line. A
 full run does steps 1 to 11 and ends with the microphone running; run
-`STEP=12` right after it: the soft reset mpremote makes at the start of that
+`STEP=12` right after it: the `soft-reset` command at the start of that
 run is the one under test. About two minutes.
 
 It runs on the `steami`, `im34dt05` and `steami_config` modules frozen in the

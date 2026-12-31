@@ -234,7 +234,7 @@ and others) live in the sample repository:
 ### How to run
 
 ```python
-mpremote mount lib/mcp23009e run lib/mcp23009e/examples/buttons.py
+mpremote soft-reset mount lib/mcp23009e run lib/mcp23009e/examples/buttons.py
 ```
 
 ## API

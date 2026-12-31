@@ -53,7 +53,7 @@ print("Current:", bq.current_average(), "mA")
 | `fuel_gauge.py`        | Battery monitoring (voltage, SoC, current, health)                     |
 
 ```bash
-mpremote mount lib/bq27441 run lib/bq27441/examples/fuel_gauge.py
+mpremote soft-reset mount lib/bq27441 run lib/bq27441/examples/fuel_gauge.py
 ```
 
 ## API

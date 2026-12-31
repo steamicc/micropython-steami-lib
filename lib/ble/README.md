@@ -28,13 +28,13 @@ This folder has no module to freeze: `.not-frozen` tells
 On a first board:
 
 ```sh
-mpremote run lib/ble/examples/beacon.py
+mpremote soft-reset run lib/ble/examples/beacon.py
 ```
 
 On a second board, the RSSI of the first one as a gauge:
 
 ```sh
-mpremote run lib/ble/examples/rssi_proximity.py
+mpremote soft-reset run lib/ble/examples/rssi_proximity.py
 ```
 
 ```
@@ -71,7 +71,7 @@ mpremote reset
 ### How to run
 
 ```sh
-mpremote run lib/ble/examples/rssi_proximity.py
+mpremote soft-reset run lib/ble/examples/rssi_proximity.py
 ```
 
 `make run SCRIPT=lib/ble/examples/rssi_proximity.py` does the same, and

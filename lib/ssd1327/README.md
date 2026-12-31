@@ -74,7 +74,7 @@ The buffer is stored in 4-bit greyscale format (GS4_HMSB). The internal buffer u
 | `shades.py`           | Display 15 shades of grey as vertical bands          |
 
 ```bash
-mpremote mount lib/ssd1327 run lib/ssd1327/examples/hello_world.py
+mpremote soft-reset mount lib/ssd1327 run lib/ssd1327/examples/hello_world.py
 ```
 
 ## API

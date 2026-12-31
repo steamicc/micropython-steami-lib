@@ -58,7 +58,7 @@ Same checks and messages as the Arduino examples of the same name.
 Run with mpremote:
 
 ```sh
-mpremote mount lib exec "
+mpremote soft-reset mount lib exec "
 import sys
 sys.path.insert(0, '/remote/steami_config')
 sys.path.insert(0, '/remote/daplink_bridge')
