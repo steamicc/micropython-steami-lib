@@ -1,6 +1,6 @@
 {
-  "interfaces_commit": "e1e1902818580c039c336546a9333b8aba614619",
-  "visible": 120,
+  "interfaces_commit": "afe67bced96698003ebd0a5ac09150473b4cfe98",
+  "visible": 128,
   "extractions": {
     "communication_steami_bleAdvertise": [
       {
@@ -93,7 +93,7 @@
     "communication_steami_onRadioDataReceived": [
       {
         "fields": {
-          "VAR": "+~0K%AP:@iQ_[uI~Ki^H"
+          "VAR": "Yg=CYkGacF,XUI7gC;j1"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(0)\n\nstringData = steami_radio_take(0)\nif stringData != None:\n    pass\n"
       },
@@ -113,13 +113,13 @@
     "communication_steami_onRadioNumberReceived": [
       {
         "fields": {
-          "VAR": "M%=RfQs2N-i=sX$;m~8N"
+          "VAR": ".BFC?f=wDU^:!^RgC$}k"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(1)\n\nnumberData = steami_radio_take(1)\nif numberData != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR": "+~0K%AP:@iQ_[uI~Ki^H"
+          "VAR": "Yg=CYkGacF,XUI7gC;j1"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(1)\n\nstringData = steami_radio_take(1)\nif stringData != None:\n    pass\n"
       },
@@ -139,168 +139,168 @@
     "communication_steami_onRadioValueReceived": [
       {
         "fields": {
-          "VAR_NAME": "[2X;MW/}|a2c[|?`/e%U",
-          "VAR_VALUE": "[2X;MW/}|a2c[|?`/e%U"
+          "VAR_NAME": "!X@PiB1Z3C,Hn8BTIQqZ",
+          "VAR_VALUE": "!X@PiB1Z3C,Hn8BTIQqZ"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nname, name = steami_radio_take(2)\nif name != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "[2X;MW/}|a2c[|?`/e%U",
-          "VAR_VALUE": "M%=RfQs2N-i=sX$;m~8N"
+          "VAR_NAME": "!X@PiB1Z3C,Hn8BTIQqZ",
+          "VAR_VALUE": ".BFC?f=wDU^:!^RgC$}k"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nname, numberData = steami_radio_take(2)\nif name != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "[2X;MW/}|a2c[|?`/e%U",
-          "VAR_VALUE": "+~0K%AP:@iQ_[uI~Ki^H"
+          "VAR_NAME": "!X@PiB1Z3C,Hn8BTIQqZ",
+          "VAR_VALUE": "Yg=CYkGacF,XUI7gC;j1"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nname, stringData = steami_radio_take(2)\nif name != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "[2X;MW/}|a2c[|?`/e%U",
-          "VAR_VALUE": "y)_tUwu)]#ffrXCCC#6c"
+          "VAR_NAME": "!X@PiB1Z3C,Hn8BTIQqZ",
+          "VAR_VALUE": "H-8b^h=6pvo}-hhlDQ_i"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nname, value = steami_radio_take(2)\nif name != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "[2X;MW/}|a2c[|?`/e%U",
+          "VAR_NAME": "!X@PiB1Z3C,Hn8BTIQqZ",
           "VAR_VALUE": "RENAME_VARIABLE_ID"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nname, value = steami_radio_take(2)\nif name != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "[2X;MW/}|a2c[|?`/e%U",
+          "VAR_NAME": "!X@PiB1Z3C,Hn8BTIQqZ",
           "VAR_VALUE": "DELETE_VARIABLE_ID"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nname, value = steami_radio_take(2)\nif name != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "M%=RfQs2N-i=sX$;m~8N",
-          "VAR_VALUE": "[2X;MW/}|a2c[|?`/e%U"
+          "VAR_NAME": ".BFC?f=wDU^:!^RgC$}k",
+          "VAR_VALUE": "!X@PiB1Z3C,Hn8BTIQqZ"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nnumberData, name = steami_radio_take(2)\nif numberData != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "M%=RfQs2N-i=sX$;m~8N",
-          "VAR_VALUE": "M%=RfQs2N-i=sX$;m~8N"
+          "VAR_NAME": ".BFC?f=wDU^:!^RgC$}k",
+          "VAR_VALUE": ".BFC?f=wDU^:!^RgC$}k"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nnumberData, numberData = steami_radio_take(2)\nif numberData != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "M%=RfQs2N-i=sX$;m~8N",
-          "VAR_VALUE": "+~0K%AP:@iQ_[uI~Ki^H"
+          "VAR_NAME": ".BFC?f=wDU^:!^RgC$}k",
+          "VAR_VALUE": "Yg=CYkGacF,XUI7gC;j1"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nnumberData, stringData = steami_radio_take(2)\nif numberData != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "M%=RfQs2N-i=sX$;m~8N",
-          "VAR_VALUE": "y)_tUwu)]#ffrXCCC#6c"
+          "VAR_NAME": ".BFC?f=wDU^:!^RgC$}k",
+          "VAR_VALUE": "H-8b^h=6pvo}-hhlDQ_i"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nnumberData, value = steami_radio_take(2)\nif numberData != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "M%=RfQs2N-i=sX$;m~8N",
+          "VAR_NAME": ".BFC?f=wDU^:!^RgC$}k",
           "VAR_VALUE": "RENAME_VARIABLE_ID"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nnumberData, value = steami_radio_take(2)\nif numberData != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "M%=RfQs2N-i=sX$;m~8N",
+          "VAR_NAME": ".BFC?f=wDU^:!^RgC$}k",
           "VAR_VALUE": "DELETE_VARIABLE_ID"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nnumberData, value = steami_radio_take(2)\nif numberData != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "+~0K%AP:@iQ_[uI~Ki^H",
-          "VAR_VALUE": "[2X;MW/}|a2c[|?`/e%U"
+          "VAR_NAME": "Yg=CYkGacF,XUI7gC;j1",
+          "VAR_VALUE": "!X@PiB1Z3C,Hn8BTIQqZ"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nstringData, name = steami_radio_take(2)\nif stringData != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "+~0K%AP:@iQ_[uI~Ki^H",
-          "VAR_VALUE": "M%=RfQs2N-i=sX$;m~8N"
+          "VAR_NAME": "Yg=CYkGacF,XUI7gC;j1",
+          "VAR_VALUE": ".BFC?f=wDU^:!^RgC$}k"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nstringData, numberData = steami_radio_take(2)\nif stringData != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "+~0K%AP:@iQ_[uI~Ki^H",
-          "VAR_VALUE": "+~0K%AP:@iQ_[uI~Ki^H"
+          "VAR_NAME": "Yg=CYkGacF,XUI7gC;j1",
+          "VAR_VALUE": "Yg=CYkGacF,XUI7gC;j1"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nstringData, stringData = steami_radio_take(2)\nif stringData != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "+~0K%AP:@iQ_[uI~Ki^H",
-          "VAR_VALUE": "y)_tUwu)]#ffrXCCC#6c"
+          "VAR_NAME": "Yg=CYkGacF,XUI7gC;j1",
+          "VAR_VALUE": "H-8b^h=6pvo}-hhlDQ_i"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nstringData, value = steami_radio_take(2)\nif stringData != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "+~0K%AP:@iQ_[uI~Ki^H",
+          "VAR_NAME": "Yg=CYkGacF,XUI7gC;j1",
           "VAR_VALUE": "RENAME_VARIABLE_ID"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nstringData, value = steami_radio_take(2)\nif stringData != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "+~0K%AP:@iQ_[uI~Ki^H",
+          "VAR_NAME": "Yg=CYkGacF,XUI7gC;j1",
           "VAR_VALUE": "DELETE_VARIABLE_ID"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nstringData, value = steami_radio_take(2)\nif stringData != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "y)_tUwu)]#ffrXCCC#6c",
-          "VAR_VALUE": "[2X;MW/}|a2c[|?`/e%U"
+          "VAR_NAME": "H-8b^h=6pvo}-hhlDQ_i",
+          "VAR_VALUE": "!X@PiB1Z3C,Hn8BTIQqZ"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nvalue, name = steami_radio_take(2)\nif value != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "y)_tUwu)]#ffrXCCC#6c",
-          "VAR_VALUE": "M%=RfQs2N-i=sX$;m~8N"
+          "VAR_NAME": "H-8b^h=6pvo}-hhlDQ_i",
+          "VAR_VALUE": ".BFC?f=wDU^:!^RgC$}k"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nvalue, numberData = steami_radio_take(2)\nif value != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "y)_tUwu)]#ffrXCCC#6c",
-          "VAR_VALUE": "+~0K%AP:@iQ_[uI~Ki^H"
+          "VAR_NAME": "H-8b^h=6pvo}-hhlDQ_i",
+          "VAR_VALUE": "Yg=CYkGacF,XUI7gC;j1"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nvalue, stringData = steami_radio_take(2)\nif value != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "y)_tUwu)]#ffrXCCC#6c",
-          "VAR_VALUE": "y)_tUwu)]#ffrXCCC#6c"
+          "VAR_NAME": "H-8b^h=6pvo}-hhlDQ_i",
+          "VAR_VALUE": "H-8b^h=6pvo}-hhlDQ_i"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nvalue, value = steami_radio_take(2)\nif value != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "y)_tUwu)]#ffrXCCC#6c",
+          "VAR_NAME": "H-8b^h=6pvo}-hhlDQ_i",
           "VAR_VALUE": "RENAME_VARIABLE_ID"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nvalue, value = steami_radio_take(2)\nif value != None:\n    pass\n"
       },
       {
         "fields": {
-          "VAR_NAME": "y)_tUwu)]#ffrXCCC#6c",
+          "VAR_NAME": "H-8b^h=6pvo}-hhlDQ_i",
           "VAR_VALUE": "DELETE_VARIABLE_ID"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nvalue, value = steami_radio_take(2)\nif value != None:\n    pass\n"
@@ -308,28 +308,28 @@
       {
         "fields": {
           "VAR_NAME": "RENAME_VARIABLE_ID",
-          "VAR_VALUE": "[2X;MW/}|a2c[|?`/e%U"
+          "VAR_VALUE": "!X@PiB1Z3C,Hn8BTIQqZ"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nvalue, name = steami_radio_take(2)\nif value != None:\n    pass\n"
       },
       {
         "fields": {
           "VAR_NAME": "RENAME_VARIABLE_ID",
-          "VAR_VALUE": "M%=RfQs2N-i=sX$;m~8N"
+          "VAR_VALUE": ".BFC?f=wDU^:!^RgC$}k"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nvalue, numberData = steami_radio_take(2)\nif value != None:\n    pass\n"
       },
       {
         "fields": {
           "VAR_NAME": "RENAME_VARIABLE_ID",
-          "VAR_VALUE": "+~0K%AP:@iQ_[uI~Ki^H"
+          "VAR_VALUE": "Yg=CYkGacF,XUI7gC;j1"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nvalue, stringData = steami_radio_take(2)\nif value != None:\n    pass\n"
       },
       {
         "fields": {
           "VAR_NAME": "RENAME_VARIABLE_ID",
-          "VAR_VALUE": "y)_tUwu)]#ffrXCCC#6c"
+          "VAR_VALUE": "H-8b^h=6pvo}-hhlDQ_i"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nvalue, value = steami_radio_take(2)\nif value != None:\n    pass\n"
       },
@@ -350,28 +350,28 @@
       {
         "fields": {
           "VAR_NAME": "DELETE_VARIABLE_ID",
-          "VAR_VALUE": "[2X;MW/}|a2c[|?`/e%U"
+          "VAR_VALUE": "!X@PiB1Z3C,Hn8BTIQqZ"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nvalue, name = steami_radio_take(2)\nif value != None:\n    pass\n"
       },
       {
         "fields": {
           "VAR_NAME": "DELETE_VARIABLE_ID",
-          "VAR_VALUE": "M%=RfQs2N-i=sX$;m~8N"
+          "VAR_VALUE": ".BFC?f=wDU^:!^RgC$}k"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nvalue, numberData = steami_radio_take(2)\nif value != None:\n    pass\n"
       },
       {
         "fields": {
           "VAR_NAME": "DELETE_VARIABLE_ID",
-          "VAR_VALUE": "+~0K%AP:@iQ_[uI~Ki^H"
+          "VAR_VALUE": "Yg=CYkGacF,XUI7gC;j1"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nvalue, stringData = steami_radio_take(2)\nif value != None:\n    pass\n"
       },
       {
         "fields": {
           "VAR_NAME": "DELETE_VARIABLE_ID",
-          "VAR_VALUE": "y)_tUwu)]#ffrXCCC#6c"
+          "VAR_VALUE": "H-8b^h=6pvo}-hhlDQ_i"
         },
         "python": "from steami import Radio\n\nsteami_radio = Radio()\n\ndef steami_radio_take(want):\n    if not steami_radio_pending:\n        heard = steami_radio.receive()\n        if heard != None:\n            steami_radio_pending.append(heard)\n            steami_radio_seen.clear()\n    if not steami_radio_pending:\n        return None if want < 2 else (None, None)\n    message = steami_radio_pending[0]\n    if message[0] == 0:\n        kind = 0\n    elif message[0] == 3 and message[1] == '':\n        kind = 3\n    elif message[1]:\n        kind = 2\n    else:\n        kind = 1\n    if kind == want:\n        steami_radio_pending.pop(0)\n        return message[2] if want < 2 else (message[1], message[2])\n    if kind not in steami_radio_asked or len([w for w in steami_radio_seen if w == want]) >= len([k for k in steami_radio_asked if k == want]):\n        steami_radio_pending.pop(0)\n    else:\n        steami_radio_seen.append(want)\n    return None if want < 2 else (None, None)\n\nsteami_radio_pending = []\nsteami_radio_asked = []\nsteami_radio_seen = []\n\nsteami_radio_asked.append(2)\n\nvalue, value = steami_radio_take(2)\nif value != None:\n    pass\n"
       },
@@ -469,25 +469,31 @@
         "fields": {
           "SCALE": "1"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at=(steami_screen.u(0), steami_screen.u(0)))\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at=(steami_screen.u(0), steami_screen.u(0)))\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "SCALE": "2"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at=(steami_screen.u(0), steami_screen.u(0)), scale=2)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at=(steami_screen.u(0), steami_screen.u(0)), scale=2)\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "SCALE": "3"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at=(steami_screen.u(0), steami_screen.u(0)), scale=3)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at=(steami_screen.u(0), steami_screen.u(0)), scale=3)\nsteami_screen.show()\n"
+      },
+      {
+        "fields": {
+          "SCALE": "4"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at=(steami_screen.u(0), steami_screen.u(0)), scale=4)\nsteami_screen.show()\n"
       }
     ],
     "display_steami_addPixelText": [
       {
         "fields": {},
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at=(0, 0))\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at=(0, 0))\nsteami_screen.show()\n"
       }
     ],
     "display_steami_addTextAt": [
@@ -496,189 +502,252 @@
           "AT": "CENTER",
           "SCALE": "1"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='CENTER')\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='CENTER')\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "AT": "CENTER",
           "SCALE": "2"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='CENTER', scale=2)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='CENTER', scale=2)\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "AT": "CENTER",
           "SCALE": "3"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='CENTER', scale=3)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='CENTER', scale=3)\nsteami_screen.show()\n"
+      },
+      {
+        "fields": {
+          "AT": "CENTER",
+          "SCALE": "4"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='CENTER', scale=4)\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "AT": "N",
           "SCALE": "1"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='N')\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='N')\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "AT": "N",
           "SCALE": "2"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='N', scale=2)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='N', scale=2)\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "AT": "N",
           "SCALE": "3"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='N', scale=3)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='N', scale=3)\nsteami_screen.show()\n"
+      },
+      {
+        "fields": {
+          "AT": "N",
+          "SCALE": "4"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='N', scale=4)\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "AT": "NE",
           "SCALE": "1"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='NE')\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='NE')\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "AT": "NE",
           "SCALE": "2"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='NE', scale=2)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='NE', scale=2)\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "AT": "NE",
           "SCALE": "3"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='NE', scale=3)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='NE', scale=3)\nsteami_screen.show()\n"
+      },
+      {
+        "fields": {
+          "AT": "NE",
+          "SCALE": "4"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='NE', scale=4)\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "AT": "E",
           "SCALE": "1"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='E')\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='E')\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "AT": "E",
           "SCALE": "2"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='E', scale=2)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='E', scale=2)\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "AT": "E",
           "SCALE": "3"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='E', scale=3)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='E', scale=3)\nsteami_screen.show()\n"
+      },
+      {
+        "fields": {
+          "AT": "E",
+          "SCALE": "4"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='E', scale=4)\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "AT": "SE",
           "SCALE": "1"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='SE')\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='SE')\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "AT": "SE",
           "SCALE": "2"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='SE', scale=2)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='SE', scale=2)\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "AT": "SE",
           "SCALE": "3"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='SE', scale=3)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='SE', scale=3)\nsteami_screen.show()\n"
+      },
+      {
+        "fields": {
+          "AT": "SE",
+          "SCALE": "4"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='SE', scale=4)\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "AT": "S",
           "SCALE": "1"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='S')\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='S')\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "AT": "S",
           "SCALE": "2"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='S', scale=2)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='S', scale=2)\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "AT": "S",
           "SCALE": "3"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='S', scale=3)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='S', scale=3)\nsteami_screen.show()\n"
+      },
+      {
+        "fields": {
+          "AT": "S",
+          "SCALE": "4"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='S', scale=4)\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "AT": "SW",
           "SCALE": "1"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='SW')\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='SW')\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "AT": "SW",
           "SCALE": "2"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='SW', scale=2)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='SW', scale=2)\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "AT": "SW",
           "SCALE": "3"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='SW', scale=3)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='SW', scale=3)\nsteami_screen.show()\n"
+      },
+      {
+        "fields": {
+          "AT": "SW",
+          "SCALE": "4"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='SW', scale=4)\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "AT": "W",
           "SCALE": "1"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='W')\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='W')\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "AT": "W",
           "SCALE": "2"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='W', scale=2)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='W', scale=2)\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "AT": "W",
           "SCALE": "3"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='W', scale=3)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='W', scale=3)\nsteami_screen.show()\n"
+      },
+      {
+        "fields": {
+          "AT": "W",
+          "SCALE": "4"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='W', scale=4)\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "AT": "NW",
           "SCALE": "1"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='NW')\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='NW')\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "AT": "NW",
           "SCALE": "2"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='NW', scale=2)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='NW', scale=2)\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "AT": "NW",
           "SCALE": "3"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='NW', scale=3)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='NW', scale=3)\nsteami_screen.show()\n"
+      },
+      {
+        "fields": {
+          "AT": "NW",
+          "SCALE": "4"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.text(str(''), at='NW', scale=4)\nsteami_screen.show()\n"
       }
     ],
     "display_steami_clearOledScreen": [
@@ -718,13 +787,13 @@
         "fields": {
           "UNIT": "GRID"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.arc(steami_screen.u(0), steami_screen.u(0), steami_screen.u(0), 0, 90, width=steami_screen.u(0))\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.arc(steami_screen.u(0), steami_screen.u(0), steami_screen.u(0), 0, 90, width=steami_screen.u(0))\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "UNIT": "PIXELS"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.arc(0, 0, 0, 0, 90, width=0)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.arc(0, 0, 0, 0, 90, width=0)\nsteami_screen.show()\n"
       }
     ],
     "display_steami_drawCircle": [
@@ -733,28 +802,28 @@
           "FILL": "OUTLINE",
           "UNIT": "GRID"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.circle(steami_screen.u(0), steami_screen.u(0), steami_screen.u(0))\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.circle(steami_screen.u(0), steami_screen.u(0), steami_screen.u(0))\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "FILL": "OUTLINE",
           "UNIT": "PIXELS"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.circle(0, 0, 0)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.circle(0, 0, 0)\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "FILL": "FILLED",
           "UNIT": "GRID"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.circle(steami_screen.u(0), steami_screen.u(0), steami_screen.u(0), fill=True)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.circle(steami_screen.u(0), steami_screen.u(0), steami_screen.u(0), fill=True)\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "FILL": "FILLED",
           "UNIT": "PIXELS"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.circle(0, 0, 0, fill=True)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.circle(0, 0, 0, fill=True)\nsteami_screen.show()\n"
       }
     ],
     "display_steami_drawLine": [
@@ -762,13 +831,13 @@
         "fields": {
           "UNIT": "GRID"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.line(steami_screen.u(0), steami_screen.u(0), steami_screen.u(0), steami_screen.u(0))\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.line(steami_screen.u(0), steami_screen.u(0), steami_screen.u(0), steami_screen.u(0))\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "UNIT": "PIXELS"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.line(0, 0, 0, 0)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.line(0, 0, 0, 0)\nsteami_screen.show()\n"
       }
     ],
     "display_steami_drawRectangle": [
@@ -777,28 +846,28 @@
           "FILL": "OUTLINE",
           "UNIT": "GRID"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.rect(steami_screen.u(0), steami_screen.u(0), steami_screen.u(0), steami_screen.u(0))\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.rect(steami_screen.u(0), steami_screen.u(0), steami_screen.u(0), steami_screen.u(0))\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "FILL": "OUTLINE",
           "UNIT": "PIXELS"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.rect(0, 0, 0, 0)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.rect(0, 0, 0, 0)\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "FILL": "FILLED",
           "UNIT": "GRID"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.rect(steami_screen.u(0), steami_screen.u(0), steami_screen.u(0), steami_screen.u(0), fill=True)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.rect(steami_screen.u(0), steami_screen.u(0), steami_screen.u(0), steami_screen.u(0), fill=True)\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "FILL": "FILLED",
           "UNIT": "PIXELS"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.rect(0, 0, 0, 0, fill=True)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.rect(0, 0, 0, 0, fill=True)\nsteami_screen.show()\n"
       }
     ],
     "display_steami_drawTriangle": [
@@ -807,34 +876,34 @@
           "FILL": "OUTLINE",
           "UNIT": "GRID"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.triangle(steami_screen.u(0), steami_screen.u(0), steami_screen.u(0), steami_screen.u(0), steami_screen.u(0), steami_screen.u(0), fill=False)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.triangle(steami_screen.u(0), steami_screen.u(0), steami_screen.u(0), steami_screen.u(0), steami_screen.u(0), steami_screen.u(0), fill=False)\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "FILL": "OUTLINE",
           "UNIT": "PIXELS"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.triangle(0, 0, 0, 0, 0, 0, fill=False)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.triangle(0, 0, 0, 0, 0, 0, fill=False)\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "FILL": "FILLED",
           "UNIT": "GRID"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.triangle(steami_screen.u(0), steami_screen.u(0), steami_screen.u(0), steami_screen.u(0), steami_screen.u(0), steami_screen.u(0), fill=True)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.triangle(steami_screen.u(0), steami_screen.u(0), steami_screen.u(0), steami_screen.u(0), steami_screen.u(0), steami_screen.u(0), fill=True)\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "FILL": "FILLED",
           "UNIT": "PIXELS"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.triangle(0, 0, 0, 0, 0, 0, fill=True)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.triangle(0, 0, 0, 0, 0, 0, fill=True)\nsteami_screen.show()\n"
       }
     ],
     "display_steami_fillScreen": [
       {
         "fields": {},
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.clear()\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.clear()\nsteami_screen.show()\n"
       }
     ],
     "display_steami_getCenter": [
@@ -925,6 +994,12 @@
           "SCALE": "3"
         },
         "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nresult = steami_screen.text_height(3)\n"
+      },
+      {
+        "fields": {
+          "SCALE": "4"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nresult = steami_screen.text_height(4)\n"
       }
     ],
     "display_steami_getTextWidth": [
@@ -945,6 +1020,12 @@
           "SCALE": "3"
         },
         "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nresult = steami_screen.text_width('', 3)\n"
+      },
+      {
+        "fields": {
+          "SCALE": "4"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nresult = steami_screen.text_width('', 4)\n"
       }
     ],
     "display_steami_refreshScreen": [
@@ -984,25 +1065,25 @@
         "fields": {
           "UNIT": "GRID"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.pixel(steami_screen.u(0), steami_screen.u(0))\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.pixel(steami_screen.u(0), steami_screen.u(0))\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "UNIT": "PIXELS"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.pixel(0, 0)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.pixel(0, 0)\nsteami_screen.show()\n"
       }
     ],
     "display_steami_showBar": [
       {
         "fields": {},
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.bar(0, 100)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.bar(0, 100)\nsteami_screen.show()\n"
       }
     ],
     "display_steami_showCompass": [
       {
         "fields": {},
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.compass(45)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.compass(45)\nsteami_screen.show()\n"
       }
     ],
     "display_steami_showCustomFace": [
@@ -1010,13 +1091,13 @@
         "fields": {
           "COMPACT": "False"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face([0b00000000, 0b00100100, 0b00100100, 0b00000000, 0b00000000, 0b01000010, 0b00111100, 0b00000000], compact=False)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face([0b00000000, 0b00100100, 0b00100100, 0b00000000, 0b00000000, 0b01000010, 0b00111100, 0b00000000], compact=False)\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "COMPACT": "True"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face([0b00000000, 0b00100100, 0b00100100, 0b00000000, 0b00000000, 0b01000010, 0b00111100, 0b00000000], compact=True)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face([0b00000000, 0b00100100, 0b00100100, 0b00000000, 0b00000000, 0b01000010, 0b00111100, 0b00000000], compact=True)\nsteami_screen.show()\n"
       }
     ],
     "display_steami_showFace": [
@@ -1025,128 +1106,254 @@
           "FACE": "happy",
           "COMPACT": "False"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('happy', compact=False)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('happy', compact=False)\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "FACE": "happy",
           "COMPACT": "True"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('happy', compact=True)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('happy', compact=True)\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "FACE": "sad",
           "COMPACT": "False"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('sad', compact=False)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('sad', compact=False)\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "FACE": "sad",
           "COMPACT": "True"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('sad', compact=True)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('sad', compact=True)\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "FACE": "surprised",
           "COMPACT": "False"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('surprised', compact=False)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('surprised', compact=False)\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "FACE": "surprised",
           "COMPACT": "True"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('surprised', compact=True)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('surprised', compact=True)\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "FACE": "sleeping",
           "COMPACT": "False"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('sleeping', compact=False)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('sleeping', compact=False)\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "FACE": "sleeping",
           "COMPACT": "True"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('sleeping', compact=True)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('sleeping', compact=True)\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "FACE": "angry",
           "COMPACT": "False"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('angry', compact=False)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('angry', compact=False)\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "FACE": "angry",
           "COMPACT": "True"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('angry', compact=True)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('angry', compact=True)\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "FACE": "love",
           "COMPACT": "False"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('love', compact=False)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('love', compact=False)\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "FACE": "love",
           "COMPACT": "True"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('love', compact=True)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('love', compact=True)\nsteami_screen.show()\n"
+      },
+      {
+        "fields": {
+          "FACE": "neutral",
+          "COMPACT": "False"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('neutral', compact=False)\nsteami_screen.show()\n"
+      },
+      {
+        "fields": {
+          "FACE": "neutral",
+          "COMPACT": "True"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('neutral', compact=True)\nsteami_screen.show()\n"
+      },
+      {
+        "fields": {
+          "FACE": "wink",
+          "COMPACT": "False"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('wink', compact=False)\nsteami_screen.show()\n"
+      },
+      {
+        "fields": {
+          "FACE": "wink",
+          "COMPACT": "True"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('wink', compact=True)\nsteami_screen.show()\n"
+      },
+      {
+        "fields": {
+          "FACE": "joy",
+          "COMPACT": "False"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('joy', compact=False)\nsteami_screen.show()\n"
+      },
+      {
+        "fields": {
+          "FACE": "joy",
+          "COMPACT": "True"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('joy', compact=True)\nsteami_screen.show()\n"
+      },
+      {
+        "fields": {
+          "FACE": "silly",
+          "COMPACT": "False"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('silly', compact=False)\nsteami_screen.show()\n"
+      },
+      {
+        "fields": {
+          "FACE": "silly",
+          "COMPACT": "True"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('silly', compact=True)\nsteami_screen.show()\n"
+      },
+      {
+        "fields": {
+          "FACE": "confused",
+          "COMPACT": "False"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('confused', compact=False)\nsteami_screen.show()\n"
+      },
+      {
+        "fields": {
+          "FACE": "confused",
+          "COMPACT": "True"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('confused', compact=True)\nsteami_screen.show()\n"
+      },
+      {
+        "fields": {
+          "FACE": "cool",
+          "COMPACT": "False"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('cool', compact=False)\nsteami_screen.show()\n"
+      },
+      {
+        "fields": {
+          "FACE": "cool",
+          "COMPACT": "True"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('cool', compact=True)\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "FACE": "skull",
           "COMPACT": "False"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('skull', compact=False)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('skull', compact=False)\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "FACE": "skull",
           "COMPACT": "True"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('skull', compact=True)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('skull', compact=True)\nsteami_screen.show()\n"
+      },
+      {
+        "fields": {
+          "FACE": "yes",
+          "COMPACT": "False"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('yes', compact=False)\nsteami_screen.show()\n"
+      },
+      {
+        "fields": {
+          "FACE": "yes",
+          "COMPACT": "True"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('yes', compact=True)\nsteami_screen.show()\n"
+      },
+      {
+        "fields": {
+          "FACE": "no",
+          "COMPACT": "False"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('no', compact=False)\nsteami_screen.show()\n"
+      },
+      {
+        "fields": {
+          "FACE": "no",
+          "COMPACT": "True"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('no', compact=True)\nsteami_screen.show()\n"
+      },
+      {
+        "fields": {
+          "FACE": "heart",
+          "COMPACT": "False"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('heart', compact=False)\nsteami_screen.show()\n"
+      },
+      {
+        "fields": {
+          "FACE": "heart",
+          "COMPACT": "True"
+        },
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.face('heart', compact=True)\nsteami_screen.show()\n"
       }
     ],
     "display_steami_showGauge": [
       {
         "fields": {},
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.gauge(0, 0, 100)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.gauge(0, 0, 100)\nsteami_screen.show()\n"
       }
     ],
     "display_steami_showGraph": [
       {
         "fields": {},
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.graph([10, 20, 15, 30], 0, 100)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.graph([10, 20, 15, 30], 0, 100)\nsteami_screen.show()\n"
       }
     ],
     "display_steami_showMenu": [
       {
         "fields": {},
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.menu(['A', 'B', 'C'], selected=0)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.menu(['A', 'B', 'C'], selected=0)\nsteami_screen.show()\n"
       }
     ],
     "display_steami_showSubtitle": [
       {
         "fields": {},
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.subtitle(*str('').split('\\n'))\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.subtitle(*str('').split('\\n'))\nsteami_screen.show()\n"
       }
     ],
     "display_steami_showTitle": [
       {
         "fields": {},
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.title(str(''))\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.title(str(''))\nsteami_screen.show()\n"
       }
     ],
     "display_steami_showValue": [
@@ -1154,37 +1361,37 @@
         "fields": {
           "AT": "CENTER"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.value(0, unit=str(''))\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.value(0, unit=str(''))\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "AT": "N"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.value(0, unit=str(''), at='N')\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.value(0, unit=str(''), at='N')\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "AT": "S"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.value(0, unit=str(''), at='S')\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.value(0, unit=str(''), at='S')\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "AT": "E"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.value(0, unit=str(''), at='E')\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.value(0, unit=str(''), at='E')\nsteami_screen.show()\n"
       },
       {
         "fields": {
           "AT": "W"
         },
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.value(0, unit=str(''), at='W')\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.value(0, unit=str(''), at='W')\nsteami_screen.show()\n"
       }
     ],
     "display_steami_showWatch": [
       {
         "fields": {},
-        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.watch(10, 30, 15)\n"
+        "python": "from steami import Screen\n\nsteami_screen = Screen()\nsteami_screen.begin()\n\nsteami_screen.watch(10, 30, 15)\nsteami_screen.show()\n"
       }
     ],
     "display_steami_turnOffLeds": [
@@ -1197,6 +1404,50 @@
       {
         "fields": {},
         "python": "exec('')\n"
+      }
+    ],
+    "io_steami_forgetPress": [
+      {
+        "fields": {
+          "SWITCH": "A"
+        },
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nsteami_buttons.was_pressed('A')\n"
+      },
+      {
+        "fields": {
+          "SWITCH": "B"
+        },
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nsteami_buttons.was_pressed('B')\n"
+      },
+      {
+        "fields": {
+          "SWITCH": "MENU"
+        },
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nsteami_buttons.was_pressed('MENU')\n"
+      },
+      {
+        "fields": {
+          "SWITCH": "UP"
+        },
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nsteami_buttons.was_pressed('UP')\n"
+      },
+      {
+        "fields": {
+          "SWITCH": "DOWN"
+        },
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nsteami_buttons.was_pressed('DOWN')\n"
+      },
+      {
+        "fields": {
+          "SWITCH": "LEFT"
+        },
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nsteami_buttons.was_pressed('LEFT')\n"
+      },
+      {
+        "fields": {
+          "SWITCH": "RIGHT"
+        },
+        "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nsteami_buttons.was_pressed('RIGHT')\n"
       }
     ],
     "io_steami_getBoardInfo": [
@@ -1672,10 +1923,726 @@
         "python": "from steami import Buttons\n\nsteami_buttons = Buttons()\n\nif not steami_buttons.is_pressed('RIGHT'):\n    pass\n"
       }
     ],
+    "io_steami_pin": [
+      {
+        "fields": {
+          "PIN": "'P0'",
+          "MODE": "OUT"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P0', Pin.OUT)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P0'",
+          "MODE": "IN"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P0', Pin.IN)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P0'",
+          "MODE": "IN_PULL_UP"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P0', Pin.IN, Pin.PULL_UP)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P0'",
+          "MODE": "IN_PULL_DOWN"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P0', Pin.IN, Pin.PULL_DOWN)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P1'",
+          "MODE": "OUT"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P1', Pin.OUT)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P1'",
+          "MODE": "IN"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P1', Pin.IN)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P1'",
+          "MODE": "IN_PULL_UP"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P1', Pin.IN, Pin.PULL_UP)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P1'",
+          "MODE": "IN_PULL_DOWN"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P1', Pin.IN, Pin.PULL_DOWN)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P2'",
+          "MODE": "OUT"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P2', Pin.OUT)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P2'",
+          "MODE": "IN"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P2', Pin.IN)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P2'",
+          "MODE": "IN_PULL_UP"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P2', Pin.IN, Pin.PULL_UP)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P2'",
+          "MODE": "IN_PULL_DOWN"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P2', Pin.IN, Pin.PULL_DOWN)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P3'",
+          "MODE": "OUT"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P3', Pin.OUT)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P3'",
+          "MODE": "IN"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P3', Pin.IN)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P3'",
+          "MODE": "IN_PULL_UP"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P3', Pin.IN, Pin.PULL_UP)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P3'",
+          "MODE": "IN_PULL_DOWN"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P3', Pin.IN, Pin.PULL_DOWN)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P4'",
+          "MODE": "OUT"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P4', Pin.OUT)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P4'",
+          "MODE": "IN"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P4', Pin.IN)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P4'",
+          "MODE": "IN_PULL_UP"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P4', Pin.IN, Pin.PULL_UP)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P4'",
+          "MODE": "IN_PULL_DOWN"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P4', Pin.IN, Pin.PULL_DOWN)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P5'",
+          "MODE": "OUT"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P5', Pin.OUT)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P5'",
+          "MODE": "IN"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P5', Pin.IN)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P5'",
+          "MODE": "IN_PULL_UP"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P5', Pin.IN, Pin.PULL_UP)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P5'",
+          "MODE": "IN_PULL_DOWN"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P5', Pin.IN, Pin.PULL_DOWN)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P6'",
+          "MODE": "OUT"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P6', Pin.OUT)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P6'",
+          "MODE": "IN"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P6', Pin.IN)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P6'",
+          "MODE": "IN_PULL_UP"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P6', Pin.IN, Pin.PULL_UP)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P6'",
+          "MODE": "IN_PULL_DOWN"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P6', Pin.IN, Pin.PULL_DOWN)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P7'",
+          "MODE": "OUT"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P7', Pin.OUT)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P7'",
+          "MODE": "IN"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P7', Pin.IN)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P7'",
+          "MODE": "IN_PULL_UP"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P7', Pin.IN, Pin.PULL_UP)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P7'",
+          "MODE": "IN_PULL_DOWN"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P7', Pin.IN, Pin.PULL_DOWN)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P8'",
+          "MODE": "OUT"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P8', Pin.OUT)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P8'",
+          "MODE": "IN"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P8', Pin.IN)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P8'",
+          "MODE": "IN_PULL_UP"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P8', Pin.IN, Pin.PULL_UP)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P8'",
+          "MODE": "IN_PULL_DOWN"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P8', Pin.IN, Pin.PULL_DOWN)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P9'",
+          "MODE": "OUT"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P9', Pin.OUT)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P9'",
+          "MODE": "IN"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P9', Pin.IN)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P9'",
+          "MODE": "IN_PULL_UP"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P9', Pin.IN, Pin.PULL_UP)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P9'",
+          "MODE": "IN_PULL_DOWN"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P9', Pin.IN, Pin.PULL_DOWN)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P10'",
+          "MODE": "OUT"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P10', Pin.OUT)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P10'",
+          "MODE": "IN"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P10', Pin.IN)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P10'",
+          "MODE": "IN_PULL_UP"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P10', Pin.IN, Pin.PULL_UP)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P10'",
+          "MODE": "IN_PULL_DOWN"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P10', Pin.IN, Pin.PULL_DOWN)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P11'",
+          "MODE": "OUT"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P11', Pin.OUT)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P11'",
+          "MODE": "IN"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P11', Pin.IN)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P11'",
+          "MODE": "IN_PULL_UP"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P11', Pin.IN, Pin.PULL_UP)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P11'",
+          "MODE": "IN_PULL_DOWN"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P11', Pin.IN, Pin.PULL_DOWN)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P12'",
+          "MODE": "OUT"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P12', Pin.OUT)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P12'",
+          "MODE": "IN"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P12', Pin.IN)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P12'",
+          "MODE": "IN_PULL_UP"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P12', Pin.IN, Pin.PULL_UP)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P12'",
+          "MODE": "IN_PULL_DOWN"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P12', Pin.IN, Pin.PULL_DOWN)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P13'",
+          "MODE": "OUT"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P13', Pin.OUT)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P13'",
+          "MODE": "IN"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P13', Pin.IN)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P13'",
+          "MODE": "IN_PULL_UP"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P13', Pin.IN, Pin.PULL_UP)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P13'",
+          "MODE": "IN_PULL_DOWN"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P13', Pin.IN, Pin.PULL_DOWN)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P14'",
+          "MODE": "OUT"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P14', Pin.OUT)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P14'",
+          "MODE": "IN"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P14', Pin.IN)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P14'",
+          "MODE": "IN_PULL_UP"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P14', Pin.IN, Pin.PULL_UP)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P14'",
+          "MODE": "IN_PULL_DOWN"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P14', Pin.IN, Pin.PULL_DOWN)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P15'",
+          "MODE": "OUT"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P15', Pin.OUT)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P15'",
+          "MODE": "IN"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P15', Pin.IN)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P15'",
+          "MODE": "IN_PULL_UP"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P15', Pin.IN, Pin.PULL_UP)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P15'",
+          "MODE": "IN_PULL_DOWN"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P15', Pin.IN, Pin.PULL_DOWN)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P16'",
+          "MODE": "OUT"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P16', Pin.OUT)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P16'",
+          "MODE": "IN"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P16', Pin.IN)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P16'",
+          "MODE": "IN_PULL_UP"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P16', Pin.IN, Pin.PULL_UP)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P16'",
+          "MODE": "IN_PULL_DOWN"
+        },
+        "python": "from machine import Pin\n\nresult = Pin('P16', Pin.IN, Pin.PULL_DOWN)\n"
+      }
+    ],
+    "io_steami_pinOnOff": [
+      {
+        "fields": {
+          "STATE": "on",
+          "VAR": "B)yo7,4pnkeTd,|eHYbo"
+        },
+        "python": "led.on()\n"
+      },
+      {
+        "fields": {
+          "STATE": "on",
+          "VAR": "!X@PiB1Z3C,Hn8BTIQqZ"
+        },
+        "python": "name.on()\n"
+      },
+      {
+        "fields": {
+          "STATE": "on",
+          "VAR": ".BFC?f=wDU^:!^RgC$}k"
+        },
+        "python": "numberData.on()\n"
+      },
+      {
+        "fields": {
+          "STATE": "on",
+          "VAR": "Yg=CYkGacF,XUI7gC;j1"
+        },
+        "python": "stringData.on()\n"
+      },
+      {
+        "fields": {
+          "STATE": "on",
+          "VAR": "H-8b^h=6pvo}-hhlDQ_i"
+        },
+        "python": "value.on()\n"
+      },
+      {
+        "fields": {
+          "STATE": "on",
+          "VAR": "RENAME_VARIABLE_ID"
+        },
+        "python": "value.on()\n"
+      },
+      {
+        "fields": {
+          "STATE": "on",
+          "VAR": "DELETE_VARIABLE_ID"
+        },
+        "python": "value.on()\n"
+      },
+      {
+        "fields": {
+          "STATE": "off",
+          "VAR": "B)yo7,4pnkeTd,|eHYbo"
+        },
+        "python": "led.off()\n"
+      },
+      {
+        "fields": {
+          "STATE": "off",
+          "VAR": "!X@PiB1Z3C,Hn8BTIQqZ"
+        },
+        "python": "name.off()\n"
+      },
+      {
+        "fields": {
+          "STATE": "off",
+          "VAR": ".BFC?f=wDU^:!^RgC$}k"
+        },
+        "python": "numberData.off()\n"
+      },
+      {
+        "fields": {
+          "STATE": "off",
+          "VAR": "Yg=CYkGacF,XUI7gC;j1"
+        },
+        "python": "stringData.off()\n"
+      },
+      {
+        "fields": {
+          "STATE": "off",
+          "VAR": "H-8b^h=6pvo}-hhlDQ_i"
+        },
+        "python": "value.off()\n"
+      },
+      {
+        "fields": {
+          "STATE": "off",
+          "VAR": "RENAME_VARIABLE_ID"
+        },
+        "python": "value.off()\n"
+      },
+      {
+        "fields": {
+          "STATE": "off",
+          "VAR": "DELETE_VARIABLE_ID"
+        },
+        "python": "value.off()\n"
+      }
+    ],
+    "io_steami_pinRead": [
+      {
+        "fields": {
+          "VAR": "H]J_jb0%)s^Mj_C1gr*M"
+        },
+        "python": "result = contact.value()\n"
+      },
+      {
+        "fields": {
+          "VAR": "B)yo7,4pnkeTd,|eHYbo"
+        },
+        "python": "result = led.value()\n"
+      },
+      {
+        "fields": {
+          "VAR": "!X@PiB1Z3C,Hn8BTIQqZ"
+        },
+        "python": "result = name.value()\n"
+      },
+      {
+        "fields": {
+          "VAR": ".BFC?f=wDU^:!^RgC$}k"
+        },
+        "python": "result = numberData.value()\n"
+      },
+      {
+        "fields": {
+          "VAR": "Yg=CYkGacF,XUI7gC;j1"
+        },
+        "python": "result = stringData.value()\n"
+      },
+      {
+        "fields": {
+          "VAR": "H-8b^h=6pvo}-hhlDQ_i"
+        },
+        "python": "result = value.value()\n"
+      },
+      {
+        "fields": {
+          "VAR": "RENAME_VARIABLE_ID"
+        },
+        "python": "result = value.value()\n"
+      },
+      {
+        "fields": {
+          "VAR": "DELETE_VARIABLE_ID"
+        },
+        "python": "result = value.value()\n"
+      }
+    ],
+    "io_steami_pinWrite": [
+      {
+        "fields": {
+          "VAR": "H]J_jb0%)s^Mj_C1gr*M"
+        },
+        "python": "contact.value(0)\n"
+      },
+      {
+        "fields": {
+          "VAR": "B)yo7,4pnkeTd,|eHYbo"
+        },
+        "python": "led.value(0)\n"
+      },
+      {
+        "fields": {
+          "VAR": "!X@PiB1Z3C,Hn8BTIQqZ"
+        },
+        "python": "name.value(0)\n"
+      },
+      {
+        "fields": {
+          "VAR": ".BFC?f=wDU^:!^RgC$}k"
+        },
+        "python": "numberData.value(0)\n"
+      },
+      {
+        "fields": {
+          "VAR": "Yg=CYkGacF,XUI7gC;j1"
+        },
+        "python": "stringData.value(0)\n"
+      },
+      {
+        "fields": {
+          "VAR": "H-8b^h=6pvo}-hhlDQ_i"
+        },
+        "python": "value.value(0)\n"
+      },
+      {
+        "fields": {
+          "VAR": "RENAME_VARIABLE_ID"
+        },
+        "python": "value.value(0)\n"
+      },
+      {
+        "fields": {
+          "VAR": "DELETE_VARIABLE_ID"
+        },
+        "python": "value.value(0)\n"
+      }
+    ],
     "io_steami_printInfo": [
       {
         "fields": {},
         "python": "from steami import Steami\n\nSteami.print_info()\n"
+      }
+    ],
+    "io_steami_readAnalog16": [
+      {
+        "fields": {
+          "PIN": "'P0'"
+        },
+        "python": "from machine import ADC\nfrom machine import Pin\n\nadc_p0 = ADC(Pin('P0'))\n\nresult = adc_p0.read_u16()\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P1'"
+        },
+        "python": "from machine import ADC\nfrom machine import Pin\n\nadc_p1 = ADC(Pin('P1'))\n\nresult = adc_p1.read_u16()\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P2'"
+        },
+        "python": "from machine import ADC\nfrom machine import Pin\n\nadc_p2 = ADC(Pin('P2'))\n\nresult = adc_p2.read_u16()\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P3'"
+        },
+        "python": "from machine import ADC\nfrom machine import Pin\n\nadc_p3 = ADC(Pin('P3'))\n\nresult = adc_p3.read_u16()\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P4'"
+        },
+        "python": "from machine import ADC\nfrom machine import Pin\n\nadc_p4 = ADC(Pin('P4'))\n\nresult = adc_p4.read_u16()\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P10'"
+        },
+        "python": "from machine import ADC\nfrom machine import Pin\n\nadc_p10 = ADC(Pin('P10'))\n\nresult = adc_p10.read_u16()\n"
       }
     ],
     "io_steami_readPad": [
@@ -1946,6 +2913,26 @@
         "python": "from steami import Pad\nfrom steami import PAD_P29\n\nsteami_pad_p29 = Pad(PAD_P29)\n\nsteami_pad_p29.write(0)\n"
       }
     ],
+    "io_steami_writePwm16": [
+      {
+        "fields": {
+          "PIN": "'P7'"
+        },
+        "python": "from machine import PWM\nfrom machine import Pin\n\npwm_p7_1000hz = PWM(Pin('P7'), freq=1000, duty_u16=0)\n\npwm_p7_1000hz.duty_u16(0)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P10'"
+        },
+        "python": "from machine import PWM\nfrom machine import Pin\n\npwm_p10_1000hz = PWM(Pin('P10'), freq=1000, duty_u16=0)\n\npwm_p10_1000hz.duty_u16(0)\n"
+      },
+      {
+        "fields": {
+          "PIN": "'P11'"
+        },
+        "python": "from machine import PWM\nfrom machine import Pin\n\npwm_p11_1000hz = PWM(Pin('P11'), freq=1000, duty_u16=0)\n\npwm_p11_1000hz.duty_u16(0)\n"
+      }
+    ],
     "sensors_steami_apds9960_readData": [
       {
         "fields": {
@@ -2058,6 +3045,26 @@
           "SENSOR": "Magnetometer"
         },
         "python": "from steami import Magnetometer\n\nsteami_magnetometer = Magnetometer()\n\nresult = steami_magnetometer.read()\n"
+      }
+    ],
+    "sensors_steami_getAxis": [
+      {
+        "fields": {
+          "AXIS": "x"
+        },
+        "python": "from steami import Accelerometer\n\nsteami_accelerometer = Accelerometer()\n\nresult = steami_accelerometer.read().x\n"
+      },
+      {
+        "fields": {
+          "AXIS": "y"
+        },
+        "python": "from steami import Accelerometer\n\nsteami_accelerometer = Accelerometer()\n\nresult = steami_accelerometer.read().y\n"
+      },
+      {
+        "fields": {
+          "AXIS": "z"
+        },
+        "python": "from steami import Accelerometer\n\nsteami_accelerometer = Accelerometer()\n\nresult = steami_accelerometer.read().z\n"
       }
     ],
     "sensors_steami_getBatteryData": [

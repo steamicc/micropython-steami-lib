@@ -2,6 +2,7 @@
 
 import importlib
 import json
+import re
 import signal
 import sys
 import time
@@ -35,6 +36,9 @@ def check_key(block, fields):
     field = VARIANT_FIELD.get(block)
     return (block, fields[field]) if field else (block, None)
 
+
+# Blocks that act on a pin kept in a variable, which the pupil sets first with io_steami_pin.
+PIN_VARIABLE_BLOCKS = {"io_steami_pinOnOff", "io_steami_pinRead", "io_steami_pinWrite"}
 
 PROGRAM_TIMEOUT_S = 10
 
@@ -80,6 +84,28 @@ class ConfigFlashBridge(FakeFlashBridge):
         self.config = bytes(data)
 
 
+class FakeADC:
+    """The part of machine.ADC that the blocks use."""
+
+    def __init__(self, pin):
+        self.pin = pin
+
+    def read_u16(self):
+        return 32768
+
+
+class FakePWM:
+    """The part of machine.PWM that the blocks use."""
+
+    def __init__(self, pin, *, freq, duty_u16):
+        self.pin = pin
+        self.freq = freq
+        self.duty = duty_u16
+
+    def duty_u16(self, duty):
+        self.duty = duty
+
+
 @pytest.mark.parametrize("release", ["V1a", "V1b", "V1c"])
 def test_mock_vittascience_steami_blocks(steami, screen_env, mic, monkeypatch, release):  # noqa: F811 (imported fixtures)
     """Run each program against the same chip mocks as the function API tests."""
@@ -99,6 +125,8 @@ def test_mock_vittascience_steami_blocks(steami, screen_env, mic, monkeypatch, r
     pyb.Pin = FakePin
     pyb.Timer = FakeTimer
     monkeypatch.setitem(sys.modules, "pyb", pyb)
+    monkeypatch.setattr(sys.modules["machine"], "ADC", FakeADC, raising=False)
+    monkeypatch.setattr(sys.modules["machine"], "PWM", FakePWM, raising=False)
 
     def fresh_air():
         """A new fake clock, BLE and soft timers: each program starts on silent air.
@@ -133,6 +161,8 @@ def test_mock_vittascience_steami_blocks(steami, screen_env, mic, monkeypatch, r
     checked_results = {
         ("io_steami_getPressedButton", None): "A",
         ("io_steami_getBoardInfo", "release_name()"): release,
+        ("io_steami_readAnalog16", None): 32768,
+        ("io_steami_pinRead", None): 0,
     }
     if release == "V1c":
         checked_results.update(
@@ -173,6 +203,9 @@ def test_mock_vittascience_steami_blocks(steami, screen_env, mic, monkeypatch, r
                 rig.at(150, lambda: rig.release("A"))
             if block == "io_steami_getTicksDiff":
                 python = python.replace("ticks_diff(None, None)", "ticks_diff(10, 4)")
+            if block in PIN_VARIABLE_BLOCKS:
+                variable = re.search(r"(\w+)\.(?:on|off|value)\(", python).group(1)
+                namespace[variable] = FakePin("P0", FakePin.OUT)
             try:
                 with time_limit(case):
                     exec(compile(python, case, "exec"), namespace)
