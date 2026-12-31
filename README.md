@@ -110,8 +110,10 @@ You should see a serial device (e.g. `/dev/ttyUSB0` on Linux or `COM3` on Window
 You can run a driver example directly on the board without copying files:
 
 ```bash
-mpremote mount lib/ism330dl run lib/ism330dl/examples/basic_read.py
+mpremote soft-reset mount lib/ism330dl run lib/ism330dl/examples/basic_read.py
 ```
+
+Keep `soft-reset`: since version 1.30, `mpremote` no longer restarts MicroPython before a command, so a driver you have just changed would not be read again.
 
 ## Installation
 

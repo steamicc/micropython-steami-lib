@@ -61,7 +61,7 @@ The color lamp and the light theremin live in the sample repository:
 
 
 ```bash
-mpremote mount lib/apds9960 run lib/apds9960/examples/ambient_light.py
+mpremote soft-reset mount lib/apds9960 run lib/apds9960/examples/ambient_light.py
 ```
 
 ## API

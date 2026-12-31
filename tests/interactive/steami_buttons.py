@@ -12,8 +12,8 @@ checkout are used instead of the frozen ones:
     make test-interactive-buttons PORT=/dev/ttyACM0
     make test-interactive-buttons PORT=/dev/ttyACM0 STEP=14   # one step alone
 
-(that is: python -m mpremote connect PORT mount lib exec "STEP = 14"
-run tests/interactive/steami_buttons.py). Nothing else may be connected on
+(that is: python -m mpremote connect PORT soft-reset mount lib exec
+"STEP = 14" run tests/interactive/steami_buttons.py). Nothing else may be connected on
 P1, P2, P7, P10, P12 or Jacdac.
 
 - Step 1: an IRQ the program sets on MENU_BUTTON fires beside the expander

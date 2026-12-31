@@ -46,7 +46,7 @@ The sensor log program (`daplink-flash/sensor-log`: 200 simulated rows written t
 ### Example mount command
 
 ```bash
-mpremote mount lib run lib/daplink_flash/examples/flash_info.py
+mpremote soft-reset mount lib run lib/daplink_flash/examples/flash_info.py
 ```
 
 ## API

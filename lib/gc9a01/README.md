@@ -76,7 +76,7 @@ Arduino font, so it is centred with 8 pixels per character. The examples
 that run without end stop with Ctrl-C and clear the screen.
 
 ```bash
-mpremote mount lib/gc9a01 run lib/gc9a01/examples/palette.py
+mpremote soft-reset mount lib/gc9a01 run lib/gc9a01/examples/palette.py
 ```
 
 ## API

@@ -31,7 +31,7 @@ release of micropython-steami-lib attaches them precompiled (`jacdac_*.mpy` and
 A firmware flash erases `/flash`: copy the drivers again afterwards. A copy of the base left in
 `/flash/lib` is ignored, but one at the root of `/flash` takes the place of the one of the
 firmware: remove it. The `.py` sources of this folder also run as they are
-(`mpremote mount lib/jacdac run main.py`), compiled on the board.
+(`mpremote soft-reset mount lib/jacdac run main.py`), compiled on the board.
 
 ## The modules seen by a computer
 

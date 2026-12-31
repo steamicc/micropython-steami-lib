@@ -102,9 +102,23 @@ def test_command_matches_run_raw_script(fake_popen, tmp_path):
         "result = 1", lambda line: None, mount_dir=tmp_path
     )
     cmd = FakeProcess.instances[0].cmd
-    assert cmd[:5] == ["mpremote", "connect", "/dev/x", "mount", str(tmp_path)]
-    assert cmd[5] == "exec"
-    assert cmd[6] == "import json\nresult = 1\nprint(json.dumps(result))"
+    assert cmd[:4] == ["mpremote", "connect", "/dev/x", "soft-reset"]
+    assert cmd[4:6] == ["mount", str(tmp_path)]
+    assert cmd[6] == "exec"
+    assert cmd[7] == "import json\nresult = 1\nprint(json.dumps(result))"
+
+
+def test_every_command_starts_from_a_clean_interpreter():
+    """mpremote 1.30 keeps modules and variables from one run to the next."""
+    assert MpremoteBridge("/dev/x")._command("x = 1") == [
+        "mpremote",
+        "connect",
+        "/dev/x",
+        "soft-reset",
+        "exec",
+        "x = 1",
+    ]
+    assert MpremoteBridge()._command("x = 1") == ["mpremote", "soft-reset", "exec", "x = 1"]
 
 
 def test_result_is_the_last_json_line(fake_popen):

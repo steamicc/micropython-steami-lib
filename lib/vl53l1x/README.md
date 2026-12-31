@@ -50,7 +50,7 @@ print("Distance:", distance, "mm")
 | `gesture_detection.py` | Toggle the blue LED with a quick hand wave                   |
 
 ```bash
-mpremote mount lib/vl53l1x run lib/vl53l1x/examples/distance.py
+mpremote soft-reset mount lib/vl53l1x run lib/vl53l1x/examples/distance.py
 ```
 
 ## API

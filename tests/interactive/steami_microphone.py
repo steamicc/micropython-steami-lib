@@ -15,7 +15,7 @@ firmware, so flash a firmware built from the code under test first:
     make test-interactive-microphone PORT=/dev/ttyACM0 STEP=12    # right after
     make test-interactive-microphone PORT=/dev/ttyACM0 STEP=4     # one step alone
 
-(that is: python -m mpremote connect PORT exec "STEP = 4"
+(that is: python -m mpremote connect PORT soft-reset exec "STEP = 4"
 run tests/interactive/steami_microphone.py). MOUNT=1 mounts lib/ and runs
 the sources of this checkout instead; the board then compiles them, and the
 heap left has no block for the screen frame (E31): the instructions are on
@@ -61,7 +61,7 @@ block.
   microphone runs, DMA2_Channel1 is enabled (CCR EN) and IRQ 55 is enabled
   in the NVIC. The program ends with the microphone running.
 - Step 12: soft reset, part B (STEP=12 only, run right after step 11):
-  mpremote's own soft reset at the start of the run is the reset under test.
+  the soft-reset command at the start of the run is the reset under test.
   DMA2_Channel1 was found stopped before anything started; begin() works
   again, the DMA writes nothing outside its buffers, and end() gives the
   heap back.

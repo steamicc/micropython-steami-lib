@@ -38,10 +38,15 @@ class MpremoteBridge:
         self.port = port
 
     def _command(self, code, mount_dir=None):
-        """Build the mpremote command line that executes ``code``."""
+        """Build the mpremote command line that executes ``code``.
+
+        The soft reset gives each run a clean interpreter: since 1.30, mpremote
+        keeps the variables and the imported modules of the previous command.
+        """
         cmd = ["mpremote"]
         if self.port:
             cmd += ["connect", self.port]
+        cmd.append("soft-reset")
         if mount_dir:
             cmd += ["mount", str(mount_dir)]
         cmd += ["exec", code]

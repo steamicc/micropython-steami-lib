@@ -61,7 +61,7 @@ the clock, finds the microphone and waits for its output to settle (about
 | [`frequency_meter.py`](examples/frequency_meter.py) | A small tuner: the dominant frequency four times per second, with the nearest note and the gap in cents. |
 
 ```bash
-mpremote mount lib/im34dt05 run lib/im34dt05/examples/sound_level.py
+mpremote soft-reset mount lib/im34dt05 run lib/im34dt05/examples/sound_level.py
 ```
 
 Each example matches the Arduino example of the same name
