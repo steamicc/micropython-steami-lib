@@ -251,7 +251,7 @@ def test_micropython_modules_are_the_closed_list_mock(api):
     assert "randint" in api["modules"]["random"]["fonctions"]
     assert "collect" in api["modules"]["gc"]["fonctions"]
     assert "sqrt" in api["modules"]["math"]["fonctions"]
-    assert extract_api._table().VERSION == "v1.29.0"
+    assert extract_api._table().VERSION == "v1.30.0"
 
 
 def test_names_the_firmware_does_not_have_are_left_out_mock(api):
@@ -559,13 +559,13 @@ def _fork(tmp_path, major, minor, micro):
 
 
 def test_check_fork_accepts_the_version_of_the_table_mock(tmp_path):
-    assert extract_api.fork_version(_fork(tmp_path, 1, 29, 0)) == "v1.29.0"
+    assert extract_api.fork_version(_fork(tmp_path, 1, 30, 0)) == "v1.30.0"
     extract_api.check_fork(tmp_path)
 
 
 def test_check_fork_fails_clearly_on_another_version_mock(tmp_path):
-    with pytest.raises(extract_api.ExtractError, match=r"v1\.30\.0.*v1\.29\.0"):
-        extract_api.check_fork(_fork(tmp_path, 1, 30, 0))
+    with pytest.raises(extract_api.ExtractError, match=r"v1\.31\.0.*v1\.30\.0"):
+        extract_api.check_fork(_fork(tmp_path, 1, 31, 0))
 
 
 def test_check_fork_fails_without_version_mock(tmp_path):
