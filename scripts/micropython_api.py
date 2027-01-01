@@ -4,7 +4,7 @@ Plain data, read by scripts/extract_api.py ("source": "micropython"). Nothing
 here comes from stubs: the stubs describe other boards (a STM32F405) and
 CPython, so each name and each signature was checked in the C sources of the
 firmware, the fork steamicc/micropython-steami, branch stm32-steami-rev1d-final
-(commit a26fcd3 on 2026-12-19, read with `git show origin/...:path`, no
+(commit 54202bd95 on 2027-01-01, read with `git show origin/...:path`, no
 checkout), for the board STEAM32_WB55RG: ROM level EXTRA_FEATURES
 (ports/stm32/mpconfigport.h:35), double floats, STM32WB55, MICROPY_PREVIEW_VERSION_2
 = 0 (py/mpconfig.h:68). The file:line next to each entry are those of that commit.
@@ -35,7 +35,7 @@ py/mpconfig.h (MICROPY_VERSION_MAJOR/MINOR/MICRO).
 # Names are written as words, one block per module, to compare them with the C sources.
 # ruff: noqa: SIM905, C420
 
-VERSION = "v1.29.0"
+VERSION = "v1.30.0"
 
 MODULES = {
     # extmod/modtime.c; ports/stm32/mpconfigport.h:111-113 (gmtime..., time, time_ns on)

@@ -85,8 +85,8 @@
       "EAGAIN",
       "EALREADY",
       "EBADF",
+      "EBUSY",
       "ECONNABORTED",
-      "ECONNREFUSED",
       "ECONNRESET",
       "EEXIST",
       "EHOSTUNREACH",
@@ -236,6 +236,7 @@
     "micropython": [
       "RingIO",
       "alloc_emergency_exception_buf",
+      "buf_contains_ptrs",
       "const",
       "heap_lock",
       "heap_unlock",
