@@ -10,7 +10,7 @@ workflow (firmware.yml) fails when the file differs from the firmware it built.
 Read:
 
 - the names of Python (the module builtins) and of each module in C, in the
-  tables of the ELF file, whose layout is the one of MicroPython v1.29.0
+  tables of the ELF file, whose layout is the one of MicroPython v1.30.0
   (py/qstr.h, py/obj.h, py/objmodule.c);
 - the modules in Python frozen over a module in C (time adds strftime to it), in
   their sources in the fork: the ELF only has their bytecode.

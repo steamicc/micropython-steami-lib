@@ -10,7 +10,8 @@ They come from [micropython-rp2-stubs](https://pypi.org/project/micropython-rp2-
 [micropython-stubs](https://github.com/josverl/micropython-stubs):
 
 - `aioble/` is unchanged. Its classes, functions and parameters are those of the `aioble`
-  that the firmware freezes (micropython-lib `ee4bb8f`).
+  that the firmware freezes (micropython-lib `c845f04`, aioble 0.6.3: same public API as
+  `ee4bb8f`).
 - `bluetooth.pyi` is corrected from `extmod/modbluetooth.c` of the firmware:
   - `gatts_notify` has its `conn_handle`, and `gatts_indicate` its `data`;
   - `gatts_set_buffer` takes a value handle, and `gatts_write` returns a length;
