@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.98.0](https://github.com/steamicc/micropython-steami-lib/compare/v0.97.3...v0.98.0) (2027-01-02)
+
+### Features
+
+* Publish MicroPython v1.30.0 firmware. ([#1092](https://github.com/steamicc/micropython-steami-lib/issues/1092)) ([0072e2b](https://github.com/steamicc/micropython-steami-lib/commit/0072e2b71e41d60e06d4b5137a9b8d59d34e6912))
+
 ## [0.97.3](https://github.com/steamicc/micropython-steami-lib/compare/v0.97.2...v0.97.3) (2026-12-30)
 
 ### Bug Fixes
